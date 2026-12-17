@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <!-- Society app launcher. Members add this page to their phone's home
-       screen; it carries the Society logo as the app icon and opens the
-       member portal (the Apps Script web app) full screen inside it.
-       Host this folder as-is on any static host (for example GitHub Pages).
-       PORTAL_URL below must be the live deployment's /exec address. -->
+       screen; it carries the Society logo as the app icon. Opened from the
+       icon (the address then ends in ?launch=1), it goes straight to the
+       member portal, the Apps Script web app, as a normal page in the
+       browser: no frame, so it opens exactly like the portal link itself.
+       Opened from a plain link, it shows how to add the icon. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>EPF Society</title>
   <meta name="description" content="The EPF Employees' Co-operative Credit Society member portal, Navanagar, Hubballi.">
@@ -15,103 +16,88 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="EPF Society">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    // The live Apps Script deployment ("Renewed"). It does not change when a
+    // new version is deployed.
+    var PORTAL_URL = 'https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec';
+    (function () {
+      var params = new URLSearchParams(location.search);
+      if (params.get('launch') === '1' && navigator.onLine !== false) {
+        params.delete('launch');
+        var rest = params.toString();
+        // replace(): the Back button then leaves the app instead of
+        // returning to this page.
+        location.replace(PORTAL_URL + (rest ? '?' + rest : ''));
+      }
+    })();
+  </script>
   <style>
-    html,body{margin:0;height:100%;background:#0B1826;overflow:hidden;}
+    html,body{margin:0;min-height:100%;background:#0B1826;}
     body{
       font-family:Georgia,"Palatino Linotype",serif;
       color:#EAF4FF;
-      padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+      display:flex;align-items:center;justify-content:center;
+      min-height:100vh;min-height:100dvh;
+      padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));
       box-sizing:border-box;
+      background:radial-gradient(640px 420px at 50% 30%,rgba(53,232,224,.14),rgba(11,24,38,0) 70%),#0B1826;
     }
-    #portal{display:block;width:100%;height:100%;border:0;background:#0B1826;}
-    /* Splash: the Society badge on the header's navy while the portal loads. */
-    #splash{
-      position:fixed;inset:0;z-index:2;
-      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
-      padding:24px;text-align:center;
-      background:radial-gradient(600px 380px at 50% 38%,rgba(53,232,224,.14),rgba(11,24,38,0) 70%),#0B1826;
-      transition:opacity .35s ease;
+    main{width:100%;max-width:380px;text-align:center;}
+    .badge{width:108px;height:108px;border-radius:22%;filter:drop-shadow(0 0 22px rgba(255,200,97,.45));}
+    h1{margin:16px 0 6px;font-size:17px;font-weight:700;letter-spacing:.04em;line-height:1.45;color:#FFF6DF;}
+    .place{margin:0 0 22px;font-size:14px;color:#9DB2C6;}
+    .open{
+      display:block;padding:15px 22px;border-radius:999px;
+      background:linear-gradient(180deg,#8AF7F1,#1FA9BC);color:#03171D;
+      font-weight:700;font-size:17px;text-decoration:none;
+      box-shadow:0 6px 0 #0A5A66,0 10px 18px rgba(0,0,0,.45);
+      transition:transform .05s ease-out, box-shadow .05s ease-out;
     }
-    #splash.is-done{opacity:0;pointer-events:none;}
-    #splash img{width:112px;height:112px;border-radius:22%;filter:drop-shadow(0 0 22px rgba(255,200,97,.45));}
-    #splash h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.04em;line-height:1.45;color:#FFF6DF;}
-    #splash p{margin:0;font-size:15px;color:#9DB2C6;}
-    #help{display:none;max-width:320px;}
-    #help.is-shown{display:block;}
-    #help a{
-      display:inline-block;margin-top:14px;padding:12px 22px;border-radius:999px;
-      background:linear-gradient(180deg,#8AF7F1,#1FA9BC);color:#03171D;font-weight:700;text-decoration:none;
-      box-shadow:0 5px 0 #0A5A66;
+    .open:active{transform:translateY(5px);box-shadow:0 1px 0 #0A5A66,0 3px 6px rgba(0,0,0,.45);}
+    .open:focus-visible{outline:3px solid #FFC861;outline-offset:4px;}
+    .steps{
+      margin:26px 0 0;padding:16px 18px;border-radius:18px;text-align:left;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+      font-size:15px;line-height:1.55;color:#D7E4F0;
     }
-    @media (prefers-reduced-motion: reduce){#splash{transition:none;}}
+    .steps h2{margin:0 0 8px;font-size:15px;color:#9DF6F2;}
+    .steps p{margin:6px 0;}
+    .steps b{color:#FFFFFF;}
+    .offline{display:none;margin:0 0 18px;color:#FFD27A;}
+    .offline.is-shown{display:block;}
   </style>
 </head>
 <body>
-  <div id="splash" role="status" aria-live="polite">
-    <img src="icons/icon-192.png" alt="" width="112" height="112">
+  <main>
+    <img class="badge" src="icons/icon-192.png" alt="EPF Employees' Co-operative Credit Society logo" width="108" height="108">
     <h1>THE EPF EMPLOYEES'<br>CO&#8209;OPERATIVE CREDIT<br>SOCIETY LIMITED (R)</h1>
-    <p id="splashNote">Opening the member portal…</p>
-    <div id="help">
-      <p id="helpText">The portal is taking longer than usual to open.</p>
-      <a id="openDirect" href="#" target="_self">Open the portal</a>
-    </div>
-  </div>
-  <iframe id="portal" title="EPF Society member portal" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
+    <p class="place">Navanagar, Hubballi – 580025</p>
+    <p class="offline" id="offline">You are offline. Connect to the internet, then open the portal.</p>
+    <a class="open" id="openPortal" href="#">Open the member portal</a>
+    <section class="steps" aria-labelledby="stepsTitle">
+      <h2 id="stepsTitle">Put the Society app on your phone</h2>
+      <p><b>Android (Chrome):</b> tap <b>⋮</b> (top right), then <b>Add to Home screen</b>.</p>
+      <p><b>iPhone (Safari):</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+      <p>The Society logo then opens the portal directly.</p>
+    </section>
+  </main>
   <script>
     (function () {
-      // The live Apps Script deployment. Keep this in step with the
-      // "Renewed" deployment; it does not change when a new version is deployed.
-      var PORTAL_URL = 'https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec';
-      var frame = document.getElementById('portal');
-      var splash = document.getElementById('splash');
-      var help = document.getElementById('help');
-      var direct = document.getElementById('openDirect');
-      direct.href = PORTAL_URL;
-
-      function showHelp(message) {
-        document.getElementById('helpText').textContent = message;
-        document.getElementById('splashNote').hidden = true;
-        help.classList.add('is-shown');
-      }
-      if (!navigator.onLine) {
-        showHelp('You are offline. Connect to the internet, then open the portal.');
+      document.getElementById('openPortal').href = PORTAL_URL;
+      if (navigator.onLine === false) {
+        document.getElementById('offline').classList.add('is-shown');
         window.addEventListener('online', function () { location.reload(); });
-        return;
       }
-      // The portal posts { type: 'epf-portal-ready' } once it has loaded
-      // (see the end of Index.html). Only then is the splash lifted: a frame
-      // that the browser blocked also fires "load", but sends no message.
-      var ready = false;
-      function reveal() {
-        if (ready) return;
-        ready = true;
-        clearTimeout(slow);
-        clearTimeout(blocked);
-        splash.classList.add('is-done');
-        setTimeout(function () { splash.hidden = true; }, 400);
-      }
-      window.addEventListener('message', function (event) {
-        var origin = String(event.origin || '');
-        var fromPortal = /\.googleusercontent\.com$/.test(origin) || origin === 'https://script.google.com';
-        if (fromPortal && event.data && event.data.type === 'epf-portal-ready') reveal();
-      });
-      var blocked = null;
-      var slow = setTimeout(function () {
-        showHelp('The portal is taking longer than usual to open.');
-      }, 20000);
-      frame.addEventListener('load', function () {
-        // Loaded but silent after a few seconds: the page was refused.
-        blocked = setTimeout(function () {
-          if (!ready) showHelp('The portal could not open inside the app. Open it directly instead.');
-        }, 8000);
-      });
-      // Pass any link parameters (for example ?loanEmi=1) on to the portal.
-      frame.src = PORTAL_URL + (location.search || '');
-      // Offline support for the launcher itself (the portal needs the network).
+      // Whatever address is on screen when the member taps "Add to Home
+      // Screen" is the one the icon opens (iPhone). Mark it now, without
+      // reloading, so the icon lands with ?launch=1 and goes straight on.
+      // Android takes the same address from start_url in the manifest.
+      try {
+        if (new URLSearchParams(location.search).get('launch') !== '1') {
+          history.replaceState(null, '', location.pathname + '?launch=1');
+        }
+      } catch (e) {}
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(function () {});
       }

@@ -3,10 +3,9 @@
   "name": "EPF Employees' Co-operative Credit Society",
   "short_name": "EPF Society",
   "description": "Member portal of the EPF Employees' Co-operative Credit Society Limited (R), Navanagar, Hubballi.",
-  "start_url": "./",
+  "start_url": "./?launch=1",
   "scope": "./",
-  "display": "standalone",
-  "orientation": "portrait",
+  "display": "browser",
   "background_color": "#0B1826",
   "theme_color": "#0B1826",
   "icons": [

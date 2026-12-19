@@ -465,9 +465,36 @@
       const on = !p.childElementCount && LOADING.test(p.textContent.trim());
       if (p.classList.contains('gw-loading') !== on) p.classList.toggle('gw-loading', on);
     });
+    showBusy();
+  }
+  // While the portal is working (a "Loading…", "Saving…", "Recording…" line is
+  // on the page), a "Please wait" bar stays at the bottom of the screen and the
+  // pointer shows it is busy, so the admin knows something is happening even
+  // when the line itself is scrolled out of view.
+  const BUSY = /^(Loading|Checking|Uploading|Recording|Saving|Sending|Preparing|Reading|Submitting|Processing|Verifying|Generating|Calculating|Applying|Posting)\b[^]*?(…|\.\.\.)$/i;
+  let busyBar = null;
+  function showBusy() {
+    let text = '';
+    const nodes = document.querySelectorAll('#app-content p, #app-content .inline-message, #app-content [role="status"], #app-content small, #memberTiles p');
+    for (let i = 0; i < nodes.length && !text; i++) {
+      const n = nodes[i];
+      if (n.closest('aside') || !n.offsetParent) continue;
+      const t = (n.textContent || '').trim();
+      if (t.length < 160 && BUSY.test(t)) text = t;
+    }
+    if (!busyBar) {
+      busyBar = document.createElement('div');
+      busyBar.id = 'epfBusy'; busyBar.hidden = true; busyBar.setAttribute('role', 'status'); busyBar.setAttribute('aria-live', 'polite');
+      busyBar.innerHTML = '<i class="epf-busy-ring" aria-hidden="true"></i><span></span>';
+      document.body.appendChild(busyBar);
+    }
+    const on = Boolean(text) && !root.classList.contains('gw-login');
+    root.classList.toggle('epf-busy', on);
+    if (on) busyBar.querySelector('span').textContent = 'Please wait · ' + text;
+    busyBar.hidden = !on;
   }
   const mainNode = document.querySelector('.app-frame > main');
-  if (mainNode) new MutationObserver(function () { if (!marking) { marking = true; requestAnimationFrame(markLoading); } }).observe(mainNode, { childList: true, subtree: true, characterData: true });
+  if (mainNode) new MutationObserver(function () { if (!marking) { marking = true; requestAnimationFrame(markLoading); } }).observe(mainNode, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] });
   markLoading();
 
   /* ---- first view ---- */

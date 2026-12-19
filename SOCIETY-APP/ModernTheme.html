@@ -146,4 +146,50 @@
   html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) #siteHeader#siteHeader :is(.header-tab:not(.is-current),.header-search){background:rgba(18,22,26,.55)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)!important}
   html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) #siteHeader#siteHeader :is(.header-tab:not(.is-current),.header-search input,.header-search-icon){color:#F3EEE6!important;stroke:#F3EEE6}
   html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) #siteHeader#siteHeader .header-search input::placeholder{color:#D6CEC4!important}
+
+  /* Readability (20-12-2026, owner's request): every text, button and table readable in both modes. */
+  html:root[data-theme="light"]{background-color:#FCF1F2}
+  html:root:not([data-theme="light"]){background-color:#2B3136}
+  /* Table headings: white on a black band in both modes */
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(table th,.report-table th,table thead th){background:#1D1719!important;background-image:none!important;color:#FFF!important;-webkit-text-fill-color:#FFF!important;text-shadow:none!important;border-color:rgba(255,255,255,.12)!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(table th *,.report-table th *){color:#FFF!important;-webkit-text-fill-color:#FFF!important}
+  /* Dark mode: table body dark, text light */
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(table,.report-table){background:rgba(10,12,14,.35)!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.report-table-wrap,.cb-wrap){background:transparent!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(td,td *):not(input):not(select):not(textarea):not(option):not(button):not(button *):not(.cb-tag){color:#F3EEE6!important;-webkit-text-fill-color:#F3EEE6!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(aside,aside p,aside strong,.inline-message,.cb-note,.record-check-note,.success-note,.member-tiles-note){color:#F3EEE6!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.is-error,.error-message,.inline-message.is-error,.cb-out,td.cb-out){color:#FFB3BC!important;-webkit-text-fill-color:#FFB3BC!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.is-success,.ok-text,.success-note.is-success,.cb-in,td.cb-in){color:#9BE7BF!important;-webkit-text-fill-color:#9BE7BF!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.cb-out,td.cb-out){color:#B3261E!important;-webkit-text-fill-color:#B3261E!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.cb-in,td.cb-in){color:#1F6B4A!important;-webkit-text-fill-color:#1F6B4A!important}
+  /* Dialogs (pop-ups) follow the mode */
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) dialog{background:#22282D!important;color:#F3EEE6!important;border-color:rgba(255,255,255,.2)!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) dialog :is(p,span,li,label,small,strong,div,summary){color:#F3EEE6!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z) dialog{background:#FFF7F8!important;color:#141012!important}
+  /* Light buttons: dark text; dark buttons: white text, in both modes */
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.secondary-action-button,.back-button,.cb-chip:not([aria-pressed="true"])){color:#141012!important;-webkit-text-fill-color:#141012!important;background-color:#F4ECEE!important;border:1px solid rgba(20,16,18,.25)!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(.cb-chip[aria-pressed="true"],.cb-tabs button[aria-pressed="true"]){background:#141012!important;color:#FFF!important;-webkit-text-fill-color:#FFF!important;outline:2px solid #E8B4B8!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(button,a[role="button"]):disabled{opacity:.6;cursor:not-allowed!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) .piano-action-arrow{color:#141012!important;-webkit-text-fill-color:#141012!important;text-shadow:0 0 3px #FFF,0 0 6px #FFF!important}
+  /* Small coloured tags keep a readable fill */
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) .cb-tag{background:rgba(255,255,255,.85)!important;color:#141012!important;-webkit-text-fill-color:#141012!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) .cb-tag.ok{border-color:#1F6B4A!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) .cb-tag.warn{border-color:#B07A00!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) .cb-tag.bad{border-color:#B3261E!important}
+  /* Links readable in dark mode */
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) main a:not(.action-button):not(.secondary-action-button){color:#A8DBFF!important;-webkit-text-fill-color:#A8DBFF!important}
+
+  /* Loading: the logo fills the centre of the turning ring (round, all sides) */
+  html:root body p.gw-loading{background:none!important}
+  html:root body p.gw-loading::after{content:"";position:absolute;left:50%;top:50%;width:78px;height:78px;margin:-39px;border-radius:50%;background:#FFF var(--epf-logo) center/cover no-repeat;box-shadow:0 0 0 2px #D9B262,0 4px 10px rgba(0,0,0,.25)}
+  html:root body aside p.gw-loading::after{width:42px;height:42px;margin:-21px}
+  html:root #epfWait .gw-wheel img{width:136px!important;height:136px!important;margin:-68px!important;border-radius:50%!important;object-fit:cover!important;background:#FFF;box-shadow:0 0 0 3px #D9B262}
+  /* "Please wait" bar: always visible while the portal is working, wherever the page is scrolled */
+  html.epf-busy, html.epf-busy body, html.epf-busy body *{cursor:progress!important}
+  #epfBusy{position:fixed;left:50%;bottom:22px;z-index:2147482000;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 16px 8px 8px;border-radius:999px;background:#141012;color:#FFF;font:600 14px/1.2 Poppins,system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.35),0 0 0 2px #D9B262;max-width:min(92vw,560px);pointer-events:none}
+  #epfBusy[hidden]{display:none}
+  #epfBusy .epf-busy-ring{position:relative;flex:0 0 38px;width:38px;height:38px;border-radius:50%;background:#FFF var(--epf-logo) center/cover no-repeat}
+  #epfBusy .epf-busy-ring::before{content:"";position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(transparent 0 45%,#FFB938 86%,#FFF3CF 98%,transparent 99%);-webkit-mask:radial-gradient(closest-side,transparent 82%,#000 84%);mask:radial-gradient(closest-side,transparent 82%,#000 84%);animation:epfSpin 1.2s linear infinite}
+  #epfBusy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(prefers-reduced-motion:reduce){#epfBusy .epf-busy-ring::before{animation:none}}
 </style>

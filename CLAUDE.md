@@ -79,6 +79,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     its features are present; its own gateway look differed (gold Kalam).
   - Logos load from the Drive image address in `Config.js` (not reachable
     from cloud previews; the preview uses `icons/icon-512.png`).
+  - **Readability block (20-12-2026, owner's request)** at the end of
+    `ModernTheme.html`: table headings white on a black band in both modes;
+    dark-mode tables dark with light text (they were light grey with white
+    text); dark-mode errors light red, money in/out light green/red; light
+    buttons always dark text, the chosen tab/chip black with white text;
+    dialogs follow the mode; small tags on a white fill. Checked with a
+    contrast scan of Administrator Home, a form and Cash & Bank in both modes
+    (no text under 4:1 left).
+  - **Loading** (same date): the Society logo now fills the centre of the
+    turning ring (round, all sides) on the first wheel and on in-page
+    "Loading…" rings; while any "Loading / Checking / Saving / Recording…"
+    line is on the page, a black **"Please wait · …" bar** stays at the
+    bottom of the screen and the pointer shows busy (`showBusy` in
+    `GatewayUI.html`, `#epfBusy` styles in `ModernTheme.html`).
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

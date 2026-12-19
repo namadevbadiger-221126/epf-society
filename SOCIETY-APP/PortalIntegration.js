@@ -2244,7 +2244,9 @@ function epfFindAdmin_(identifier) {
     const emailMatches = !!needle && epfNormalize_(epfReadCell_(row, 'Email ID')) === needle;
     const mobileMatches = (!!needle && epfNormalize_(epfReadCell_(row, 'Mobile Number')) === needle) ||
       (!!mobile && epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number')) === mobile);
-    return (emailMatches || mobileMatches) && epfAdminAllowed_(row);
+    // The administrator's User ID (ADMIN-1) or Member ID (CS + mobile) also works.
+    const idMatches = !!needle && (epfNormalize_(epfReadCell_(row, 'User ID')) === needle || epfNormalize_(epfReadCell_(row, 'Member ID')) === needle);
+    return (emailMatches || mobileMatches || idMatches) && epfAdminAllowed_(row);
   });
   return record ? { table: table, record: record } : null;
 }

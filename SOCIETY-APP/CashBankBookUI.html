@@ -87,7 +87,7 @@ function cbRender_() {
       (r.archiveProblem ? '<details><summary>How to fix this</summary><ol class="cb-note">' +
         '<li><strong>Best:</strong> the person who owns that spreadsheet opens it in Google Sheets → Share → adds the Google account that deployed the portal as <em>Editor</em>. Then press Show again. Earlier uploaded lines come back.</li>' +
         '<li>If nobody can open it any more (deleted, or another account), start a new archive here. Lines recorded in the portal are not lost; upload the statement again and they match their entries.</li></ol>' +
-        '<form class="cb-form" id="cb-new-archive"><label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><input name="reason" maxlength="200" required></label>' +
+        '<form class="cb-form" id="cb-new-archive"><label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><input name="reason" minlength="10" maxlength="200" required placeholder="e.g. Old archive cannot be opened by the portal account"></label>' +
         '<button class="secondary-action-button" type="submit">Start a new bank statement archive</button></form></details>' : '');
     body.prepend(box);
     const f = box.querySelector('#cb-new-archive');

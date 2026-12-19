@@ -310,6 +310,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Tally-style member payment (loan/shares/fee split), Tally-style loan paid
   and FD/KCC transfer, prefilled from the suggestion. Not yet tested in
   Apps Script.
+- 19-12-2026 (after live use): Cash & Bank showed "You do not have
+  permission to access the requested document" and the mapping summary said
+  the **bank statement archive spreadsheet** (Settings
+  `BANK_STATEMENT_ARCHIVE_SPREADSHEET_ID`) cannot be opened by the portal
+  account (web app runs as the deploying account). Now: the book loads
+  without it and shows the problem with the archive ID; errors name the
+  step that failed; editor function **`epfCheckSpreadsheetAccess`** logs
+  which spreadsheets the portal account can open (Master Database, Tally
+  bridge, every `…SPREADSHEET_ID` setting); a **"Start a new bank statement
+  archive"** button (action `NEW_ARCHIVE`, reason required, only when the old
+  one really fails to open; old ID kept in the setting's Description and the
+  Cash Bank Review Log). The Cash & Bank intro is now plain numbered steps.
+- 19-12-2026: detail pages no longer show the administrator loan-queue
+  buttons and alert panels (historical loan actions, Society actions,
+  Mapping and reconciliation) above the page; they stay on the Administrator
+  Home and on Verify/Process Loan Applications (`setDetailContextFor_` in
+  `Scripts.html`, `data-focus` CSS in `Styles.html`).
 - 19-12-2026: **Loan application fixes** (taken from another session's log,
   no style changes): only member-facing eligibility rows; share top-up prompt
   when the request is over the limit; Special Loan option only when more

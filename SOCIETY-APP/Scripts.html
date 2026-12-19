@@ -1860,6 +1860,7 @@
       return;
     }
     showScreen('detail-screen');
+    setDetailContextFor_(action);
     if (action === 'admin-recovery-review') loadAdminRecoveryReview();
     else if (action === 'admin-reminders') openAdminReminderCenter();
     else if (action === 'recovery-cases') loadRecoveryOfficerCases();
@@ -2827,7 +2828,15 @@
     if (serviceForm) serviceForm.addEventListener('submit', function (event) { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const button = form.querySelector('button'); button.disabled = true; recoveryActionMessage(form, 'Saving service record…', false); google.script.run.withSuccessHandler(function (result) { if (result && result.success) openRecoveryOfficerCase(caseId, result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Service record could not be saved.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Service record could not be saved.', true); }).epfRecordRecoveryService(recoverySessionToken, caseId, { status:data.get('status'),method:data.get('method'),serviceDate:data.get('serviceDate'),reference:data.get('reference'),evidenceUrl:data.get('evidenceUrl') }); });
   }
 
+  // Loan queue buttons and the alert panels belong on the loan queues only;
+  // every other page shows just its own content under the announcements.
+  function setDetailContextFor_(action) {
+    const ctx = document.getElementById('detail-portal-context');
+    if (ctx) ctx.dataset.focus = /^admin-(verify|process)-loans$/.test(String(action || '')) ? '' : '1';
+  }
+
   function loadPortalAction(action, title, payload) {
+    setDetailContextFor_(action);
     const content = document.getElementById('app-content');
     content.innerHTML = '<h2>' + escapeHtml(title) + '</h2><p>Loading the existing spreadsheet…</p>';
     google.script.run

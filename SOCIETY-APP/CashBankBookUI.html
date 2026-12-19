@@ -30,7 +30,11 @@ let cbData_ = null, cbTab_ = 'BAL', cbFilter_ = 'TODO';
 function loadCashBankBook_() {
   const content = document.getElementById('app-content');
   content.innerHTML = '<div class="cb-root"><h2>Cash &amp; Bank Book</h2>' +
-    '<p class="cb-note">Cash in Hand, Punjab National Bank and KCC Bank from 01-10-2026, starting from the Tally balances at 30-09-2026. Upload the PNB statement to match every line with the entries already in the portal; record only what is missing, by category.</p>' +
+    '<p class="cb-note">This book shows the Society\'s money in Cash in Hand, Punjab National Bank (PNB) and KCC Bank from 01-10-2026. The starting balance of each is its Tally balance on 30-09-2026.</p>' +
+    '<ol class="cb-note"><li>Choose the dates and press <strong>Show</strong> (blank = from 01-10-2026 to today).</li>' +
+    '<li><strong>Balances</strong>: starting balance, money in, money out and balance now, for each account.</li>' +
+    '<li><strong>PNB Statement</strong>: upload the bank statement. Lines already recorded in the portal are found and only need confirming; the portal suggests what the other lines are, and you record them.</li>' +
+    '<li><strong>Cash Book</strong>: cash received in the portal, to confirm or remove.</li></ol>' +
     '<form class="portal-form" id="cb-period"><label class="portal-field"><span>From date</span><input type="date" id="cb-from"></label>' +
     '<label class="portal-field"><span>To date</span><input type="date" id="cb-to"></label>' +
     '<button class="action-button" type="submit">Show</button><p class="inline-message" id="cb-message"></p></form>' +
@@ -75,6 +79,23 @@ function cbRender_() {
   bar.innerHTML = tabs.map(function (t) { return '<button type="button" class="secondary-action-button" data-tab="' + t[0] + '" aria-pressed="' + (cbTab_ === t[0]) + '">' + escapeHtml(t[1]) + '</button>'; }).join('');
   bar.querySelectorAll('button').forEach(function (b) { b.onclick = function () { cbTab_ = b.getAttribute('data-tab'); cbRender_(); }; });
   if (cbTab_ === 'CASH') cbRenderCash_(); else if (cbTab_ === 'BANK') cbRenderBank_(); else cbRenderBalances_();
+  const body = document.getElementById('cb-body');
+  if ((r.warnings || []).length) {
+    const box = document.createElement('section');
+    box.className = 'data-record';
+    box.innerHTML = (r.warnings || []).map(function (w) { return '<p class="inline-message is-error">' + escapeHtml(w) + '</p>'; }).join('') +
+      (r.archiveProblem ? '<details><summary>How to fix this</summary><ol class="cb-note">' +
+        '<li><strong>Best:</strong> the person who owns that spreadsheet opens it in Google Sheets → Share → adds the Google account that deployed the portal as <em>Editor</em>. Then press Show again. Earlier uploaded lines come back.</li>' +
+        '<li>If nobody can open it any more (deleted, or another account), start a new archive here. Lines recorded in the portal are not lost; upload the statement again and they match their entries.</li></ol>' +
+        '<form class="cb-form" id="cb-new-archive"><label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><input name="reason" maxlength="200" required></label>' +
+        '<button class="secondary-action-button" type="submit">Start a new bank statement archive</button></form></details>' : '');
+    body.prepend(box);
+    const f = box.querySelector('#cb-new-archive');
+    if (f) f.onsubmit = function (e) {
+      e.preventDefault();
+      if (window.confirm('Start a new bank statement archive? The old one is kept as it is, but the portal will stop using it.')) cbAction_({ action: 'NEW_ARCHIVE', reason: f.reason.value }, null, f.querySelector('button'));
+    };
+  }
 }
 
 /* ------------------------------ Balances ------------------------------ */

@@ -239,6 +239,20 @@ function epfCbStatementRows_(tables) {
 
 function epfAdminCashBankBook(token, fromValue, toValue) {
   const admin = epfRequireAdmin_(token);
+  const step = { name: 'preparing the finance sheets' };
+  try {
+    return epfCbBook_(admin, fromValue, toValue, step);
+  } catch (error) {
+    const message = String(error && error.message || error);
+    if (/permission|not found|forbidden|access/i.test(message)) {
+      throw new Error('While ' + step.name + ', Google said: "' + message + '". The portal runs as the Google account that deployed it, and that account cannot open one of the spreadsheets it needs. In the Apps Script editor run epfCheckSpreadsheetAccess and send the Execution log.');
+    }
+    throw new Error('While ' + step.name + ': ' + message);
+  }
+}
+
+function epfCbBook_(admin, fromValue, toValue, step) {
+  const warnings = [];
   epfFinanceEnsure_();
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
@@ -246,9 +260,12 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
   const from = epfCbDate_(fromValue) || EPF_CB_BOOK_START_;
   const to = epfCbDate_(toValue) || today;
   if (from > to) throw new Error('The From date cannot be after the To date.');
+  step.name = 'reading members';
   const names = epfCbMemberNames_();
   const nameOf = function (id) { return id ? (names[epfNormalize_(id)] || '') : ''; };
+  step.name = 'reading the Tally balances at 30-09-2026';
   const tally = epfCbTallyClosing_();
+  step.name = 'reading the Journal';
   const entries = epfCbJournalEntries_().filter(function (e) { return e.date >= EPF_CB_BOOK_START_; })
     .sort(function (a, b) { return a.date - b.date; });
 
@@ -262,12 +279,20 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
   } catch (ignore) {}
 
   // Statement rows and matching.
-  let tables = null, statement = [], archiveUrl = '';
+  step.name = 'reading the uploaded bank statement lines';
+  let tables = null, statement = [], archiveUrl = '', archiveProblem = '';
   try {
     tables = epfFinanceBankQueueTables_(admin.userId, false);
     archiveUrl = tables.archive ? tables.archive.url : '';
     statement = epfCbStatementRows_(tables);
-  } catch (error) { statement = []; }
+  } catch (error) {
+    statement = [];
+    archiveProblem = String(error && error.message || error);
+    const setting = epfSafeCall_(function () { return epfSettingRecord_([EPF_FINANCE_BANK_ARCHIVE_SETTING_]); }, null);
+    warnings.push('The bank statement archive spreadsheet' + (setting && setting.value ? ' (ID ' + String(setting.value).trim() + ')' : '') +
+      ' cannot be opened: ' + archiveProblem + '. Uploaded statement lines cannot be shown or uploaded until the owner of that spreadsheet shares it (Editor) with the Google account that deployed the portal, or until you start a new archive below.');
+  }
+  step.name = 'matching statement lines with the books';
   const used = Object.create(null);
   statement.forEach(function (s) { if (s.status !== 'PENDING' && s.linked) s.linked.split(/[,\s]+/).forEach(function (id) { if (id) used[id] = true; }); });
   const pendingRows = statement.filter(function (s) { return s.status === 'PENDING'; });
@@ -337,6 +362,7 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
     brs.difference = epfCbRound_(brs.adjustedBalance - brs.bookBalance);
   }
 
+  step.name = 'reading the loan fund register';
   // Loan disbursement fund against the book balances.
   let fund = [];
   try {
@@ -359,7 +385,8 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
     accounts: EPF_CB_ACCOUNTS_.map(function (a) { const b = books[a.key]; return { key: a.key, name: a.name, tallyClosing: b.tallyClosing, opening: b.opening, receipts: b.receipts, payments: b.payments, closing: b.closing }; }),
     cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
-    members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, archiveUrl: archiveUrl
+    members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, archiveUrl: archiveUrl,
+    archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }
 
@@ -396,6 +423,7 @@ function epfAdminCashBankAction(token, input) {
   if (action === 'CASH_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
+  if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
   throw new Error('Choose a valid action.');
 }
 
@@ -622,4 +650,58 @@ function epfCbFundTally_(token, admin, req) {
     epfCbWriteLog_(admin.userId, { 'Action': 'FUND_TALLY', 'Account': line.account, 'Amount': diff, 'Note': reason });
   } finally { lock.releaseLock(); }
   return { success: true, message: line.account + ' loan fund adjusted by ₹' + diff.toLocaleString('en-IN') + ' to equal the book balance.' };
+}
+
+// Starts a new bank statement archive when the one in Settings cannot be
+// opened by the portal account. Only allowed while the old one really fails
+// to open; its ID is kept in the Settings description and the review log.
+function epfCbNewArchive_(admin, req) {
+  const reason = String(req.reason || '').trim();
+  if (reason.length < 10) throw new Error('Give a reason of at least 10 characters.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let oldId = '';
+  try {
+    const setting = epfSettingRecord_([EPF_FINANCE_BANK_ARCHIVE_SETTING_]);
+    oldId = String(setting && setting.value || '').trim();
+    if (oldId) {
+      let opens = false;
+      try { SpreadsheetApp.openById(oldId).getName(); opens = true; } catch (ignore) {}
+      if (opens) throw new Error('The present archive opens normally, so a new one is not needed. Reload the screen.');
+      epfSetRecordFields_(setting.table, setting.record, { 'Setting Value': '', 'Description': 'Previous archive ' + oldId + ' could not be opened by the portal account; replaced on ' +
+        Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy') + ' by ' + admin.userId + '. Reason: ' + reason.slice(0, 200), 'Last Updated By': admin.userId, 'Last Updated Date': new Date() });
+    }
+  } finally { lock.releaseLock(); }
+  const info = epfFinanceGetOrCreateBankArchive_(admin.userId);
+  epfCbWriteLog_(admin.userId, { 'Action': 'NEW_BANK_ARCHIVE', 'Account': 'Punjab National Bank', 'Note': 'Old archive ' + (oldId || '(none)') + ' → new ' + info.id + '. ' + reason.slice(0, 200) });
+  return { success: true, message: 'A new bank statement archive was created (' + info.name + '). Upload the PNB statement again; lines already recorded in the portal will match their entries.' };
+}
+
+// Run from the Apps Script editor: shows, in the Execution log, which
+// spreadsheets the portal account can and cannot open.
+function epfCheckSpreadsheetAccess() {
+  const me = epfSafeCall_(function () { return Session.getEffectiveUser().getEmail(); }, '') || '(unknown)';
+  Logger.log('Portal runs as: ' + me);
+  const check = function (label, id) {
+    id = String(id || '').trim();
+    if (!id) { Logger.log(label + ': no ID set'); return; }
+    try {
+      const ss = SpreadsheetApp.openById(id);
+      let owner = '';
+      try { owner = DriveApp.getFileById(id).getOwner().getEmail(); } catch (ignore) {}
+      Logger.log(label + ': OK · "' + ss.getName() + '"' + (owner ? ' · owner ' + owner : '') + ' · ' + id);
+    } catch (error) {
+      Logger.log(label + ': CANNOT OPEN · ' + id + ' · ' + (error && error.message || error));
+    }
+  };
+  try { Logger.log('Master Database: OK · "' + epfGetSpreadsheet_().getName() + '"'); } catch (error) {
+    Logger.log('Master Database: CANNOT OPEN · ' + (error && error.message || error));
+  }
+  check('Tally bridge (Config.js)', APP_CONFIG.TALLY_BRIDGE_SPREADSHEET_ID);
+  try {
+    epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, true).records.forEach(function (row) {
+      const name = String(epfReadCell_(row, 'Setting Name') || '').trim();
+      const value = String(epfReadCell_(row, 'Setting Value') || '').trim();
+      if (/SPREADSHEET_ID$|_SHEET_ID$/i.test(name) && value) check('Setting ' + name, value);
+    });
+  } catch (error) { Logger.log('Settings sheet: ' + (error && error.message || error)); }
 }

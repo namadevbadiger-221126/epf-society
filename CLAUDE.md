@@ -49,9 +49,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
-- Society name: **Algerian** font, **not bold**.
-- Tagline "Save Time-ly, Share Time-ly" / "Serve Digitally": same Algerian
-  style, not bold.
+- 19-12-2026 (owner's request, replaces the Algerian decision): login
+  screen and name board use **Lobster** (bold curved script) for the Society
+  name and headings, with a pink offset shadow and pink highlighter stroke;
+  **Poppins** semi-bold for other text. Background is the rose-grey gradient
+  from the owner's sample (#664849 → #8C7573 → #B1A1A2 → #DED7D7), the same
+  in light and dark mode. Glass cards, black pill buttons with pink ring.
+  First page: "Hearty welcome to the Society Application Portal" (Kannada
+  below), "Log in" (ಲಾಗಿನ್) and App Preview; the User Guide option is
+  removed. Styles live in the `MODERN` block of `GatewayUI.html`. Inner portal
+  pages still use the older theme.
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

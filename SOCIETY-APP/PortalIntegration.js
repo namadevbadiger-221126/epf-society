@@ -6932,33 +6932,47 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     }
 
     const journalTable = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false);
-    const journalRows = journalTable.sheet ? journalTable.records.filter(function (row) { return String(epfReadCell_(row,'Source ID') || '').trim() === id && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId) && epfNormalize_(epfReadCell_(row,'Posting Status')) === 'posted'; }) : [];
+    // A payment split across heads posts one Journal entry per part, with Source IDs id-S01, id-S02, ...
+    // Each part is found and reversed on its own; an unsplit payment still has exactly one entry.
+    const isOwnSource = function (src) { return src === id || (src.indexOf(id + '-S') === 0 && /^\d+$/.test(src.slice(id.length + 2))); };
+    const journalRows = journalTable.sheet ? journalTable.records.filter(function (row) { return isOwnSource(String(epfReadCell_(row,'Source ID') || '').trim()) && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId) && epfNormalize_(epfReadCell_(row,'Posting Status')) === 'posted'; }) : [];
     const originalJournalIds = Array.from(new Set(journalRows.map(function (row) { return String(epfReadCell_(row,'Journal Entry ID') || '').trim(); }).filter(Boolean)));
-    if (originalJournalIds.length > 1) throw new Error('More than one posted journal is linked to this submission. Reconcile Journal before voiding.');
-    let reversalJournalId = '';
+    const journalSourceIds = Array.from(new Set(journalRows.map(function (row) { return String(epfReadCell_(row,'Source ID') || '').trim(); })));
+    if (originalJournalIds.length > 1 && (journalSourceIds.indexOf(id) >= 0 || journalSourceIds.length !== originalJournalIds.length)) throw new Error('More than one posted journal is linked to this submission. Reconcile Journal before voiding.');
+    let reversalJournalId = '', noJournalNote = '';
     if (originalJournalIds.length) {
-      const originalJournalId = originalJournalIds[0];
-      const originalRows = journalRows.filter(function (row) { return String(epfReadCell_(row,'Journal Entry ID') || '').trim() === originalJournalId; });
-      const existingReversal = String(epfReadCell_(originalRows[0],'Reversal Entry ID') || '').trim();
-      if (existingReversal) reversalJournalId = existingReversal;
-      else {
+      const reversalIds = [];
+      originalJournalIds.forEach(function (originalJournalId) {
+        const originalRows = journalRows.filter(function (row) { return String(epfReadCell_(row,'Journal Entry ID') || '').trim() === originalJournalId; });
+        const existingReversal = String(epfReadCell_(originalRows[0],'Reversal Entry ID') || '').trim();
+        if (existingReversal) { reversalIds.push(existingReversal); return; }
         const reversalLines = originalRows.map(function (row) { return {
           accountName:String(epfReadCell_(row,'Account Name') || '').trim(),
           debit:Number(epfReadCell_(row,'Credit')) || 0, credit:Number(epfReadCell_(row,'Debit')) || 0,
           description:'Reversal of journal ' + originalJournalId + ' · ' + reason
         }; });
-        reversalJournalId = epfJournalPost_({
-          sourceType:'PAYMENT_REVERSAL', sourceId:sourceKey + ':' + id, date:new Date(), memberId:memberId,
+        const partSource = String(epfReadCell_(originalRows[0],'Source ID') || '').trim();
+        const reversalId = epfJournalPost_({
+          sourceType:'PAYMENT_REVERSAL', sourceId:sourceKey + ':' + (originalJournalIds.length > 1 ? partSource : id), date:new Date(), memberId:memberId,
           loanAccountId:String(epfReadCell_(allocation,'Loan Account ID') || ''), loanApplicationId:allocationApplicationId,
-          description:'Administrator void of accepted member payment ' + id + ' · ' + reason,
+          description:'Administrator void of accepted member payment ' + id + (partSource !== id ? ' (part ' + partSource + ')' : '') + ' · ' + reason,
           paymentMode:String(epfReadCell_(sourceRow,'Payment Mode') || requestDetails.paymentMode || ''),
           reference:String(epfReadCell_(sourceRow,'UPI Transaction ID / UTR') || requestDetails.reference || ''),
           preparedBy:admin.userId, lines:reversalLines
         }, true);
-        originalRows.forEach(function (row) { epfSetRecordFields_(journalTable,row,{'Reversal Entry ID':reversalJournalId}); });
-      }
+        originalRows.forEach(function (row) { epfSetRecordFields_(journalTable,row,{'Reversal Entry ID':reversalId}); });
+        reversalIds.push(reversalId);
+      });
+      reversalJournalId = reversalIds.join(', ');
     } else if (receiptRows.some(function (row) { return epfNormalize_(epfReadCell_(row,'Accounting Status')) === 'posted'; })) {
-      throw new Error('The receipt is marked posted, but its Journal entry was not found. Reconcile the Journal before voiding so the Society books remain balanced.');
+      // A duplicate that never reached the Journal has nothing to reverse. This is allowed only when the
+      // Mismatch & Duplicate Review asked for it, and only if no Journal row at all refers to this payment.
+      const anyJournalRef = journalTable.sheet && journalTable.records.some(function (row) {
+        return String(epfReadCell_(row,'Source ID') || '').indexOf(id) >= 0 || String(epfReadCell_(row,'Description') || '').indexOf(id) >= 0;
+      });
+      const duplicateReview = typeof EPF_VOID_ALLOW_MISSING_JOURNAL_ !== 'undefined' && EPF_VOID_ALLOW_MISSING_JOURNAL_ === id;
+      if (!duplicateReview || anyJournalRef) throw new Error('The receipt is marked posted, but its Journal entry was not found. Reconcile the Journal before voiding so the Society books remain balanced.');
+      noJournalNote = ' This duplicate had no Journal entry, so no reversal was needed.';
     }
 
     if (restoredLoanBalances && loan && targetLoanTx) {
@@ -7047,7 +7061,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     const savedLog = epfReadTable_('Payment Reverification Log',true).records.find(function (row) { return String(epfReadCell_(row,'Log ID') || '') === logId; });
     if (savedLog) epfSetRecordFields_(epfEnsurePaymentReverificationLog_(),savedLog,{'Notice Email Status':emailStatus,'Notice Email Error':emailError});
     const restoredText = restoredLoanBalances ? ' Loan balance restored to principal ₹' + restoredLoanBalances.principal.toLocaleString('en-IN') + ', interest ₹' + restoredLoanBalances.interest.toLocaleString('en-IN') + ', penalty ₹' + restoredLoanBalances.penalty.toLocaleString('en-IN') + '.' : '';
-    return {success:true,logId:logId,reversalJournalId:reversalJournalId,message:'The accepted payment was voided from active member balances. Its original receipt and source rows remain visible for audit; the reversal and administrator reason were recorded.' + restoredText + (reopenedBankRows ? ' ' + reopenedBankRows + ' linked bank row(s) were reopened for reconciliation.' : '') + bankWarning + (emailStatus === 'SENT' ? ' A member email notice was sent.' : emailStatus === 'FAILED' ? ' Email failed; the in-app member notice remains available.' : ' No registered member email was available; the in-app member notice remains available.')};
+    return {success:true,logId:logId,reversalJournalId:reversalJournalId,message:'The accepted payment was voided from active member balances. Its original receipt and source rows remain visible for audit; the reversal and administrator reason were recorded.' + noJournalNote + restoredText + (reopenedBankRows ? ' ' + reopenedBankRows + ' linked bank row(s) were reopened for reconciliation.' : '') + bankWarning + (emailStatus === 'SENT' ? ' A member email notice was sent.' : emailStatus === 'FAILED' ? ' Email failed; the in-app member notice remains available.' : ' No registered member email was available; the in-app member notice remains available.')};
   } catch (error) {
     if (lockHeld && lock) { try { lock.releaseLock(); } catch (ignoreLockError) {} }
     return {success:false,message:error.message || 'The accepted payment could not be safely voided.'};

@@ -3,8 +3,8 @@
 function loanMoney_(value) { return '₹' + Number(value || 0).toLocaleString('en-IN', {maximumFractionDigits:2}); }
 function loanDateLabel_(value) {
   if (!value) return 'Society verification required';
-  const day = String(value).slice(0, 10).split('-');
-  return day.length === 3 ? day[2] + '-' + day[1] + '-' + day[0] : String(value);
+  const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : String(value);
 }
 function loanEligibilityTable_(e, q) {
   // Members see their own position and the proposal only. Salary-based,

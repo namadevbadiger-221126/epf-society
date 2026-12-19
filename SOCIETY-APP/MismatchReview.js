@@ -35,6 +35,11 @@ const EPF_MISMATCH_TARGETS_ = {
   'SUSPENSE': 'Suspense Account'
 };
 
+
+// Set only while the Duplicate Review voids a payment: lets the void go ahead when the duplicate
+// never reached the Journal (nothing to reverse). Always cleared straight after.
+var EPF_VOID_ALLOW_MISSING_JOURNAL_ = '';
+
 function epfMismatchNum_(value) {
   if (value === '' || value == null) return null;
   const n = Number(String(value).replace(/[₹,\s]/g, ''));
@@ -217,10 +222,13 @@ function epfAdminResolveMismatch(token, input) {
     if (c.type === 'DUPLICATE' && action === 'REMOVE') {
       const pi = String(req.intimationId || '').trim();
       if (c.intimations.indexOf(pi) < 0) throw new Error('Choose which payment intimation to void.');
-      const res = epfVoidVerifiedPaymentRecord(token, pi, 'INTIMATION', 'Duplicate receipt (Mismatch review): ' + reason);
+      let res;
+      EPF_VOID_ALLOW_MISSING_JOURNAL_ = pi;
+      try { res = epfVoidVerifiedPaymentRecord(token, pi, 'INTIMATION', 'Duplicate receipt (Mismatch review): ' + reason); }
+      finally { EPF_VOID_ALLOW_MISSING_JOURNAL_ = ''; }
       if (!res || !res.success) throw new Error(res && res.message || 'The payment could not be voided.');
       epfMismatchLog_({ c: c, action: action, field: 'Payment Intimation', oldValue: pi, newValue: 'VOIDED', journalId: res.reversalJournalId || '', intimationId: pi, reason: reason, admin: admin });
-      return { success: true, message: 'Duplicate payment ' + pi + ' was voided with a reversal entry. ' + (res.message || '') };
+      return { success: true, message: 'Duplicate payment ' + pi + ' was voided. ' + (res.message || '') };
     }
 
     lock = LockService.getScriptLock();

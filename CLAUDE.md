@@ -136,6 +136,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Every decision is written to the auto-created sheet
   **Mismatch Resolution Log**, which hides resolved cases. Not yet tested
   in Apps Script.
+  Fixed 19-12-2026 after live use: receipt dates show the full year
+  (dd-Mon-yyyy); voiding a payment that was **split across heads** (Journal
+  Source IDs `PI-…-S01`, `-S02` from PaymentAllocationReview) now reverses
+  each part's Journal entry instead of stopping with "Journal entry was not
+  found" (shared `epfVoidVerifiedPaymentRecord`, so Cash & Bank Remove
+  benefits too). A duplicate with no Journal row at all may be voided only
+  from the Duplicate Review (`EPF_VOID_ALLOW_MISSING_JOURNAL_`).
 - 19-12-2026: **Member Portfolio** added (`SOCIETY-APP/MemberPortfolio.js`,
   `MemberPortfolioUI.html`). Members: My Profile → My Portfolio. Admins:
   Member Records → Member Portfolio (search by Member ID or name). Shows

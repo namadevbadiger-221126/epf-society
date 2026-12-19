@@ -65,7 +65,9 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
   const name = String(epfReadCell_(member, 'Full Name') || epfReadCell_(member, 'Member Name') || epfReadCell_(member, 'Name') || '').trim();
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const from = epfPortfolioDate_(fromValue);
+  let from = epfPortfolioDate_(fromValue);
+  // Members see entries from 01-04-2026; administrators see everything.
+  if (!isAdmin && (!from || from < EPF_PORTFOLIO_TALLY_START_)) from = EPF_PORTFOLIO_TALLY_START_;
   const to = epfPortfolioDate_(toValue) || today;
   if (from && from > to) throw new Error('The From date cannot be after the To date.');
 
@@ -126,7 +128,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
 
   // Earlier loan advances, for "loans availed since joining" only.
   const earlierAdvances = [];
-  const archive = epfTallyBridgeRowsOptional_('Portal Historical Loan Archive');
+  const archive = isAdmin ? epfTallyBridgeRowsOptional_('Portal Historical Loan Archive') : { records: [] };
   archive.records.forEach(function (row) {
     const ledger = String(row['Ledger Name'] || row['Tally Ledger Name'] || '').trim(), key = epfNormalize_(ledger);
     if (!epfTallyBridgeMemberMatches_(row, id) && !(key && ledgerIndex.loanLedgerKeys[key])) return;

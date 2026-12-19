@@ -263,6 +263,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   refused in the browser and on the server. Each opening is written to the
   Audit Log. What a member is still typing is not visible; saved entries
   show on Refresh. New member read functions must be added to the list.
+- 19-12-2026: **members see history only from 01-04-2026**; the
+  administrator's own screens are not limited. Member-side: My Portfolio
+  (From is at least 01-04-2026, no pre-April loan archive), Tally history
+  (`epfGetMemberTallyHistory`: From at least 01-04-2026, no archive), Shares
+  Details (`getMyShares`: share transactions, Tally rows and receipts dated
+  before 01-04-2026 are left out; the 01-04-2026 opening still shows).
+  Helper `epfMemberHistoryVisible_` / `EPF_MEMBER_HISTORY_FROM_` in
+  `PortalIntegration.js`. View Member Portal mirrors the member, so it shows
+  the same limit; the admin's Member Portfolio and register show everything.
 - 19-12-2026: **Cash & Bank Book** added (`SOCIETY-APP/CashBankBook.js`,
   `CashBankBookUI.html`; Administrator → Finance and Registers → Cash & Bank
   Book). Three tabs:

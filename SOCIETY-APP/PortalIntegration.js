@@ -2125,18 +2125,38 @@ function epfAdminGetTallyHistory(token, filters) {
   };
 }
 
+// Members see their history only from 01-04-2026 (owner's decision,
+// 19-12-2026); administrators' own screens keep the full history.
+const EPF_MEMBER_HISTORY_FROM_ = new Date(2026, 3, 1);
+function epfMemberHistoryDate_(value) {
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+  const text = String(value == null ? '' : value).trim();
+  const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  let m = text.match(/^(\d{1,2})[-\/ ]([A-Za-z]{3})[a-z]*[-\/ ](\d{4})/);
+  if (m && months[m[2].toLowerCase()] != null) return new Date(Number(m[3]), months[m[2].toLowerCase()], Number(m[1]));
+  m = text.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return epfTallyHistoryDate_(text);
+}
+function epfMemberHistoryVisible_(value) {
+  const d = epfMemberHistoryDate_(value);
+  return !d || d >= EPF_MEMBER_HISTORY_FROM_;
+}
+
 function epfGetMemberTallyHistory(token, filters) {
   const session = epfRequireMember_(token);
   const normalized = epfTallyHistoryFilters_(filters);
+  if (!normalized.from || normalized.from < EPF_MEMBER_HISTORY_FROM_) normalized.from = EPF_MEMBER_HISTORY_FROM_;
   normalized.memberId = session.memberId;
   normalized.includeAllForMember = true;
   normalized.includeRelatedLoanVouchers = true;
   const opening = epfTallyBridgeRows_('Portal Opening Import');
   const vouchers = epfTallyBridgeRows_('Portal Voucher Import');
-  const historicalArchive = epfTallyBridgeRowsOptional_('Portal Historical Loan Archive');
+  // Loans before 01-04-2026 are part of the opening balance; members do not see the older archive.
+  const historicalArchive = { sheet: null, headers: [], records: [], missing: true };
   const memberLedgerIndex = epfTallyMemberLedgerIndex_(session.memberId, opening.records, vouchers.records);
   const rows = epfTallyHistoryRowsForAdmin_(normalized, { opening: opening, vouchers: vouchers, historicalArchive: historicalArchive, memberLedgerIndex: memberLedgerIndex }).filter(function (row) {
-    return !row['Member ID'] || epfNormalize_(row['Member ID']) === epfNormalize_(session.memberId);
+    return (!row['Member ID'] || epfNormalize_(row['Member ID']) === epfNormalize_(session.memberId)) && epfMemberHistoryVisible_(row['Date']);
   });
   const memberLoanSummary = epfTallyMemberLoanSummary_(session.memberId, opening.records, vouchers.records, historicalArchive.records, memberLedgerIndex);
   memberLoanSummary.historicalArchiveAvailable = !historicalArchive.missing;

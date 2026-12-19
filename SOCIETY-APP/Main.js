@@ -1046,6 +1046,7 @@ function getMyShares(token) {
   try {
     transactions = epfMemberRowsById_(APP_CONFIG.SHEETS.SHARE_TRANSACTIONS, session.memberId)
       .filter(row => { const status = epfNormalize_(epfReadCell_(row, 'Verification Status')); return !status || ['verified', 'approved', 'posted'].indexOf(status) >= 0; })
+      .filter(row => typeof epfMemberHistoryVisible_ !== 'function' || epfMemberHistoryVisible_(epfReadCell_(row, 'Transaction Date')))
       .map(row => {
         const transaction = {};
         Object.keys(row).forEach(header => { if (header !== '_rowNumber') transaction[header] = epfToClientValue_(row[header]); });
@@ -1067,7 +1068,8 @@ function getMyShares(token) {
   let tallyHistory = [];
   try {
     tallyHistory = typeof epfTallyHistoryRowsForAdmin_ === 'function'
-      ? epfTallyHistoryRowsForAdmin_({ memberId: session.memberId }).filter(function (row) {
+      ? epfTallyHistoryRowsForAdmin_({ memberId: session.memberId, from: EPF_MEMBER_HISTORY_FROM_ }, { historicalArchive: { records: [], missing: true } }).filter(function (row) {
+          if (!epfMemberHistoryVisible_(row['Date'])) return false;
           const text = [row['Portal Account Head'], row['Group Name'], row['Ledger Group'], row['Tally Group'], row['Ledger Name'], row['Tally Ledger Name'], row['Member Ledger Role'], row['Receipt / Payment Category']].join(' ');
           return /share|capital|equity/i.test(text) && !/loan|advance/i.test(text);
         })
@@ -1076,7 +1078,9 @@ function getMyShares(token) {
   let receiptHistory = [];
   try {
     receiptHistory = typeof epfMemberReceiptHistory_ === 'function'
-      ? epfMemberReceiptHistory_(session.memberId, ['Membership Fee', 'Share Contribution', 'Share Fee'])
+      ? epfMemberReceiptHistory_(session.memberId, ['Membership Fee', 'Share Contribution', 'Share Fee']).filter(function (r) {
+          return typeof epfMemberHistoryVisible_ !== 'function' || epfMemberHistoryVisible_(r['Receipt Date'] || r['Transaction Date'] || r['Payment Date'] || r['Date']);
+        })
       : [];
   } catch (ignore) {}
   const receiptsByNumber = {};

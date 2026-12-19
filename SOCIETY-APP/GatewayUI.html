@@ -474,22 +474,25 @@
   const BUSY = /^(Loading|Checking|Uploading|Recording|Saving|Sending|Preparing|Reading|Submitting|Processing|Verifying|Generating|Calculating|Applying|Posting)\b[^]*?(…|\.\.\.)$/i;
   let busyBar = null;
   function showBusy() {
-    let text = '';
+    let text = '', where = null;
     const nodes = document.querySelectorAll('#app-content p, #app-content .inline-message, #app-content [role="status"], #app-content small, #memberTiles p');
     for (let i = 0; i < nodes.length && !text; i++) {
       const n = nodes[i];
       if (n.closest('aside') || !n.offsetParent) continue;
       const t = (n.textContent || '').trim();
-      if (t.length < 160 && BUSY.test(t)) text = t;
+      if (t.length < 160 && BUSY.test(t)) { text = t; where = n; }
     }
     if (!busyBar) {
       busyBar = document.createElement('div');
       busyBar.id = 'epfBusy'; busyBar.hidden = true; busyBar.setAttribute('role', 'status'); busyBar.setAttribute('aria-live', 'polite');
       busyBar.innerHTML = '<i class="epf-busy-ring" aria-hidden="true"></i><span></span>';
+      busyBar.title = 'Show where it is loading';
+      busyBar.addEventListener('click', function () { if (busyBar.target && busyBar.target.isConnected) busyBar.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
       document.body.appendChild(busyBar);
     }
     const on = Boolean(text) && !root.classList.contains('gw-login');
     root.classList.toggle('epf-busy', on);
+    busyBar.target = where;
     if (on) busyBar.querySelector('span').textContent = 'Please wait · ' + text;
     busyBar.hidden = !on;
   }

@@ -6592,6 +6592,22 @@
     };
     new MutationObserver(updateLoadingSeal).observe(appContent, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
     updateLoadingSeal();
+    // Cursor follows the page (20-12-2026): when a page's content is replaced
+    // (it starts with its heading), bring that heading into view and put the
+    // keyboard focus on it, so the admin sees where it is loading.
+    new MutationObserver(function (records) {
+      const added = records.some(function (r) { return Array.prototype.some.call(r.addedNodes, function (n) { return n.nodeType === 1 && n.tagName === 'H2'; }); });
+      if (!added) return;
+      const heading = appContent.querySelector(':scope > h2');
+      if (!heading || !heading.offsetParent) return;
+      heading.setAttribute('tabindex', '-1');
+      const box = heading.getBoundingClientRect();
+      if (box.top < 0 || box.top > window.innerHeight * 0.6) heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const active = document.activeElement;
+      if (!active || active === document.body || !appContent.contains(active) || !active.isConnected) {
+        try { heading.focus({ preventScroll: true }); } catch (ignore) { heading.focus(); }
+      }
+    }).observe(appContent, { childList: true });
   })();
 /* V60 parity: loadHomeAnnouncements_ */
   function loadHomeAnnouncements_() {

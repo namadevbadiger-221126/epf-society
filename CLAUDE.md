@@ -93,6 +93,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     line is on the page, a black **"Please wait · …" bar** stays at the
     bottom of the screen and the pointer shows busy (`showBusy` in
     `GatewayUI.html`, `#epfBusy` styles in `ModernTheme.html`).
+  - **Cursor follows the page** (same date): when a page's content is
+    replaced, its heading is brought into view and gets the keyboard focus
+    (observer in `Scripts.html`); clicking the "Please wait" bar scrolls to
+    the loading line; Cash & Bank "Record…" forms scroll into view with the
+    first box focused, and its result message is scrolled into view; a clear
+    gold focus ring shows the keyboard position in both modes.
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

@@ -50,6 +50,7 @@ function cbLoad_(message) {
     if (!r || !r.success) { note.className = 'inline-message is-error'; note.textContent = (r && r.message) || 'The book could not load.'; return; }
     cbData_ = r; note.className = 'inline-message' + (message ? ' success-note' : ''); note.textContent = message || '';
     cbRender_();
+    if (message) note.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }).withFailureHandler(function (e) { note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'The book could not load.'; })
     .epfAdminCashBankBook(adminSessionToken, document.getElementById('cb-from').value, document.getElementById('cb-to').value);
 }
@@ -278,7 +279,12 @@ function cbRenderBank_() {
     b.onclick = function () {
       const i = Number(b.getAttribute('data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
       holder.hidden = !holder.hidden;
-      if (!holder.hidden) cbPostForm_(holder.firstChild, rows[i]);
+      if (!holder.hidden) {
+        cbPostForm_(holder.firstChild, rows[i]);
+        holder.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        const first = holder.querySelector('select, input');
+        if (first) first.focus({ preventScroll: true });
+      }
     };
   });
 }

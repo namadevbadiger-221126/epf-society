@@ -111,6 +111,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - 19-12-2026: a mapping review workbook (Member Mapping, Unmapped Tally
   Ledgers, Society Ledgers, Duplicate Checks, Import Batches) was prepared
   from the Tally bridge and Master Database files and given to the owner.
-  Waiting for the owner's decisions before any data is cleaned. The data files
-  stay out of GitHub.
+  The data files stay out of GitHub.
+- 19-12-2026: owner approved the fixes. A Master Database corrections list
+  (portal void of duplicate PI-20261217-D676102A, 6 cell edits, 3 new rows,
+  18 repeated import batches to clear) was given to the owner to apply.
+  Closed-member rows, FIXD column and "Not a member" status wait for the
+  portal code update.
 - Optional: a GitHub Action that runs `clasp push` on every push to `main`.

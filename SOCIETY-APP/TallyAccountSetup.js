@@ -268,3 +268,13 @@ function epfAdminApplyTallyAccountSetup(token, memberIds) {
     } finally { lock.releaseLock(); }
   } catch (error) { return { success: false, message: error.message || 'The Tally setup could not be applied.' }; }
 }
+
+// One row in "PLAN Loan History" for a loan paid out from the portal.
+function epfRecordPlanHistory_(memberId, planNumber, applicationId, date, amount, adminId, reference) {
+  const sheet = epfFindSheet_(EPF_PLAN_HISTORY_SHEET_) || epfGetSpreadsheet_().insertSheet(EPF_PLAN_HISTORY_SHEET_);
+  if (sheet.getLastRow() < 1) { sheet.getRange(1, 1, 1, EPF_PLAN_HISTORY_HEADERS_.length).setValues([EPF_PLAN_HISTORY_HEADERS_]).setFontWeight('bold'); sheet.setFrozenRows(1); }
+  const member = epfGetMemberRecord_(memberId) || {};
+  const key = memberId + '|' + applicationId + '|' + Number(amount || 0).toFixed(2) + '|' + (date instanceof Date ? date.getTime() : String(date));
+  if (sheet.getLastRow() > 1 && sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().some(function (v) { return String(v[0]) === key; })) return;
+  sheet.appendRow([key, memberId, String(epfReadCell_(member, 'Full Name') || ''), planNumber, applicationId, 'Loan paid out', date, amount, 'Portal disbursement', reference || '', '', 'Portal', new Date(), adminId || '']);
+}

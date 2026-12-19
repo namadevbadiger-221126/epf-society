@@ -8032,11 +8032,26 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       const sanctionedEmi = Number(epfReadCell_(application, 'Sanctioned EMI Amount')) || 0;
       const emi = festivalAdvance ? 24000 : (sanctionedEmi > 0 ? sanctionedEmi : epfRoundedLoanEmi_((existingLoan ? Number(epfReadCell_(existingLoan, 'Outstanding Principal'))||0 : (consolidationPlan ? consolidationPlan.principal : 0)) + (secondSpell ? remainingBeforeSpell : cashSanction), rate, months));
       let loanAccountId = epfNewId_('LA');
+      // PLAN is the member's one loan account (decided 19-12-2026): a new regular
+      // loan is added to the member's PLAN row instead of opening a new account.
+      // The LA-/application number stays only as the application ID.
+      let planTopUp = false;
+      if (!festivalAdvance && !existingLoan) {
+        let planNumber = '';
+        try { planNumber = epfMemberAccountNumbers_(memberId).plan || ''; } catch (ignorePlan) {}
+        const planRow = planNumber ? epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function (row) { return epfLoanAccountIdMatches_(epfReadCell_(row, 'Loan Account ID'), planNumber); }) : null;
+        if (planNumber && !planRow) loanAccountId = planNumber;
+        else if (planRow && epfMemberIdMatches_(epfReadCell_(planRow, 'Member ID'), memberId) && !epfIsFestivalLoan_(planRow)) {
+          // An open PLAN row must be one of the balances consolidated into this loan; a closed one is reopened.
+          const inPlan = consolidationPlan && consolidationPlan.sources.some(function (src) { return epfLoanAccountIdMatches_(src.accountId, planNumber); });
+          if (inPlan || !epfLoanIsOpen_(planRow)) { loanAccountId = planNumber; planTopUp = true; }
+        }
+      }
       const firstEmiDate = festivalAdvance ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfNextEmiDate_(disbursementDate);
       epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Application ID', 'Member ID', 'Loan Type', 'Loan Amount Sanctioned', 'Loan Amount Disbursed', 'Disbursement Spell', 'First Disbursement Date', 'Last Disbursement Date', 'Second Spell Eligible Date', 'Annual Interest Rate', 'Repayment Period (Months)', 'EMI Amount', 'Loan Status', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Refreshed Terms Notice Required', 'Sanction Date', 'Disbursement Date', 'First EMI Date', 'Bank Name', 'Bank Account Number', 'IFSC Code', 'Cheque / Transfer Reference', 'Disbursement Fund Account', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date']);
       epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Principal Amount', 'Interest Amount', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks', 'Accounting Status', 'Accounting Reference', 'Disbursement Fund Account']);
       epfEnsureLoanAccountLedger_();
-      const generatedLoanRecord = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.find(function (row) { return String(epfReadCell_(row, 'Loan Account ID')).trim() === loanAccountId; });
+      const generatedLoanRecord = planTopUp ? null : epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.find(function (row) { return String(epfReadCell_(row, 'Loan Account ID')).trim() === loanAccountId; });
       if (generatedLoanRecord) throw new Error('Generated loan account ID collision. Retry once.');
       lock.waitLock(15000);
       try {
@@ -8118,6 +8133,45 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Cheque / Transfer Reference': transferReference, 'Disbursement Fund Account': fundAccount
         });
         loanAccountId = String(epfReadCell_(existingLoan, 'Loan Account ID') || loanAccountId).trim();
+      } else if (planTopUp) {
+        const planTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Previous Application IDs', 'PLAN Number', 'Opening Balance Date', 'Opening Principal', 'Opening Interest', 'Opening Penalty', 'Opening Balance Source', 'Legacy Interest Through Date', 'Legacy Interest Balance at Opening', 'Sanction Number', 'Closure Date', 'Loan Closure Date']);
+        const planRow = planTable.records.find(function (row) { return epfLoanAccountIdMatches_(epfReadCell_(row, 'Loan Account ID'), loanAccountId); });
+        if (!planRow) throw new Error('The PLAN loan account ' + loanAccountId + ' was not found. Reload and retry.');
+        // Move any other open balances into PLAN first, while the PLAN row still matches the reviewed balances.
+        if (consolidationPlan && consolidationPlan.sources.length) {
+          const transferPlan = Object.assign({}, consolidationPlan, { sources: consolidationPlan.sources.filter(function (src) { return !epfLoanAccountIdMatches_(src.accountId, loanAccountId); }) });
+          lock.waitLock(15000);
+          try { if (transferPlan.sources.length || transferPlan.memberSnapshotUsed) epfTransferLoanBalances_(transferPlan, loanAccountId, admin.userId, disbursementDate); }
+          finally { lock.releaseLock(); }
+        }
+        const previousApps = [String(epfReadCell_(planRow, 'Previous Application IDs') || '').trim(), String(epfReadCell_(planRow, 'Application ID') || '').trim()].filter(Boolean).join(', ');
+        const dayBefore = new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() - 1);
+        epfSetRecordFields_(planTable, planRow, {
+          'Application ID': applicationId, 'Previous Application IDs': previousApps, 'PLAN Number': loanAccountId,
+          'Loan Type': epfReadCell_(application, 'Loan Type'),
+          'Loan Amount Sanctioned': sanctionedAmount, 'Loan Amount Disbursed': amount, 'Disbursement Spell': disbursementSpell,
+          'First Disbursement Date': firstSpellDate, 'Last Disbursement Date': disbursementDate,
+          'Second Spell Eligible Date': (cashSanction > amount) ? epfAddLoanDays_(disbursementDate, EPF_SECOND_SPELL_WAIT_DAYS_) : '',
+          'Annual Interest Rate': rate, 'Repayment Period (Months)': months, 'EMI Amount': emi, 'Loan Status': 'ACTIVE',
+          'Closure Date': '', 'Loan Closure Date': '',
+          'Outstanding Principal': cumulativePrincipal, 'Outstanding Interest': cumulativeInterest, 'Outstanding Penalty': cumulativePenalty,
+          'Outstanding As Of Date': disbursementDate,
+          // The balance carried in is fixed at this date, so earlier (Tally) interest is not charged again.
+          'Opening Balance Date': disbursementDate, 'Opening Principal': cumulativePrincipal, 'Opening Interest': cumulativeInterest,
+          'Opening Penalty': cumulativePenalty, 'Opening Balance Source': 'PLAN balance at disbursement of ' + applicationId,
+          'Legacy Interest Through Date': dayBefore, 'Legacy Interest Balance at Opening': '',
+          'Refreshed Terms Notice Required': consolidationPlan && consolidationPlan.total > 0 ? 'YES' : '',
+          'Consolidated Sanction Exposure': consolidatedSanctionExposure,
+          'Existing Balance Consolidated at First Disbursement': balanceTransferredAtFirstDisbursement,
+          'Consolidated Principal at Latest Disbursement': cumulativePrincipal,
+          'Consolidated Interest at Latest Disbursement': cumulativeInterest,
+          'Consolidated Penalty at Latest Disbursement': cumulativePenalty,
+          'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
+          'Consolidated Balance As Of Date': disbursementDate,
+          'Sanction Date': epfReadCell_(application, 'Sanction Date'), 'Disbursement Date': disbursementDate,
+          'First EMI Date': firstEmiDate, 'Bank Name': bankName, 'Bank Account Number': bankAccount,
+          'IFSC Code': ifsc, 'Cheque / Transfer Reference': transferReference, 'Sanction Number': epfReadCell_(application, 'Sanction Number'), 'Disbursement Fund Account': fundAccount
+        });
       } else {
         epfAppendRecord_(EPF_PORTAL_SHEETS.LOANS, {
           'Loan Account ID': loanAccountId, 'Application ID': applicationId, 'Member ID': memberId, 'Loan Type': epfReadCell_(application, 'Loan Type'),
@@ -8146,7 +8200,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           if (planNumbers.plan) epfLinkLoanRowsToPlan_(planMap);
         } catch (ignorePlanLinkError) {}
       }
-      if (consolidationPlan && consolidationPlan.sources.length) {
+      if (!planTopUp && consolidationPlan && consolidationPlan.sources.length) {
         lock.waitLock(15000);
         try { epfTransferLoanBalances_(consolidationPlan, loanAccountId, admin.userId, disbursementDate); }
         finally { lock.releaseLock(); }
@@ -8188,6 +8242,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           ? 'Loan proceeds paid in cash to member against signed cash voucher ' + transferReference
           : 'Loan proceeds disbursed to the member’s registered bank account.'
       }, false);
+      if (!festivalAdvance) { try { epfRecordPlanHistory_(memberId, loanAccountId, applicationId, disbursementDate, amount, admin.userId, transferReference); } catch (ignoreHistory) {} }
       let loanDocs = null;
       let documentNotice = '';
       try { loanDocs = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {

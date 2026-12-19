@@ -137,8 +137,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   19-12-2026: 40 to open, 4 already linked, 30 repaid, 2 overpaid, 7 Tally
   IDs not in Members, 6 loan ledgers without Member ID. Older portal loan
   rows keep their `LA-…` Loan Account IDs.
-- Next: new loans paid out from the portal should add to the same PLAN row
-  (today a sanction still makes its own row).
+- 19-12-2026: **new portal loans join PLAN** (`epfDisburseLoan` in
+  `PortalIntegration.js`). A regular (non-Festival) loan's first spell:
+  if the member has no PLAN row, the new Loans row gets Loan Account ID =
+  PLAN number; if the PLAN row exists and is closed, or open and one of the
+  same-type balances being consolidated, it is **topped up** (other open
+  same-type rows are moved into it first by `epfTransferLoanBalances_`;
+  then Application ID = the new application, old ones kept in `Previous
+  Application IDs`, balances/terms/EMI from the sanction, Opening Balance
+  Date = disbursement date so older interest is not charged again). If the
+  open PLAN row is a different loan type, the old behaviour (new LA- row)
+  stays. Second spells still use the row found by Application ID. Each
+  portal payout is also written to **PLAN Loan History**. Festival loans
+  are unchanged (their own row; FLAN number shown). Not yet tested in Apps
+  Script.
 
 ## Portal is the record; Tally only receives (decided 19-12-2026)
 

@@ -77,6 +77,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   administrators only. They get a **self-generated Member ID** `CLM-0001`,
   `CLM-0002`, … (never reused), with `SPAN-CLM0001` / `PLAN-CLM0001`.
   Active members keep `CS` + 10-digit mobile.
+- **Every member gets a FIXD account** (`FIXD-<id>`), even with a zero
+  balance, alongside SPAN and PLAN.
+- Portal users who are not Society members (ADMIN-2 Vishwas Badiger, the
+  Recovery Officer, the Software Professional) are marked **Not a member**:
+  no SPAN/PLAN/FIXD; their logins stay in Users & Access.
+- Mismatch rules found 19-12-2026: portal `Opening Share Balance` is a count
+  of Rs 100 shares; a Tally loan ledger with a CREDIT balance means the member
+  overpaid and must not show as dues; an opening with an open Loans row and
+  a blank "Regular Loan Snapshot Transferred To" is counted twice.
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

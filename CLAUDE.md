@@ -301,7 +301,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   learned Tally payees, and suggests a split (loan, shares + share fee,
   processing fee) from the member's Tally receipt history. New posting kinds:
   MEMBER_LEDGER, LOAN_PAID, OWN_ACCOUNT, and BANK_BULK (25 rows per call).
-  The Cash & Bank screen does not yet show the suggestions or a bulk button.
+  The PNB Statement tab shows each line's suggestion (confidence High /
+  Medium / Low, member, reason) with "Record as suggested", a "Suggested"
+  filter, tick boxes (High ticked by default) and **Record ticked
+  suggestions** (sent 25 at a time; the server re-works each suggestion and
+  lists any line not recorded with the reason). OWN_ACCOUNT (FD/KCC) is
+  one line at a time. "Something else…" opens the category form, now with
+  Tally-style member payment (loan/shares/fee split), Tally-style loan paid
+  and FD/KCC transfer, prefilled from the suggestion. Not yet tested in
+  Apps Script.
 - 19-12-2026: **Loan application fixes** (taken from another session's log,
   no style changes): only member-facing eligibility rows; share top-up prompt
   when the request is over the limit; Special Loan option only when more

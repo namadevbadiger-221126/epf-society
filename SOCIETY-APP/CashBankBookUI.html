@@ -176,9 +176,11 @@ function cbDepositForm_(holder) {
 function cbRenderBank_() {
   const r = cbData_, body = document.getElementById('cb-body');
   const rows = r.statement;
-  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
+  const sugCount = rows.filter(cbHasSuggestion_).length;
+  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['SUG', 'Suggested (' + sugCount + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
   const shown = rows.filter(function (s) {
     if (cbFilter_ === 'TODO') return s.status === 'PENDING';
+    if (cbFilter_ === 'SUG') return cbHasSuggestion_(s);
     if (cbFilter_ === 'MATCH') return s.status === 'PENDING' && s.match;
     if (cbFilter_ === 'MISSING') return s.status === 'PENDING' && !s.match;
     if (cbFilter_ === 'DONE') return s.status !== 'PENDING';
@@ -195,6 +197,11 @@ function cbRenderBank_() {
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
   if (matchable.length) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
+  const bulkable = shown.filter(cbBulkable_);
+  if (bulkable.length) html += '<p><button type="button" class="action-button" id="cb-bulk">Record ticked suggestions</button> ' +
+    '<button type="button" class="secondary-action-button" id="cb-bulk-all">Tick all ' + bulkable.length + ' suggestion(s)</button> ' +
+    '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
+    '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += shown.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>' +
     shown.map(function (s) {
       const i = rows.indexOf(s);
@@ -203,8 +210,10 @@ function cbRenderBank_() {
       else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
         escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
         ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not this — record</button>';
-      else status = '<span class="cb-tag bad">Not in portal</span> <button type="button" class="secondary-action-button" data-post="' + i + '">Record…</button>';
-      return '<tr><td>' + (s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">' : '') + '</td><td class="date">' + escapeHtml(s.date) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
+      else status = '<span class="cb-tag bad">Not in portal</span>' + cbSuggestionHtml_(s, i) + ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>';
+      const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
+        : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
+      return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
         '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
         '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="cb-note">No statement lines here.</p>';
@@ -223,6 +232,27 @@ function cbRenderBank_() {
     if (!ids.length) return;
     if (window.confirm('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) cbAction_({ action: 'MATCH_CONFIRM', bankRowIds: ids }, null, all);
   };
+  const bulk = document.getElementById('cb-bulk');
+  if (bulk) {
+    const setAll = function (on) { body.querySelectorAll('[data-sug]').forEach(function (t) { t.checked = on; }); };
+    document.getElementById('cb-bulk-all').onclick = function () { setAll(true); };
+    document.getElementById('cb-bulk-none').onclick = function () { setAll(false); };
+    bulk.onclick = function () {
+      const picked = Array.prototype.map.call(body.querySelectorAll('[data-sug]:checked'), function (t) { return rows[Number(t.getAttribute('data-sug'))]; });
+      if (!picked.length) { window.alert('Tick at least one line with a suggestion.'); return; }
+      const total = picked.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0);
+      if (!window.confirm('Record ' + picked.length + ' line(s), ' + cbMoney_(total) + ' in all, exactly as suggested? Each one posts to the books.')) return;
+      cbBulkRun_(picked.map(function (x) { return x.id; }), bulk);
+    };
+  }
+  body.querySelectorAll('[data-use]').forEach(function (b) {
+    b.onclick = function () {
+      const s = rows[Number(b.getAttribute('data-use'))], g = s.suggestion;
+      const input = cbSuggestionInput_(s, b.closest('td'));
+      if (!window.confirm('Record ' + cbMoney_(s.amount) + ' of ' + s.date + ' as: ' + g.text + (g.memberName ? ' (' + g.memberName + ')' : '') + '?')) return;
+      cbAction_(input, null, b);
+    };
+  });
   body.querySelectorAll('[data-post]').forEach(function (b) {
     b.onclick = function () {
       const i = Number(b.getAttribute('data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
@@ -230,6 +260,67 @@ function cbRenderBank_() {
       if (!holder.hidden) cbPostForm_(holder.firstChild, rows[i]);
     };
   });
+}
+
+/* ------------------------- Bank line suggestions ---------------------- */
+const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'LOAN_PAID', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST'];
+const CB_OWN_ACCOUNTS_ = ['PNB FD Account', 'KCC Bank Account'];
+
+function cbHasSuggestion_(s) { return !!(s && s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind); }
+function cbBulkable_(s) { return cbHasSuggestion_(s) && CB_BULK_KINDS_.indexOf(s.suggestion.kind) >= 0; }
+
+function cbSuggestionHtml_(s, i) {
+  const g = s.suggestion;
+  if (!g) return '';
+  const level = { high: ['ok', 'High'], medium: ['warn', 'Medium'], low: ['bad', 'Low'] }[g.confidence] || ['', 'None'];
+  if (!g.kind) {
+    return '<br><small><strong>' + escapeHtml(g.text || 'No suggestion') + '</strong>' + (g.memberName ? ': ' + escapeHtml(g.memberName + ' · ' + g.memberId) : '') +
+      (g.payer ? ' · narration name "' + escapeHtml(g.payer) + '"' : '') + (g.reason ? '<br>' + escapeHtml(g.reason) : '') + '</small>';
+  }
+  return '<div style="margin-top:4px"><span class="cb-tag ' + level[0] + '">Suggested · ' + level[1] + '</span> <strong>' + escapeHtml(g.text) + '</strong>' +
+    (g.memberName ? '<br>' + escapeHtml(g.memberName + ' · ' + g.memberId) : '') +
+    (g.reason ? '<br><small>Why: ' + escapeHtml(g.reason) + '</small>' : '') +
+    (g.kind === 'OWN_ACCOUNT' ? '<br><label class="portal-field"><span>Other Society account</span><select data-own>' + CB_OWN_ACCOUNTS_.map(function (a) { return '<option' + (a === g.account ? ' selected' : '') + '>' + escapeHtml(a) + '</option>'; }).join('') + '</select></label>' : '') +
+    '<br><button type="button" class="secondary-action-button" data-use="' + i + '">Record as suggested</button></div>';
+}
+
+// The single-line request for a suggestion (same fields the server's bulk
+// recording uses).
+function cbSuggestionInput_(s, cell) {
+  const g = s.suggestion, input = { action: 'BANK_POST', bankRowId: s.id, kind: g.kind, note: 'Recorded as suggested' + (g.reason ? ': ' + g.reason : '') };
+  input.note = input.note.slice(0, 300);
+  if (g.kind === 'MEMBER_LEDGER') { input.memberId = g.memberId; input.parts = g.parts; }
+  else if (g.kind === 'MEMBER_RECEIPT') { input.memberId = g.memberId; input.primary = g.primary; input.secondary = g.secondary; }
+  else if (g.kind === 'LOAN_PAID') input.memberId = g.memberId;
+  else if (g.kind === 'EXPENSE') input.expenseHead = g.expenseHead;
+  else if (g.kind === 'OWN_ACCOUNT') { const sel = cell && cell.querySelector('[data-own]'); input.account = sel ? sel.value : g.account; }
+  return input;
+}
+
+// Sends the ticked lines 25 at a time and reloads with one summary.
+function cbBulkRun_(ids, button) {
+  const note = document.getElementById('cb-message');
+  const done = [], failed = [];
+  button.disabled = true;
+  const next = function (start) {
+    if (start >= ids.length) {
+      button.disabled = false;
+      const msg = done.length + ' line(s) recorded.' + (failed.length ? ' ' + failed.length + ' not recorded: ' + failed.map(function (f) { return f.id + ' (' + f.message + ')'; }).join('; ') : '');
+      cbLoad_(msg);
+      return;
+    }
+    const batch = ids.slice(start, start + 25);
+    note.className = 'inline-message'; note.textContent = 'Recording lines ' + (start + 1) + '–' + (start + batch.length) + ' of ' + ids.length + '…';
+    google.script.run.withSuccessHandler(function (r) {
+      (r && r.done || []).forEach(function (d) { done.push(d); });
+      (r && r.failed || []).forEach(function (f) { failed.push(f); });
+      next(start + 25);
+    }).withFailureHandler(function (e) {
+      batch.forEach(function (id) { failed.push({ id: id, message: (e && e.message) || 'not sent' }); });
+      next(start + 25);
+    }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_BULK', bankRowIds: batch });
+  };
+  next(0);
 }
 
 function cbWireUpload_(form) {
@@ -265,8 +356,8 @@ function cbWireUpload_(form) {
 function cbPostForm_(cell, s) {
   const credit = s.direction === 'CREDIT';
   const kinds = credit
-    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
-    : [['EXPENSE', 'Expenditure'], ['LOAN_DISBURSEMENT', 'Loan disbursement to a member'], ['CASH_WITHDRAWAL', 'Cash withdrawn to cash in hand'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']];
+    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
+    : [['EXPENSE', 'Expenditure'], ['LOAN_DISBURSEMENT', 'Loan disbursement to a member (portal application)'], ['LOAN_PAID', 'Loan paid to a member, Tally-style (into PLAN, no portal application)'], ['OWN_ACCOUNT', 'Moved to another Society account (FD / KCC)'], ['CASH_WITHDRAWAL', 'Cash withdrawn to cash in hand'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']];
   const memberOptions = cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('');
   cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (credit ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
     '<label class="portal-field cb-wide"><span>What is this?</span><select name="kind">' + kinds.map(function (k) { return '<option value="' + k[0] + '">' + escapeHtml(k[1]) + '</option>'; }).join('') + '</select></label>' +
@@ -303,6 +394,24 @@ function cbPostForm_(cell, s) {
           .withFailureHandler(function (e) { preview.textContent = (e && e.message) || 'Member not found.'; })
           .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);
       };
+    } else if (kind === 'MEMBER_LEDGER' || kind === 'LOAN_PAID') {
+      const parts = {};
+      (g && g.kind === kind && g.parts || []).forEach(function (x) { parts[x.purpose] = x.amount; });
+      const memberValue = g && g.memberId ? g.memberId : '';
+      part.innerHTML = '<div class="cb-form" style="border:0;padding:0;margin:0"><label class="portal-field"><span>Member</span><input name="member" list="cb-members2" autocomplete="off" required placeholder="Name or CS…" value="' + escapeHtml(memberValue) + '"><datalist id="cb-members2">' + memberOptions + '</datalist></label>' +
+        (kind === 'MEMBER_LEDGER'
+          ? '<label class="portal-field"><span>Loan (₹, to PLAN)</span><input type="number" name="pl" min="0" step="0.01" value="' + (parts.LOAN || '') + '"></label>' +
+            '<label class="portal-field"><span>Shares (₹105 each, groups of 5)</span><input type="number" name="ps" min="0" step="0.01" value="' + (parts.SHARES || '') + '"></label>' +
+            '<label class="portal-field"><span>Processing fee (₹)</span><input type="number" name="pf" min="0" step="0.01" value="' + (parts.PROCFEE || '') + '"></label>' +
+            '<p class="cb-note cb-wide">The three amounts must add up to ' + cbMoney_(s.amount) + '. The loan part is credited to the member\'s PLAN account as in Tally; interest is charged separately. If the loan is kept in the portal with EMIs, choose "Member payment" instead.</p>'
+          : '<p class="cb-note cb-wide">Posts Dr the member\'s PLAN loan account, Cr Punjab National Bank (Tally "Pay Advance"). Use "Loan disbursement (portal application)" instead when the loan was sanctioned in the portal.</p>') + '</div>';
+      const memberInput = part.querySelector('[name="member"]');
+      memberInput.onchange = function () {
+        const opt = Array.prototype.find.call(part.querySelectorAll('#cb-members2 option'), function (o) { return o.value === memberInput.value || o.textContent === memberInput.value; });
+        if (opt) memberInput.value = opt.value;
+      };
+    } else if (kind === 'OWN_ACCOUNT') {
+      part.innerHTML = '<label class="portal-field"><span>Other Society account</span><select name="own">' + CB_OWN_ACCOUNTS_.map(function (a) { return '<option' + (g && a === g.account ? ' selected' : '') + '>' + escapeHtml(a) + '</option>'; }).join('') + '</select></label>';
     } else if (kind === 'EXPENSE') {
       part.innerHTML = '<label class="portal-field"><span>Expense head</span><select name="head">' + cbData_.expenseHeads.map(function (h) { return '<option>' + escapeHtml(h) + '</option>'; }).join('') + '</select></label>';
     } else if (kind === 'NEW_MEMBER') {
@@ -311,6 +420,8 @@ function cbPostForm_(cell, s) {
       part.innerHTML = '<p class="cb-note">Record the disbursement in Loans → Process Loan Applications with fund account Punjab National Bank. It then matches this line automatically.</p>';
     } else part.innerHTML = '';
   };
+  const g = s.suggestion;
+  if (g && kinds.some(function (k) { return k[0] === g.kind; })) form.kind.value = g.kind;
   form.kind.onchange = draw; draw();
   const buildInput = function (previewOnly) {
     const kind = form.kind.value, input = { action: 'BANK_POST', bankRowId: s.id, kind: kind, note: form.note.value, preview: previewOnly };
@@ -325,6 +436,16 @@ function cbPostForm_(cell, s) {
       if (p2) input.secondary = p2;
     }
     if (kind === 'EXPENSE') input.expenseHead = form.head.value;
+    if (kind === 'MEMBER_LEDGER' || kind === 'LOAN_PAID') {
+      input.memberId = part.querySelector('[name="member"]').value.trim();
+      if (!input.memberId) throw new Error('Choose the member.');
+    }
+    if (kind === 'MEMBER_LEDGER') {
+      input.parts = [['LOAN', 'pl'], ['SHARES', 'ps'], ['PROCFEE', 'pf']].map(function (k) { return { purpose: k[0], amount: Number(part.querySelector('[name="' + k[1] + '"]').value) || 0 }; }).filter(function (x) { return x.amount > 0; });
+      const sum = input.parts.reduce(function (t, x) { return t + x.amount; }, 0);
+      if (Math.abs(sum - s.amount) > 0.01) throw new Error('The parts add up to ' + cbMoney_(sum) + '; they must add up to ' + cbMoney_(s.amount) + '.');
+    }
+    if (kind === 'OWN_ACCOUNT') input.account = part.querySelector('[name="own"]').value;
     return input;
   };
   form.onsubmit = function (e) {

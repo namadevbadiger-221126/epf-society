@@ -137,6 +137,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Every decision goes to the sheet **Cash Bank Review Log**. "Bank" and
     "Punjab National Bank" in the Journal are both the PNB account. Not yet
     tested in Apps Script. Never commit the real bank statement.
+- 19-12-2026: **Bank line suggestions** (`SOCIETY-APP/CashBankSuggest.js`):
+  reads PNB narrations (UPI, IMPS, NEFT, RTGS, cash, charges, interest, own
+  account), finds the payer from member mobile, UPI ID, name and bank, and
+  learned Tally payees, and suggests a split (loan, shares + share fee,
+  processing fee) from the member's Tally receipt history. New posting kinds:
+  MEMBER_LEDGER, LOAN_PAID, OWN_ACCOUNT, and BANK_BULK (25 rows per call).
+  The Cash & Bank screen does not yet show the suggestions or a bulk button.
+- 19-12-2026: **Loan application fixes** (taken from another session's log,
+  no style changes): only member-facing eligibility rows; share top-up prompt
+  when the request is over the limit; Special Loan option only when more
+  shares cannot cover it; worked examples collapsed by loan status; "Refresh
+  latest Society data" button; rejected payment corrections can be closed by
+  the member; a new application needs the previous month's salary slip; an
+  INCOMPLETE_DETAILS application can be edited from Track Loan Application
+  (same row, `Member Edit History`). Nominee update: guardian fields only for
+  nominees under 18; nominee values that just repeat the record are ignored;
+  the administrator can accept nominee changes without the terms flag.
+- `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
+  owner runs `clasp push` from their own computer after `git pull`.
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

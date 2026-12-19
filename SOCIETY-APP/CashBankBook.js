@@ -414,6 +414,7 @@ function epfAdminCashBankAction(token, input) {
   if (action === 'BANK_POST') {
     const kind = String(req.kind || '').trim().toUpperCase();
     if (kind === 'MEMBER_LEDGER') return epfCbPostMemberLedger_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId), {});
+    if (kind === 'SPLIT_MEMBERS') return epfCbPostSplit_(token, admin, req);
     if (kind === 'LOAN_PAID') return epfCbPostLoanPaid_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
     if (kind === 'OWN_ACCOUNT') return epfCbPostOwnAccount_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
     return epfCbPostBankRow_(token, admin, req);
@@ -474,6 +475,30 @@ function epfCbConfirmMatches_(token, admin, req) {
 }
 
 // Posts a statement line that has no portal entry.
+// Records one member's share of a bank line through payment intimations
+// (verified at once), so loan EMIs, shares and fees follow the usual rules.
+function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label) {
+  const created = [];
+  plan.parts.forEach(function (part, index) {
+    const piId = epfNewId_('PI');
+    const payload = {
+      paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: part.amount, paymentMode: 'Bank transfer',
+      reference: ref, numberOfShares: part.numberOfShares || '', loanApplicationId: part.applicationId || '',
+      loanAccountId: part.loanRef || '', emiMonths: part.emiMonths || []
+    };
+    const result = epfSubmitPaymentIntimation_({ memberId: memberId }, payload, part.paymentType, {
+      intimationId: piId, memberNote: 'Recorded by the office from the Punjab National Bank statement line ' + bankRowId + (label ? ' (' + label + ')' : '') + (plan.parts.length > 1 ? ' (part ' + (index + 1) + ' of ' + plan.parts.length + ')' : '') + (note ? ' · ' + note : ''),
+      uploadReference: String(bankRowId), accountNumber: part.account || ''
+    });
+    if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
+    const id = result.recordId || piId;
+    const verifiedResult = epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION');
+    if (!verifiedResult || !verifiedResult.success) throw new Error('Payment ' + id + ' was recorded but not verified: ' + (verifiedResult && verifiedResult.message || 'unknown error') + ' Verify it in Payment Verification.');
+    created.push(id);
+  });
+  return created;
+}
+
 function epfCbPostBankRow_(token, admin, req) {
   const found = epfCbFindStatementRow_(admin, req.bankRowId);
   const row = found.row, tables = found.tables;
@@ -496,24 +521,7 @@ function epfCbPostBankRow_(token, admin, req) {
     if (plan.parts.some(function (p) { return p.purpose === 'OFFICE'; })) throw new Error('Choose a purpose for the whole amount.');
     if (plan.parts.some(function (p) { return (p.leftover || 0) > 0.5; })) throw new Error('Part of the loan amount is beyond whole EMIs. Choose "Part payment" for the loan, or split the amount.');
     if (req.preview) return { success: true, preview: true, parts: plan.parts.map(function (p) { return { amount: p.amount, text: p.text, paymentType: p.paymentType }; }) };
-    const created = [];
-    plan.parts.forEach(function (part, index) {
-      const piId = epfNewId_('PI');
-      const payload = {
-        paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: part.amount, paymentMode: 'Bank transfer',
-        reference: ref, numberOfShares: part.numberOfShares || '', loanApplicationId: part.applicationId || '',
-        loanAccountId: part.loanRef || '', emiMonths: part.emiMonths || []
-      };
-      const result = epfSubmitPaymentIntimation_({ memberId: memberId }, payload, part.paymentType, {
-        intimationId: piId, memberNote: 'Recorded by the office from the Punjab National Bank statement line ' + req.bankRowId + (plan.parts.length > 1 ? ' (part ' + (index + 1) + ' of ' + plan.parts.length + ')' : '') + (note ? ' · ' + note : ''),
-        uploadReference: String(req.bankRowId), accountNumber: part.account || ''
-      });
-      if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
-      const id = result.recordId || piId;
-      const verifiedResult = epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + req.bankRowId + ').', 'INTIMATION');
-      if (!verifiedResult || !verifiedResult.success) throw new Error('Payment ' + id + ' was recorded but not verified: ' + (verifiedResult && verifiedResult.message || 'unknown error') + ' Verify it in Payment Verification.');
-      created.push(id);
-    });
+    const created = epfCbPortalReceipt_(token, req.bankRowId, memberId, plan, iso, ref, note, '');
     epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', created.join(', '), plan.parts.map(function (p) { return p.text; }).join(' + '), { 'Member ID': memberId, 'Receipt / Payment': 'Receipt' });
     epfCbWriteLog_(admin.userId, { 'Action': 'BANK_MEMBER_RECEIPT', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberId, 'Note': note, 'Result Intimation IDs': created.join(', ') });
     return { success: true, message: 'Recorded and verified: ' + created.join(', ') + '.' };

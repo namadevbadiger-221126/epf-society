@@ -322,6 +322,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   archive"** button (action `NEW_ARCHIVE`, reason required, only when the old
   one really fails to open; old ID kept in the setting's Description and the
   Cash Bank Review Log). The Cash & Bank intro is now plain numbered steps.
+- 20-12-2026: **one bank line for several members** (owner's request):
+  Record… → "Paid for two or more members, or one member for several
+  purposes (split)" (`epfCbPostSplit_` in `CashBankSuggest.js`, kind
+  `SPLIT_MEMBERS`). One line per member and purpose; each line's For list
+  offers that member's loans (EMI / part payment), shares, processing fees,
+  and "Loan into PLAN, Tally-style" when the member has no portal loan. Lines
+  must add up to the bank amount; a preview shows every member's postings
+  before "Record for all". Portal loans go through verified payment
+  intimations (at most two purposes per member); Tally-style lines post one
+  journal per member (IDs `BANKROW-<id>-M1`, `CBL-<id>-M1`, `SHR-<id>-M1`).
+  Everything is checked before posting; the bank line is marked once with
+  all linked IDs. Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

@@ -224,57 +224,167 @@ function epfCbSuggest_(dir, s) {
 function epfCbPostMemberLedger_(admin, req, found, ctx) {
   const row = found.row, tables = found.tables;
   const amount = Number(epfReadCell_(row, 'Amount')) || 0;
-  const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
   if (epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit') throw new Error('A member receipt must be money received into the bank (credit).');
   const memberId = epfRequired_(req.memberId, 'Member');
-  const member = epfGetMemberRecord_(memberId);
-  if (!member) throw new Error('No member was found with Member ID ' + memberId + '.');
-  const parts = (Array.isArray(req.parts) ? req.parts : []).map(function (x) { return { purpose: String(x.purpose || '').toUpperCase(), amount: epfCbRound_(x.amount) }; }).filter(function (x) { return x.amount > 0; });
-  const total = epfCbRound_(parts.reduce(function (t, x) { return t + x.amount; }, 0));
-  if (!parts.length || Math.abs(total - amount) > 0.01) throw new Error('The parts must add up to the bank amount ₹' + amount.toLocaleString('en-IN') + '.');
-  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(req.bankRowId);
-  const narr = String(epfReadCell_(row, 'Narration') || '').trim();
-  const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(memberId); }, {}) || {};
-  const plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + memberId.replace(/^CS/i, ''))).trim();
-  const lines = [{ accountName: 'Bank', debit: amount, credit: 0, description: 'Received in PNB · ' + narr.slice(0, 80) }];
-  let shares = 0, loanPart = 0;
-  parts.forEach(function (x) {
-    if (x.purpose === 'LOAN') { loanPart += x.amount; lines.push({ accountName: 'Loans Receivable', debit: 0, credit: x.amount, description: 'Loan repayment into ' + plan }); }
-    else if (x.purpose === 'SHARES') {
-      const n = Math.round(x.amount / 105);
-      if (Math.abs(n * 105 - x.amount) > 0.01 || n % 5 !== 0) throw new Error('Shares are ₹105 each in groups of 5 (₹525, ₹1,050 …); ₹' + x.amount + ' is not a whole group.');
-      shares += n;
-      lines.push({ accountName: 'Share Capital', debit: 0, credit: n * 100, description: n + ' shares' });
-      lines.push({ accountName: 'Share Fee Income', debit: 0, credit: n * 5, description: 'Share fee on ' + n + ' shares' });
-    } else if (x.purpose === 'PROCFEE') lines.push({ accountName: 'Loan Processing Fee Income', debit: 0, credit: x.amount, description: 'Loan processing fee' });
-    else throw new Error('Choose loan, shares or processing fee for each part.');
-  });
-  if (loanPart > 0) {
-    const dir = ctx.dir || epfCbDirectory_();
-    if (dir.portalLoans[memberId.toUpperCase()]) throw new Error('This member\'s loan is kept in the portal with EMIs. Choose "Member payment" so the EMIs are applied.');
-    if (!((dir.loanBalance[memberId.toUpperCase()] || 0) > 1) && !dir.portalLoans[memberId.toUpperCase()]) throw new Error(member && epfReadCell_(member, 'Full Name') + ' has no running loan in Tally or the portal. Choose shares or processing fee, or Suspense.');
-  }
+  const prepared = epfCbLedgerPrepare_(memberId, req.parts, ctx.dir || null);
+  if (Math.abs(prepared.total - amount) > 0.01) throw new Error('The parts must add up to the bank amount ₹' + amount.toLocaleString('en-IN') + '.');
   const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const journalId = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + req.bankRowId, date: date, memberId: memberId, loanAccountId: loanPart ? plan : '',
-      description: 'Member receipt from the PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: lines }, true);
-    if (loanPart > 0) {
-      epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': 'CBL-' + req.bankRowId, 'Loan Account ID': plan, 'Member ID': memberId, 'Loan Type': 'Loan account (Tally)', 'Entry Type': 'REPAYMENT',
-        'Transaction Date': date, 'Principal Disbursed': 0, 'Principal Repaid': loanPart, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': loanPart,
-        'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
-        'Remarks': 'From the PNB statement line ' + req.bankRowId + '. Credited to the loan account as in Tally; interest is charged separately.' }, true);
-    }
-    if (shares > 0) {
-      epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + req.bankRowId, 'Member ID': memberId, 'Transaction Date': date, 'Transaction Type': 'Purchase',
-        'Number of Shares': shares, 'Share Value': 100, 'Total Amount': shares * 100, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Receipt Number': journalId,
-        'Verified By': admin.userId, 'Remarks': 'From the PNB statement line ' + req.bankRowId + '; share fee ₹' + (shares * 5) + ' to Share Fee Income.', 'Verification Status': 'VERIFIED' });
-    }
-    const text = parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; }).join(' + ');
-    epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', journalId, text + (note ? ' · ' + note : ''), { 'Member ID': memberId, 'Receipt / Payment': 'Receipt' });
-    epfCbWriteLog_(admin.userId, { 'Action': 'BANK_MEMBER_LEDGER', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberId, 'Note': text + (note ? ' · ' + note : ''), 'Result Journal ID': journalId });
-    return { success: true, message: 'Recorded for ' + memberId + ': ' + text + ' (' + journalId + ').', journalId: journalId };
+    const res = epfCbLedgerPost_(admin, row, req.bankRowId, '', prepared, note);
+    epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', res.journalId, res.text + (note ? ' · ' + note : ''), { 'Member ID': memberId, 'Receipt / Payment': 'Receipt' });
+    epfCbWriteLog_(admin.userId, { 'Action': 'BANK_MEMBER_LEDGER', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberId, 'Note': res.text + (note ? ' · ' + note : ''), 'Result Journal ID': res.journalId });
+    return { success: true, message: 'Recorded for ' + memberId + ': ' + res.text + ' (' + res.journalId + ').', journalId: res.journalId };
   } finally { lock.releaseLock(); }
+}
+
+// Checks one member's Tally-style parts (LOAN / SHARES / PROCFEE).
+function epfCbLedgerPrepare_(memberId, rawParts, dir) {
+  const member = epfGetMemberRecord_(memberId);
+  if (!member) throw new Error('No member was found with Member ID ' + memberId + '.');
+  const name = String(epfReadCell_(member, 'Full Name') || memberId);
+  const parts = (Array.isArray(rawParts) ? rawParts : []).map(function (x) { return { purpose: String(x.purpose || '').toUpperCase(), amount: epfCbRound_(x.amount) }; }).filter(function (x) { return x.amount > 0; });
+  if (!parts.length) throw new Error('Enter the amounts for ' + name + '.');
+  let shares = 0, loanPart = 0;
+  parts.forEach(function (x) {
+    if (x.purpose === 'LOAN') loanPart += x.amount;
+    else if (x.purpose === 'SHARES') {
+      const n = Math.round(x.amount / 105);
+      if (Math.abs(n * 105 - x.amount) > 0.01 || n % 5 !== 0 || !n) throw new Error('Shares are ₹105 each in groups of 5 (₹525, ₹1,050 …); ₹' + x.amount + ' for ' + name + ' is not a whole group.');
+      shares += n;
+    } else if (x.purpose !== 'PROCFEE') throw new Error('Choose loan, shares or processing fee for each part.');
+  });
+  if (loanPart > 0) {
+    dir = dir || epfCbDirectory_();
+    if (dir.portalLoans[memberId.toUpperCase()]) throw new Error(name + '\'s loan is kept in the portal with EMIs. Choose the portal loan (EMI) for this member instead.');
+    if (!((dir.loanBalance[memberId.toUpperCase()] || 0) > 1)) throw new Error(name + ' has no running loan in Tally or the portal. Choose shares or processing fee, or Suspense.');
+  }
+  const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(memberId); }, {}) || {};
+  const plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + memberId.replace(/^CS/i, ''))).trim();
+  return { memberId: memberId, name: name, parts: parts, shares: shares, loanPart: loanPart, plan: plan,
+    total: epfCbRound_(parts.reduce(function (t, x) { return t + x.amount; }, 0)),
+    text: parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; }).join(' + ') };
+}
+
+// Posts one member's Tally-style receipt: Dr Bank; Cr loan (PLAN), share
+// capital, share fee, processing fee; writes the loan ledger and share
+// register rows. suffix keeps IDs apart when a bank line is split.
+function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
+  const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
+  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(bankRowId);
+  const narr = String(epfReadCell_(row, 'Narration') || '').trim();
+  const memberId = prepared.memberId, plan = prepared.plan, shares = prepared.shares, loanPart = prepared.loanPart;
+  const lines = [{ accountName: 'Bank', debit: prepared.total, credit: 0, description: 'Received in PNB · ' + narr.slice(0, 80) }];
+  prepared.parts.forEach(function (x) {
+    if (x.purpose === 'LOAN') lines.push({ accountName: 'Loans Receivable', debit: 0, credit: x.amount, description: 'Loan repayment into ' + plan });
+    else if (x.purpose === 'SHARES') {
+      const n = Math.round(x.amount / 105);
+      lines.push({ accountName: 'Share Capital', debit: 0, credit: n * 100, description: n + ' shares' });
+      lines.push({ accountName: 'Share Fee Income', debit: 0, credit: n * 5, description: 'Share fee on ' + n + ' shares' });
+    } else lines.push({ accountName: 'Loan Processing Fee Income', debit: 0, credit: x.amount, description: 'Loan processing fee' });
+  });
+  const journalId = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: memberId, loanAccountId: loanPart ? plan : '',
+    description: 'Member receipt from the PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: lines }, true);
+  if (loanPart > 0) {
+    epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': 'CBL-' + bankRowId + suffix, 'Loan Account ID': plan, 'Member ID': memberId, 'Loan Type': 'Loan account (Tally)', 'Entry Type': 'REPAYMENT',
+      'Transaction Date': date, 'Principal Disbursed': 0, 'Principal Repaid': loanPart, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': loanPart,
+      'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
+      'Remarks': 'From the PNB statement line ' + bankRowId + '. Credited to the loan account as in Tally; interest is charged separately.' }, true);
+  }
+  if (shares > 0) {
+    epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + bankRowId + suffix, 'Member ID': memberId, 'Transaction Date': date, 'Transaction Type': 'Purchase',
+      'Number of Shares': shares, 'Share Value': 100, 'Total Amount': shares * 100, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Receipt Number': journalId,
+      'Verified By': admin.userId, 'Remarks': 'From the PNB statement line ' + bankRowId + '; share fee ₹' + (shares * 5) + ' to Share Fee Income.', 'Verification Status': 'VERIFIED' });
+  }
+  return { journalId: journalId, text: prepared.text };
+}
+
+// One bank line paid for two or more members (for example one NEFT from the
+// office for several members). Each member's share is recorded on its own:
+// portal loans through verified payments (EMIs applied), loans kept only in
+// Tally Tally-style into PLAN. Everything is checked before anything posts.
+function epfCbPostSplit_(token, admin, req) {
+  const found = epfCbFindStatementRow_(admin, req.bankRowId);
+  const row = found.row, tables = found.tables;
+  if (epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit') throw new Error('Splitting between members is for money received (credit).');
+  const amount = Number(epfReadCell_(row, 'Amount')) || 0;
+  const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
+  const iso = Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
+  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(epfReadCell_(row, 'Narration') || '').trim().slice(0, 60) || String(req.bankRowId);
+  const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
+  const splits = (Array.isArray(req.splits) ? req.splits : []).map(function (x) {
+    return { memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(), loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || '') };
+  }).filter(function (x) { return x.memberId || x.amount; });
+  if (splits.length < 2) throw new Error('Enter at least two lines (two members, or one member with two purposes).');
+  if (splits.length > 20) throw new Error('At most 20 lines.');
+  splits.forEach(function (x, i) {
+    if (!x.memberId) throw new Error('Line ' + (i + 1) + ': choose the member.');
+    if (!(x.amount > 0)) throw new Error('Line ' + (i + 1) + ': enter the amount.');
+    if (['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN'].indexOf(x.purpose) < 0) throw new Error('Line ' + (i + 1) + ': choose what it is for.');
+  });
+  const total = epfCbRound_(splits.reduce(function (t, x) { return t + x.amount; }, 0));
+  if (Math.abs(total - amount) > 0.01) throw new Error('The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
+
+  // Group by member, in the order entered.
+  const groups = [];
+  splits.forEach(function (x) {
+    let g = groups.find(function (y) { return y.memberId.toUpperCase() === x.memberId.toUpperCase(); });
+    if (!g) groups.push(g = { memberId: x.memberId, lines: [] });
+    g.lines.push(x);
+  });
+  let dir = null;
+  groups.forEach(function (g, gi) {
+    g.total = epfCbRound_(g.lines.reduce(function (t, x) { return t + x.amount; }, 0));
+    if (g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
+      dir = dir || epfCbDirectory_();
+      g.route = 'LEDGER';
+      g.prepared = epfCbLedgerPrepare_(g.memberId, g.lines.map(function (x) { return { purpose: x.purpose === 'TALLY_LOAN' ? 'LOAN' : x.purpose === 'FEE' ? 'PROCFEE' : x.purpose, amount: x.amount }; }), dir);
+      g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; });
+      g.name = g.prepared.name;
+    } else {
+      if (g.lines.length > 2) throw new Error('A member can have at most two purposes here (for example loan EMI and shares). Use a Tally-style loan line for more.');
+      const member = epfGetMemberRecord_(g.memberId);
+      if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
+      g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
+      const options = epfSmartPaymentOptions_(g.memberId, iso);
+      const first = g.lines[0], second = g.lines[1];
+      const asPart = function (x) { return { purpose: x.purpose, amount: x.amount, loanRef: x.loanRef, applicationId: x.applicationId }; };
+      g.route = 'PORTAL';
+      try {
+        g.plan = epfSmartPaymentPlan_(options, { amount: g.total, primary: asPart(first), secondary: second ? asPart(second) : null });
+      } catch (error) { throw new Error(g.name + ': ' + (error && error.message || error)); }
+      if (g.plan.parts.some(function (p) { return (p.leftover || 0) > 0.5; })) throw new Error(g.name + ': part of the loan amount is beyond whole EMIs. Choose a part payment, or split the amount.');
+      g.texts = g.plan.parts.map(function (p) { return '₹' + Number(p.amount).toLocaleString('en-IN') + ' ' + p.text; });
+    }
+  });
+  if (req.preview) {
+    return { success: true, preview: true, members: groups.map(function (g) { return { memberId: g.memberId, name: g.name, total: g.total, texts: g.texts }; }) };
+  }
+
+  const linked = [], posted = [];
+  try {
+    groups.forEach(function (g, gi) {
+      const label = 'share ' + (gi + 1) + ' of ' + groups.length + ' of this bank line';
+      if (g.route === 'LEDGER') {
+        const lock = LockService.getScriptLock(); lock.waitLock(20000);
+        try {
+          const res = epfCbLedgerPost_(admin, row, req.bankRowId, '-M' + (gi + 1), g.prepared, (note ? note + ' · ' : '') + label);
+          linked.push(res.journalId); posted.push(g.name + ' ' + res.journalId);
+        } finally { lock.releaseLock(); }
+      } else {
+        const ids = epfCbPortalReceipt_(token, req.bankRowId, g.memberId, g.plan, iso, ref, note, label);
+        ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
+      }
+    });
+  } catch (error) {
+    throw new Error('Stopped part-way: ' + (error && error.message || error) + (posted.length ? ' Already recorded: ' + posted.join('; ') + '. The bank line is still open: void those in Payment Verification / Cash & Bank before trying again.' : ''));
+  }
+  const summary = groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).join(' + ');
+  epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', linked.join(', '), 'Split: ' + summary + (note ? ' · ' + note : ''),
+    { 'Member ID': groups.map(function (g) { return g.memberId; }).join(', '), 'Receipt / Payment': 'Receipt' });
+  epfCbWriteLog_(admin.userId, { 'Action': 'BANK_SPLIT_MEMBERS', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount,
+    'Received From / Paid To': groups.map(function (g) { return g.memberId; }).join(', '), 'Note': 'Split: ' + summary + (note ? ' · ' + note : ''), 'Result Journal ID': linked.join(', ') });
+  return { success: true, message: 'Recorded for ' + groups.length + ' member(s): ' + posted.join('; ') + '.' };
 }
 
 // Loan paid out of PNB to a member, Tally-style (Pay Advance): Dr loan, Cr Bank.

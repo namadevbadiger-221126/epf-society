@@ -377,7 +377,7 @@ function cbWireUpload_(form) {
 function cbPostForm_(cell, s) {
   const credit = s.direction === 'CREDIT';
   const kinds = credit
-    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
+    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['SPLIT_MEMBERS', 'Paid for two or more members, or one member for several purposes (split)'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
     : [['EXPENSE', 'Expenditure'], ['LOAN_DISBURSEMENT', 'Loan disbursement to a member (portal application)'], ['LOAN_PAID', 'Loan paid to a member, Tally-style (into PLAN, no portal application)'], ['OWN_ACCOUNT', 'Moved to another Society account (FD / KCC)'], ['CASH_WITHDRAWAL', 'Cash withdrawn to cash in hand'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']];
   const memberOptions = cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('');
   cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (credit ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
@@ -415,6 +415,42 @@ function cbPostForm_(cell, s) {
           .withFailureHandler(function (e) { preview.textContent = (e && e.message) || 'Member not found.'; })
           .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);
       };
+    } else if (kind === 'SPLIT_MEMBERS') {
+      part.innerHTML = '<p class="cb-note">One line per member and purpose. A member paying for two things (for example loan EMI and shares) gets two lines. The lines must add up to ' + cbMoney_(s.amount) + '.</p>' +
+        '<datalist id="cb-members3">' + memberOptions + '</datalist><div data-split-rows></div>' +
+        '<p><button type="button" class="secondary-action-button" data-split-add>+ Add another line</button> <strong data-split-left></strong></p>';
+      const holder = part.querySelector('[data-split-rows]');
+      const left = function () {
+        const sum = Array.prototype.reduce.call(holder.querySelectorAll('[name="samt"]'), function (t, i) { return t + (Number(i.value) || 0); }, 0);
+        const rest = Math.round((s.amount - sum) * 100) / 100;
+        part.querySelector('[data-split-left]').textContent = Math.abs(rest) < 0.01 ? 'Adds up to the bank amount ✓' : (rest > 0 ? 'Still to share: ' + cbMoney_(rest) : 'Over by ' + cbMoney_(-rest));
+      };
+      const addRow = function () {
+        const r = document.createElement('div');
+        r.className = 'cb-form'; r.style.cssText = 'margin:4px 0;padding:6px';
+        r.innerHTML = '<label class="portal-field"><span>Member</span><input name="smember" list="cb-members3" autocomplete="off" placeholder="Name or CS…"></label>' +
+          '<label class="portal-field"><span>For</span><select name="sfor"><option value="">Choose the member first</option></select></label>' +
+          '<label class="portal-field"><span>Amount (₹)</span><input type="number" name="samt" min="0.01" step="0.01"></label>' +
+          '<button type="button" class="secondary-action-button" data-split-del>Remove line</button>';
+        holder.appendChild(r);
+        const m = r.querySelector('[name="smember"]'), f = r.querySelector('[name="sfor"]');
+        m.onchange = function () {
+          const opt = Array.prototype.find.call(part.querySelectorAll('#cb-members3 option'), function (o) { return o.value === m.value || o.textContent === m.value; });
+          if (opt) m.value = opt.value;
+          f.innerHTML = '<option value="">Loading…</option>';
+          google.script.run.withSuccessHandler(function (o) {
+            const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('');
+            const fees = (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + ' · ' + escapeHtml(x.applicationId) + '</option>'; }).join('');
+            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + fees +
+              ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>');
+          }).withFailureHandler(function (e) { f.innerHTML = '<option value="">' + escapeHtml((e && e.message) || 'Member not found') + '</option>'; })
+            .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);
+        };
+        r.querySelector('[name="samt"]').oninput = left;
+        r.querySelector('[data-split-del]').onclick = function () { if (holder.children.length > 2) { r.remove(); left(); } };
+      };
+      addRow(); addRow(); left();
+      part.querySelector('[data-split-add]').onclick = function () { addRow(); left(); };
     } else if (kind === 'MEMBER_LEDGER' || kind === 'LOAN_PAID') {
       const parts = {};
       (g && g.kind === kind && g.parts || []).forEach(function (x) { parts[x.purpose] = x.amount; });
@@ -467,6 +503,16 @@ function cbPostForm_(cell, s) {
       if (Math.abs(sum - s.amount) > 0.01) throw new Error('The parts add up to ' + cbMoney_(sum) + '; they must add up to ' + cbMoney_(s.amount) + '.');
     }
     if (kind === 'OWN_ACCOUNT') input.account = part.querySelector('[name="own"]').value;
+    if (kind === 'SPLIT_MEMBERS') {
+      input.splits = Array.prototype.map.call(part.querySelectorAll('[data-split-rows] > div'), function (r, i) {
+        const v = r.querySelector('[name="sfor"]').value, bits = v.split(':');
+        const x = { memberId: r.querySelector('[name="smember"]').value.trim(), amount: Number(r.querySelector('[name="samt"]').value) || 0, purpose: bits[0] };
+        if (bits[0] === 'LOAN') x.loanRef = bits.slice(1).join(':');
+        if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
+        if (!x.memberId || !v || !x.amount) throw new Error('Line ' + (i + 1) + ': choose the member, what it is for and the amount.');
+        return x;
+      });
+    }
     return input;
   };
   form.onsubmit = function (e) {
@@ -474,8 +520,16 @@ function cbPostForm_(cell, s) {
     const kind = form.kind.value;
     if (kind === 'NEW_MEMBER' || kind === 'LOAN_DISBURSEMENT') return;
     let input;
-    try { input = buildInput(kind === 'MEMBER_RECEIPT'); } catch (err) { preview.textContent = err.message; return; }
+    try { input = buildInput(kind === 'MEMBER_RECEIPT' || kind === 'SPLIT_MEMBERS'); } catch (err) { preview.textContent = err.message; return; }
     const button = form.querySelector('button[type="submit"]');
+    if (kind === 'SPLIT_MEMBERS') {
+      cbAction_(input, function (res) {
+        preview.innerHTML = '<strong>This will be recorded as:</strong><br>' + res.members.map(function (m) { return '<strong>' + escapeHtml(m.name + ' · ' + m.memberId) + '</strong> ' + cbMoney_(m.total) + '<br>' + m.texts.map(escapeHtml).join('<br>'); }).join('<br>') +
+          '<br><button type="button" class="action-button" data-go>Record for all</button>';
+        preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, null, this); };
+      }, button);
+      return;
+    }
     if (kind !== 'MEMBER_RECEIPT') { cbAction_(input, null, button); return; }
     cbAction_(input, function (res) {
       preview.innerHTML = '<strong>This will be recorded as:</strong><br>' + res.parts.map(function (p) { return cbMoney_(p.amount) + ' — ' + escapeHtml(p.text); }).join('<br>') +

@@ -26,6 +26,20 @@
   .pf-table-wrap td.pf-date { white-space:nowrap; }
   .pf-note { opacity:.8; font-size:.9em; text-align:justify; }
   .pf-diff { color:#e5484d; font-weight:600; }
+  .pf-reg-tot { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin:10px 0; }
+  .pf-reg-tot div { border:1px solid var(--pf-grid); border-radius:10px; padding:8px 10px; text-align:center; }
+  .pf-reg-tot small { display:block; opacity:.75; }
+  .pf-reg-tot strong { font-size:1.15em; }
+  .pf-reg td, .pf-reg th { vertical-align:top; }
+  .pf-reg { font-size:.9em; }
+  .pf-reg .secondary-button { padding:4px 10px; min-height:0; font-size:.85em; margin:2px 0; white-space:nowrap; }
+  .pf-reg td:last-child { white-space:nowrap; width:1%; }
+  .pf-reg td:last-child .secondary-button { display:block; width:100%; }
+  .pf-reg .pf-acno.pf-diff { white-space:normal; max-width:220px; margin-left:auto; }
+  .pf-reg .pf-acno { display:block; opacity:.7; font-size:.82em; white-space:nowrap; }
+  .pf-reg tr.pf-recent td { background:rgba(127,127,127,.08); }
+  .pf-reg-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .pf-reg-bar input[type=search] { min-width:220px; flex:1; padding:8px 12px; border-radius:999px; border:1px solid var(--pf-grid); font:inherit; }
   @media print { .pf-controls, .pf-tiles button { display:none; } }
 </style>
 <script>
@@ -47,7 +61,7 @@ function loadMemberPortfolio_(mode) {
       '<label class="portal-field"><span>To date</span><input type="date" id="pf-to"></label>' +
       '<button class="action-button" type="submit">View portfolio</button>' +
       '<p class="inline-message" id="pf-message"></p>' +
-    '</form><div id="pf-result"></div></div>';
+    '</form><div id="pf-result"></div>' + (pfMode_ === 'ADMIN' ? '<div id="pf-register"></div>' : '') + '</div>';
   document.getElementById('pf-form').onsubmit = function (event) { event.preventDefault(); pfFetch_(); };
   if (pfMode_ === 'ADMIN') {
     google.script.run.withSuccessHandler(function (r) {
@@ -55,9 +69,64 @@ function loadMemberPortfolio_(mode) {
       if (!list || !r || !r.members) return;
       r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = m.name || m.id; o.textContent = m.name || m.id; list.appendChild(o); });
     }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
+    pfLoadRegister_();
   } else {
     pfFetch_();
   }
+}
+
+/* ---------- Administrator: register of every member's accounts ---------- */
+let pfRegister_ = null;
+function pfMoney_(n) { return (n < 0 ? '−' : '') + '₹' + Math.abs(Number(n || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function pfLoadRegister_() {
+  const box = document.getElementById('pf-register');
+  if (!box) return;
+  box.innerHTML = '<h3>All members: share, loan, FD and Festival Loan accounts</h3><p class="pf-note">Loading every member\'s balances from the Tally workbook and the portal…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml((r && r.message) || 'The member accounts could not load.') + '</p>'; return; }
+    pfRegister_ = r; pfRenderRegister_('');
+  }).withFailureHandler(function (e) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'The member accounts could not load.') + '</p>'; })
+    .epfAdminGetAllMemberAccounts(adminSessionToken, '');
+}
+function pfRenderRegister_(filter) {
+  const box = document.getElementById('pf-register'), r = pfRegister_;
+  if (!box || !r) return;
+  const f = String(filter || '').toLowerCase();
+  const rows = r.rows.filter(function (m) { return !f || (m.name + ' ' + m.id + ' ' + m.span + ' ' + m.plan).toLowerCase().indexOf(f) >= 0; });
+  const t = r.totals;
+  const esc = escapeHtml;
+  box.innerHTML = '<h3>All members: share, loan, FD and Festival Loan accounts</h3>' +
+    '<p class="pf-note">' + esc(r.note) + ' Balances as on ' + esc(r.to) + '.</p>' +
+    '<div class="pf-reg-tot"><div><small>Members</small><strong>' + t.members + '</strong></div><div><small>Share capital (SPAN)</small><strong>' + pfMoney_(t.share) + '</strong></div>' +
+    '<div><small>Loans due (PLAN) · ' + t.withLoan + ' members</small><strong>' + pfMoney_(t.loan) + '</strong></div><div><small>Fixed deposits (FIXD)</small><strong>' + pfMoney_(t.fd) + '</strong></div>' +
+    '<div><small>Festival Loans (FLAN)</small><strong>' + pfMoney_(t.festival) + '</strong></div></div>' +
+    '<div class="pf-reg-bar"><input type="search" id="pf-reg-find" placeholder="Find by name, Member ID, SPAN or PLAN" value="' + esc(filter || '') + '"><button class="secondary-button" type="button" id="pf-reg-csv">Download list (.csv)</button></div>' +
+    '<div class="pf-table-wrap"><table class="data-table pf-reg"><thead><tr><th>Member</th><th class="num">Share (SPAN)</th><th class="num">Loan due (PLAN)</th><th class="num">FD (FIXD)</th><th class="num">Festival (FLAN)</th><th>Last entry</th><th></th></tr></thead><tbody>' +
+    rows.map(function (m, i) {
+      return '<tr><td><strong>' + esc(m.name || '') + '</strong><span class="pf-acno">' + esc(m.id) + (m.status ? ' · ' + esc(m.status) : '') + '</span></td>' +
+        '<td class="num">' + pfMoney_(m.share) + '<span class="pf-acno">' + esc(m.span) + ' · ' + m.shares + ' shares</span></td>' +
+        '<td class="num">' + pfMoney_(m.loan) + '<span class="pf-acno">' + esc(m.plan) + '</span>' + (m.overpaid ? '<span class="pf-acno pf-diff">Paid in excess</span>' : '') +
+          (m.loanDiff ? '<span class="pf-acno pf-diff">Portal loan record ' + pfMoney_(m.portalLoan) + ' (differs by ' + pfMoney_(m.loanDiff) + ')</span>' : '') + '</td>' +
+        '<td class="num">' + pfMoney_(m.fd) + '<span class="pf-acno">' + esc(m.fixd) + '</span></td>' +
+        '<td class="num">' + pfMoney_(m.festival) + '<span class="pf-acno">' + esc(m.flan) + '</span></td>' +
+        '<td class="pf-date">' + esc(m.lastDate || '–') + '<span class="pf-acno">' + m.entryCount + ' entries</span></td>' +
+        '<td><button class="secondary-button" type="button" data-recent="' + i + '">Recent entries</button><button class="secondary-button" type="button" data-open="' + esc(m.id) + '">Full portfolio</button></td></tr>' +
+        '<tr class="pf-recent" id="pf-recent-' + i + '" hidden><td colspan="7">' + (m.recent.length ? '<table class="data-table"><thead><tr><th>Date</th><th>Account</th><th>Particulars</th><th>Voucher</th><th class="num">Debit</th><th class="num">Credit</th><th>From</th></tr></thead><tbody>' +
+          m.recent.map(function (e) { return '<tr><td class="pf-date">' + esc(e.date) + '</td><td>' + esc(e.account) + '</td><td>' + esc(e.particulars) + '</td><td>' + esc(e.voucher) + '</td><td class="num">' + (e.debit ? pfMoney_(e.debit) : '') + '</td><td class="num">' + (e.credit ? pfMoney_(e.credit) : '') + '</td><td>' + esc(e.source) + '</td></tr>'; }).join('') +
+          '</tbody></table>' : '<p class="pf-note">No entries since 01-04-2026; the balance is the Tally opening.</p>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  const find = document.getElementById('pf-reg-find');
+  find.oninput = function () { const v = find.value, pos = find.selectionStart; pfRenderRegister_(v); const again = document.getElementById('pf-reg-find'); again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} };
+  box.querySelectorAll('[data-recent]').forEach(function (b) { b.onclick = function () { const row = document.getElementById('pf-recent-' + b.getAttribute('data-recent')); row.hidden = !row.hidden; }; });
+  box.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { document.getElementById('pf-member').value = b.getAttribute('data-open'); pfFetch_(); document.getElementById('pf-result').scrollIntoView({ behavior: 'smooth' }); }; });
+  document.getElementById('pf-reg-csv').onclick = function () {
+    const cell = function (v) { const x = String(v == null ? '' : v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    const lines = [['Member ID', 'Name', 'Status', 'SPAN', 'Share balance', 'Shares', 'PLAN', 'Loan due', 'FIXD', 'FD balance', 'FLAN', 'Festival Loan due', 'Last entry', 'Portal loan record']].concat(rows.map(function (m) {
+      return [m.id, m.name, m.status, m.span, m.share, m.shares, m.plan, m.loan, m.fixd, m.fd, m.flan, m.festival, m.lastDate, m.portalLoanIds.length ? m.portalLoan : ''];
+    }));
+    const blob = new Blob(['\ufeff' + lines.map(function (l) { return l.map(cell).join(','); }).join('\r\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'EPF-Society-Member-Accounts-' + r.to + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
 }
 
 function pfFetch_() {

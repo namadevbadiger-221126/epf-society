@@ -241,6 +241,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   reversed side there. History before 01-04-2026 shows only as the opening
   until earlier Tally years are loaded. Admins also see the Members-sheet
   figures with any difference.
+  **Owner's standing requirement: the administrator portal must show
+  everything.** 19-12-2026: the admin Member Portfolio page also loads an
+  **all-member register** (`epfAdminGetAllMemberAccounts` in
+  `MemberPortfolio.js`): every member with SPAN, PLAN, FIXD and FLAN numbers
+  and balances, shares, last entry, the 6 most recent entries (Tally and
+  portal), the open portal loan record when it differs from the ledger,
+  "Paid in excess", Tally member IDs not in the Members sheet (marked), a
+  search box, totals and a CSV download; "Full portfolio" opens the member.
+  A dry run on 19-12-2026 gave share and loan totals equal to Tally for the
+  mapped member ledgers.
+- Next (asked 19-12-2026): **View member portal** for administrators:
+  choose a member and see all of that member's screens read-only.
 - 19-12-2026: **Cash & Bank Book** added (`SOCIETY-APP/CashBankBook.js`,
   `CashBankBookUI.html`; Administrator → Finance and Registers → Cash & Bank
   Book). Three tabs:

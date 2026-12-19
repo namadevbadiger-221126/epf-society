@@ -323,3 +323,186 @@ function epfPortfolioParticulars_(type, voucherType, isDr) {
   if (type === 'FD') return isDr ? 'FD withdrawn / repaid' : 'FD deposit';
   return v;
 }
+
+/* ------------------------------------------------------------------------
+ * All-member register for administrators (asked 19-12-2026): every member's
+ * SPAN, PLAN, FIXD and FLAN numbers with balances and recent entries, in one
+ * list, by the same rules as the single-member portfolio (Tally opening at
+ * 01-04-2026 + Tally vouchers to 30-09-2026 + verified portal entries after).
+ * Read-only.
+ * ---------------------------------------------------------------------- */
+function epfAdminGetAllMemberAccounts(token, toValue) {
+  try {
+    epfRequireAdmin_(token);
+    return epfAllMemberAccounts_(toValue);
+  } catch (error) { return { success: false, message: error.message || 'The member accounts could not be read.' }; }
+}
+
+function epfAllMemberAccounts_(toValue) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const to = epfPortfolioDate_(toValue) || today;
+  const keyOf = function (id) { const t = String(id || '').trim(); return epfMemberIdKey_(t) || t.toUpperCase(); };
+
+  const rows = Object.create(null), order = [];
+  epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) {
+    const id = String(epfReadCell_(m, 'Member ID') || '').trim();
+    if (!id) return;
+    const k = keyOf(id);
+    if (rows[k]) return;
+    const digits = epfAccountDigits_(m);
+    rows[k] = {
+      id: id, name: String(epfReadCell_(m, 'Full Name') || epfReadCell_(m, 'Member Name') || '').trim(),
+      status: String(epfReadCell_(m, 'Membership Status') || '').trim(),
+      span: String(epfReadCell_(m, 'SPAN Number') || '').trim() || (digits ? 'SPAN-' + digits : ''),
+      plan: String(epfReadCell_(m, 'PLAN Number') || '').trim() || (digits ? 'PLAN-' + digits : ''),
+      fixd: String(epfReadCell_(m, 'FIXD Number') || '').trim() || (digits ? 'FIXD-' + digits : ''),
+      flan: String(epfReadCell_(m, 'FLAN Number') || '').trim() || (digits ? 'FLAN-' + digits : ''),
+      share: 0, loan: 0, fd: 0, festival: 0, interest: 0, availed: 0, repaid: 0,
+      lastDate: null, entries: [], portalLoan: 0, portalLoanIds: [], recordedShares: epfPortfolioNumber_(epfReadCell_(m, 'Opening Share Balance'))
+    };
+    order.push(k);
+  });
+
+  // A Tally member ID that is not in the Members sheet still shows, marked, so totals agree with Tally.
+  const ensure = function (k, id, ledger) {
+    if (!rows[k]) {
+      const digits = epfMemberIdKey_(id);
+      rows[k] = { id: id, name: String(ledger || '').trim(), status: 'Not in Members sheet', notInMembers: true,
+        span: digits ? 'SPAN-' + digits : '', plan: digits ? 'PLAN-' + digits : '', fixd: digits ? 'FIXD-' + digits : '', flan: digits ? 'FLAN-' + digits : '',
+        share: 0, loan: 0, fd: 0, festival: 0, interest: 0, availed: 0, repaid: 0, lastDate: null, entries: [], portalLoan: 0, portalLoanIds: [], recordedShares: 0 };
+      order.push(k);
+    }
+    return rows[k];
+  };
+  const typeOf = function (group, ledger) {
+    if (/festival/i.test(String(ledger || ''))) return 'FESTIVAL';
+    return epfPortfolioAccountType_(group, ledger);
+  };
+  const add = function (k, type, date, dr, cr, info) {
+    const r = rows[k];
+    if (!r || !date || date > to) return;
+    const field = { SHARE: 'share', LOAN: 'loan', FD: 'fd', FESTIVAL: 'festival' }[type];
+    if (!field) return;
+    r[field] += (type === 'LOAN' || type === 'FESTIVAL') ? dr - cr : cr - dr;
+    if (type === 'LOAN') {
+      if (info.advance) r.availed += dr;
+      if (info.interest) r.interest += dr;
+      r.repaid += cr;
+    }
+    if (!r.lastDate || date > r.lastDate) r.lastDate = date;
+    r.entries.push({ date: date, account: { SHARE: r.span, LOAN: r.plan, FD: r.fixd, FESTIVAL: r.flan }[type] || type, kind: type,
+      particulars: info.particulars, voucher: info.voucher, debit: dr, credit: cr, source: info.source });
+  };
+
+  // Tally: openings, then vouchers to 30-09-2026 (ledger owner from the bridge's Member ID).
+  const opening = epfTallyBridgeRows_('Portal Opening Import').records;
+  const vouchers = epfTallyBridgeRows_('Portal Voucher Import').records;
+  const owner = Object.create(null), conflict = Object.create(null);
+  opening.concat(vouchers).forEach(function (r) {
+    const key = epfNormalize_(r['Ledger Name']), id = String(r['Member ID'] || '').trim();
+    if (!key || !id) return;
+    ensure(keyOf(id), id, r['Ledger Name']);
+    if (owner[key] && owner[key] !== keyOf(id)) conflict[key] = true;
+    owner[key] = owner[key] || keyOf(id);
+  });
+  const seen = Object.create(null), groupOf = Object.create(null);
+  opening.forEach(function (r) {
+    const key = epfNormalize_(r['Ledger Name']);
+    if (!key || seen[key] || !owner[key] || conflict[key]) return;
+    seen[key] = true;
+    const group = r['Group Name'] || r['Ledger Group'] || r['Tally Group'];
+    const type = typeOf(group, r['Ledger Name']);
+    groupOf[key] = type;
+    const row = rows[owner[key]];
+    if (!row) return;
+    const dr = epfPortfolioNumber_(r['Opening Dr']), cr = epfPortfolioNumber_(r['Opening Cr']);
+    const field = { SHARE: 'share', LOAN: 'loan', FD: 'fd', FESTIVAL: 'festival' }[type];
+    if (field) row[field] += (type === 'LOAN' || type === 'FESTIVAL') ? dr - cr : cr - dr;
+  });
+  vouchers.forEach(function (r) {
+    const key = epfNormalize_(r['Ledger Name']);
+    if (!key || !owner[key] || conflict[key]) return;
+    const date = epfPortfolioDate_(r['Date']);
+    if (!date || date > EPF_PORTFOLIO_CUTOVER_) return;
+    const type = groupOf[key] || typeOf(r['Ledger Group'] || r['Group Name'], r['Ledger Name']);
+    const amount = Math.abs(epfPortfolioNumber_(r['Ledger Amt'] || r['Amount']));
+    const isDr = /^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim());
+    const vt = String(r['Voucher Type'] || '').trim();
+    add(owner[key], type, date, isDr ? amount : 0, isDr ? 0 : amount, {
+      particulars: epfPortfolioParticulars_(type === 'FESTIVAL' ? 'LOAN' : type, vt, isDr), voucher: vt + ' ' + String(r['Invoice Number'] || r['Voucher Number'] || '').trim(),
+      source: 'Tally', advance: isDr && epfIsPayAdvanceVoucher_(vt), interest: isDr && /interest/i.test(vt) });
+  });
+
+  // Portal from 01-10-2026: verified share transactions and loan ledger entries.
+  const ok = function (row) { const s = epfNormalize_(epfReadCell_(row, 'Verification Status')); return !s || ['verified', 'approved', 'posted'].indexOf(s) >= 0; };
+  try {
+    epfReadTable_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, false).records.forEach(function (row) {
+      if (!ok(row)) return;
+      const date = epfPortfolioDate_(epfReadCell_(row, 'Transaction Date'));
+      if (!date || date <= EPF_PORTFOLIO_CUTOVER_) return;
+      const qty = epfPortfolioNumber_(epfReadCell_(row, 'Number of Shares'));
+      const amount = Math.abs(epfPortfolioNumber_(epfReadCell_(row, 'Total Amount')) || qty * (epfPortfolioNumber_(epfReadCell_(row, 'Share Value')) || 100));
+      if (!amount) return;
+      const out = /withdraw|refund|redeem/i.test(String(epfReadCell_(row, 'Transaction Type') || ''));
+      add(keyOf(epfReadCell_(row, 'Member ID')), 'SHARE', date, out ? amount : 0, out ? 0 : amount,
+        { particulars: out ? 'Share withdrawn' : 'Share contribution', voucher: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Transaction ID') || '').trim(), source: 'Portal' });
+    });
+  } catch (ignore) {}
+  const festivalIds = Object.create(null);
+  try {
+    epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.forEach(function (row) {
+      const k = keyOf(epfReadCell_(row, 'Member ID')), id = String(epfReadCell_(row, 'Loan Account ID') || '').trim();
+      if (epfIsFestivalLoan_(row)) festivalIds[id.toUpperCase()] = true;
+      if (!rows[k] || !epfLoanIsOpen_(row)) return;
+      rows[k].portalLoan += epfPortfolioNumber_(epfReadCell_(row, 'Outstanding Principal'));
+      rows[k].portalLoanIds.push(id);
+    });
+  } catch (ignore) {}
+  try {
+    epfReadTable_(EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER, false).records.forEach(function (row) {
+      if (!ok(row)) return;
+      const date = epfPortfolioDate_(epfReadCell_(row, 'Transaction Date'));
+      if (!date || date <= EPF_PORTFOLIO_CUTOVER_) return;
+      const k = keyOf(epfReadCell_(row, 'Member ID'));
+      const kind = String(epfReadCell_(row, 'Entry Type') || '').trim().toUpperCase();
+      const loanId = String(epfReadCell_(row, 'Loan Account ID') || '').trim();
+      const type = festivalIds[loanId.toUpperCase()] ? 'FESTIVAL' : 'LOAN';
+      const ref = String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Bank/UPI Reference') || '').trim();
+      if (kind === 'DISBURSEMENT') {
+        const amount = epfPortfolioNumber_(epfReadCell_(row, 'Principal Disbursed'));
+        if (!amount || /transfer/i.test(ref + ' ' + String(epfReadCell_(row, 'Remarks') || ''))) return;
+        add(k, type, date, amount, 0, { particulars: 'Loan paid out', voucher: loanId, source: 'Portal', advance: true });
+      } else if (kind === 'REPAYMENT' || kind === 'FORECLOSURE' || kind === 'PART PAYMENT') {
+        const principal = epfPortfolioNumber_(epfReadCell_(row, 'Principal Repaid'));
+        const interest = epfPortfolioNumber_(epfReadCell_(row, 'Interest Paid'));
+        if (interest) add(k, type, date, interest, 0, { particulars: 'Interest on loan', voucher: loanId, source: 'Portal', interest: true });
+        if (principal + interest) add(k, type, date, 0, principal + interest, { particulars: 'Repayment received', voucher: ref || loanId, source: 'Portal' });
+      }
+    });
+  } catch (ignore) {}
+
+  const r2 = function (n) { return Math.round(n * 100) / 100; };
+  const totals = { share: 0, loan: 0, fd: 0, festival: 0, members: 0, withLoan: 0 };
+  const list = order.map(function (k) {
+    const r = rows[k];
+    const recent = r.entries.sort(function (a, b) { return b.date - a.date; }).slice(0, 6).map(function (e) {
+      return { date: fmt(e.date), account: e.account, particulars: e.particulars, voucher: e.voucher, debit: r2(e.debit), credit: r2(e.credit), source: e.source };
+    });
+    totals.share += r.share; totals.loan += r.loan; totals.fd += r.fd; totals.festival += r.festival; totals.members++;
+    if (r.loan > 0.5) totals.withLoan++;
+    const loanDiff = r.portalLoanIds.length ? r2(r.portalLoan - r.loan) : 0;
+    return {
+      id: r.id, name: r.name, status: r.status, span: r.span, plan: r.plan, fixd: r.fixd, flan: r.flan,
+      share: r2(r.share), shares: Math.round(r.share / 100), loan: r2(r.loan), fd: r2(r.fd), festival: r2(r.festival),
+      availed: r2(r.availed), repaid: r2(r.repaid), interest: r2(r.interest),
+      lastDate: fmt(r.lastDate), entryCount: r.entries.length, recent: recent,
+      portalLoan: r2(r.portalLoan), portalLoanIds: r.portalLoanIds, loanDiff: Math.abs(loanDiff) > 1 ? loanDiff : 0,
+      overpaid: r.loan < -0.5, notInMembers: !!r.notInMembers
+    };
+  });
+  Object.keys(totals).forEach(function (k) { totals[k] = r2(totals[k]); });
+  return { success: true, to: fmt(to), rows: list, totals: totals,
+    note: 'Tally: opening at 01-04-2026 and every voucher to 30-09-2026. Portal: verified entries from 01-10-2026. Loan and Festival balances are amounts due (a minus means paid in excess).' };
+}

@@ -54,8 +54,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - Use Tally's **account groups and voucher types** as they are.
 - Member ledgers carry aliases:
   - **SPAN-<id>**: share account (Capital Account)
-  - **PLAN-<id>**: loan account (Loans & Advances, asset); a member with
-    several loans gets one PLAN ledger per loan
+  - **PLAN-<id>**: loan account (Loans & Advances, asset). As built in
+    `MemberAccounts.js`, every loan of a member sits inside the one PLAN
+    account; each loan keeps its own internal `LA-...` ID in the Loans tab
   - **FIXD-<id>**: fixed deposit (Loans, liability)
 - Share fees, loan processing fees and membership fees go to **income
   ledgers**, not to member ledgers.
@@ -75,13 +76,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   duplicates, show them for approval, then remove.
 - Payment intimations arrived during the gap and must be matched, not
   double-counted.
-- Multiple loans were disbursed to some members: one PLAN ledger per loan.
+- Multiple loans were disbursed to some members: keep them in the one PLAN
+  account, each loan identified by its `LA-...` ID.
 
 ## Open items
 
 - **`SOCIETY-APP/` is the current portal code** (confirmed by the owner,
   19 Dec 2026). The older SOCIETYSOFT.zip copies, including `NewUnifiedPortal`
   v79, are not to be used.
-- The owner will upload the real Excel/Tally data (in chat, not to GitHub) to
-  build the accounts book.
+- 19-12-2026: a mapping review workbook (Member Mapping, Unmapped Tally
+  Ledgers, Society Ledgers, Duplicate Checks, Import Batches) was prepared
+  from the Tally bridge and Master Database files and given to the owner.
+  Waiting for the owner's decisions before any data is cleaned. The data files
+  stay out of GitHub.
 - Optional: a GitHub Action that runs `clasp push` on every push to `main`.

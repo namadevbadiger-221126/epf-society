@@ -270,8 +270,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Details (`getMyShares`: share transactions, Tally rows and receipts dated
   before 01-04-2026 are left out; the 01-04-2026 opening still shows).
   Helper `epfMemberHistoryVisible_` / `EPF_MEMBER_HISTORY_FROM_` in
-  `PortalIntegration.js`. View Member Portal mirrors the member, so it shows
-  the same limit; the admin's Member Portfolio and register show everything.
+  `PortalIntegration.js`. View Member Portal shows the **full history**
+  (owner's choice): `epfMemberHistoryLimited_()` is false inside an admin's
+  view call; the admin's Member Portfolio and register also show everything.
 - 19-12-2026: **Cash & Bank Book** added (`SOCIETY-APP/CashBankBook.js`,
   `CashBankBookUI.html`; Administrator → Finance and Registers → Cash & Bank
   Book). Three tabs:

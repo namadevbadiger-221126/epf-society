@@ -1068,7 +1068,7 @@ function getMyShares(token) {
   let tallyHistory = [];
   try {
     tallyHistory = typeof epfTallyHistoryRowsForAdmin_ === 'function'
-      ? epfTallyHistoryRowsForAdmin_({ memberId: session.memberId, from: EPF_MEMBER_HISTORY_FROM_ }, { historicalArchive: { records: [], missing: true } }).filter(function (row) {
+      ? (epfMemberHistoryLimited_() ? epfTallyHistoryRowsForAdmin_({ memberId: session.memberId, from: EPF_MEMBER_HISTORY_FROM_ }, { historicalArchive: { records: [], missing: true } }) : epfTallyHistoryRowsForAdmin_({ memberId: session.memberId })).filter(function (row) {
           if (!epfMemberHistoryVisible_(row['Date'])) return false;
           const text = [row['Portal Account Head'], row['Group Name'], row['Ledger Group'], row['Tally Group'], row['Ledger Name'], row['Tally Ledger Name'], row['Member Ledger Role'], row['Receipt / Payment Category']].join(' ');
           return /share|capital|equity/i.test(text) && !/loan|advance/i.test(text);

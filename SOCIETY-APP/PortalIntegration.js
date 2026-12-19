@@ -2138,7 +2138,12 @@ function epfMemberHistoryDate_(value) {
   if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
   return epfTallyHistoryDate_(text);
 }
+// False inside an administrator's View Member Portal call: admins see the full history there.
+function epfMemberHistoryLimited_() {
+  return !(typeof EPF_VIEW_AS_ !== 'undefined' && EPF_VIEW_AS_);
+}
 function epfMemberHistoryVisible_(value) {
+  if (!epfMemberHistoryLimited_()) return true;
   const d = epfMemberHistoryDate_(value);
   return !d || d >= EPF_MEMBER_HISTORY_FROM_;
 }
@@ -2146,14 +2151,15 @@ function epfMemberHistoryVisible_(value) {
 function epfGetMemberTallyHistory(token, filters) {
   const session = epfRequireMember_(token);
   const normalized = epfTallyHistoryFilters_(filters);
-  if (!normalized.from || normalized.from < EPF_MEMBER_HISTORY_FROM_) normalized.from = EPF_MEMBER_HISTORY_FROM_;
+  const limited = epfMemberHistoryLimited_();
+  if (limited && (!normalized.from || normalized.from < EPF_MEMBER_HISTORY_FROM_)) normalized.from = EPF_MEMBER_HISTORY_FROM_;
   normalized.memberId = session.memberId;
   normalized.includeAllForMember = true;
   normalized.includeRelatedLoanVouchers = true;
   const opening = epfTallyBridgeRows_('Portal Opening Import');
   const vouchers = epfTallyBridgeRows_('Portal Voucher Import');
   // Loans before 01-04-2026 are part of the opening balance; members do not see the older archive.
-  const historicalArchive = { sheet: null, headers: [], records: [], missing: true };
+  const historicalArchive = limited ? { sheet: null, headers: [], records: [], missing: true } : epfTallyBridgeRowsOptional_('Portal Historical Loan Archive');
   const memberLedgerIndex = epfTallyMemberLedgerIndex_(session.memberId, opening.records, vouchers.records);
   const rows = epfTallyHistoryRowsForAdmin_(normalized, { opening: opening, vouchers: vouchers, historicalArchive: historicalArchive, memberLedgerIndex: memberLedgerIndex }).filter(function (row) {
     return (!row['Member ID'] || epfNormalize_(row['Member ID']) === epfNormalize_(session.memberId)) && epfMemberHistoryVisible_(row['Date']);

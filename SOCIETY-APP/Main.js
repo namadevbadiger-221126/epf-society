@@ -839,6 +839,11 @@ function setMemberPasswordWithEmailOTP(memberId, enteredOTP, salt, verifier, ite
 }
 
 function validateMemberSession(token) {
+  // Administrator's view-only mirror of a member's portal (AdminMemberView.js).
+  if (typeof epfViewAsMemberId_ === 'function') {
+    const viewedMemberId = epfViewAsMemberId_(token);
+    if (viewedMemberId) return { success: true, memberId: viewedMemberId };
+  }
   if (!token) {
     return {
       success: false,

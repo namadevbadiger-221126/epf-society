@@ -251,8 +251,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   search box, totals and a CSV download; "Full portfolio" opens the member.
   A dry run on 19-12-2026 gave share and loan totals equal to Tally for the
   mapped member ledgers.
-- Next (asked 19-12-2026): **View member portal** for administrators:
-  choose a member and see all of that member's screens read-only.
+- 19-12-2026: **View Member Portal** for administrators (Member Records →
+  View Member Portal; `AdminMemberView.js`, `AdminMemberViewUI.html`). The
+  admin picks a member and the portal switches to that member's own screens
+  (a mirror of the member's saved record; no member password or code), with
+  a black bar "Viewing … · view only", **Refresh** and **Back to
+  administrator**. Calls carrying the view token go through
+  `epfAdminViewAsMemberCall`, which runs only member READ functions listed
+  in `EPF_VIEW_AS_ALLOWED_` (validateMemberSession accepts the view token
+  only inside that call); anything else (submit, upload, consent, vote) is
+  refused in the browser and on the server. Each opening is written to the
+  Audit Log. What a member is still typing is not visible; saved entries
+  show on Refresh. New member read functions must be added to the list.
 - 19-12-2026: **Cash & Bank Book** added (`SOCIETY-APP/CashBankBook.js`,
   `CashBankBookUI.html`; Administrator → Finance and Registers → Cash & Bank
   Book). Three tabs:

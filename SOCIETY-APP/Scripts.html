@@ -353,6 +353,7 @@
         { icon: '👤', title: 'Add Member', action: 'admin-add-member' },
         { icon: '👥', title: 'Member Directory', action: 'admin-directory' },
         { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
+        { icon: '👁', title: 'View Member Portal', action: 'admin-view-member' },
         { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' }
       ]
     },
@@ -1848,6 +1849,7 @@
   }
 
   function showPage(action, title, payload) {
+    if (typeof epfViewAs_ !== 'undefined' && epfViewAs_) window.epfViewLastAction_ = { action: action, title: title, payload: payload };
     detailReturnScreen = currentScreenId === 'group-screen' ? 'group-screen' : 'portal-screen';
     detailReturnAction = '';
     detailReturnTitle = '';
@@ -1869,6 +1871,7 @@
     else if (action === 'member-tally-history') showTallyHistory_('MEMBER');
     else if (action === 'member-portfolio') loadMemberPortfolio_('MEMBER');
     else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');
+    else if (action === 'admin-view-member') loadAdminViewMember_();
     else if (action === 'admin-tally-history') showTallyHistory_('ADMIN');
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();
@@ -6492,6 +6495,7 @@
   }
 
   function logout() {
+    if (typeof epfEndMemberView_ === 'function') epfEndMemberView_(true);
     clearMemberTabSession_();
     memberSessionToken = '';
     adminSessionToken = '';

@@ -175,6 +175,8 @@ function renderLoanHub_(r) {
   html.push('<section class="hub-accounts" aria-label="Your permanent account numbers">' +
     '<div class="hub-account"><small>Loan account (PLAN)</small><strong>' + hubEsc_(r.plan || 'Not assigned yet') + '</strong>' + (r.plan ? '<button type="button" data-copy="' + hubEsc_(r.plan) + '">Copy</button>' : '') + '</div>' +
     '<div class="hub-account"><small>Share account (SPAN)</small><strong>' + hubEsc_(r.span || 'Not assigned yet') + '</strong>' + (r.span ? '<button type="button" data-copy="' + hubEsc_(r.span) + '">Copy</button>' : '') + '</div>' +
+    (r.fixd ? '<div class="hub-account"><small>Fixed deposit (FIXD)</small><strong>' + hubEsc_(r.fixd) + '</strong><button type="button" data-copy="' + hubEsc_(r.fixd) + '">Copy</button></div>' : '') +
+    (r.flan ? '<div class="hub-account"><small>Festival Loan (FLAN)</small><strong>' + hubEsc_(r.flan) + '</strong><button type="button" data-copy="' + hubEsc_(r.flan) + '">Copy</button></div>' : '') +
     '</section>');
   (r.notes || []).filter(function (n) { return n.tone === 'care'; }).forEach(function (n) {
     html.push('<div class="hub-alert is-care" role="alert"><strong>' + hubEsc_(n.title) + '.</strong> ' + hubEsc_(n.text) + ' <button class="hub-btn is-primary" type="button" data-go="upload-payment" style="margin-top:10px">Upload a payment</button></div>');
@@ -639,13 +641,15 @@ function setupLoanApplicationWizard_(content) {
   show(0, false);
 }
 
-/* ================= Admin: SPAN / PLAN numbers ================= */
+/* ================= Admin: member accounts (SPAN, PLAN, FIXD, FLAN) ================= */
 function openAccountNumbersAdmin_() {
   const content = hubContent_();
-  content.innerHTML = '<h2>Member account numbers</h2><div class="hub"><section class="hub-card"><p>Every member gets one permanent share account number and one permanent loan account number, made from their 10-digit mobile number:</p>' +
-    '<ul><li><strong>SPAN-9876543210</strong>: share account</li><li><strong>PLAN-9876543210</strong>: loan account. Every loan the member takes sits inside it.</li></ul>' +
-    '<p class="hub-dim">Numbers are written once to the Members tab and are never changed, even if the member later changes mobile number. Members without a 10-digit mobile number are listed below for correction.</p>' +
-    '<div class="hub-actions" style="margin-top:12px"><button class="hub-btn is-primary" type="button" data-assign>Assign missing numbers now</button></div><p class="hub-status" role="status" data-status></p><div data-report></div></section></div>';
+  content.innerHTML = '<h2>Member accounts</h2><div class="hub"><section class="hub-card"><p>Every member has four permanent accounts on the same number as the Member ID (CS + mobile number):</p>' +
+    '<ul><li><strong>SPAN-9876543210</strong>: share account</li><li><strong>PLAN-9876543210</strong>: loan account. Every regular loan (Fresh, Additional, Rebond) adds to this one balance and every repayment reduces it.</li><li><strong>FIXD-9876543210</strong>: fixed deposit</li><li><strong>FLAN-9876543210</strong>: Festival Loan</li></ul>' +
+    '<p class="hub-dim">Numbers are given to every member even with a zero balance, and are never changed. Closed members get CLM numbers.</p>' +
+    '<div class="hub-actions" style="margin-top:12px"><button class="hub-btn is-primary" type="button" data-assign>Assign missing numbers now</button></div><p class="hub-status" role="status" data-status></p><div data-report></div></section>' +
+    '<section class="hub-card"><h3>Loan accounts from Tally</h3><p>Old loans are taken from Tally, not typed in. A member with a Tally loan balance at 30-09-2026 and no loan account in the portal gets one PLAN loan account with that balance. Each loan paid out in Tally is kept as its application record in "PLAN Loan History". Members who already have a loan account are only linked, never duplicated. Interest is not recalculated before the member\'s latest Tally interest entry.</p>' +
+    '<div class="hub-actions"><button class="hub-btn" type="button" data-preview>Preview from Tally</button> <button class="hub-btn is-primary" type="button" data-apply disabled>Apply</button></div><p class="hub-status" role="status" data-tstatus></p><div data-tally></div></section></div>';
   const button = content.querySelector('[data-assign]'), status = content.querySelector('[data-status]');
   button.onclick = function () {
     button.disabled = true; status.classList.remove('is-error');
@@ -659,6 +663,38 @@ function openAccountNumbersAdmin_() {
         (rep.missingMobile && rep.missingMobile.length ? '<div class="hub-alert is-warn"><strong>No 10-digit mobile number:</strong> ' + rep.missingMobile.map(hubEsc_).join(', ') + '</div>' : '') +
         (rep.duplicates && rep.duplicates.length ? '<div class="hub-alert is-care"><strong>Mobile number already used by another member:</strong> ' + rep.duplicates.map(hubEsc_).join(', ') + '. Correct the Members tab, then run this again.</div>' : '');
     }).withFailureHandler(function (e) { button.disabled = false; status.textContent = e && e.message || 'Numbers could not be assigned.'; status.classList.add('is-error'); }).epfAdminAssignAccountNumbers(adminSessionToken);
+  };
+  const preview = content.querySelector('[data-preview]'), apply = content.querySelector('[data-apply]');
+  const tstatus = content.querySelector('[data-tstatus]'), box = content.querySelector('[data-tally]');
+  const labels = { CREATE: 'Open PLAN account', LINK: 'Already has a loan account', NO_BALANCE: 'Repaid (history only)', OVERPAID: 'Overpaid: Mismatch review', NOT_IN_MEMBERS: 'Not in Members tab', NO_ACCOUNT_NUMBER: 'No mobile number' };
+  const busy = function (t) { tstatus.classList.remove('is-error'); tstatus.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> ' + hubEsc_(t); };
+  const fail = function (e) { preview.disabled = false; tstatus.textContent = e && e.message || 'Something went wrong.'; tstatus.classList.add('is-error'); };
+  preview.onclick = function () {
+    preview.disabled = true; apply.disabled = true; busy('Reading Tally data…');
+    google.script.run.withSuccessHandler(function (r) {
+      preview.disabled = false;
+      if (!r || !r.success) return fail(r);
+      const c = r.counts || {};
+      tstatus.textContent = (c.CREATE || 0) + ' account(s) to open, ' + (c.LINK || 0) + ' already linked, ' + (c.NO_BALANCE || 0) + ' repaid, ' + (c.OVERPAID || 0) + ' overpaid, ' + ((c.NOT_IN_MEMBERS || 0) + (c.NO_ACCOUNT_NUMBER || 0)) + ' to check. Nothing is saved until you press Apply.';
+      apply.disabled = !(c.CREATE || r.rows.some(function (x) { return x.newHistory; }));
+      box.innerHTML = (r.unlinkedLedgers && r.unlinkedLedgers.length ? '<div class="hub-alert is-warn"><strong>Tally loan ledgers with no Member ID</strong> (map them in the Tally bridge): ' + r.unlinkedLedgers.map(hubEsc_).join(', ') + '</div>' : '') +
+        '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Member</th><th scope="col">Account</th><th scope="col">Tally balance 30-09-2026</th><th scope="col">Latest loan paid</th><th scope="col">First EMI / EMI</th><th scope="col">Tally interest up to</th><th scope="col">What happens</th></tr></thead><tbody>' +
+        r.rows.map(function (x) {
+          return '<tr><td>' + hubEsc_(x.memberName || '') + '<br><span class="hub-dim">' + hubEsc_(x.memberId) + '</span></td><td style="white-space:nowrap">' + hubEsc_(x.plan) + '</td><td class="num">' + hubMoney_(x.balance) + '</td>' +
+            '<td>' + (x.lastAdvanceDate ? hubEsc_(x.lastAdvanceDate) + '<br>' + hubMoney_(x.lastAdvanceAmount) + (x.advances > 1 ? '<br><span class="hub-dim">' + x.advances + ' payments in Tally</span>' : '') : '<span class="hub-dim">Not in Tally</span>') + '</td>' +
+            '<td>' + hubEsc_(x.firstEmiDate || '–') + '<br>' + (x.emi ? hubMoney_(x.emi) : '<span class="hub-dim">to fill</span>') + '</td><td>' + hubEsc_(x.interestThrough || '–') + '</td>' +
+            '<td><strong>' + hubEsc_(labels[x.action] || x.action) + '</strong><br><span class="hub-dim">' + hubEsc_(x.note) + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).withFailureHandler(fail).epfAdminPreviewTallyAccountSetup(adminSessionToken);
+  };
+  apply.onclick = function () {
+    if (!confirm('Open the PLAN loan accounts and record the Tally loan history as shown?')) return;
+    apply.disabled = true; preview.disabled = true; busy('Applying…');
+    google.script.run.withSuccessHandler(function (r) {
+      preview.disabled = false;
+      if (!r || !r.success) return fail(r);
+      tstatus.textContent = r.message; box.innerHTML = '';
+    }).withFailureHandler(fail).epfAdminApplyTallyAccountSetup(adminSessionToken, []);
   };
 }
 </script>

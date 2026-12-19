@@ -11,10 +11,20 @@
  * Loans tab as internal references so ledgers and history stay intact.
  */
 
-const EPF_ACCOUNT_COLUMNS_ = ['SPAN Number', 'PLAN Number', 'Account Numbers Assigned On'];
-const EPF_ACCOUNT_BULK_FLAG_ = 'EPF_ACCOUNT_NUMBERS_BULK_V1';
+const EPF_ACCOUNT_COLUMNS_ = ['SPAN Number', 'PLAN Number', 'FIXD Number', 'FLAN Number', 'Account Numbers Assigned On'];
+// Every member has four accounts on the same number (decided 19-12-2026):
+// SPAN share, PLAN loan (all regular loans), FIXD fixed deposit, FLAN
+// Festival Loan. Active members: CS + mobile; closed members: CLM-0001 etc.
+const EPF_ACCOUNT_KINDS_ = [['SPAN Number', 'span'], ['PLAN Number', 'plan'], ['FIXD Number', 'fixd'], ['FLAN Number', 'flan']];
+
+function epfIsNotSocietyMember_(member) {
+  return /not\s*a\s*member/i.test(String(epfReadCell_(member || {}, 'Membership Status') || ''));
+}
+const EPF_ACCOUNT_BULK_FLAG_ = 'EPF_ACCOUNT_NUMBERS_BULK_V2';
 
 function epfAccountDigits_(member) {
+  const clm = String(epfReadCell_(member || {}, 'Member ID') || '').trim().match(/^CLM\s*-?\s*(\d+)$/i);
+  if (clm) return 'CLM' + clm[1];
   const fromId = epfMemberIdKey_(epfReadCell_(member || {}, 'Member ID'));
   if (fromId) return fromId;
   let mobile = String(epfMemberFieldValue_(member || {}, ['Mobile Number', 'Mobile', 'Phone Number']) || '').replace(/\D/g, '');
@@ -23,7 +33,7 @@ function epfAccountDigits_(member) {
 }
 
 function epfAccountNumbersFor_(digits) {
-  return digits ? { span: 'SPAN-' + digits, plan: 'PLAN-' + digits } : { span: '', plan: '' };
+  return digits ? { span: 'SPAN-' + digits, plan: 'PLAN-' + digits, fixd: 'FIXD-' + digits, flan: 'FLAN-' + digits } : { span: '', plan: '', fixd: '', flan: '' };
 }
 
 // Assigns numbers to every member that has none, in one sheet write, and
@@ -31,11 +41,12 @@ function epfAccountNumbersFor_(digits) {
 function epfAssignAccountNumbersBulk_() {
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, EPF_ACCOUNT_COLUMNS_);
   const sheet = table.sheet, headers = table.headers;
-  const spanCol = epfColumn_(headers, 'SPAN Number'), planCol = epfColumn_(headers, 'PLAN Number'), dateCol = epfColumn_(headers, 'Account Numbers Assigned On');
+  const cols = EPF_ACCOUNT_KINDS_.map(function (k) { return epfColumn_(headers, k[0]); });
+  const planCol = epfColumn_(headers, 'PLAN Number'), dateCol = epfColumn_(headers, 'Account Numbers Assigned On');
   const lastRow = sheet.getLastRow();
-  const report = { assigned: 0, alreadyHad: 0, missingMobile: [], duplicates: [] };
+  const report = { assigned: 0, alreadyHad: 0, missingMobile: [], duplicates: [], notMembers: 0 };
   if (lastRow < 2) return report;
-  const width = Math.max(spanCol, planCol, dateCol) + 1;
+  const width = Math.max.apply(null, cols.concat([dateCol])) + 1;
   const range = sheet.getRange(2, 1, lastRow - 1, width);
   const values = range.getValues();
   const byRow = {};
@@ -50,21 +61,15 @@ function epfAssignAccountNumbersBulk_() {
     if (!record) return;
     const memberId = String(epfReadCell_(record, 'Member ID') || '').trim();
     if (!memberId) return;
+    if (epfIsNotSocietyMember_(record)) { report.notMembers++; return; }
     const existingPlan = String(row[planCol] || '').trim();
-    if (existingPlan && String(row[spanCol] || '').trim()) {
-      report.alreadyHad++;
-      memberPlans[memberId] = existingPlan;
-      return;
-    }
+    const missing = cols.filter(function (c) { return !String(row[c] || '').trim(); });
+    if (!missing.length) { report.alreadyHad++; memberPlans[memberId] = existingPlan; return; }
     const digits = epfAccountDigits_(record);
     if (!digits) { report.missingMobile.push(memberId); return; }
-    let numbers = epfAccountNumbersFor_(digits);
-    if (!existingPlan && taken[numbers.plan.toUpperCase()]) {
-      report.duplicates.push(memberId);
-      return;
-    }
-    row[spanCol] = String(row[spanCol] || '').trim() || numbers.span;
-    row[planCol] = existingPlan || numbers.plan;
+    const numbers = epfAccountNumbersFor_(digits);
+    if (!existingPlan && taken[numbers.plan.toUpperCase()]) { report.duplicates.push(memberId); return; }
+    EPF_ACCOUNT_KINDS_.forEach(function (k, i) { if (!String(row[cols[i]] || '').trim()) row[cols[i]] = numbers[k[1]]; });
     row[dateCol] = row[dateCol] || now;
     taken[String(row[planCol]).toUpperCase()] = true;
     memberPlans[memberId] = row[planCol];
@@ -111,17 +116,19 @@ function epfEnsureAccountNumbersOnce_() {
 // none yet (for example a member admitted after the bulk assignment).
 function epfMemberAccountNumbers_(memberId) {
   epfEnsureAccountNumbersOnce_();
+  const blank = { span: '', plan: '', fixd: '', flan: '' };
   const member = epfGetMemberRecord_(memberId);
-  if (!member) return { span: '', plan: '' };
-  const span = String(epfReadCell_(member, 'SPAN Number') || '').trim();
-  const plan = String(epfReadCell_(member, 'PLAN Number') || '').trim();
-  if (span && plan) return { span: span, plan: plan };
+  if (!member || epfIsNotSocietyMember_(member)) return blank;
+  const current = {};
+  EPF_ACCOUNT_KINDS_.forEach(function (k) { current[k[1]] = String(epfReadCell_(member, k[0]) || '').trim(); });
+  if (current.span && current.plan && current.fixd && current.flan) return current;
   const numbers = epfAccountNumbersFor_(epfAccountDigits_(member));
-  if (!numbers.plan) return { span: span, plan: plan };
+  if (!numbers.plan) return Object.assign(blank, current);
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, EPF_ACCOUNT_COLUMNS_);
   const fresh = table.records.find(function (row) { return row._rowNumber === member._rowNumber; }) || member;
-  const result = { span: span || numbers.span, plan: plan || numbers.plan };
-  epfSetRecordFields_(table, fresh, { 'SPAN Number': result.span, 'PLAN Number': result.plan, 'Account Numbers Assigned On': new Date() });
+  const result = {}, updates = { 'Account Numbers Assigned On': epfReadCell_(fresh, 'Account Numbers Assigned On') || new Date() };
+  EPF_ACCOUNT_KINDS_.forEach(function (k) { result[k[1]] = current[k[1]] || numbers[k[1]]; updates[k[0]] = result[k[1]]; });
+  epfSetRecordFields_(table, fresh, updates);
   const memberPlans = {}; memberPlans[String(memberId)] = result.plan;
   epfLinkLoanRowsToPlan_(memberPlans);
   return result;
@@ -147,7 +154,7 @@ function epfAdminAssignAccountNumbers(token) {
     lock.waitLock(30000);
     try {
       const report = epfAssignAccountNumbersBulk_();
-      return { success: true, report: report, message: report.assigned + ' member(s) received SPAN and PLAN numbers. ' + report.alreadyHad + ' already had them. ' + report.loanRowsLinked + ' loan row(s) were linked to PLAN numbers.' };
+      return { success: true, report: report, message: report.assigned + ' member(s) received their SPAN, PLAN, FIXD and FLAN numbers. ' + report.alreadyHad + ' already had them. ' + report.loanRowsLinked + ' loan row(s) were linked to PLAN numbers.' };
     } finally { lock.releaseLock(); }
   } catch (error) { return { success: false, message: error.message || 'Account numbers could not be assigned.' }; }
 }
@@ -373,7 +380,7 @@ function epfGetMemberLoanHub(token) {
     return {
       success: true,
       name: String(epfMemberFieldValue_(member, ['Full Name', 'Member Name', 'Name']) || ''),
-      span: numbers.span, plan: numbers.plan,
+      span: numbers.span, plan: numbers.plan, fixd: numbers.fixd, flan: numbers.flan,
       loans: lines, opening: opening, totals: totals,
       applications: mine, suretyRequests: asSurety,
       record: record, contribution: contribution,

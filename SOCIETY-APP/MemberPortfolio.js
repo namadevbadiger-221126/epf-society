@@ -287,7 +287,8 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       status: String(epfReadCell_(member, 'Membership Status') || '').trim(),
       span: String(epfReadCell_(member, 'SPAN Number') || '').trim() || numbers.span,
       plan: String(epfReadCell_(member, 'PLAN Number') || '').trim() || numbers.plan,
-      fixd: String(epfReadCell_(member, 'FIXD Number') || '').trim() || (digits ? 'FIXD-' + digits : '')
+      fixd: String(epfReadCell_(member, 'FIXD Number') || '').trim() || (digits ? 'FIXD-' + digits : ''),
+      flan: String(epfReadCell_(member, 'FLAN Number') || '').trim() || (digits ? 'FLAN-' + digits : '')
     },
     from: from ? fmt(from) : '', to: fmt(to),
     dataNote: 'Tally figures: opening at 01-04-2026 and every voucher to 30-09-2026. Portal figures: verified entries from 01-10-2026.',

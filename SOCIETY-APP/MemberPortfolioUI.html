@@ -103,7 +103,7 @@ function pfRender_() {
   ];
   let html = '<section class="data-record"><div class="pf-head"><h3>' + escapeHtml(m.name || m.id) + '</h3>' +
     '<span class="pf-ids">' + escapeHtml(m.id) + (m.status ? ' · ' + escapeHtml(m.status) : '') + '</span></div>' +
-    '<p class="pf-ids" style="text-align:center">' + [m.span, m.plan, m.fixd].filter(Boolean).map(escapeHtml).join(' · ') + '</p>' +
+    '<p class="pf-ids" style="text-align:center">' + [m.span, m.plan, m.fixd, m.flan].filter(Boolean).map(escapeHtml).join(' · ') + '</p>' +
     '<p class="pf-ids" style="text-align:center">Closing balances as on ' + escapeHtml(r.to) + (r.from ? ' (period from ' + escapeHtml(r.from) + ')' : '') + '</p>' +
     '<div class="pf-tiles">' + tiles.map(function (t) {
       return '<button type="button" class="pf-tile" data-tab="' + t.key + '" aria-pressed="' + (pfTab_ === t.key) + '"><small>' + escapeHtml(t.label) + '</small><strong>' + t.value + '</strong><small>' + escapeHtml(t.sub) + '</small></button>';

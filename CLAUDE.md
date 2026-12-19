@@ -101,7 +101,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Expenditure, Balance Sheet, member account statements, and a **Tally
   upload** sheet so entries can be imported back into Tally.
 
-## Loan accounts from Tally (decided 19-12-2026, not built yet)
+## Loan accounts from Tally (decided and built 19-12-2026)
 
 - **PLAN-<id> is the member's one loan account** (the loan ID). Every loan
   paid out (Fresh, Additional, Renewal) adds to its single balance and every
@@ -119,6 +119,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   voucher). Never recalculate before April 2026; for each member, portal
   interest starts only after the latest Tally interest entry on that loan
   account.
+- Built in `SOCIETY-APP/TallyAccountSetup.js` and the admin screen
+  **Member Records → Member Accounts (SPAN, PLAN, FIXD, FLAN)** ("Preview
+  from Tally", then "Apply"). Apply: assigns any missing SPAN/PLAN/FIXD/FLAN
+  numbers (columns `FIXD Number`, `FLAN Number` in Members; CLM IDs give
+  `PLAN-CLM0001` etc.; "Not a member" rows get none), opens ONE Loans row per
+  member with a Tally debit balance and no open regular loan row (Loan
+  Account ID = PLAN number, Opening Principal = Tally ledger closing
+  30-09-2026 incl. interest posted, Opening Balance Date 01-10-2026,
+  `Legacy Interest Through Date` = latest Tally `Interest_on_advance` date,
+  EMI = the usual receipt amount or blank, rate 8 % unless the member row
+  says otherwise, Source "Tally account setup", Refreshed Terms Notice
+  Required YES), and writes each Tally "Pay Advance" once to the sheet
+  **PLAN Loan History** (Application ID `TALLY-<voucher>-<yyyyMMdd>`).
+  Members with an open loan row are only reported (difference shown);
+  credit balances go to the Mismatch review. Dry run on the real bridge
+  19-12-2026: 40 to open, 4 already linked, 30 repaid, 2 overpaid, 7 Tally
+  IDs not in Members, 6 loan ledgers without Member ID. Older portal loan
+  rows keep their `LA-…` Loan Account IDs.
+- Next: new loans paid out from the portal should add to the same PLAN row
+  (today a sanction still makes its own row); then the Tally upload
+  download for a From–To date range (Receipt, Payment, Contra, Journal).
 
 ## Data cleaning (decided 19-12-2026)
 
@@ -224,9 +245,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).
-- Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
-  account numbers only from a 10-digit mobile) and show closed members'
-  accounts in the admin view only.
+- Portal work still to do: show closed members' accounts in the admin view
+  only (CLM account numbers are now accepted).
 
 ## Known data problems to fix
 

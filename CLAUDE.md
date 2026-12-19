@@ -62,14 +62,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
     mode **light pink** (#E3AEB4 → #FCF1F2), on the login screen and inside
     the portal. The light/dark switch stays.
-  - **Readable text**: inside `main`, all text is dark ink on the light glass
-    cards in both modes (ModernTheme "Readable text" block); white only on
-    black surfaces (buttons, table headers, share card, icons). Neon headings
-    have a dark plum outline so they show on light pink.
+  - **Text colours by mode** (ModernTheme "Mode colours" block; GatewayUI
+    `MODERN` for step panels and the inner name board):
+    - Light mode: light glass cards, dark ink text; tile/option names in dark
+      gold-black (#3E2E08); headings in dark sky blue (#0B3D6B) with 3D depth.
+    - Dark mode (the opposite): dark glass cards, light text (#F3EEE6);
+      tile/option names light gold (#F6D98E); headings light sky blue
+      (#A8DBFF); labels gold. Input boxes and light buttons keep dark text.
+    - White only on black surfaces (buttons, table headers, share card).
   - **Inner pages and step panels** (`SOCIETY-APP/ModernTheme.html`, included
     last in `Index.html`): glass cards, black/pink pill buttons, Poppins text,
-    headings in Lobster with **neon 3D extruded** effect (white letters, pink
-    glowing outline, stacked rose shadows). No underline highlighter (it drew
+    headings in Lobster with a 3D extruded effect, coloured by mode (above). No underline highlighter (it drew
     stray lines on iPhone Safari).
   - Login styles live in the `MODERN` block of `GatewayUI.html`. Version 19
     (Apps Script, before the first clasp push) was compared 19-12-2026: all

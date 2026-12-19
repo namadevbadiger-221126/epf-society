@@ -138,8 +138,34 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   IDs not in Members, 6 loan ledgers without Member ID. Older portal loan
   rows keep their `LA-…` Loan Account IDs.
 - Next: new loans paid out from the portal should add to the same PLAN row
-  (today a sanction still makes its own row); then the Tally upload
-  download for a From–To date range (Receipt, Payment, Contra, Journal).
+  (today a sanction still makes its own row).
+
+## Portal is the record; Tally only receives (decided 19-12-2026)
+
+- From now on **no more imports from Tally**: the portal spreadsheet is the
+  book of record and entries go **out** to Tally. The Tally bridge is read
+  only by the one-time Member Accounts setup, which also registers each
+  member's Tally ledger names on the Members sheet (`Tally Share Ledger`,
+  `Tally Loan Ledger`, `Tally FD Ledger`, `Tally Festival Loan Ledger`).
+- **Tally Download** (`SOCIETY-APP/TallyExport.js`, `TallyExportUI.html`;
+  Administrator → Finance and Registers → Tally Download (date range)):
+  posted Journal entries between From and To become Tally vouchers
+  (Receipt, Payment, Pay Advance for loans paid out, Contra, Journal), as
+  Tally XML (Gateway → Import → Transactions; REMOTEID `EPFPORTAL-<journal
+  id>` so a re-import does not duplicate) and a CSV in the bridge's "Tally
+  Voucher Upload" layout. Tally-style interest (default): the EMI is
+  credited to the member's loan ledger and the interest goes in a separate
+  `Interest_on_advance` voucher to "<FY> INTEREST ON ADVANCES". Society heads
+  use the sheet **Tally Export Ledger Map** (auto-created: Bank → Punjab
+  National Bank A/c, Share Fee Income → Share Fees, Membership Fee Income →
+  MEMBERS ENTRY FEES, Loan Processing Fee Income → Loan Processing Fees,
+  etc.; unknown heads are added for the admin to name). Members with no
+  Tally ledger get one in the file (S/L/FD/FL + name, alias SPAN/PLAN/FIXD/
+  FLAN), registered on the Members sheet when the admin presses "Mark as
+  sent to Tally" (sheet **Tally Export Log**; later downloads leave those
+  entries out). Memo rows (Loan Fund Control) are left out; a reversal in
+  the same dates cancels its original. Not yet tested in Apps Script or by
+  an import into Tally.
 
 ## Data cleaning (decided 19-12-2026)
 

@@ -676,7 +676,7 @@ function openAccountNumbersAdmin_() {
       if (!r || !r.success) return fail(r);
       const c = r.counts || {};
       tstatus.textContent = (c.CREATE || 0) + ' account(s) to open, ' + (c.LINK || 0) + ' already linked, ' + (c.NO_BALANCE || 0) + ' repaid, ' + (c.OVERPAID || 0) + ' overpaid, ' + ((c.NOT_IN_MEMBERS || 0) + (c.NO_ACCOUNT_NUMBER || 0)) + ' to check. Nothing is saved until you press Apply.';
-      apply.disabled = !(c.CREATE || r.rows.some(function (x) { return x.newHistory; }));
+      apply.disabled = false;
       box.innerHTML = (r.unlinkedLedgers && r.unlinkedLedgers.length ? '<div class="hub-alert is-warn"><strong>Tally loan ledgers with no Member ID</strong> (map them in the Tally bridge): ' + r.unlinkedLedgers.map(hubEsc_).join(', ') + '</div>' : '') +
         '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Member</th><th scope="col">Account</th><th scope="col">Tally balance 30-09-2026</th><th scope="col">Latest loan paid</th><th scope="col">First EMI / EMI</th><th scope="col">Tally interest up to</th><th scope="col">What happens</th></tr></thead><tbody>' +
         r.rows.map(function (x) {

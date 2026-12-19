@@ -390,7 +390,8 @@
         { icon: '📚', title: 'Tally Ledger & Voucher History', action: 'admin-tally-history' },
         { icon: '📊', title: 'Financial Statements & Tally Import', action: 'admin-financial-statements' },
         { icon: '💼', title: 'Governance Finance', action: 'admin-governance-finance' },
-        { icon: '⚖️', title: 'Mismatch & Duplicate Review', action: 'admin-mismatch-review' }
+        { icon: '⚖️', title: 'Mismatch & Duplicate Review', action: 'admin-mismatch-review' },
+        { icon: '⬇', title: 'Tally Download (date range)', action: 'admin-tally-export' }
       ]
     },
     {
@@ -1873,6 +1874,7 @@
     else if (action === 'admin-governance-finance') loadGovernanceFinance();
     else if (action === 'admin-mismatch-review') loadMismatchReview_();
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();
+    else if (action === 'admin-tally-export') loadTallyExport_();
     else if (action === 'admin-financial-statements') loadFinancialStatements();
     else if (action === 'admin-bank-statement') loadBankStatementUpload();
     else if (action === 'admin-legacy-loans') loadLegacyLoanAdmin_();

@@ -212,6 +212,8 @@ function epfAdminApplyTallyAccountSetup(token, memberIds) {
       const loans = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, loanFields);
       const existingIds = Object.create(null);
       loans.records.forEach(function (r) { existingIds[String(epfReadCell_(r, 'Loan Account ID') || '').trim().toUpperCase()] = true; });
+      // Register every member's Tally ledger names on the Members sheet (once).
+      const ledgersFilled = epfRegisterMemberTallyLedgers_(epfTallyBridgeMemberLedgers_());
       let created = 0, history = 0;
       const createdIds = [];
       chosen.forEach(function (r) {
@@ -262,7 +264,7 @@ function epfAdminApplyTallyAccountSetup(token, memberIds) {
       if (typeof epfAuditLog_ === 'function') { try { epfAuditLog_(admin.userId, 'TALLY_ACCOUNT_SETUP', createdIds.join(', '), created + ' loan account(s), ' + history + ' history row(s)'); } catch (ignore) {} }
       return { success: true, created: created, history: history, numbers: numbers,
         message: created + ' PLAN loan account(s) opened from Tally, ' + history + ' Tally loan payment(s) recorded in "' + EPF_PLAN_HISTORY_SHEET_ + '". ' +
-          numbers.assigned + ' member(s) received missing account numbers. Members who already had a loan row were not changed.' };
+          numbers.assigned + ' member(s) received missing account numbers. ' + ledgersFilled + ' Tally ledger name(s) registered on the Members sheet. Members who already had a loan row were not changed.' };
     } finally { lock.releaseLock(); }
   } catch (error) { return { success: false, message: error.message || 'The Tally setup could not be applied.' }; }
 }

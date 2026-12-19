@@ -58,8 +58,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (Kannada below), gold "Log in" (ಲಾಗಿನ್) and App Preview buttons with the
     Society logo. No User Guide option. Photo banner keeps its 3:1 shape.
   - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
-    mode **rose-grey** from the owner's sample (#664849 → #DED7D7). The
-    light/dark switch stays.
+    mode **light pink** (#E3AEB4 → #FCF1F2), on the login screen and inside
+    the portal. The light/dark switch stays.
+  - **Readable text**: inside `main`, all text is dark ink on the light glass
+    cards in both modes (ModernTheme "Readable text" block); white only on
+    black surfaces (buttons, table headers, share card, icons). Neon headings
+    have a dark plum outline so they show on light pink.
   - **Inner pages and step panels** (`SOCIETY-APP/ModernTheme.html`, included
     last in `Index.html`): glass cards, black/pink pill buttons, Poppins text,
     headings in Lobster with **neon 3D extruded** effect (white letters, pink

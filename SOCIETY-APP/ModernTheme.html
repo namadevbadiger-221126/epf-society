@@ -192,6 +192,11 @@
   #epfBusy .epf-busy-ring::before{content:"";position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(transparent 0 45%,#FFB938 86%,#FFF3CF 98%,transparent 99%);-webkit-mask:radial-gradient(closest-side,transparent 82%,#000 84%);mask:radial-gradient(closest-side,transparent 82%,#000 84%);animation:epfSpin 1.2s linear infinite}
   #epfBusy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   @media(prefers-reduced-motion:reduce){#epfBusy .epf-busy-ring::before{animation:none}}
+  /* Input boxes, lists and text areas: dark text on a light box in both modes,
+     also inside tables (the table's light text colour must not reach them) */
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea,option){color:#141012!important;-webkit-text-fill-color:#141012!important;background-color:#F7F2F3!important;opacity:1!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(input,textarea)::placeholder{color:#6E6468!important;-webkit-text-fill-color:#6E6468!important;opacity:1!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z) :is(input,select,textarea):disabled{color:#4A4245!important;-webkit-text-fill-color:#4A4245!important;background-color:#DDD6D8!important}
   /* Keyboard cursor: a clear ring on whatever has focus, in both modes */
   html:root body :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid #F0A500!important;outline-offset:3px!important;box-shadow:0 0 0 6px rgba(240,165,0,.25)!important}
   html:root:not([data-theme="light"]) body :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline-color:#FFD777!important}

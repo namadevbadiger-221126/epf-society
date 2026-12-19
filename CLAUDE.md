@@ -99,6 +99,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     the loading line; Cash & Bank "Record…" forms scroll into view with the
     first box focused, and its result message is scrolled into view; a clear
     gold focus ring shows the keyboard position in both modes.
+  - Input boxes, lists and text areas: dark text on a light box in both
+    modes, also inside tables (fixed 20-12-2026: in dark mode the table's
+    light text colour reached the boxes inside Cash & Bank forms). Long bank
+    narrations wrap so the "In the portal" column is not cut off.
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

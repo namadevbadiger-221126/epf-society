@@ -22,6 +22,8 @@
   .cb-root .cb-sum div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px dashed rgba(127,127,127,.4); padding:4px 0; }
   .cb-root .cb-sum strong { white-space:nowrap; }
   .cb-root details summary { cursor:pointer; font-weight:600; }
+  .cb-root td.cb-narr { word-break:break-all; overflow-wrap:anywhere; min-width:180px; max-width:340px; }
+  .cb-root td:last-child { min-width:260px; }
 </style>
 <script>
 // Cash & Bank Book: administrator screen (server: CashBankBook.js).
@@ -235,7 +237,7 @@ function cbRenderBank_() {
       else status = '<span class="cb-tag bad">Not in portal</span>' + cbSuggestionHtml_(s, i) + ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>';
       const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
         : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
-      return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
+      return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
         '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
         '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="cb-note">No statement lines here.</p>';

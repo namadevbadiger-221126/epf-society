@@ -60,6 +60,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   removed. Login styles live in the `MODERN` block of `GatewayUI.html`;
   inner pages use `SOCIETY-APP/ModernTheme.html` (included last in
   `Index.html`). The light/dark switch is hidden: both modes look the same.
+  Headings and the Society name are **neon 3D extruded**: white Lobster
+  letters, thin pink glowing outline, stacked rose shadows and a pink glow
+  (`--neon` in GatewayUI, `--mt-neon` in ModernTheme; small labels use the
+  lighter `-s` version).
   Logos load from the Drive image address in `Config.js` (not reachable from
   cloud previews; the preview uses `icons/icon-512.png`).
 - Other shared screens use the **User Guide** style.

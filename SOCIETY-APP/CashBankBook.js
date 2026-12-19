@@ -177,7 +177,7 @@ function epfCbDigits_(text) { return String(text || '').replace(/\D/g, ''); }
 
 // Proposes one portal entry for each pending statement row: same direction,
 // same amount, within 7 days; a matching reference is preferred.
-function epfCbMatch_(statementRows, entries, pendingIntimations, usedIds) {
+function epfCbMatch_(statementRows, entries, pendingIntimations, usedIds, dir) {
   const candidates = [];
   entries.forEach(function (e) {
     if (usedIds[e.id] || Math.abs(e.move.PNB) < 0.005) return;
@@ -189,12 +189,22 @@ function epfCbMatch_(statementRows, entries, pendingIntimations, usedIds) {
   });
   const pairs = [];
   statementRows.forEach(function (s) {
+    if (dir && s.payer === undefined) { const who = epfCbIdentify_(dir, epfCbParseNarration_(s.narration)); s.payer = who ? who.member.id : ''; s.payerHow = who ? who.how : ''; }
     candidates.forEach(function (c) {
-      if (c.direction !== s.direction || Math.abs(c.amount - s.amount) > 0.01) return;
-      const days = Math.abs(c.date - s.date) / 86400000;
-      if (days > 7) return;
+      if (c.direction !== s.direction) return;
       const ref = epfCbDigits_(c.reference);
       const refHit = ref.length >= 6 && (epfCbDigits_(s.reference).indexOf(ref) >= 0 || epfCbDigits_(s.narration).indexOf(ref) >= 0);
+      // A different payer in the narration rules the entry out.
+      if (s.payer && c.memberId && !/^MA-/i.test(c.memberId) && String(c.memberId).toUpperCase() !== String(s.payer).toUpperCase() && !refHit) return;
+      if (Math.abs(c.amount - s.amount) > 0.01) {
+        if (refHit && !s.refOnly) s.refOnly = { kind: c.kind, id: c.id, label: c.label, memberId: c.memberId, amount: c.amount, date: c.date };
+        return;
+      }
+      const days = Math.abs(c.date - s.date) / 86400000;
+      if (days > 7) return;
+      // Same amount only, with no reference and no known payer on either side, is
+      // too weak when many members pay the same amounts.
+      if (!refHit && !(s.payer && c.memberId && String(c.memberId).toUpperCase() === String(s.payer).toUpperCase()) && !(/^MA-/i.test(c.memberId) && days <= 1)) return;
       pairs.push({ s: s, c: c, score: (refHit ? 0 : 100) + days + (c.kind === 'INTIMATION' ? 0.5 : 0), refHit: refHit, days: days });
     });
   });
@@ -262,7 +272,9 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
   statement.forEach(function (s) { if (s.status !== 'PENDING' && s.linked) s.linked.split(/[,\s]+/).forEach(function (id) { if (id) used[id] = true; }); });
   const pendingRows = statement.filter(function (s) { return s.status === 'PENDING'; });
   const pendingPi = epfCbPendingIntimations_();
-  const proposed = epfCbMatch_(pendingRows, entries, pendingPi, used);
+  let dir = null;
+  try { dir = epfCbDirectory_(); } catch (ignore) {}
+  const proposed = epfCbMatch_(pendingRows, entries, pendingPi, used, dir);
   const inBank = function (id) { return !!(used[id] || proposed[id]); };
 
   // Account books.
@@ -299,6 +311,9 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
     .map(function (s) {
       return { id: s.id, date: fmt(s.date), iso: Utilities.formatDate(s.date, tz, 'yyyy-MM-dd'), direction: s.direction, amount: s.amount, reference: s.reference, narration: s.narration,
         balance: s.balance, status: s.status, decision: s.decision, linked: s.linked, notes: s.notes,
+        payer: s.payer || '', payerName: s.payer ? nameOf(s.payer) : '',
+        refOnly: s.refOnly ? { id: s.refOnly.id, label: s.refOnly.label, amount: s.refOnly.amount, date: fmt(s.refOnly.date), name: nameOf(s.refOnly.memberId) } : null,
+        suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null,
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
   // Bank reconciliation statement, as on the date of the last statement
@@ -343,7 +358,7 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
     success: true, from: fmt(from), to: fmt(to), tallyNote: tally.error ? 'Tally balances could not be read: ' + tally.error : 'Opening balances are Tally closing balances at 30-09-2026.',
     accounts: EPF_CB_ACCOUNTS_.map(function (a) { const b = books[a.key]; return { key: a.key, name: a.name, tallyClosing: b.tallyClosing, opening: b.opening, receipts: b.receipts, payments: b.payments, closing: b.closing }; }),
     cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund,
-    counts: { pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
+    counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, archiveUrl: archiveUrl
   };
 }
@@ -369,7 +384,14 @@ function epfAdminCashBankAction(token, input) {
   const req = input && typeof input === 'object' ? input : {};
   const action = String(req.action || '').trim().toUpperCase();
   if (action === 'MATCH_CONFIRM') return epfCbConfirmMatches_(token, admin, req);
-  if (action === 'BANK_POST') return epfCbPostBankRow_(token, admin, req);
+  if (action === 'BANK_POST') {
+    const kind = String(req.kind || '').trim().toUpperCase();
+    if (kind === 'MEMBER_LEDGER') return epfCbPostMemberLedger_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId), {});
+    if (kind === 'LOAN_PAID') return epfCbPostLoanPaid_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
+    if (kind === 'OWN_ACCOUNT') return epfCbPostOwnAccount_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
+    return epfCbPostBankRow_(token, admin, req);
+  }
+  if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
   if (action === 'CASH_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);

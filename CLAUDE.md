@@ -49,23 +49,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
-- 19-12-2026 (owner's request, replaces the Algerian decision): login
-  screen and name board use **Lobster** (bold curved script) for the Society
-  name and headings, with a pink offset shadow and pink highlighter stroke;
-  **Poppins** semi-bold for other text. Background is the rose-grey gradient
-  from the owner's sample (#664849 → #8C7573 → #B1A1A2 → #DED7D7), the same
-  in light and dark mode. Glass cards, black pill buttons with pink ring.
-  First page: "Hearty welcome to the Society Application Portal" (Kannada
-  below), "Log in" (ಲಾಗಿನ್) and App Preview; the User Guide option is
-  removed. Login styles live in the `MODERN` block of `GatewayUI.html`;
-  inner pages use `SOCIETY-APP/ModernTheme.html` (included last in
-  `Index.html`). The light/dark switch is hidden: both modes look the same.
-  Headings and the Society name are **neon 3D extruded**: white Lobster
-  letters, thin pink glowing outline, stacked rose shadows and a pink glow
-  (`--neon` in GatewayUI, `--mt-neon` in ModernTheme; small labels use the
-  lighter `-s` version).
-  Logos load from the Drive image address in `Config.js` (not reachable from
-  cloud previews; the preview uses `icons/icon-512.png`).
+- Look agreed 19-12-2026 (latest owner's requests):
+  - **Login first page ("home screen")**: the nameplate look. Black granite
+    card with gold rim, **Algerian** gold lettering (pre-drawn `ART` SVGs:
+    Society name plate, "Together We Grow…", "Save Time-ly, Share Time-ly"),
+    the wooden "Serve / Secure Digitally" lamp sign, a little **Kalam** for
+    the welcome line "Hearty welcome to the Society Application Portal"
+    (Kannada below), gold "Log in" (ಲಾಗಿನ್) and App Preview buttons with the
+    Society logo. No User Guide option. Photo banner keeps its 3:1 shape.
+  - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
+    mode **rose-grey** from the owner's sample (#664849 → #DED7D7). The
+    light/dark switch stays.
+  - **Inner pages and step panels** (`SOCIETY-APP/ModernTheme.html`, included
+    last in `Index.html`): glass cards, black/pink pill buttons, Poppins text,
+    headings in Lobster with **neon 3D extruded** effect (white letters, pink
+    glowing outline, stacked rose shadows). No underline highlighter (it drew
+    stray lines on iPhone Safari).
+  - Login styles live in the `MODERN` block of `GatewayUI.html`. Version 19
+    (Apps Script, before the first clasp push) was compared 19-12-2026: all
+    its features are present; its own gateway look differed (gold Kalam).
+  - Logos load from the Drive image address in `Config.js` (not reachable
+    from cloud previews; the preview uses `icons/icon-512.png`).
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

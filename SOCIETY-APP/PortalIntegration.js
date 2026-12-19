@@ -6827,7 +6827,9 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     if (!sourceRow) throw new Error('The accepted payment submission was not found. Refresh Payment Verification and select its exact record.');
     const sourceStatus = epfNormalize_(epfReadCell_(sourceRow,statusField));
     if (sourceStatus === 'voidedafterverification') throw new Error('This accepted payment was already voided. Check the payment re-verification history.');
-    if (['verified','posted','approved'].indexOf(sourceStatus) < 0) throw new Error('Only an accepted/verified payment can be voided. Pending submissions should be rejected or cancelled in the pending queue.');
+    const duplicateCleanup = sourceKey === 'INTIMATION' && typeof EPF_VOID_ALLOW_MISSING_JOURNAL_ !== 'undefined' && EPF_VOID_ALLOW_MISSING_JOURNAL_ === id
+      && /reject|withdraw|cancel|delet|return|correction/.test(sourceStatus + ' ' + epfNormalize_(epfReadCell_(sourceRow,'Member Notice Status')).replace('closedbymember','withdrawn'));
+    if (['verified','posted','approved'].indexOf(sourceStatus) < 0 && !duplicateCleanup) throw new Error('Only an accepted/verified payment can be voided. Pending submissions should be rejected or cancelled in the pending queue.');
     const memberId = String(epfReadCell_(sourceRow,'Member ID') || '').trim();
     if (!memberId) throw new Error('The payment has no linked Member ID. Reconcile the source row before voiding it.');
     const marker = 'Intimation ID: ' + id;

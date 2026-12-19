@@ -38,7 +38,7 @@ const EPF_MISMATCH_TARGETS_ = {
 
 // Set only while the Duplicate Review voids a payment: lets the void go ahead when the duplicate
 // never reached the Journal (nothing to reverse). Always cleared straight after.
-var EPF_VOID_ALLOW_MISSING_JOURNAL_ = '';
+var EPF_VOID_ALLOW_MISSING_JOURNAL_ = ''; // also lets a rejected/withdrawn payment's leftover receipts be voided
 
 function epfMismatchNum_(value) {
   if (value === '' || value == null) return null;
@@ -152,42 +152,72 @@ function epfMismatchCases_() {
   return cases;
 }
 
-// Receipts posted more than once for the same member, head and bank reference.
+// Receipts posted more than once for the same member and bank reference: one case per payment pair,
+// listing every head (share fee, share contribution, ...) and the status of each payment intimation.
 function epfMismatchDuplicateReceipts_() {
   const receipts = epfReadTable_(EPF_PORTAL_SHEETS.RECEIPTS, false).records.filter(function (r) {
     const st = epfNormalize_(epfReadCell_(r, 'Verification Status'));
     const acc = epfNormalize_(epfReadCell_(r, 'Accounting Status'));
     return st.indexOf('void') < 0 && acc.indexOf('revers') < 0 && acc.indexOf('void') < 0;
   });
-  const journal = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records;
+  const piTable = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false);
+  const piInfo = {};
+  (piTable.records || []).forEach(function (r) {
+    const id = String(epfReadCell_(r, 'Intimation ID') || '').trim();
+    if (id) piInfo[id] = { status: String(epfReadCell_(r, 'Verification Status') || '').trim(), notice: String(epfReadCell_(r, 'Member Notice Status') || '').trim() };
+  });
+  const piOf = function (r) {
+    const m = String(epfReadCell_(r, 'Remarks') || '').match(/Intimation ID:\s*([A-Za-z0-9-]+)/);
+    return m ? m[1].replace(/-S\d+$/, '') : '';
+  };
   const groups = {};
   receipts.forEach(function (r) {
     const ref = String(epfReadCell_(r, 'Bank/UPI Reference') || '').trim();
     const head = String(epfReadCell_(r, 'Account Head') || '').trim();
     const id = String(epfReadCell_(r, 'Member ID') || '').trim();
     if (!ref || !head || !id || /^member payment credit/i.test(head)) return;
-    (groups[[id, epfNormalize_(head), ref].join('|')] || (groups[[id, epfNormalize_(head), ref].join('|')] = [])).push(r);
+    const k = id + '|' + ref;
+    (groups[k] || (groups[k] = [])).push(r);
   });
   const out = [];
   Object.keys(groups).forEach(function (k) {
     const rows = groups[k];
-    if (rows.length < 2) return;
-    const parts = k.split('|'), id = parts[0], ref = parts[2];
-    const intimations = [];
-    journal.forEach(function (j) {
-      if (String(epfReadCell_(j, 'Member ID') || '').trim() !== id || String(epfReadCell_(j, 'Bank/UPI Reference') || '').trim() !== ref) return;
-      if (epfNormalize_(epfReadCell_(j, 'Source Type')) !== 'paymentintimation') return;
-      const pi = String(epfReadCell_(j, 'Source ID') || '').replace(/-S\d+$/, '').trim();
-      if (pi && intimations.indexOf(pi) < 0 && !epfReadCell_(j, 'Reversal Entry ID')) intimations.push(pi);
-    });
+    const heads = {};
+    rows.forEach(function (r) { const h = epfNormalize_(epfReadCell_(r, 'Account Head')); heads[h] = (heads[h] || 0) + 1; });
+    if (!Object.keys(heads).some(function (h) { return heads[h] > 1; })) return; // each head once: not a duplicate
+    const parts = k.split('|'), id = parts[0], ref = parts[1];
+    const pis = [];
+    rows.forEach(function (r) { const pi = piOf(r); if (pi && pis.indexOf(pi) < 0) pis.push(pi); });
+    const inactive = function (pi) {
+      const info = piInfo[pi] || {};
+      return /reject|withdraw|cancel|delet|return|correction/i.test(info.status || '') || epfNormalize_(info.notice || '') === 'closedbymember';
+    };
+    const statusText = function (pi) {
+      const info = piInfo[pi];
+      if (!info) return 'not found in Payment Intimations';
+      return (info.status || 'no status') + (epfNormalize_(info.notice || '') === 'closedbymember' ? ', closed by the member' : '');
+    };
+    const rejected = pis.filter(inactive);
+    const latestDate = function (pi) {
+      return rows.filter(function (r) { return piOf(r) === pi; }).reduce(function (m, r) { const d = new Date(epfReadCell_(r, 'Transaction Date')); return isNaN(d) ? m : Math.max(m, d.getTime()); }, 0);
+    };
+    const later = pis.slice().sort(function (a, b) { return latestDate(b) - latestDate(a) || (a < b ? 1 : -1); })[0] || '';
+    const target = rejected[0] || (pis.length > 1 ? later : '');
     const member = epfGetMemberRecord_(id) || {};
+    const total = rows.reduce(function (s, r) { return s + (Number(epfReadCell_(r, 'Amount')) || 0); }, 0);
+    let meaning;
+    if (pis.length < 2) meaning = 'The same bank reference ' + ref + ' appears on ' + rows.length + ' receipts' + (pis.length ? ' that all come from one payment (' + pis[0] + ')' : ' with no linked payment') + '. Voiding that payment would also remove the genuine receipt, so correct the extra receipt in the Receipts sheet, then Keep.';
+    else if (rejected.length) meaning = 'Payment ' + rejected.join(', ') + ' is ' + statusText(rejected[0]) + ', but its receipts are still counted in the Society books. Remove it to finish the rejection; the other payment stays.';
+    else meaning = 'Bank reference ' + ref + ' was accepted ' + pis.length + ' times (' + pis.join(', ') + '). Remove the later duplicate; the first payment stays.';
     out.push({ key: 'DUP|' + k, type: 'DUPLICATE', memberId: id, name: String(epfReadCell_(member, 'Full Name') || ''),
-      item: 'Duplicate receipt: ' + String(epfReadCell_(rows[0], 'Account Head') || ''),
-      portalValue: rows.reduce(function (s, r) { return s + (Number(epfReadCell_(r, 'Amount')) || 0); }, 0), tallyValue: null,
-      receipts: rows.map(function (r) { return { number: String(epfReadCell_(r, 'Receipt Number') || ''), date: epfToClientValue_(epfReadCell_(r, 'Transaction Date')), amount: Number(epfReadCell_(r, 'Amount')) || 0 }; }),
-      intimations: intimations,
-      meaning: rows.length + ' receipts for the same head with the same bank reference ' + ref + '.',
-      proposed: intimations.length ? 'REMOVE' : 'KEEP', actions: intimations.length ? ['REMOVE', 'KEEP'] : ['KEEP'] });
+      item: 'Duplicate payment, bank reference ' + ref,
+      portalValue: total, tallyValue: null,
+      receipts: rows.map(function (r) { return { number: String(epfReadCell_(r, 'Receipt Number') || ''), date: epfToClientValue_(epfReadCell_(r, 'Transaction Date')), head: String(epfReadCell_(r, 'Account Head') || ''), intimation: piOf(r), amount: Number(epfReadCell_(r, 'Amount')) || 0 }; }),
+      intimations: pis.length > 1 ? pis : [],
+      intimationInfo: pis.map(function (pi) { return { id: pi, status: statusText(pi), rejected: inactive(pi) }; }),
+      proposedIntimation: target,
+      meaning: meaning,
+      proposed: pis.length > 1 ? 'REMOVE' : 'KEEP', actions: pis.length > 1 ? ['REMOVE', 'KEEP'] : ['KEEP'] });
   });
   return out;
 }

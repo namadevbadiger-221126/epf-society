@@ -48,14 +48,16 @@ function renderMismatchReview_(cases) {
 
 function mismatchCaseHtml_(c, i) {
   const figures = c.type === 'DUPLICATE'
-    ? '<table class="report-table"><thead><tr><th>Receipt</th><th>Date</th><th>Amount</th></tr></thead><tbody>' +
-      (c.receipts || []).map(function (r) { return '<tr><td>' + escapeHtml(r.number) + '</td><td>' + escapeHtml(mismatchDate_(r.date)) + '</td><td>' + mismatchMoney_(r.amount) + '</td></tr>'; }).join('') + '</tbody></table>'
+    ? '<table class="report-table"><thead><tr><th>Receipt</th><th>Date</th><th>Head</th><th>Payment</th><th>Amount</th></tr></thead><tbody>' +
+      (c.receipts || []).map(function (r) { return '<tr><td>' + escapeHtml(r.number) + '</td><td>' + escapeHtml(mismatchDate_(r.date)) + '</td><td>' + escapeHtml(r.head || '') + '</td><td>' + escapeHtml(r.intimation || '') + '</td><td>' + mismatchMoney_(r.amount) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      ((c.intimationInfo || []).length ? '<ul>' + c.intimationInfo.map(function (p) { return '<li><strong>' + escapeHtml(p.id) + '</strong>: ' + escapeHtml(p.status) + (p.rejected ? ' (its receipts are still in the books)' : '') + '</li>'; }).join('') + '</ul>' : '')
     : '<table class="report-table"><tbody><tr><th>In the portal</th><td>' + mismatchMoney_(c.portalValue) + '</td></tr><tr><th>In Tally 30-09-2026</th><td>' + mismatchMoney_(c.tallyValue) + '</td></tr>' +
       (c.ledgers ? '<tr><th>Tally ledger</th><td>' + escapeHtml(c.ledgers) + '</td></tr>' : '') + '</tbody></table>';
   const options = c.actions.map(function (a) { return '<option value="' + a + '"' + (a === c.proposed ? ' selected' : '') + '>' + escapeHtml(MISMATCH_ACTION_LABELS_[a] || a) + '</option>'; }).join('');
   const targets = mismatchTargets_.map(function (t) { return '<option value="' + escapeHtml(t.value) + '"' + (t.value === c.proposedTarget ? ' selected' : '') + '>' + escapeHtml(t.label) + '</option>'; }).join('');
   const loanPick = (c.loanAccounts || []).length > 1 ? '<label class="portal-field" data-show="LINK"><span>Loan account to link</span><select data-value-select>' + c.loanAccounts.map(function (a) { return '<option>' + escapeHtml(a) + '</option>'; }).join('') + '</select></label>' : '';
-  const piPick = (c.intimations || []).length ? '<label class="portal-field" data-show="REMOVE"><span>Payment to void (the later duplicate)</span><select data-intimation>' + c.intimations.map(function (p) { return '<option>' + escapeHtml(p) + '</option>'; }).join('') + '</select></label>' : '';
+  const piLabel = function (p) { const info = (c.intimationInfo || []).find(function (x) { return x.id === p; }); return p + (info ? ' · ' + info.status : ''); };
+  const piPick = (c.intimations || []).length ? '<label class="portal-field" data-show="REMOVE"><span>Payment to void</span><select data-intimation>' + c.intimations.map(function (p) { return '<option value="' + escapeHtml(p) + '"' + (p === c.proposedIntimation ? ' selected' : '') + '>' + escapeHtml(piLabel(p)) + '</option>'; }).join('') + '</select></label>' : '';
   return '<section class="data-record" data-case="' + i + '">' +
     '<h3>' + escapeHtml(c.item) + ' · ' + escapeHtml(c.name || '') + ' (' + escapeHtml(c.memberId) + ')</h3>' +
     '<p style="text-align:justify">' + escapeHtml(c.meaning) + '</p>' + figures +

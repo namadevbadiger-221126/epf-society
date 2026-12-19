@@ -143,6 +143,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   found" (shared `epfVoidVerifiedPaymentRecord`, so Cash & Bank Remove
   benefits too). A duplicate with no Journal row at all may be voided only
   from the Duplicate Review (`EPF_VOID_ALLOW_MISSING_JOURNAL_`).
+  Also fixed: duplicate receipts are grouped **one case per payment pair**
+  (member + bank reference, all heads together, e.g. share fee + share
+  contribution), the case lists each payment intimation with its status, and
+  a payment already **rejected / withdrawn / closed by the member** is
+  preselected for Remove. Voiding such a rejected payment is allowed only
+  from the Duplicate Review (it reverses the receipts it left in the books).
 - 19-12-2026: **Member Portfolio** added (`SOCIETY-APP/MemberPortfolio.js`,
   `MemberPortfolioUI.html`). Members: My Profile → My Portfolio. Admins:
   Member Records → Member Portfolio (search by Member ID or name). Shows

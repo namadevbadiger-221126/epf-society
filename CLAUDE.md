@@ -101,6 +101,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Expenditure, Balance Sheet, member account statements, and a **Tally
   upload** sheet so entries can be imported back into Tally.
 
+## Loan accounts from Tally (decided 19-12-2026, not built yet)
+
+- **PLAN-<id> is the member's one loan account** (the loan ID). Every loan
+  paid out (Fresh, Additional, Renewal) adds to its single balance and every
+  principal repayment reduces it. The system-generated `LA-…` number is only
+  the **application/sanction ID** of each loan, not a separate account.
+- **Festival Advance is the only loan kept outside PLAN** (its own account).
+- **Every active member has all 4 accounts** whatever the balance: SPAN,
+  PLAN, FIXD and the Festival Advance account (exact prefix to confirm).
+- Old loans are **not typed in by hand**: disbursements come from Tally
+  Payment vouchers on the member's loan ledger; manual legacy rows are linked
+  to them, never duplicated, and changes are shown for approval first.
+- Exception: one member's loan predates 2020 (only the opening is in Tally);
+  their fresh loan in the Oct–Dec 2026 gap will be re-entered.
+- Interest: Tally posts it monthly (Journal / "Interest on advance"
+  voucher). Never recalculate before April 2026; for each member, portal
+  interest starts only after the latest Tally interest entry on that loan
+  account.
+
 ## Data cleaning (decided 19-12-2026)
 
 - Data is cleaned **outside the portal**, in a separate cleaning workbook

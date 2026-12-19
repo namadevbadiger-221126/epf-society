@@ -13,6 +13,14 @@ finished, update the relevant section in the same commit.
 - **At the start:** `git pull` so you have the latest version from GitHub.
 - **After every edit or finished task:** commit with a clear message and push
   to the `main` branch. Do not leave changes only in the session.
+- **At the end of every session that changed `SOCIETY-APP/`:** remind the
+  owner, step by step, to update the live portal: (1) open Windows
+  PowerShell; (2) paste
+  `irm https://raw.githubusercontent.com/namadevbadiger-221126/epf-society/main/update-portal.ps1 | iex`
+  and press Enter; (3) if the script says so, Apps Script editor → Deploy →
+  Manage deployments → Edit → New version → Deploy; (4) paste any error back.
+  The owner's PC: Windows, no D: drive; clasp 3.4.1 is logged in; the project
+  link is kept in `%USERPROFILE%\epf.clasp.json` (not in GitHub).
 - **One session at a time**, so two sessions do not edit the same files.
 - **This repository is PUBLIC** (it serves the launcher through GitHub Pages).
   Never commit member data, bank statements, Tally exports, real Excel/CSV
@@ -155,7 +163,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   nominees under 18; nominee values that just repeat the record are ignored;
   the administrator can accept nominee changes without the terms flag.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
-  owner runs `clasp push` from their own computer after `git pull`.
+  owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
+  done 19-12-2026 (50 files).
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

@@ -292,6 +292,7 @@
     {
       icon: '👤', title: 'My Profile', children: [
         { icon: '🪪', title: 'Profile Details', action: 'profile' },
+        { icon: '📊', title: 'My Portfolio', action: 'member-portfolio' },
         { icon: '📈', title: 'Shares Details', action: 'shares' },
         { icon: '🕘', title: 'Historical Tally Data', action: 'member-tally-history' },
         { icon: '👨‍👩‍👧', title: 'Nominee Details', action: 'nominee' },
@@ -351,6 +352,7 @@
         { icon: '⇩', title: 'Upload Tally Excel', action: 'admin-import-members' },
         { icon: '👤', title: 'Add Member', action: 'admin-add-member' },
         { icon: '👥', title: 'Member Directory', action: 'admin-directory' },
+        { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
         { icon: '🪪', title: 'SPAN and PLAN Account Numbers', action: 'admin-account-numbers' }
       ]
     },
@@ -1863,6 +1865,8 @@
     else if (action === 'admin-add-member') showAddMember();
     else if (action === 'admin-update-member' || action === 'admin-import-members') showMemberChanges(action === 'admin-import-members');
     else if (action === 'member-tally-history') showTallyHistory_('MEMBER');
+    else if (action === 'member-portfolio') loadMemberPortfolio_('MEMBER');
+    else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');
     else if (action === 'admin-tally-history') showTallyHistory_('ADMIN');
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();

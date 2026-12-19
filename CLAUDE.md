@@ -101,6 +101,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Every decision is written to the auto-created sheet
   **Mismatch Resolution Log**, which hides resolved cases. Not yet tested
   in Apps Script.
+- 19-12-2026: **Member Portfolio** added (`SOCIETY-APP/MemberPortfolio.js`,
+  `MemberPortfolioUI.html`). Members: My Profile → My Portfolio. Admins:
+  Member Records → Member Portfolio (search by Member ID or name). Shows
+  Share, Loan and FD accounts with date-wise transactions, From/To dates,
+  closing balances, loans availed, repayments, interest, FD deposit dates
+  and a balance graph per account. Read-only. Source: Tally bridge
+  `Portal Opening Import` (01-04-2026) + `Portal Voucher Import` (to
+  30-09-2026), then portal `Share Transactions` and `Loan Account Ledger`
+  from 01-10-2026. Opening + vouchers reproduce Tally's 30-09-2026 closing
+  for all 172 mapped member ledgers. Do not use `Finance Tally Opening
+  Import` Opening Dr/Cr for member balances: shares and loans are on the
+  reversed side there. History before 01-04-2026 shows only as the opening
+  until earlier Tally years are loaded. Admins also see the Members-sheet
+  figures with any difference.
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

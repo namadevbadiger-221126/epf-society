@@ -1,0 +1,272 @@
+<style>
+  .pf-root { --pf-grid:rgba(127,127,127,.35); }
+  .pf-chart.is-light { --pf-text:#191919; --pf-text-2:#666666; --pf-grid:#e6e6e6; --pf-series:#257de0; --pf-tip-bg:#ffffff; --pf-ring:#ffffff; }
+  .pf-chart.is-dark { --pf-text:#efefef; --pf-text-2:#9c9c9c; --pf-grid:#3a3a3a; --pf-series:#338ced; --pf-tip-bg:#191919; --pf-ring:#191919; }
+  .pf-head { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; justify-content:center; text-align:center; }
+  .pf-head h3 { margin:0; }
+  .pf-ids { opacity:.75; font-size:.9em; }
+  .pf-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin:12px 0; }
+  .pf-tile { border:1px solid var(--pf-grid); border-radius:10px; padding:10px 12px; background:transparent; text-align:center; cursor:pointer; font:inherit; color:inherit; }
+  .pf-tile[aria-pressed="true"] { outline:2px solid #338ced; }
+  .pf-tile small { display:block; opacity:.75; }
+  .pf-tile strong { display:block; font-size:1.35em; margin:2px 0; }
+  .pf-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:6px 18px; margin:8px 0 12px; }
+  .pf-facts div { border-bottom:1px dashed var(--pf-grid); padding:4px 0; display:flex; justify-content:space-between; gap:8px; }
+  .pf-facts span { opacity:.75; }
+  .pf-facts strong { white-space:nowrap; }
+  .pf-chart { position:relative; background:transparent; border:1px solid var(--pf-grid); border-radius:10px; padding:8px; margin:10px 0; }
+  .pf-chart svg { width:100%; height:auto; display:block; touch-action:none; }
+  .pf-chart .pf-axis { fill:var(--pf-text-2); font-size:11px; }
+  .pf-tip { position:absolute; pointer-events:none; background:var(--pf-tip-bg); color:var(--pf-text); border:1px solid var(--pf-grid); border-radius:6px; padding:5px 8px; font-size:12px; box-shadow:0 2px 6px #0002; white-space:nowrap; }
+  .pf-tip b { display:block; font-size:13px; color:var(--pf-text); }
+  .pf-tip span { color:var(--pf-text-2); }
+  .pf-table-wrap { overflow-x:auto; }
+  .pf-table-wrap td.num, .pf-table-wrap th.num { text-align:right; white-space:nowrap; }
+  .pf-table-wrap td.pf-date { white-space:nowrap; }
+  .pf-note { opacity:.8; font-size:.9em; text-align:justify; }
+  .pf-diff { color:#e5484d; font-weight:600; }
+  @media print { .pf-controls, .pf-tiles button { display:none; } }
+</style>
+<script>
+// Member Portfolio: Share, Loan and FD accounts with date-wise transactions,
+// closing balances and a balance graph. Server: MemberPortfolio.js.
+let pfMode_ = 'MEMBER', pfData_ = null, pfTab_ = 'SHARE';
+
+function loadMemberPortfolio_(mode) {
+  pfMode_ = mode === 'ADMIN' ? 'ADMIN' : 'MEMBER';
+  const content = document.getElementById('app-content');
+  const title = pfMode_ === 'ADMIN' ? 'Member Portfolio' : 'My Portfolio';
+  content.innerHTML = '<div class="pf-root"><h2>' + title + '</h2>' +
+    '<p class="pf-note">' + (pfMode_ === 'ADMIN'
+      ? 'Enter a Member ID (or choose a name) to see the complete portfolio: share account with every contribution, loan account with loans availed and repayments, and fixed deposits with deposit dates. Leave the dates blank for the full history.'
+      : 'Your share, loan and fixed deposit accounts with every transaction by date and the closing balance. Leave the dates blank for the full history.') + '</p>' +
+    '<form class="portal-form pf-controls" id="pf-form">' +
+      (pfMode_ === 'ADMIN' ? '<label class="portal-field"><span>Member ID or name</span><input id="pf-member" list="pf-member-list" autocomplete="off" required placeholder="CS9xxxxxxxxx"><datalist id="pf-member-list"></datalist></label>' : '') +
+      '<label class="portal-field"><span>From date</span><input type="date" id="pf-from"></label>' +
+      '<label class="portal-field"><span>To date</span><input type="date" id="pf-to"></label>' +
+      '<button class="action-button" type="submit">View portfolio</button>' +
+      '<p class="inline-message" id="pf-message"></p>' +
+    '</form><div id="pf-result"></div></div>';
+  document.getElementById('pf-form').onsubmit = function (event) { event.preventDefault(); pfFetch_(); };
+  if (pfMode_ === 'ADMIN') {
+    google.script.run.withSuccessHandler(function (r) {
+      const list = document.getElementById('pf-member-list');
+      if (!list || !r || !r.members) return;
+      r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = m.name || m.id; o.textContent = m.name || m.id; list.appendChild(o); });
+    }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
+  } else {
+    pfFetch_();
+  }
+}
+
+function pfFetch_() {
+  const msg = document.getElementById('pf-message'), out = document.getElementById('pf-result');
+  const from = document.getElementById('pf-from').value, to = document.getElementById('pf-to').value;
+  msg.className = 'inline-message'; msg.textContent = 'Loading the portfolio…'; out.innerHTML = '';
+  const fail = function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The portfolio could not load.'; };
+  const done = function (r) {
+    if (!r || !r.success) { fail(r); return; }
+    msg.textContent = ''; pfData_ = r; pfTab_ = pfTab_ || 'SHARE'; pfRender_();
+  };
+  const runner = google.script.run.withSuccessHandler(done).withFailureHandler(fail);
+  if (pfMode_ === 'ADMIN') {
+    const raw = document.getElementById('pf-member').value.trim();
+    const opt = Array.prototype.find.call(document.querySelectorAll('#pf-member-list option'), function (o) { return o.value === raw || (o.label || '').toLowerCase() === raw.toLowerCase(); });
+    runner.epfAdminGetMemberPortfolio(adminSessionToken, opt ? opt.value : raw, from, to);
+  } else {
+    runner.epfGetMyPortfolio(memberSessionToken, from, to);
+  }
+}
+
+function pfMoney_(v) {
+  const n = Number(v) || 0;
+  return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function pfCompact_(v) {
+  const n = Math.abs(v), s = v < 0 ? '−' : '';
+  if (n >= 1e7) return s + '₹' + (n / 1e7).toFixed(n >= 1e8 ? 0 : 1) + ' Cr';
+  if (n >= 1e5) return s + '₹' + (n / 1e5).toFixed(n >= 1e6 ? 0 : 1) + ' L';
+  if (n >= 1e3) return s + '₹' + (n / 1e3).toFixed(0) + 'k';
+  return s + '₹' + n.toFixed(0);
+}
+
+function pfRender_() {
+  const r = pfData_, out = document.getElementById('pf-result');
+  const m = r.member;
+  const loanLabel = r.loan.overpaid ? 'Loan account in credit (overpaid)' : 'Loan outstanding';
+  const tiles = [
+    { key: 'SHARE', label: 'Share account', value: pfMoney_(r.share.closing), sub: r.share.shareCount + ' shares of ₹100' },
+    { key: 'LOAN', label: loanLabel, value: pfMoney_(Math.abs(r.loan.closing)), sub: 'Loans availed: ' + pfMoney_(r.loan.totalAvailed) },
+    { key: 'FD', label: 'Fixed deposit', value: pfMoney_(r.fd.closing), sub: (r.fd.deposits.length || r.fd.tallyOpening) ? 'Deposits on record' : 'No deposit yet' }
+  ];
+  let html = '<section class="data-record"><div class="pf-head"><h3>' + escapeHtml(m.name || m.id) + '</h3>' +
+    '<span class="pf-ids">' + escapeHtml(m.id) + (m.status ? ' · ' + escapeHtml(m.status) : '') + '</span></div>' +
+    '<p class="pf-ids" style="text-align:center">' + [m.span, m.plan, m.fixd].filter(Boolean).map(escapeHtml).join(' · ') + '</p>' +
+    '<p class="pf-ids" style="text-align:center">Closing balances as on ' + escapeHtml(r.to) + (r.from ? ' (period from ' + escapeHtml(r.from) + ')' : '') + '</p>' +
+    '<div class="pf-tiles">' + tiles.map(function (t) {
+      return '<button type="button" class="pf-tile" data-tab="' + t.key + '" aria-pressed="' + (pfTab_ === t.key) + '"><small>' + escapeHtml(t.label) + '</small><strong>' + t.value + '</strong><small>' + escapeHtml(t.sub) + '</small></button>';
+    }).join('') + '</div>';
+  if (r.portalFigures && !r.portalFigures.error) {
+    const shareDiff = r.portalFigures.shareValue - r.share.closing, loanDiff = r.portalFigures.loanPrincipal - Math.max(0, r.loan.closing);
+    html += '<p class="pf-note">Portal working figures (Members sheet): shares ' + pfMoney_(r.portalFigures.shareValue) + (Math.abs(shareDiff) >= 0.01 ? ' <span class="pf-diff">(differs by ' + pfMoney_(shareDiff) + ')</span>' : ' (agrees)') +
+      ', loan principal ' + pfMoney_(r.portalFigures.loanPrincipal) + (Math.abs(loanDiff) >= 0.01 ? ' <span class="pf-diff">(differs by ' + pfMoney_(loanDiff) + '; check Mismatch &amp; Duplicate Review)</span>' : ' (agrees)') + '.</p>';
+  }
+  html += '</section><section class="data-record" id="pf-tab"></section>' +
+    '<p class="pf-note">' + escapeHtml(r.dataNote) + '</p>' +
+    (r.notes || []).map(function (n) { return '<p class="pf-note">' + escapeHtml(n) + '</p>'; }).join('') +
+    '<p class="pf-controls" style="text-align:center"><button type="button" class="secondary-action-button" id="pf-print">Print</button></p>';
+  out.innerHTML = html;
+  out.querySelectorAll('.pf-tile').forEach(function (b) { b.onclick = function () { pfTab_ = b.getAttribute('data-tab'); pfRender_(); }; });
+  document.getElementById('pf-print').onclick = function () { window.print(); };
+  pfRenderTab_();
+}
+
+function pfFacts_(pairs) {
+  return '<div class="pf-facts">' + pairs.filter(Boolean).map(function (p) { return '<div><span>' + escapeHtml(p[0]) + '</span><strong>' + p[1] + '</strong></div>'; }).join('') + '</div>';
+}
+
+function pfRenderTab_() {
+  const r = pfData_, box = document.getElementById('pf-tab');
+  const s = pfTab_ === 'LOAN' ? r.loan : pfTab_ === 'FD' ? r.fd : r.share;
+  let html = '';
+  if (pfTab_ === 'SHARE') {
+    html += '<h3>Share account</h3>' + pfFacts_([
+      ['Opening on ' + s.openingDate, pfMoney_(s.openingForPeriod)],
+      ['Contributions in period', pfMoney_(s.periodCredit)],
+      s.periodDebit ? ['Withdrawn in period', pfMoney_(s.periodDebit)] : null,
+      ['Closing on ' + s.closingDate, pfMoney_(s.closing)],
+      ['Number of shares', escapeHtml(String(s.shareCount))],
+      ['Last contribution', escapeHtml(s.lastContribution || '–')]
+    ]);
+  } else if (pfTab_ === 'LOAN') {
+    html += '<h3>Loan account</h3>' + pfFacts_([
+      ['Opening on ' + s.openingDate, pfMoney_(s.openingForPeriod)],
+      ['Total loans availed', pfMoney_(s.totalAvailed)],
+      ['Total repayments made', pfMoney_(s.totalRepaid)],
+      ['Total interest charged', pfMoney_(s.totalInterest)],
+      [s.overpaid ? 'In credit on ' + s.closingDate : 'Outstanding on ' + s.closingDate, pfMoney_(Math.abs(s.closing))]
+    ]);
+    if (s.overpaid) html += '<p class="inline-message is-error">The member has paid ' + pfMoney_(-s.closing) + ' more than was due. This is not a loan due.</p>';
+    html += '<h4>Loans availed</h4>' + (s.loansAvailed.length
+      ? '<div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Voucher</th><th>Source</th><th class="num">Amount</th></tr></thead><tbody>' +
+        s.loansAvailed.map(function (a) { return '<tr><td class="pf-date">' + escapeHtml(a.date) + '</td><td>' + escapeHtml(a.voucherNo) + '</td><td>' + escapeHtml(a.source) + '</td><td class="num">' + pfMoney_(a.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<p class="pf-note">No loan advance is recorded after 01-04-2026. Loans taken earlier are inside the opening balance.</p>');
+    if (s.portalLoans.length) {
+      html += '<h4>Loan accounts in the portal</h4><div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Loan ID</th><th>Type</th><th>Disbursed on</th><th class="num">Disbursed</th><th class="num">EMI</th><th class="num">Rate %</th><th class="num">Outstanding principal</th><th>Status</th></tr></thead><tbody>' +
+        s.portalLoans.map(function (l) { return '<tr><td>' + escapeHtml(l.loanId) + '</td><td>' + escapeHtml(l.loanType) + '</td><td class="pf-date">' + escapeHtml(l.disbursedOn) + '</td><td class="num">' + pfMoney_(l.disbursed) + '</td><td class="num">' + pfMoney_(l.emi) + '</td><td class="num">' + escapeHtml(String(l.rate || '')) + '</td><td class="num">' + pfMoney_(l.outstanding) + '</td><td>' + escapeHtml(l.status) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+  } else {
+    html += '<h3>Fixed deposit</h3>' + pfFacts_([
+      ['Opening on ' + s.openingDate, pfMoney_(s.openingForPeriod)],
+      ['Deposited in period', pfMoney_(s.periodCredit)],
+      s.periodDebit ? ['Withdrawn in period', pfMoney_(s.periodDebit)] : null,
+      ['Closing on ' + s.closingDate, pfMoney_(s.closing)]
+    ]);
+    if (s.register.length) {
+      html += '<h4>Deposit details</h4><div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Deposit ID</th><th>Type</th><th>Date of deposit</th><th>Maturity date</th><th>Rate %</th><th class="num">Balance 30-09-2026</th></tr></thead><tbody>' +
+        s.register.map(function (d) { return '<tr><td>' + escapeHtml(d.depositId) + '</td><td>' + escapeHtml(d.type) + '</td><td class="pf-date">' + escapeHtml(d.depositDate || '–') + '</td><td class="pf-date">' + escapeHtml(d.maturityDate || '–') + '</td><td>' + escapeHtml(String(d.rate || '–')) + '</td><td class="num">' + pfMoney_(d.balance) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    if (s.deposits.length) {
+      html += '<h4>Deposits by date</h4><div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date of deposit</th><th>Voucher</th><th class="num">Amount</th></tr></thead><tbody>' +
+        s.deposits.map(function (d) { return '<tr><td class="pf-date">' + escapeHtml(d.date) + '</td><td>' + escapeHtml(d.voucherNo) + '</td><td class="num">' + pfMoney_(d.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    if (!s.tallyOpening && !s.deposits.length && !s.register.length) html += '<p class="pf-note">No fixed deposit is recorded for this member yet. The FIXD account is ready for the first deposit.</p>';
+  }
+  html += '<h4>Balance over time</h4><div class="pf-chart" id="pf-chart"></div>';
+  html += '<h4>Transactions</h4>' + (s.rows.length
+    ? '<div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Particulars</th><th>Voucher</th><th>Reference</th><th>Source</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>' +
+      '<tr><td class="pf-date">' + escapeHtml(s.openingDate) + '</td><td colspan="6"><em>Opening balance</em></td><td class="num">' + pfMoney_(s.openingForPeriod) + '</td></tr>' +
+      s.rows.map(function (x) {
+        return '<tr><td class="pf-date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.particulars) + '</td><td>' + escapeHtml([x.voucherType, x.voucherNo].filter(Boolean).join(' ')) + '</td><td>' + escapeHtml(x.reference) + '</td><td>' + escapeHtml(x.source) + '</td>' +
+          '<td class="num">' + (x.debit ? pfMoney_(x.debit) : '') + '</td><td class="num">' + (x.credit ? pfMoney_(x.credit) : '') + '</td><td class="num">' + pfMoney_(x.balance) + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+    : '<p class="pf-note">No transactions in the selected period.</p>');
+  box.innerHTML = html;
+  pfDrawChart_(document.getElementById('pf-chart'), s.graph, pfTab_ === 'LOAN' ? 'Loan balance' : pfTab_ === 'FD' ? 'FD balance' : 'Share balance');
+}
+
+// Step line: the balance holds until the next transaction.
+function pfDrawChart_(box, points, label) {
+  const NS = 'http://www.w3.org/2000/svg';
+  box.classList.remove('is-light', 'is-dark'); box.classList.add(pfIsDark_(box) ? 'is-dark' : 'is-light');
+  const pts = (points || []).map(function (p) { return { t: new Date(p.date + 'T00:00:00').getTime(), v: Number(p.balance) || 0, d: p.date }; }).filter(function (p) { return !isNaN(p.t); });
+  if (pts.length < 2) { box.textContent = 'Not enough data for a graph.'; return; }
+  box.textContent = '';
+  const W = Math.max(300, Math.min(900, (box.clientWidth || 680) - 18)), H = W < 520 ? 200 : 240, L = 58, R = 12, T = 12, B = 28;
+  let t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 === t0) t1 = t0 + 86400000;
+  let vMin = Math.min(0, Math.min.apply(null, pts.map(function (p) { return p.v; })));
+  let vMax = Math.max.apply(null, pts.map(function (p) { return p.v; })); if (vMax === vMin) vMax = vMin + 100;
+  const step = pfNiceStep_((vMax - vMin) / 4); vMin = Math.floor(vMin / step) * step; vMax = Math.ceil(vMax / step) * step;
+  const x = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); };
+  const y = function (v) { return T + (vMax - v) / (vMax - vMin) * (H - T - B); };
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', label + ' from ' + pts[0].d + ' to ' + pts[pts.length - 1].d + '. The table below lists every value.');
+  const add = function (tag, attrs, text) { const el = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); }); if (text != null) el.textContent = text; svg.appendChild(el); return el; };
+  for (let v = vMin; v <= vMax + step / 2; v += step) {
+    add('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--pf-grid)', 'stroke-width': v === 0 ? 1.5 : 1 });
+    add('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'pf-axis' }, pfCompact_(v));
+  }
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const first = new Date(t0), span = (t1 - t0) / 86400000, every = span > 700 ? 6 : span > 330 ? 2 : 1;
+  const monthStep = W < 520 && every === 1 && span > 150 ? 2 : every;
+  for (let d = new Date(first.getFullYear(), first.getMonth() + 1, 1); d.getTime() <= t1; d = new Date(d.getFullYear(), d.getMonth() + monthStep, 1)) {
+    add('text', { x: x(d.getTime()), y: H - 8, 'text-anchor': 'middle', class: 'pf-axis' }, months[d.getMonth()] + (d.getMonth() === 0 || monthStep > 1 ? ' ' + String(d.getFullYear()).slice(2) : ''));
+  }
+  let path = 'M' + x(pts[0].t) + ',' + y(pts[0].v);
+  for (let i = 1; i < pts.length; i++) path += 'H' + x(pts[i].t) + 'V' + y(pts[i].v);
+  add('path', { d: path, fill: 'none', stroke: 'var(--pf-series)', 'stroke-width': 2, 'stroke-linejoin': 'round' });
+  const last = pts[pts.length - 1];
+  add('circle', { cx: x(last.t), cy: y(last.v), r: 4, fill: 'var(--pf-series)', stroke: 'var(--pf-ring)', 'stroke-width': 2 });
+  const hair = add('line', { x1: 0, x2: 0, y1: T, y2: H - B, stroke: 'var(--pf-text-2)', 'stroke-width': 1, visibility: 'hidden' });
+  const dot = add('circle', { r: 4, fill: 'var(--pf-series)', stroke: 'var(--pf-ring)', 'stroke-width': 2, visibility: 'hidden' });
+  const hit = add('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent', tabindex: 0 });
+  box.textContent = ''; box.appendChild(svg);
+  const tip = document.createElement('div'); tip.className = 'pf-tip'; tip.hidden = true; box.appendChild(tip);
+  let idx = pts.length - 1;
+  const show = function (i) {
+    idx = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[idx], px = x(p.t), py = y(p.v);
+    hair.setAttribute('x1', px); hair.setAttribute('x2', px); hair.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.setAttribute('visibility', 'visible');
+    tip.textContent = '';
+    const b = document.createElement('b'); b.textContent = pfMoney_(p.v); tip.appendChild(b);
+    const sp = document.createElement('span'); sp.textContent = label + ' · ' + p.d.split('-').reverse().join('-'); tip.appendChild(sp);
+    tip.hidden = false;
+    const scale = svg.getBoundingClientRect().width / W;
+    const left = px * scale + 8, maxLeft = box.clientWidth - tip.offsetWidth - 4;
+    tip.style.left = Math.max(4, left > maxLeft ? px * scale - tip.offsetWidth - 8 : left) + 'px';
+    tip.style.top = Math.max(4, py * scale - 40) + 'px';
+  };
+  const hide = function () { hair.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  hit.addEventListener('pointermove', function (e) {
+    const rect = svg.getBoundingClientRect(), t = t0 + ((e.clientX - rect.left) / rect.width * W - L) / (W - L - R) * (t1 - t0);
+    let best = 0;
+    pts.forEach(function (p, i) { if (p.t <= t) best = i; });
+    show(best);
+  });
+  hit.addEventListener('pointerleave', hide);
+  hit.addEventListener('focus', function () { show(idx); });
+  hit.addEventListener('blur', hide);
+  hit.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { show(idx - 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { show(idx + 1); e.preventDefault(); }
+  });
+}
+
+// The chart picks its light or dark colours from the surface it sits on.
+function pfIsDark_(el) {
+  for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+    const m = getComputedStyle(node).backgroundColor.match(/[\d.]+/g);
+    if (m && (m.length < 4 || Number(m[3]) > 0.5)) return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 < 0.45;
+  }
+  return false;
+}
+
+function pfNiceStep_(raw) {
+  if (!(raw > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+</script>

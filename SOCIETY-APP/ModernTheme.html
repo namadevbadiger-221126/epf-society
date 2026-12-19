@@ -1,0 +1,101 @@
+<!-- Modern look for the inner portal pages (19-12-2026, owner's request).
+     Rose-grey background from the owner's sample, Lobster for headings, Poppins
+     for text, glass cards and black pill buttons. The same in light and dark
+     mode. Loaded last so it sits over the older themes in Styles. -->
+<style>
+  html:root,html:root[data-theme]{
+    --mt-ink:#141012;--mt-dim:#4A3B3D;--mt-pink:#E8B4B8;--mt-pink2:#C98A92;
+    --mt-glass:rgba(255,255,255,.34);--mt-glass2:rgba(255,255,255,.58);--mt-edge:rgba(255,255,255,.62);
+    --mt-shadow:0 18px 44px rgba(60,35,38,.24),inset 0 1px 0 rgba(255,255,255,.7);
+    --mt-grad:linear-gradient(45deg,#664849 0%,#8C7573 30%,#B1A1A2 60%,#DED7D7 100%);
+    --mt-script:Lobster,"Brush Script MT",cursive;--mt-sans:Poppins,Inter,"Segoe UI",system-ui,sans-serif;
+    /* header ribbon and phone menu (GatewayUI) */
+    --rb:rgba(255,255,255,.55);--rbt:rgba(255,255,255,.55);--rbi:#141012;--rbe:rgba(255,255,255,.7);--rbg:none;--rbon:#141012;--rboni:#FFFFFF;
+    color-scheme:light;
+  }
+
+  /* page */
+  html:root,html:root body{background:var(--mt-grad) fixed!important;color:var(--mt-ink)!important}
+  html:root body::before,html:root body::after,html:root .app-frame::before,html:root .app-frame::after{display:none!important}
+  html:root .app-frame{background:none!important;border-color:transparent!important;box-shadow:none!important}
+  html:root .society-watermark{opacity:.05!important}
+  html:root body,html:root body :is(p,span,li,td,th,label,legend,small,strong,b,input,select,textarea,button,a,div,dt,dd,summary,caption){font-family:var(--mt-sans)!important}
+  html:root body :is(p,li,td,th,label,legend,small,span,dd,dt,summary,caption){color:inherit}
+  html:root body :is(.kn,[lang="kn"]){font-family:"Baloo Tamma 2","Kannada Sangam MN","Nirmala UI",sans-serif!important}
+  html:root #app-content,html:root .portal-content,html:root .screen{color:var(--mt-ink)!important}
+
+  /* headings: bold curved script, pink offset shadow, highlighter stroke */
+  html:root body :is(.portal-tab-heading,.greeting-line,.greeting-name,.announcement-label,.welcome-tagline-item,.detail-card h2,.detail-card h3,.group-card h2,#app-content h2,#app-content h3,.screen h2,.piano-panel-title,.quick-action-title,.quick-action strong,.piano-action-title,.member-tile strong,.member-strip strong){
+    font-family:var(--mt-script)!important;font-weight:400!important;letter-spacing:.3px;color:var(--mt-ink)!important;
+    -webkit-text-fill-color:currentColor!important;background-image:none;text-shadow:2px 2px 0 var(--mt-pink)!important;filter:none!important}
+  html:root body :is(.portal-tab-heading,#app-content h2,.screen>h2,.detail-card h2,.group-card h2){
+    width:fit-content;max-width:100%;text-decoration:underline;text-decoration-color:rgba(232,180,184,.92);text-decoration-thickness:.36em;text-underline-offset:-.2em;text-decoration-skip-ink:none}
+  html:root body :is(.quick-action-title,.quick-action strong,.piano-action-title,.piano-panel-title){text-shadow:1.5px 1.5px 0 var(--mt-pink)!important}
+
+  /* header */
+  html:root #siteHeader#siteHeader,html:root #siteHeader .brand-row{background:rgba(255,255,255,.18)!important;border-color:rgba(255,255,255,.45)!important;box-shadow:none!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+  html:root #siteHeader#siteHeader :is(.portal-pill:not([hidden]),.header-tab,.header-search){border-radius:999px!important;background:var(--rb)!important;box-shadow:inset 0 0 0 1px var(--rbe),0 6px 16px rgba(60,35,38,.15)!important}
+  html:root #siteHeader#siteHeader .header-tab.is-current{background:#141012!important;color:#fff!important;box-shadow:0 8px 18px rgba(20,16,18,.3),0 0 0 3px rgba(232,180,184,.6)!important}
+  html:root #siteHeader#siteHeader :is(.portal-pill,.header-tab,.header-search)::before,html:root #siteHeader#siteHeader :is(.portal-pill,.header-tab,.header-search)::after{display:none!important}
+  html:root #siteHeader#siteHeader :is(.portal-pill,.portal-pill #portalTitle,.header-tab,.header-search input){font-family:var(--mt-sans)!important;font-weight:600!important;text-shadow:none!important}
+  html:root #siteHeader#siteHeader .portal-pill #portalTitle{font-family:var(--mt-script)!important;font-weight:400!important;font-size:1.08em;text-shadow:1.5px 1.5px 0 var(--mt-pink)!important}
+  html:root #siteHeader#siteHeader .header-tab.is-current{color:#fff!important}
+  html:root #siteHeader .logout-button{background:#141012!important;color:#fff!important;border:0!important;box-shadow:0 0 0 3px rgba(232,180,184,.6)!important}
+  html:root #themeSwitch{display:none!important}
+  html:root .bottom-nav::before{background:rgba(255,255,255,.62)!important;box-shadow:0 12px 30px rgba(60,35,38,.3),inset 0 0 0 1px rgba(255,255,255,.75)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:26px!important}
+  html:root .bottom-nav :is(.nav-button,.nav-button>span:not(.nav-icon)){font-family:var(--mt-sans)!important;font-weight:600!important;color:var(--mt-ink)!important}
+  html:root .bottom-nav .nav-button.is-current{background:linear-gradient(135deg,#E8B4B8,#C98A92)!important;border-radius:18px!important;box-shadow:0 6px 14px rgba(60,35,38,.25)!important}
+  html:root .bottom-nav .nav-button.is-current :is(span,svg){color:#141012!important}
+
+  /* cards and panels */
+  html:root body :is(.greeting-card,.announcement-strip,.quick-action,.piano-panel,.piano-action,.detail-card,.group-card,.data-record,.profile-details,.record-card,.member-strip,.admin-action-alert,.admin-payment-alert,.member-action-alert,.portal-card,.summary-card,.info-card,.form-card,.portal-section,dialog){
+    background:var(--mt-glass)!important;border:1px solid var(--mt-edge)!important;border-radius:22px!important;box-shadow:var(--mt-shadow)!important;color:var(--mt-ink)!important;-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+  html:root body :is(.greeting-card,.announcement-strip,.quick-action,.piano-panel,.piano-action,.detail-card,.group-card,.data-record)::before,html:root body :is(.greeting-card,.announcement-strip,.quick-action,.piano-panel,.detail-card,.group-card)::after{opacity:0!important}
+  html:root body :is(.greeting-pending,.greeting-open-hint,.piano-panel-note,.announcement-empty,.announcement-item span,.quick-action small,.quick-action p){color:var(--mt-dim)!important;font-style:normal!important}
+  html:root .announcement-icon,html:root .piano-icon,html:root .quick-action-icon{background:#141012!important;color:#fff!important;border:0!important;box-shadow:0 0 0 3px rgba(232,180,184,.55)!important}
+  html:root :is(.announcement-icon,.piano-icon,.quick-action-icon) svg{color:#fff!important;stroke:currentColor}
+  html:root .piano-chevron,html:root .piano-action-arrow:not(.gw-press){color:var(--mt-ink)!important}
+
+  /* the wallpaper banner */
+  html:root .welcome-card{border:1px solid var(--mt-edge)!important;border-radius:26px!important;box-shadow:var(--mt-shadow)!important;overflow:hidden}
+  html:root body #portal-screen .welcome-card.welcome-card::after,html:root body .welcome-card.welcome-card.welcome-card::after{display:none!important}
+  html:root .welcome-card .welcome-tagline{background:none!important;box-shadow:none!important;border:0!important}
+  html:root body #portal-screen .welcome-card .welcome-tagline-item.welcome-tagline-item,html:root body .welcome-card .welcome-tagline-item.welcome-tagline-item{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:2px 2px 0 rgba(201,138,146,.95),0 2px 12px rgba(20,16,18,.55)!important}
+
+  /* figures on the right (share value, loan balance) */
+  html:root .member-tile{background:#141012!important;color:#fff!important;border:0!important;border-radius:22px!important;box-shadow:0 16px 36px rgba(20,16,18,.35),0 0 0 3px rgba(232,180,184,.45)!important}
+  html:root .member-tile+.member-tile{background:linear-gradient(135deg,#E8B4B8,#C98A92)!important;color:#141012!important}
+  html:root .member-tile *{color:inherit!important;text-shadow:none!important}
+  html:root .member-tile::before,html:root .member-tile::after{display:none!important}
+  html:root .member-strip *{color:var(--mt-ink)!important}
+
+  /* press buttons: Society emblem with a pink ring instead of gold */
+  html:root .gw-press,html:root .piano-action .piano-action-arrow{border-color:#141012!important;box-shadow:0 0 0 3px rgba(232,180,184,.7),0 8px 16px rgba(20,16,18,.28)!important}
+
+  /* buttons */
+  html:root body :is(.primary-button,.action-button,button[type="submit"],.primary-action-button,.record-actions .primary,.go){
+    border-radius:999px!important;background:#141012!important;color:#fff!important;border:0!important;font-family:var(--mt-sans)!important;font-weight:600!important;text-shadow:none!important;
+    box-shadow:0 12px 24px rgba(20,16,18,.3),0 0 0 3px rgba(232,180,184,.55)!important}
+  html:root body :is(.secondary-button,.secondary-action-button,.ghost-button,.back-button,.tile-pager button){
+    border-radius:999px!important;background:rgba(255,255,255,.6)!important;color:var(--mt-ink)!important;border:1.5px solid rgba(20,16,18,.2)!important;font-weight:600!important;text-shadow:none!important;box-shadow:0 6px 14px rgba(60,35,38,.14)!important}
+
+  /* form fields */
+  html:root body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){
+    background:rgba(255,255,255,.72)!important;color:var(--mt-ink)!important;border:1.5px solid rgba(20,16,18,.2)!important;border-radius:14px!important;box-shadow:none!important;font-weight:500!important}
+  html:root body :is(input,select,textarea):focus{outline:3px solid var(--mt-pink)!important;outline-offset:1px;border-color:#141012!important}
+  html:root body ::placeholder{color:rgba(74,59,61,.7)!important}
+  html:root body :is(input[type="checkbox"],input[type="radio"]){accent-color:#141012}
+
+  /* tables */
+  html:root body table{background:rgba(255,255,255,.4)!important;border-radius:16px;overflow:hidden}
+  html:root body :is(th){background:rgba(20,16,18,.88)!important;color:#fff!important}
+  html:root body :is(td){border-color:rgba(20,16,18,.1)!important;color:var(--mt-ink)!important}
+
+  /* readable text inside cards in both modes */
+  html:root body :is(.detail-card,.group-card,.data-record,.profile-details,#app-content,.piano-panel,.greeting-card,.member-strip) :is(p,li,label,dd,dt,small,legend,h4,td){color:var(--mt-ink)!important;text-shadow:none!important}
+  html:root body :is(.announcement-empty,.announcement-item,.announcement-item span){text-shadow:none!important;color:var(--mt-dim)!important}
+
+  /* loading wheel and openings */
+  html:root #epfWait{background:var(--mt-grad)!important}
+  html:root .is-error,html:root .error-message{color:#9B1C2C!important}
+</style>

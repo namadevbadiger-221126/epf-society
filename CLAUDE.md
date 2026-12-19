@@ -57,8 +57,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   in light and dark mode. Glass cards, black pill buttons with pink ring.
   First page: "Hearty welcome to the Society Application Portal" (Kannada
   below), "Log in" (ಲಾಗಿನ್) and App Preview; the User Guide option is
-  removed. Styles live in the `MODERN` block of `GatewayUI.html`. Inner portal
-  pages still use the older theme.
+  removed. Login styles live in the `MODERN` block of `GatewayUI.html`;
+  inner pages use `SOCIETY-APP/ModernTheme.html` (included last in
+  `Index.html`). The light/dark switch is hidden: both modes look the same.
+  Logos load from the Drive image address in `Config.js` (not reachable from
+  cloud previews; the preview uses `icons/icon-512.png`).
 - Other shared screens use the **User Guide** style.
 - Text alignment: short lines centred; paragraphs justified.
 - Kannada labels sit alongside English where the portal already has them.

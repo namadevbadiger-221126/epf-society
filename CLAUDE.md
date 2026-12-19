@@ -79,10 +79,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Open items
 
-- `SOCIETYSOFT-findings.md` says the zip held a newer copy of this same app
-  (`NewUnifiedPortal` v79 / `_NewUnifiedPortal_SyncStage`, 18 Dec 2026) that
-  is further along than `SOCIETY-APP/`. Confirm with the owner which copy is
-  current before large changes.
+- **`SOCIETY-APP/` is the current portal code** (confirmed by the owner,
+  19 Dec 2026). The older SOCIETYSOFT.zip copies, including `NewUnifiedPortal`
+  v79, are not to be used.
 - The owner will upload the real Excel/Tally data (in chat, not to GitHub) to
   build the accounts book.
 - Optional: a GitHub Action that runs `clasp push` on every push to `main`.

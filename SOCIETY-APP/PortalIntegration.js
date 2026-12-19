@@ -4266,7 +4266,8 @@ function epfSubmitMemberDetailsUpdateStrict_(member, payload) {
     nomineeTermsAccepted: String(data.nomineeTermsAccepted || '').trim()
   };
   const nomineeRequestFields = ['nomineeName','nomineeGender','nomineeDob','nomineeRelationship','nomineeMobile','nomineeEmail','nomineeAddress','nomineeGuardianName','nomineeGuardianRelationship','nomineeShare','nomineeUpdateReason','maritalStatusFrom','maritalStatusTo','nomineeDeathDate','nomineeDeathCertificateReference','nomineeLegalReference','nomineeLegalBindingAccepted'];
-  const hasNominee = nomineeRequestFields.some(function (key) { return !!nominee[key]; });
+  let hasNominee = nomineeRequestFields.some(function (key) { return !!nominee[key]; });
+  if (hasNominee && epfNomineeRepeatsRecord_(member.memberId, nominee)) hasNominee = false;
   const hasMemberDetails = Object.keys(memberDetails).some(function (key) { return !!memberDetails[key]; });
   const registeredMember = epfGetMemberRecord_(member.memberId);
   if (!registeredMember) throw new Error('The member record could not be verified against the Society register.');
@@ -4351,6 +4352,22 @@ function epfSubmitMemberDetailsUpdateStrict_(member, payload) {
   return epfCreateMemberRequest_(member, 'MEMBER_DETAILS_UPDATE', { memberDetails: memberDetails, nominee: hasNominee ? nominee : null, declaration: 'Member confirmed information is accurate and requested Society verification.' });
 }
 
+/** True when submitted nominee values only repeat the single approved nominee, with no reason and nothing changed. */
+function epfNomineeRepeatsRecord_(memberId, nominee) {
+  if (!nominee || nominee.nomineeUpdateReason) return false;
+  if (['maritalStatusFrom','maritalStatusTo','nomineeDeathDate','nomineeDeathCertificateReference','nomineeLegalReference'].some(function (key) { return !!nominee[key]; })) return false;
+  const rows = epfMemberNomineeRows_(memberId, true);
+  if (rows.length !== 1) return false;
+  const recorded = epfNomineeDisplay_(rows[0]);
+  const fields = { nomineeName:'Nominee Name', nomineeGender:'Gender', nomineeDob:'Date of Birth', nomineeRelationship:'Relationship', nomineeMobile:'Mobile Number', nomineeEmail:'Email ID', nomineeAddress:'Address', nomineeGuardianName:'Guardian Name', nomineeGuardianRelationship:'Guardian Relationship', nomineeShare:'Nominee Share Percentage' };
+  return !Object.keys(fields).some(function (key) {
+    if (!nominee[key]) return false;
+    const value = recorded[fields[key]];
+    const saved = key === 'nomineeDob' ? epfDateInputValue_(value) : String(value == null ? '' : value);
+    return epfNormalize_(saved) !== epfNormalize_(nominee[key]);
+  });
+}
+
 function epfSubmitMemberDetailsUpdate_(member, payload) {
   try { return epfSubmitMemberDetailsUpdateStrict_(member, payload); }
   catch (error) {
@@ -4372,7 +4389,7 @@ function epfSubmitMemberDetailsUpdate_(member, payload) {
       nomineeLegalBindingAccepted:trim('nomineeLegalBindingAccepted'), nomineeFamilyExceptionAccepted:trim('nomineeFamilyExceptionAccepted'), nomineeTermsAccepted:trim('nomineeTermsAccepted')
     };
     const hasMemberDetails = Object.keys(memberDetails).some(function (key) { return !!memberDetails[key]; });
-    const hasNominee = Object.keys(nominee).some(function (key) { return !!nominee[key]; });
+    const hasNominee = Object.keys(nominee).some(function (key) { return key !== 'nomineeTermsAccepted' && !!nominee[key]; }) && !epfNomineeRepeatsRecord_(member.memberId, nominee);
     const warning = 'REVIEW FLAGS: ' + message;
     const result = epfCreateMemberRequest_(member, 'MEMBER_DETAILS_UPDATE', {
       memberDetails:hasMemberDetails ? memberDetails : null, nominee:hasNominee ? nominee : null,

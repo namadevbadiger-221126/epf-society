@@ -237,7 +237,7 @@ function epfMemberReviewValidateFinal_(snapshot, finals) {
   if (!nomineeChanged) return;
   const submission = snapshot.nomineeSubmission || {};
   const submittedIdentity = ['nomineeName','nomineeGender','nomineeDob','nomineeRelationship','nomineeMobile','nomineeEmail','nomineeAddress','nomineeGuardianName','nomineeGuardianRelationship','nomineeShare'].some(function (key) { return String(submission[key] || '').trim() !== ''; });
-  if (!submittedIdentity || String(submission.nomineeTermsAccepted || '') !== 'true') throw new Error('Nominee values can be changed only after the member submitted nominee details and accepted the nominee terms. Request a member submission first.');
+  if (!submittedIdentity) throw new Error('Nominee values can be changed only after the member submitted nominee details. Request a member submission first.');
   const name = finals.nomineeName || '';
   const relationship = finals.nomineeRelationship || '';
   const mobile = finals.nomineeMobile || '';

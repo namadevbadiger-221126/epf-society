@@ -3569,8 +3569,8 @@
         text('nomineeMobile', 'Nominee mobile (if provided)', false, 'tel'),
         text('nomineeEmail', 'Nominee email (if provided)', false, 'email'),
         textarea('nomineeAddress', 'Nominee address (if provided)', false),
-        text('nomineeGuardianName', 'Guardian name (if nominee is a minor)', false),
-        text('nomineeGuardianRelationship', 'Guardian relationship (if nominee is a minor)', false)
+        text('nomineeGuardianName', 'Guardian name (if nominee is a minor)', false, 'text', 'nomineeMinor=true'),
+        text('nomineeGuardianRelationship', 'Guardian relationship (if nominee is a minor)', false, 'text', 'nomineeMinor=true')
       );
       return applicationFields;
     }
@@ -3594,8 +3594,8 @@
       Object.assign(text('nomineeMobile', 'Nominee mobile number', false, 'tel'), { showCurrentValue:true }),
       Object.assign(text('nomineeEmail', 'Nominee email address', false, 'email'), { showCurrentValue:true }),
       Object.assign(textarea('nomineeAddress', 'Nominee address', false), { showCurrentValue:true }),
-      Object.assign(text('nomineeGuardianName', 'Guardian full name (required if nominee is under 18)', false), { showCurrentValue:true }),
-      Object.assign(text('nomineeGuardianRelationship', 'Guardian relationship to nominee (required if nominee is under 18)', false), { showCurrentValue:true }),
+      Object.assign(text('nomineeGuardianName', 'Guardian full name (required if nominee is under 18)', false, 'text', 'nomineeMinor=true'), { showCurrentValue:true }),
+      Object.assign(text('nomineeGuardianRelationship', 'Guardian relationship to nominee (required if nominee is under 18)', false, 'text', 'nomineeMinor=true'), { showCurrentValue:true }),
       Object.assign(text('nomineeShare', 'Nominee share percentage', false, 'number'), { showCurrentValue:true }),
       select('nomineeUpdateReason', 'Reason for nominee change', ['Initial nomination', 'Marital status change', 'Nominee attained majority', 'Nominee deceased', 'Legal separation / divorce', 'Correction to Society record'], false),
       select('maritalStatusFrom', 'Previous marital status', ['Single', 'Married', 'Divorced', 'Widowed'], false, 'nomineeUpdateReason=Marital status change'),
@@ -3813,6 +3813,14 @@
         selected.paymentMode = paymentModeChoice ? paymentModeChoice.value : '';
         const nomineeUpdateReason = formNode.querySelector('[name="nomineeUpdateReason"]');
         selected.nomineeUpdateReason = nomineeUpdateReason ? nomineeUpdateReason.value : '';
+        // Guardian details are asked only when the nominee is under 18 (typed date, else the approved one).
+        const nomineeDobNode = formNode.querySelector('[name="nomineeDob"]');
+        const nomineeDobText = String((nomineeDobNode && nomineeDobNode.value) || window.epfSavedNomineeDob_ || '').trim();
+        const nomineeBirth = /^\d{4}-\d{2}-\d{2}$/.test(nomineeDobText) ? new Date(nomineeDobText + 'T00:00:00') : null;
+        if (nomineeBirth && !isNaN(nomineeBirth.getTime())) {
+          const adultFrom = new Date(nomineeBirth.getTime()); adultFrom.setFullYear(adultFrom.getFullYear() + 18);
+          selected.nomineeMinor = adultFrom.getTime() > Date.now() ? 'true' : '';
+        } else selected.nomineeMinor = '';
         const specialLoanRequest = formNode.querySelector('[name="specialLoanRequest"]');
         selected.specialLoanRequest = specialLoanRequest && specialLoanRequest.checked ? 'true' : '';
         const eligibilityRelaxationRequest = formNode.querySelector('[name="eligibilityRelaxationRequested"]');
@@ -3840,6 +3848,8 @@
       formNode.querySelectorAll('input[type="radio"]').forEach(function (input) { input.addEventListener('change', updateConditionalFields); });
       formNode.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.addEventListener('change', updateConditionalFields); });
       formNode.querySelectorAll('select').forEach(function (input) { input.addEventListener('change', updateConditionalFields); });
+      formNode.querySelectorAll('input[name="nomineeDob"]').forEach(function (input) { input.addEventListener('change', updateConditionalFields); });
+      window.epfSavedNomineeDob_ = '';
       updateConditionalFields();
     }
     if (action === 'share-contribution') {
@@ -4598,6 +4608,9 @@
       nomineeGuardianRelationship:nominee['Guardian Relationship'],
       nomineeShare:nominee['Nominee Share Percentage']
     };
+    window.epfSavedNomineeDob_ = memberDateInputValue(nominee['Date of Birth']);
+    const savedDobInput = document.querySelector('#portal-action-form [name="nomineeDob"]');
+    if (savedDobInput) savedDobInput.dispatchEvent(new Event('change'));
     Object.keys(values).forEach(function (name) {
       let value = values[name];
       if (name === 'basicSalary') value = Number(value) > 0 ? '₹' + Number(value).toLocaleString('en-IN') : '';

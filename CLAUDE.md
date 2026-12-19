@@ -115,6 +115,28 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   reversed side there. History before 01-04-2026 shows only as the opening
   until earlier Tally years are loaded. Admins also see the Members-sheet
   figures with any difference.
+- 19-12-2026: **Cash & Bank Book** added (`SOCIETY-APP/CashBankBook.js`,
+  `CashBankBookUI.html`; Administrator → Finance and Registers → Cash & Bank
+  Book). Three tabs:
+  - **Balances:** Cash in Hand, Punjab National Bank and KCC Bank from
+    01-10-2026; opening = Tally closing at 30-09-2026, read from the bridge.
+    Also the PNB statement against the book (as on the last statement
+    balance date) and the loan fund register against the book balance
+    ("Set fund equal to book" adds a MEMO row, no journal).
+  - **Cash Book:** each cash receipt entered in the portal, to Confirm
+    (received from whom) or Remove (voids the payment intimation, or posts
+    a `CASHBANK_REVERSAL` journal; fund budgets also get a Reversal row).
+    "Record cash deposited into PNB" posts a contra entry.
+  - **PNB Statement:** upload uses the existing bank import (archive
+    "Reconciliation Queue"). Lines match portal entries by direction, same
+    amount, within 7 days, reference digits preferred; "Confirm matched
+    lines" marks them RECONCILED. Missing lines are recorded by category:
+    member payment (shares, EMI or part payment, processing fee; split and
+    verified), cash deposit or withdrawal, expenditure, bank interest,
+    suspense. Journal source IDs `BANKROW-<id>`.
+  - Every decision goes to the sheet **Cash Bank Review Log**. "Bank" and
+    "Punjab National Bank" in the Journal are both the PNB account. Not yet
+    tested in Apps Script. Never commit the real bank statement.
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

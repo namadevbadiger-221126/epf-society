@@ -1,0 +1,345 @@
+<style>
+  .cb-root .portal-field { color:inherit; }
+  .cb-root .cb-tabs { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:10px 0; }
+  .cb-root .cb-tabs button[aria-pressed="true"] { outline:2px solid #338ced; }
+  .cb-root .cb-filters { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; }
+  .cb-root .cb-chip { border:1px solid rgba(127,127,127,.45); background:transparent; color:inherit; border-radius:999px; padding:4px 12px; font:inherit; cursor:pointer; }
+  .cb-root .cb-chip[aria-pressed="true"] { background:#338ced; border-color:#338ced; color:#fff; }
+  .cb-root .cb-wrap { overflow-x:auto; }
+  .cb-root td.num, .cb-root th.num { text-align:right; white-space:nowrap; }
+  .cb-root td.date { white-space:nowrap; }
+  .cb-root .cb-in { color:#2f9e44; }
+  .cb-root .cb-out { color:#e5484d; }
+  .cb-root .cb-tag { display:inline-block; border-radius:6px; padding:1px 7px; font-size:.85em; border:1px solid rgba(127,127,127,.45); white-space:nowrap; }
+  .cb-root td .cb-tag { white-space:normal; }
+  .cb-root .cb-tag.ok { border-color:#2f9e44; }
+  .cb-root .cb-tag.warn { border-color:#f2a600; }
+  .cb-root .cb-tag.bad { border-color:#e5484d; }
+  .cb-root .cb-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 12px; align-items:end; padding:10px; border:1px dashed rgba(127,127,127,.5); border-radius:10px; margin:6px 0; }
+  .cb-root .cb-form .cb-wide { grid-column:1 / -1; }
+  .cb-root .cb-note { opacity:.8; font-size:.9em; text-align:justify; }
+  .cb-root .cb-sum { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:4px 18px; }
+  .cb-root .cb-sum div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px dashed rgba(127,127,127,.4); padding:4px 0; }
+  .cb-root .cb-sum strong { white-space:nowrap; }
+  .cb-root details summary { cursor:pointer; font-weight:600; }
+</style>
+<script>
+// Cash & Bank Book: administrator screen (server: CashBankBook.js).
+let cbData_ = null, cbTab_ = 'BAL', cbFilter_ = 'TODO';
+
+function loadCashBankBook_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<div class="cb-root"><h2>Cash &amp; Bank Book</h2>' +
+    '<p class="cb-note">Cash in Hand, Punjab National Bank and KCC Bank from 01-10-2026, starting from the Tally balances at 30-09-2026. Upload the PNB statement to match every line with the entries already in the portal; record only what is missing, by category.</p>' +
+    '<form class="portal-form" id="cb-period"><label class="portal-field"><span>From date</span><input type="date" id="cb-from"></label>' +
+    '<label class="portal-field"><span>To date</span><input type="date" id="cb-to"></label>' +
+    '<button class="action-button" type="submit">Show</button><p class="inline-message" id="cb-message"></p></form>' +
+    '<div class="cb-tabs" id="cb-tabs"></div><div id="cb-body"></div></div>';
+  document.getElementById('cb-period').onsubmit = function (e) { e.preventDefault(); cbLoad_(); };
+  cbLoad_();
+}
+
+function cbLoad_(message) {
+  const note = document.getElementById('cb-message');
+  note.className = 'inline-message'; note.textContent = 'Loading…';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { note.className = 'inline-message is-error'; note.textContent = (r && r.message) || 'The book could not load.'; return; }
+    cbData_ = r; note.className = 'inline-message' + (message ? ' success-note' : ''); note.textContent = message || '';
+    cbRender_();
+  }).withFailureHandler(function (e) { note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'The book could not load.'; })
+    .epfAdminCashBankBook(adminSessionToken, document.getElementById('cb-from').value, document.getElementById('cb-to').value);
+}
+
+function cbMoney_(v) {
+  const n = Number(v) || 0;
+  return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function cbAction_(input, done, button) {
+  const note = document.getElementById('cb-message');
+  if (button) button.disabled = true;
+  google.script.run.withSuccessHandler(function (r) {
+    if (button) button.disabled = false;
+    if (!r || !r.success) { note.className = 'inline-message is-error'; note.textContent = (r && r.message) || 'Not saved.'; note.scrollIntoView({ block: 'nearest' }); return; }
+    if (done) done(r); else cbLoad_(r.message);
+  }).withFailureHandler(function (e) {
+    if (button) button.disabled = false;
+    note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'Not saved.'; note.scrollIntoView({ block: 'nearest' });
+  }).epfAdminCashBankAction(adminSessionToken, input);
+}
+
+function cbRender_() {
+  const r = cbData_;
+  const tabs = [['BAL', 'Balances'], ['CASH', 'Cash Book' + (r.counts.cashToReview ? ' (' + r.counts.cashToReview + ' to review)' : '')], ['BANK', 'PNB Statement' + (r.counts.pending ? ' (' + r.counts.pending + ' open)' : '')]];
+  const bar = document.getElementById('cb-tabs');
+  bar.innerHTML = tabs.map(function (t) { return '<button type="button" class="secondary-action-button" data-tab="' + t[0] + '" aria-pressed="' + (cbTab_ === t[0]) + '">' + escapeHtml(t[1]) + '</button>'; }).join('');
+  bar.querySelectorAll('button').forEach(function (b) { b.onclick = function () { cbTab_ = b.getAttribute('data-tab'); cbRender_(); }; });
+  if (cbTab_ === 'CASH') cbRenderCash_(); else if (cbTab_ === 'BANK') cbRenderBank_(); else cbRenderBalances_();
+}
+
+/* ------------------------------ Balances ------------------------------ */
+function cbRenderBalances_() {
+  const r = cbData_, body = document.getElementById('cb-body');
+  let html = '<section class="data-record"><h3>Cash and bank balances</h3><div class="cb-wrap"><table class="report-table"><thead><tr><th>Account</th><th class="num">Tally 30-09-2026</th><th class="num">Opening ' + escapeHtml(r.from) + '</th><th class="num">Receipts</th><th class="num">Payments</th><th class="num">Balance ' + escapeHtml(r.to) + '</th></tr></thead><tbody>' +
+    r.accounts.map(function (a) { return '<tr><td>' + escapeHtml(a.name) + '</td><td class="num">' + cbMoney_(a.tallyClosing) + '</td><td class="num">' + cbMoney_(a.opening) + '</td><td class="num cb-in">' + cbMoney_(a.receipts) + '</td><td class="num cb-out">' + cbMoney_(a.payments) + '</td><td class="num"><strong>' + cbMoney_(a.closing) + '</strong></td></tr>'; }).join('') +
+    '</tbody></table></div><p class="cb-note">' + escapeHtml(r.tallyNote) + '</p></section>';
+  if (r.brs) {
+    const b = r.brs;
+    html += '<section class="data-record"><h3>Punjab National Bank: statement against book</h3><div class="cb-sum">' +
+      '<div><span>Balance as per bank statement (' + escapeHtml(b.statementDate) + ')</span><strong>' + cbMoney_(b.statementBalance) + '</strong></div>' +
+      '<div><span>Add: receipts in the portal not yet in the statement</span><strong>' + cbMoney_(b.bookReceiptsNotInBank) + '</strong></div>' +
+      '<div><span>Less: payments in the portal not yet in the statement</span><strong>' + cbMoney_(b.bookPaymentsNotInBank) + '</strong></div>' +
+      '<div><span>Less: bank credits not yet recorded in the portal</span><strong>' + cbMoney_(b.bankCreditsNotInBook) + '</strong></div>' +
+      '<div><span>Add: bank debits not yet recorded in the portal</span><strong>' + cbMoney_(b.bankDebitsNotInBook) + '</strong></div>' +
+      '<div><span>Should equal the book balance</span><strong>' + cbMoney_(b.adjustedBalance) + '</strong></div>' +
+      '<div><span>Book balance on that date</span><strong>' + cbMoney_(b.bookBalance) + '</strong></div>' +
+      '<div><span>Difference</span><strong class="' + (Math.abs(b.difference) >= 0.01 ? 'cb-out' : 'cb-in') + '">' + cbMoney_(b.difference) + '</strong></div></div>' +
+      (Math.abs(b.difference) >= 0.01 ? '<p class="cb-note">A difference left after every line is matched or recorded usually means the 30-09-2026 Tally balance and the statement balance on that day differ, or an entry was recorded on the wrong date.</p>' : '<p class="success-note">The bank statement and the book agree.</p>') + '</section>';
+  } else {
+    html += '<section class="data-record"><p class="cb-note">Upload the PNB statement (PNB Statement tab) to compare its balance with the book.</p></section>';
+  }
+  if (r.fund.length) {
+    html += '<section class="data-record"><h3>Loan disbursement fund</h3><p class="cb-note">The fund register shows money set aside for loans. It should equal the real balance of the account it is drawn from.</p><div class="cb-wrap"><table class="report-table"><thead><tr><th>Fund account</th><th class="num">Fund register</th><th class="num">Book balance</th><th class="num">Difference</th><th></th></tr></thead><tbody>' +
+      r.fund.map(function (f, i) {
+        const off = f.difference != null && Math.abs(f.difference) >= 0.01;
+        return '<tr><td>' + escapeHtml(f.account) + '</td><td class="num">' + cbMoney_(f.fund) + '</td><td class="num">' + (f.book == null ? '–' : cbMoney_(f.book)) + '</td><td class="num' + (off ? ' cb-out' : '') + '">' + (f.difference == null ? '–' : cbMoney_(f.difference)) + '</td><td>' +
+          (off ? '<button type="button" class="secondary-action-button" data-fund="' + i + '">Set fund equal to book</button>' : (f.book == null ? '' : '<span class="cb-tag ok">Agrees</span>')) + '</td></tr>';
+      }).join('') + '</tbody></table></div><p class="cb-note">A Cash in Hand fund that came from a test "Opening Budget" is removed from the Cash Book tab; that also takes it out of the fund.</p></section>';
+  }
+  body.innerHTML = html;
+  body.querySelectorAll('[data-fund]').forEach(function (b) {
+    b.onclick = function () {
+      const f = r.fund[Number(b.getAttribute('data-fund'))];
+      const reason = window.prompt('Set the ' + f.account + ' loan fund to ' + cbMoney_(f.book) + ' (change ' + cbMoney_(f.difference) + '). This adds a memo line to the fund register; no money moves. Reason:');
+      if (reason) cbAction_({ action: 'FUND_TALLY', account: f.account, reason: reason }, null, b);
+    };
+  });
+}
+
+/* ------------------------------ Cash book ----------------------------- */
+function cbRenderCash_() {
+  const c = cbData_.cash, body = document.getElementById('cb-body');
+  let html = '<section class="data-record"><h3>Cash in Hand</h3><div class="cb-sum">' +
+    '<div><span>Opening ' + escapeHtml(cbData_.from) + '</span><strong>' + cbMoney_(c.opening) + '</strong></div>' +
+    '<div><span>Cash received</span><strong class="cb-in">' + cbMoney_(c.receipts) + '</strong></div>' +
+    '<div><span>Cash paid / deposited</span><strong class="cb-out">' + cbMoney_(c.payments) + '</strong></div>' +
+    '<div><span>Cash balance ' + escapeHtml(cbData_.to) + '</span><strong>' + cbMoney_(c.closing) + '</strong></div></div>' +
+    '<p class="cb-note">Every cash receipt entered directly in the portal is listed for review. Confirm who paid it, or remove it from the accounts if it should not be there (test or wrong entries). Removing a member payment voids it and reverses its receipts and loan or share entries.</p>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-deposit-open">Record cash deposited into PNB</button></p><div id="cb-deposit"></div>';
+  html += c.rows.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Received from / paid to</th><th>For</th><th>Reference</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th><th>Review</th></tr></thead><tbody>' +
+    '<tr><td class="date">' + escapeHtml(cbData_.from) + '</td><td colspan="5"><em>Opening balance</em></td><td class="num">' + cbMoney_(c.opening) + '</td><td></td></tr>' +
+    c.rows.map(function (row, i) {
+      let review = '';
+      if (row.receipt) {
+        review = row.confirmed ? '<span class="cb-tag ok">Confirmed: ' + escapeHtml(row.receivedFrom) + '</span>'
+          : (row.looksTest ? '<span class="cb-tag bad">Looks like a test</span> ' : '<span class="cb-tag warn">To review</span> ') +
+            '<button type="button" class="secondary-action-button" data-confirm="' + i + '">Confirm</button>' +
+            (row.canRemove ? ' <button type="button" class="secondary-action-button" data-remove="' + i + '">Remove</button>' : '');
+      }
+      return '<tr><td class="date">' + escapeHtml(row.date) + '</td><td>' + escapeHtml(row.name || row.memberId || '–') + (row.memberId && row.name ? '<br><small>' + escapeHtml(row.memberId) + '</small>' : '') + '</td><td>' + escapeHtml(row.category) + '</td><td>' + escapeHtml(row.reference) + '</td>' +
+        '<td class="num cb-in">' + (row.receipt ? cbMoney_(row.receipt) : '') + '</td><td class="num cb-out">' + (row.payment ? cbMoney_(row.payment) : '') + '</td><td class="num">' + cbMoney_(row.balance) + '</td><td>' + review + '</td></tr>' +
+        '<tr hidden data-cash-form="' + i + '"><td colspan="8"></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="cb-note">No cash entries in this period.</p>';
+  body.innerHTML = html + '</section>';
+  document.getElementById('cb-deposit-open').onclick = function () { cbDepositForm_(document.getElementById('cb-deposit')); };
+  body.querySelectorAll('[data-confirm]').forEach(function (b) {
+    b.onclick = function () {
+      const i = Number(b.getAttribute('data-confirm')), row = c.rows[i], holder = body.querySelector('[data-cash-form="' + i + '"]');
+      holder.hidden = false;
+      holder.firstChild.innerHTML = '<form class="cb-form"><label class="portal-field"><span>Received from whom</span><input name="from" required maxlength="120" value="' + escapeHtml(row.name ? row.name + ' (' + row.memberId + ')' : '') + '"></label>' +
+        '<label class="portal-field"><span>Note (cash receipt number, etc.)</span><input name="note" maxlength="300"></label><button class="action-button" type="submit">Confirm cash received</button></form>';
+      holder.querySelector('form').onsubmit = function (e) { e.preventDefault(); cbAction_({ action: 'CASH_CONFIRM', journalId: row.journalId, receivedFrom: this.from.value, note: this.note.value }, null, this.querySelector('button')); };
+    };
+  });
+  body.querySelectorAll('[data-remove]').forEach(function (b) {
+    b.onclick = function () {
+      const row = c.rows[Number(b.getAttribute('data-remove'))];
+      const reason = window.prompt('Remove ' + cbMoney_(row.receipt) + ' (' + row.category + ', ' + row.date + ') from the accounts? Its receipts and entries are reversed. Reason:');
+      if (reason) cbAction_({ action: 'CASH_REMOVE', journalId: row.journalId, reason: reason }, null, b);
+    };
+  });
+}
+
+function cbDepositForm_(holder) {
+  holder.innerHTML = '<form class="cb-form"><label class="portal-field"><span>Date deposited</span><input type="date" name="date" required></label>' +
+    '<label class="portal-field"><span>Amount (₹)</span><input type="number" name="amount" min="0.01" step="0.01" required></label>' +
+    '<label class="portal-field"><span>Deposit slip / reference</span><input name="reference" required maxlength="60"></label>' +
+    '<button class="action-button" type="submit">Record deposit</button>' +
+    '<p class="cb-note cb-wide">Use this only when the deposit is not yet in an uploaded statement. If the statement shows it, record it from the PNB Statement tab instead (choose "Cash deposited into bank").</p></form>';
+  holder.querySelector('form').onsubmit = function (e) {
+    e.preventDefault();
+    cbAction_({ action: 'CASH_DEPOSIT', date: this.date.value, amount: this.amount.value, reference: this.reference.value, direction: 'TO_BANK' }, null, this.querySelector('button'));
+  };
+}
+
+/* ---------------------------- PNB statement --------------------------- */
+function cbRenderBank_() {
+  const r = cbData_, body = document.getElementById('cb-body');
+  const rows = r.statement;
+  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
+  const shown = rows.filter(function (s) {
+    if (cbFilter_ === 'TODO') return s.status === 'PENDING';
+    if (cbFilter_ === 'MATCH') return s.status === 'PENDING' && s.match;
+    if (cbFilter_ === 'MISSING') return s.status === 'PENDING' && !s.match;
+    if (cbFilter_ === 'DONE') return s.status !== 'PENDING';
+    return true;
+  });
+  let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
+    '<details' + (rows.length ? '' : ' open') + '><summary>Upload a statement</summary><form class="cb-form" id="cb-upload">' +
+    '<label class="portal-field"><span>Statement file (.xls, .xlsx or .csv)</span><input type="file" name="file" accept=".xls,.xlsx,.csv" required></label>' +
+    '<label class="portal-field"><span>Worksheet</span><select name="sheet" required><option value="">Choose the file first</option></select></label>' +
+    '<label class="portal-field"><span>From date</span><input type="date" name="from" value="2026-10-01" required></label>' +
+    '<label class="portal-field"><span>To date</span><input type="date" name="to" required></label>' +
+    '<button class="action-button" type="submit">Upload statement</button>' +
+    '<p class="cb-note cb-wide">Lines already uploaded are skipped, so the same statement can be uploaded again safely. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>' +
+    '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
+  const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
+  if (matchable.length) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
+  html += shown.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>' +
+    shown.map(function (s) {
+      const i = rows.indexOf(s);
+      let status;
+      if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '');
+      else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
+        escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
+        ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not this — record</button>';
+      else status = '<span class="cb-tag bad">Not in portal</span> <button type="button" class="secondary-action-button" data-post="' + i + '">Record…</button>';
+      return '<tr><td>' + (s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">' : '') + '</td><td class="date">' + escapeHtml(s.date) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
+        '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
+        '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="cb-note">No statement lines here.</p>';
+  const notInBank = r.pnb.rows.filter(function (x) { return !x.inBank; });
+  if (notInBank.length) {
+    html += '<details><summary>Portal entries not yet seen in the statement (' + notInBank.length + ')</summary><div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>For</th><th>Reference</th><th class="num">In</th><th class="num">Out</th></tr></thead><tbody>' +
+      notInBank.map(function (x) { return '<tr><td class="date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.name || x.memberId || '–') + '</td><td>' + escapeHtml(x.category) + '</td><td>' + escapeHtml(x.reference) + '</td><td class="num cb-in">' + (x.receipt ? cbMoney_(x.receipt) : '') + '</td><td class="num cb-out">' + (x.payment ? cbMoney_(x.payment) : '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div><p class="cb-note">These are in the portal but no statement line of the same amount was found within 7 days. If one is not in the bank at all, void it in Payment Verification.</p></details>';
+  }
+  body.innerHTML = html + '</section>';
+  cbWireUpload_(body.querySelector('#cb-upload'));
+  body.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { cbFilter_ = b.getAttribute('data-filter'); cbRenderBank_(); }; });
+  const all = document.getElementById('cb-confirm-all');
+  if (all) all.onclick = function () {
+    const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });
+    if (!ids.length) return;
+    if (window.confirm('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) cbAction_({ action: 'MATCH_CONFIRM', bankRowIds: ids }, null, all);
+  };
+  body.querySelectorAll('[data-post]').forEach(function (b) {
+    b.onclick = function () {
+      const i = Number(b.getAttribute('data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
+      holder.hidden = !holder.hidden;
+      if (!holder.hidden) cbPostForm_(holder.firstChild, rows[i]);
+    };
+  });
+}
+
+function cbWireUpload_(form) {
+  if (!form) return;
+  let encoded = '';
+  form.file.onchange = function () {
+    const f = form.file.files[0], select = form.sheet;
+    select.innerHTML = '<option value="">Reading…</option>'; encoded = '';
+    if (!f) return;
+    if (f.size > 8000000) { select.innerHTML = '<option value="">File is over 8 MB</option>'; return; }
+    const reader = new FileReader();
+    reader.onload = function () {
+      encoded = String(reader.result).split(',')[1];
+      google.script.run.withSuccessHandler(function (res) {
+        select.innerHTML = (res.names || []).map(function (n) { return '<option>' + escapeHtml(n) + '</option>'; }).join('');
+      }).withFailureHandler(function (e) { select.innerHTML = '<option value="">' + escapeHtml(e && e.message || 'Not readable') + '</option>'; })
+        .epfFinanceListTallyExcelSheets(adminSessionToken, encoded, f.name);
+    };
+    reader.readAsDataURL(f);
+  };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    if (!encoded) return;
+    const button = form.querySelector('button'), note = document.getElementById('cb-message');
+    button.disabled = true; note.className = 'inline-message'; note.textContent = 'Uploading the statement…';
+    google.script.run.withSuccessHandler(function (res) { button.disabled = false; cbFilter_ = 'TODO'; cbLoad_(res && res.message); })
+      .withFailureHandler(function (err) { button.disabled = false; note.className = 'inline-message is-error'; note.textContent = (err && err.message) || 'Upload failed.'; })
+      .epfFinanceImportBankStatementBridge(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, 'Bank', { fromDate: form.from.value, toDate: form.to.value });
+  };
+}
+
+// The category form for a statement line that is not in the portal.
+function cbPostForm_(cell, s) {
+  const credit = s.direction === 'CREDIT';
+  const kinds = credit
+    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
+    : [['EXPENSE', 'Expenditure'], ['LOAN_DISBURSEMENT', 'Loan disbursement to a member'], ['CASH_WITHDRAWAL', 'Cash withdrawn to cash in hand'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']];
+  const memberOptions = cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('');
+  cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (credit ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
+    '<label class="portal-field cb-wide"><span>What is this?</span><select name="kind">' + kinds.map(function (k) { return '<option value="' + k[0] + '">' + escapeHtml(k[1]) + '</option>'; }).join('') + '</select></label>' +
+    '<div class="cb-wide" data-part></div>' +
+    '<label class="portal-field cb-wide"><span>Note (optional; required for Suspense)</span><input name="note" maxlength="300"></label>' +
+    '<p class="cb-wide" data-preview></p>' +
+    '<button class="action-button" type="submit">Record</button></form>';
+  const form = cell.querySelector('form'), part = form.querySelector('[data-part]'), preview = form.querySelector('[data-preview]');
+  let memberOpts = null;
+  const purposeSelect = function (name, withNone) {
+    const loans = (memberOpts && memberOpts.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('');
+    const fees = (memberOpts && memberOpts.fees || []).map(function (f) { return '<option value="FEE:' + escapeHtml(f.applicationId) + '">Processing fee ' + cbMoney_(f.amount) + ' · ' + escapeHtml(f.applicationId) + '</option>'; }).join('');
+    return '<select name="' + name + '">' + (withNone ? '<option value="">Nothing left over</option>' : '') + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + loans + fees + '</select>';
+  };
+  const toPart = function (value) {
+    if (!value) return null;
+    if (value === 'SHARES') return { purpose: 'SHARES' };
+    const bits = value.split(':');
+    return bits[0] === 'LOAN' ? { purpose: 'LOAN', loanRef: bits.slice(1).join(':') } : { purpose: 'FEE', applicationId: bits.slice(1).join(':') };
+  };
+  const draw = function () {
+    const kind = form.kind.value;
+    preview.textContent = '';
+    if (kind === 'MEMBER_RECEIPT') {
+      part.innerHTML = '<div class="cb-form" style="border:0;padding:0;margin:0"><label class="portal-field"><span>Member</span><input name="member" list="cb-members" autocomplete="off" required placeholder="Name or CS…"><datalist id="cb-members">' + memberOptions + '</datalist></label>' +
+        '<label class="portal-field"><span>For</span><span data-p1>' + (memberOpts ? purposeSelect('p1', false) : '<em>choose the member first</em>') + '</span></label>' +
+        '<label class="portal-field"><span>Amount for this (₹, blank = all)</span><input type="number" name="a1" min="0.01" step="0.01"></label>' +
+        '<label class="portal-field"><span>Rest of the amount for</span><span data-p2>' + (memberOpts ? purposeSelect('p2', true) : '') + '</span></label></div>';
+      const memberInput = part.querySelector('[name="member"]');
+      memberInput.onchange = function () {
+        const opt = Array.prototype.find.call(part.querySelectorAll('#cb-members option'), function (o) { return o.value === memberInput.value || o.textContent === memberInput.value; });
+        if (opt) memberInput.value = opt.value;
+        google.script.run.withSuccessHandler(function (o) { memberOpts = o; part.querySelector('[data-p1]').innerHTML = purposeSelect('p1', false); part.querySelector('[data-p2]').innerHTML = purposeSelect('p2', true); })
+          .withFailureHandler(function (e) { preview.textContent = (e && e.message) || 'Member not found.'; })
+          .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);
+      };
+    } else if (kind === 'EXPENSE') {
+      part.innerHTML = '<label class="portal-field"><span>Expense head</span><select name="head">' + cbData_.expenseHeads.map(function (h) { return '<option>' + escapeHtml(h) + '</option>'; }).join('') + '</select></label>';
+    } else if (kind === 'NEW_MEMBER') {
+      part.innerHTML = '<p class="cb-note">Verify the applicant\'s payment in Administrator → Membership Applications. Once verified it appears in the portal and this line matches it automatically.</p>';
+    } else if (kind === 'LOAN_DISBURSEMENT') {
+      part.innerHTML = '<p class="cb-note">Record the disbursement in Loans → Process Loan Applications with fund account Punjab National Bank. It then matches this line automatically.</p>';
+    } else part.innerHTML = '';
+  };
+  form.kind.onchange = draw; draw();
+  const buildInput = function (previewOnly) {
+    const kind = form.kind.value, input = { action: 'BANK_POST', bankRowId: s.id, kind: kind, note: form.note.value, preview: previewOnly };
+    if (kind === 'MEMBER_RECEIPT') {
+      input.memberId = part.querySelector('[name="member"]').value;
+      const p1 = toPart(part.querySelector('[name="p1"]') && part.querySelector('[name="p1"]').value);
+      if (!p1) throw new Error('Choose the member, then what the payment is for.');
+      const a1 = Number(part.querySelector('[name="a1"]').value);
+      p1.amount = a1 > 0 ? a1 : s.amount;
+      input.primary = p1;
+      const p2 = toPart(part.querySelector('[name="p2"]') && part.querySelector('[name="p2"]').value);
+      if (p2) input.secondary = p2;
+    }
+    if (kind === 'EXPENSE') input.expenseHead = form.head.value;
+    return input;
+  };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    const kind = form.kind.value;
+    if (kind === 'NEW_MEMBER' || kind === 'LOAN_DISBURSEMENT') return;
+    let input;
+    try { input = buildInput(kind === 'MEMBER_RECEIPT'); } catch (err) { preview.textContent = err.message; return; }
+    const button = form.querySelector('button[type="submit"]');
+    if (kind !== 'MEMBER_RECEIPT') { cbAction_(input, null, button); return; }
+    cbAction_(input, function (res) {
+      preview.innerHTML = '<strong>This will be recorded as:</strong><br>' + res.parts.map(function (p) { return cbMoney_(p.amount) + ' — ' + escapeHtml(p.text); }).join('<br>') +
+        '<br><button type="button" class="action-button" data-go>Record and verify</button>';
+      preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, null, this); };
+    }, button);
+  };
+}
+</script>

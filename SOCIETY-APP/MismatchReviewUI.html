@@ -1,0 +1,87 @@
+<script>
+// Mismatch & Duplicate Review: administrator screen (server: MismatchReview.js).
+const MISMATCH_ACTION_LABELS_ = {
+  EDIT: 'Edit: enter the correct value',
+  TRANSFER: 'Transfer: move the amount to another account',
+  REMOVE: 'Remove: duplicate or test value',
+  LINK: 'Link: same loan, link the Tally opening',
+  KEEP: 'Keep as is'
+};
+let mismatchTargets_ = [];
+
+function loadMismatchReview_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<h2>Mismatch &amp; Duplicate Review</h2><p>Comparing portal balances with Tally…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { showDataError(content, 'Mismatch & Duplicate Review', r && r.message); return; }
+    mismatchTargets_ = r.targets || [];
+    renderMismatchReview_(r.cases || []);
+  }).withFailureHandler(function (e) { showDataError(content, 'Mismatch & Duplicate Review', e && e.message); })
+    .epfAdminGetMismatchReview(adminSessionToken);
+}
+
+function mismatchMoney_(v) {
+  if (v === null || v === undefined || v === '') return '–';
+  const n = Number(v);
+  return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderMismatchReview_(cases) {
+  const content = document.getElementById('app-content');
+  const intro = '<h2>Mismatch &amp; Duplicate Review</h2>' +
+    '<p style="text-align:justify">Each case compares a member\'s opening balance in the portal with Tally at 30-09-2026, or shows a receipt recorded twice. ' +
+    'Choose Edit, Transfer, Remove, Link or Keep, give the reason, and save. Every action is recorded in the Mismatch Resolution Log; transfers also post a journal entry.</p>';
+  if (!cases.length) { content.innerHTML = intro + '<p class="success-note">No open mismatches or duplicates. Portal balances agree with Tally.</p>'; return; }
+  content.innerHTML = intro + '<p><strong>' + cases.length + ' open case(s).</strong> <button type="button" class="secondary-action-button" data-reload>Reload</button></p>' +
+    cases.map(function (c, i) { return mismatchCaseHtml_(c, i); }).join('');
+  content.querySelector('[data-reload]').onclick = loadMismatchReview_;
+  cases.forEach(function (c, i) { wireMismatchCase_(c, content.querySelector('[data-case="' + i + '"]')); });
+}
+
+function mismatchCaseHtml_(c, i) {
+  const figures = c.type === 'DUPLICATE'
+    ? '<table class="report-table"><thead><tr><th>Receipt</th><th>Date</th><th>Amount</th></tr></thead><tbody>' +
+      (c.receipts || []).map(function (r) { return '<tr><td>' + escapeHtml(r.number) + '</td><td>' + escapeHtml(String(r.date || '').slice(0, 10)) + '</td><td>' + mismatchMoney_(r.amount) + '</td></tr>'; }).join('') + '</tbody></table>'
+    : '<table class="report-table"><tbody><tr><th>In the portal</th><td>' + mismatchMoney_(c.portalValue) + '</td></tr><tr><th>In Tally 30-09-2026</th><td>' + mismatchMoney_(c.tallyValue) + '</td></tr>' +
+      (c.ledgers ? '<tr><th>Tally ledger</th><td>' + escapeHtml(c.ledgers) + '</td></tr>' : '') + '</tbody></table>';
+  const options = c.actions.map(function (a) { return '<option value="' + a + '"' + (a === c.proposed ? ' selected' : '') + '>' + escapeHtml(MISMATCH_ACTION_LABELS_[a] || a) + '</option>'; }).join('');
+  const targets = mismatchTargets_.map(function (t) { return '<option value="' + escapeHtml(t.value) + '"' + (t.value === c.proposedTarget ? ' selected' : '') + '>' + escapeHtml(t.label) + '</option>'; }).join('');
+  const loanPick = (c.loanAccounts || []).length > 1 ? '<label class="portal-field" data-show="LINK"><span>Loan account to link</span><select data-value-select>' + c.loanAccounts.map(function (a) { return '<option>' + escapeHtml(a) + '</option>'; }).join('') + '</select></label>' : '';
+  const piPick = (c.intimations || []).length ? '<label class="portal-field" data-show="REMOVE"><span>Payment to void (the later duplicate)</span><select data-intimation>' + c.intimations.map(function (p) { return '<option>' + escapeHtml(p) + '</option>'; }).join('') + '</select></label>' : '';
+  return '<section class="data-record" data-case="' + i + '">' +
+    '<h3>' + escapeHtml(c.item) + ' · ' + escapeHtml(c.name || '') + ' (' + escapeHtml(c.memberId) + ')</h3>' +
+    '<p style="text-align:justify">' + escapeHtml(c.meaning) + '</p>' + figures +
+    '<form class="portal-form">' +
+      '<label class="portal-field"><span>Action</span><select data-action>' + options + '</select></label>' +
+      (c.type !== 'DUPLICATE' && c.type !== 'TWICE' ? '<label class="portal-field" data-show="EDIT"><span>Correct value' + (c.type === 'SHARE' ? ' (number of Rs 100 shares)' : ' (₹)') + '</span><input type="number" step="' + (c.type === 'SHARE' ? '1' : '0.01') + '" min="0" data-value></label>' : '') +
+      (c.actions.indexOf('TRANSFER') >= 0 ? '<label class="portal-field" data-show="TRANSFER"><span>Transfer to</span><select data-target>' + targets + '</select></label>' +
+        '<label class="portal-field" data-show="TRANSFER"><span>Amount (₹)</span><input type="number" step="0.01" min="0" data-amount value="' + (c.proposedAmount != null ? escapeHtml(String(c.proposedAmount)) : '') + '"></label>' : '') +
+      loanPick + piPick +
+      '<label class="portal-field"><span>Reason (required)</span><textarea rows="2" maxlength="500" data-reason required></textarea></label>' +
+      '<button type="submit" class="action-button">Save decision</button> <span class="inline-message" data-msg role="status"></span>' +
+    '</form></section>';
+}
+
+function wireMismatchCase_(c, box) {
+  if (!box) return;
+  const form = box.querySelector('form'), sel = box.querySelector('[data-action]'), msg = box.querySelector('[data-msg]');
+  const sync = function () { box.querySelectorAll('[data-show]').forEach(function (el) { el.hidden = el.getAttribute('data-show') !== sel.value; }); };
+  sel.onchange = sync; sync();
+  form.onsubmit = function (event) {
+    event.preventDefault();
+    const q = function (s) { const el = box.querySelector(s); return el ? el.value : ''; };
+    const req = { key: c.key, fingerprint: c.fingerprint, action: sel.value, value: q('[data-value]') || q('[data-value-select]'),
+      target: q('[data-target]'), amount: q('[data-amount]'), intimationId: q('[data-intimation]'), reason: q('[data-reason]').trim() };
+    if (!req.reason) { msg.className = 'inline-message is-error'; msg.textContent = 'Write the reason.'; return; }
+    const what = MISMATCH_ACTION_LABELS_[req.action] || req.action;
+    if (!window.confirm(what + '\n' + c.item + ' · ' + (c.name || '') + ' (' + c.memberId + ')' + (req.action === 'TRANSFER' ? '\nAmount ₹' + req.amount : '') + '\n\nSave this decision? It is recorded in the Mismatch Resolution Log.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true; msg.className = 'inline-message'; msg.textContent = 'Saving…';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { button.disabled = false; msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'Not saved.'; return; }
+      box.innerHTML = '<h3>' + escapeHtml(c.item) + ' · ' + escapeHtml(c.name || '') + ' (' + escapeHtml(c.memberId) + ')</h3><p class="success-note">' + escapeHtml(r.message) + '</p>';
+    }).withFailureHandler(function (e) { button.disabled = false; msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'Not saved.'; })
+      .epfAdminResolveMismatch(adminSessionToken, req);
+  };
+}
+</script>

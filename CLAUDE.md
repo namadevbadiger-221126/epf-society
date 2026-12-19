@@ -92,6 +92,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   of Rs 100 shares; a Tally loan ledger with a CREDIT balance means the member
   overpaid and must not show as dues; an opening with an open Loans row and
   a blank "Regular Loan Snapshot Transferred To" is counted twice.
+- 19-12-2026: portal screen **Administrator → Finance and Registers →
+  Mismatch & Duplicate Review** added (`SOCIETY-APP/MismatchReview.js`,
+  `MismatchReviewUI.html`). It lists share/loan mismatches against Tally,
+  loans counted twice and duplicate receipts, and offers Edit, Transfer,
+  Remove, Link (loan) and Keep. Transfers post a journal (source type
+  `MISMATCH_TRANSFER`); overpaid loans also add a Member Payment Credit.
+  Every decision is written to the auto-created sheet
+  **Mismatch Resolution Log**, which hides resolved cases. Not yet tested
+  in Apps Script.
 - Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
   account numbers only from a 10-digit mobile) and show closed members'
   accounts in the admin view only.

@@ -234,7 +234,8 @@ function cbRenderBank_() {
       else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
         escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
         ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not this — record</button>';
-      else status = '<span class="cb-tag bad">Not in portal</span>' + cbSuggestionHtml_(s, i) + ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>';
+      else status = '<span class="cb-tag bad">Not in portal</span>' + cbSuggestionHtml_(s, i) + ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
+        (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>' : '');
       const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
         : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
       return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
@@ -277,12 +278,13 @@ function cbRenderBank_() {
       cbAction_(input, null, b);
     };
   });
-  body.querySelectorAll('[data-post]').forEach(function (b) {
+  body.querySelectorAll('[data-post], [data-split]').forEach(function (b) {
     b.onclick = function () {
-      const i = Number(b.getAttribute('data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
-      holder.hidden = !holder.hidden;
+      const split = b.hasAttribute('data-split');
+      const i = Number(b.getAttribute(split ? 'data-split' : 'data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
+      holder.hidden = split ? false : !holder.hidden;
       if (!holder.hidden) {
-        cbPostForm_(holder.firstChild, rows[i]);
+        cbPostForm_(holder.firstChild, rows[i], split ? 'SPLIT_MEMBERS' : '');
         holder.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         const first = holder.querySelector('select, input');
         if (first) first.focus({ preventScroll: true });
@@ -382,7 +384,7 @@ function cbWireUpload_(form) {
 }
 
 // The category form for a statement line that is not in the portal.
-function cbPostForm_(cell, s) {
+function cbPostForm_(cell, s, startKind) {
   const credit = s.direction === 'CREDIT';
   const kinds = credit
     ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['SPLIT_MEMBERS', 'Paid for two or more members, or one member for several purposes (split)'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
@@ -414,7 +416,9 @@ function cbPostForm_(cell, s) {
       part.innerHTML = '<div class="cb-form" style="border:0;padding:0;margin:0"><label class="portal-field"><span>Member</span><input name="member" list="cb-members" autocomplete="off" required placeholder="Name or CS…"><datalist id="cb-members">' + memberOptions + '</datalist></label>' +
         '<label class="portal-field"><span>For</span><span data-p1>' + (memberOpts ? purposeSelect('p1', false) : '<em>choose the member first</em>') + '</span></label>' +
         '<label class="portal-field"><span>Amount for this (₹, blank = all)</span><input type="number" name="a1" min="0.01" step="0.01"></label>' +
-        '<label class="portal-field"><span>Rest of the amount for</span><span data-p2>' + (memberOpts ? purposeSelect('p2', true) : '') + '</span></label></div>';
+        '<label class="portal-field"><span>Rest of the amount for</span><span data-p2>' + (memberOpts ? purposeSelect('p2', true) : '') + '</span></label></div>' +
+        '<p><button type="button" class="secondary-action-button" data-to-split>This amount is for more than one member (or more than two purposes) → split</button></p>';
+      part.querySelector('[data-to-split]').onclick = function () { form.kind.value = 'SPLIT_MEMBERS'; draw(); };
       const memberInput = part.querySelector('[name="member"]');
       memberInput.onchange = function () {
         const opt = Array.prototype.find.call(part.querySelectorAll('#cb-members option'), function (o) { return o.value === memberInput.value || o.textContent === memberInput.value; });
@@ -486,7 +490,8 @@ function cbPostForm_(cell, s) {
     } else part.innerHTML = '';
   };
   const g = s.suggestion;
-  if (g && kinds.some(function (k) { return k[0] === g.kind; })) form.kind.value = g.kind;
+  if (startKind) form.kind.value = startKind;
+  else if (g && kinds.some(function (k) { return k[0] === g.kind; })) form.kind.value = g.kind;
   form.kind.onchange = draw; draw();
   const buildInput = function (previewOnly) {
     const kind = form.kind.value, input = { action: 'BANK_POST', bankRowId: s.id, kind: kind, note: form.note.value, preview: previewOnly };

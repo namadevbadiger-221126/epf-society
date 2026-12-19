@@ -358,6 +358,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   journal per member (IDs `BANKROW-<id>-M1`, `CBL-<id>-M1`, `SHR-<id>-M1`).
   Everything is checked before posting; the bank line is marked once with
   all linked IDs. Not yet tested in Apps Script.
+  Made easier to find (owner said the split was "not fixed"): every
+  money-in line has its own **"Split between members…"** button, and the
+  Member payment form has a "more than one member → split" button.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

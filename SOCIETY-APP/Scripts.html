@@ -3067,10 +3067,21 @@
       const awaiting=['pending','pendingverification','submitted','underreview','verified'].includes(String(p.status||'').toLowerCase().replace(/[^a-z]/g,''));
       html += '<p>'+(awaiting?'This payment is already submitted. Please do not submit it again while the Society reviews or records it.':'The original record stays in the audit history. A corrected submission creates a new intimation linked to the same account or application where applicable.')+'</p><div class="report-table-wrap"><table class="report-table"><tbody>' + particulars.map(function (item) { return '<tr><th scope="row">' + escapeHtml(item[0]) + '</th><td>' + escapeHtml(item[1] == null || item[1] === '' ? '—' : item[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       const correctionAction = '<button type="button" class="action-button" id="prepare-corrected-payment" data-category="' + escapeHtml(p.category || '') + '" data-intent="' + escapeHtml(p.intent || '') + '" data-payment-date="' + escapeHtml(p.paymentDate || '') + '" data-amount="' + escapeHtml(p.amount || '') + '" data-payment-mode="' + escapeHtml(p.paymentMode || '') + '" data-reference="' + escapeHtml(p.reference || '') + '" data-proof-url="' + escapeHtml(p.proofUrl || '') + '" data-loan-account="' + escapeHtml(p.loanAccountId || '') + '" data-loan-application="' + escapeHtml(p.loanApplicationId || '') + '" data-shares="' + escapeHtml(p.numberOfShares || '') + '" data-intimation="' + escapeHtml(p.intimationId || '') + '">Prepare corrected submission</button>';
-      if(!awaiting)html += correctionAction + '<p class="inline-message" id="payment-correction-route-note" role="status"></p>';
+      if(!awaiting)html += correctionAction + ' <button type="button" class="secondary-action-button" id="close-payment-correction">Remove this notice — corrected details submitted separately</button><p class="inline-message" id="payment-correction-route-note" role="status"></p>';
       content.innerHTML = html;
       const prepareButton = document.getElementById('prepare-corrected-payment');
       if (prepareButton) prepareButton.addEventListener('click', function () { openCorrectedPaymentIntimation_(prepareButton); });
+      const closeButton = document.getElementById('close-payment-correction');
+      if (closeButton) closeButton.addEventListener('click', function () {
+        if (!window.confirm('Close this notice? Do this only if you have already submitted the corrected payment separately. The rejected record stays in the Society audit history.')) return;
+        const note = document.getElementById('payment-correction-route-note');
+        closeButton.disabled = true; if (note) note.textContent = 'Closing the notice…';
+        google.script.run.withSuccessHandler(function (result) {
+          if (note) note.textContent = result && result.message || 'Notice closed.';
+          if (result && result.success) { if (prepareButton) prepareButton.disabled = true; } else closeButton.disabled = false;
+        }).withFailureHandler(function (error) { closeButton.disabled = false; if (note) note.textContent = error && error.message || 'The notice could not be closed.'; })
+          .epfRunPortalAction(memberSessionToken, 'MEMBER', 'member-payment-correction-dismiss', { intimationId: p.intimationId });
+      });
       return;
     }
     if (action === 'member-duplicate-payment-notice') {

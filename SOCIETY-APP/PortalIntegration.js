@@ -2650,6 +2650,21 @@ function epfMemberAction_(member, action, payload) {
       numberOfShares:Number(epfReadCell_(allocation, 'Number of Shares')) || 0
     }};
   }
+  // The member closes a rejected-payment notice because the corrected payment
+  // was submitted separately. The rejected intimation and its remarks stay in
+  // the audit history; only the member's pending notice is closed.
+  if (action === 'member-payment-correction-dismiss') {
+    const id = String(payload && payload.intimationId || '').trim();
+    if (!id) return {success:false,message:'The payment reference is missing. Open the alert again from your Member Home.'};
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Member Notice Status', 'Member Notice Closed At', 'Member Notice Note']);
+    const table = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, true);
+    const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === id && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId); });
+    if (!row) return {success:false,message:'This payment intimation was not found for your member account.'};
+    if (['rejected','correctionrequested','returned'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return {success:false,message:'Only a rejected payment notice can be closed here.'};
+    epfSetRecordFields_(table, row, { 'Member Notice Status': 'CLOSED_BY_MEMBER', 'Member Notice Closed At': new Date(),
+      'Member Notice Note': epfLimit_(String(payload && payload.note || 'Corrected details submitted separately.').trim(), 300, 'Note') });
+    return {success:true,message:'The notice is closed. The rejected record stays in the Society audit history; your separate corrected submission keeps its own status.'};
+  }
   if (action === 'member-duplicate-payment-notice') {
     if (typeof epfFinanceEnsure_ !== 'function' || typeof EPF_FINANCE_SHEETS_ === 'undefined') throw new Error('Duplicate-payment notices are unavailable in this portal copy.');
     epfFinanceEnsure_();

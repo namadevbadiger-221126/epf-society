@@ -21,6 +21,7 @@ if (-not (Test-Path $linkFile)) {
 Write-Host '  Project link found.'
 
 Write-Host 'Step 2 of 4: downloading the latest code from GitHub' -ForegroundColor Cyan
+Set-Location $HOME   # leave the old folder so it can be replaced
 $zip = Join-Path $HOME 'epf.zip'
 Invoke-WebRequest 'https://github.com/namadevbadiger-221126/epf-society/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
 if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }

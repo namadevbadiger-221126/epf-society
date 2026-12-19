@@ -1,0 +1,223 @@
+<!doctype html><html><head><base target="_top"><style>body{font:16px system-ui;background:#edf5f1;color:#153e39}main{max-width:32rem;margin:4vh auto;padding:2rem;background:white;border-radius:18px}label,input{display:block;margin:.6rem 0}input{padding:.65rem;width:92%}button{background:#18594d;color:white;padding:.8rem;border:0;border-radius:8px}main{border:1px solid #bed3cb;box-shadow:0 12px 38px #1a4d4115,inset 1px 1px white;background:linear-gradient(145deg,#fff 45%,#edf7f1)}label{font-weight:600}input{border:1px solid #a6c2b8;border-radius:8px}button{font-weight:700}h1{letter-spacing:-.035em}.error{color:#ae1931;animation:intakeErrorBlink 1.1s steps(2,end) infinite}@keyframes intakeErrorBlink{50%{opacity:.42}}@media(prefers-reduced-motion:reduce){.error{animation:none}}small{display:block;margin:.15rem 0 .8rem}.saved-value{font:600 .88rem ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;overflow-wrap:anywhere}.saved-value.error{color:#ae1931;font-weight:800}.member-load-error{color:#ae1931;font:800 1rem ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}input:user-invalid{border-color:#ae1931}fieldset{border:0;padding:0;margin:0}[hidden]{display:none!important}button{margin:.25rem 0}</style><style>.intake-brand{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(115deg,#092d5d,#145d50 70%,#b76c35);color:#fff;font-weight:800;box-shadow:0 8px 20px #102d4b30}.intake-brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:2px solid #f0cb69;background:linear-gradient(145deg,#fff5d2,#dcae4e 55%,#f8e9b8);color:#0a356b;box-shadow:inset 0 2px 6px #fff,0 3px 8px #0005}.intake-brand small{display:block;margin-top:3px;font-weight:500;color:#fff1c6}#intake-stepper{display:flex;gap:6px;overflow:auto;margin:14px 0 8px;padding:4px 0}#intake-stepper button{flex:1;min-width:90px;padding:8px 6px;border:1px solid #d6bd72;border-radius:12px;background:#f3f0e8;color:#263b54;font-size:12px;font-weight:700}#intake-stepper button[aria-current=step]{background:linear-gradient(135deg,#ffeaa2,#d4a342);box-shadow:0 4px 0 #97702d,0 8px 14px #40351b30;transform:translateY(-2px)}#intake-step-host .intake-step{display:none}#intake-step-host .intake-step.is-active{display:block}#intake-step-host .intake-step h2{margin:8px 0 14px;color:#0b3c63;font-size:19px}#intake-preview{border:1px solid #d6bd72;background:#fffaf0;border-radius:14px;padding:14px;margin:12px 0}#intake-preview h2{margin-top:0;color:#123b68}#intake-preview dl{display:grid;grid-template-columns:minmax(120px,1fr) minmax(140px,1.5fr);gap:7px 12px}#intake-preview dt{font-weight:700;color:#415368}#intake-preview dd{margin:0;overflow-wrap:anywhere}.intake-controls,.intake-action-controls{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;margin:8px -8px 0;background:#fffcf3f2;border-top:1px solid #e3d09a;backdrop-filter:blur(12px)}.intake-controls button,.intake-action-controls button{min-height:42px;border:0;border-radius:12px;padding:9px 14px;font-weight:800}.intake-controls button{background:#e5ecf5;color:#123b68}.intake-controls button:disabled{opacity:.5}.intake-action-controls button{background:linear-gradient(135deg,#f5d785,#c47a3c);color:#183047;box-shadow:0 3px 0 #80512f}.intake-step-label{font-size:12px;font-weight:700;text-align:center;color:#42546b}.saved-value{display:block;margin:4px 0 8px;color:#173c61;font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.saved-value.error,.member-load-error,.error{color:#b01824!important;font-weight:700;animation:intake-alert 1.2s ease-in-out infinite alternate}@keyframes intake-alert{to{opacity:.48}}@media(max-width:480px){main{margin:0 auto;padding:1rem;border-radius:0;min-height:100vh}#intake-preview dl{grid-template-columns:1fr;gap:2px}#intake-preview dd{margin-bottom:9px}.intake-controls,.intake-action-controls{margin-left:-4px;margin-right:-4px}.intake-brand{font-size:14px}}@media(prefers-reduced-motion:reduce){.saved-value.error,.member-load-error,.error{animation:none}}</style><style>.intake-step-tab{flex:1;min-width:90px;padding:8px 6px;border:1px solid #d6bd72;border-radius:12px;background:#f3f0e8;color:#263b54;font-size:12px;font-weight:700;text-align:center}.intake-step.is-active{transform-origin:left center;animation:intake-page-turn .3s cubic-bezier(.2,.72,.2,1)}@keyframes intake-page-turn{from{opacity:.45;transform:perspective(900px) rotateY(-8deg) translateX(12px)}to{opacity:1;transform:perspective(900px) rotateY(0) translateX(0)}}.intake-controls{bottom:68px}.intake-action-controls{bottom:0}.intake-controls button:focus-visible,.intake-action-controls button:focus-visible{outline:3px solid #e3ad39;outline-offset:2px}@media(prefers-reduced-motion:reduce){.intake-step.is-active{animation:none}}.intake-step-tab[aria-current=step]{background:linear-gradient(135deg,#ffeaa2,#d4a342);box-shadow:0 4px 0 #97702d,0 8px 14px #40351b30;transform:translateY(-2px)}.intake-controls[hidden],#intake-stepper[hidden],#intake-preview[hidden]{display:none!important}</style></head><body><main><div class="intake-brand"><span class="intake-brand-mark">EPF</span><span>Society Member Details<small>Review · Edit · Submit</small></span></div><h1>Update member details</h1><p id="status" role="status">Loading…</p><nav id="intake-stepper" aria-label="Form steps" hidden></nav><form hidden><label>Your 10-digit mobile number<input name="mobile" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel-national" required></label><label>Your Member ID<input name="member" value="CS" readonly></label><button id="lookup" type="button">Continue</button> <button id="first" hidden type="button">Enter details for the first time</button><fieldset hidden id="fields"><div id="intake-step-host"></div><label>Full name <mark>Add name as per your Aadhaar.</mark><input name="name" required></label><label>Your email<input name="email" type="email" required></label><label>Employee ID<input name="employee" required maxlength="80"></label><label>Date of Birth<input name="birth" type="date"></label><label>Gender<input name="gender" type="text"></label><label>Marital Status<select name="marital" required><option value="">Select…</option><option>Single</option><option>Married</option><option>Widowed</option><option>Divorced</option></select></label><label>Designation<input name="designation" type="text"></label><label>Office / Regional Office<input name="office" type="text"></label><label>Date of Joining EPFO<input name="joined" type="date"></label><label>Residential Address<input name="address" type="text"></label><label>Date of Admission<input name="admitted" type="date"></label><label>Date of Retirement<input name="retirement" type="date"></label><label>Basic Salary<input name="salary" type="number" step="any" min="0"></label><label>Nominee full name<input name="nominee" required></label><label>Nominee gender<select name="nomGender" required><option value="">Select…</option><option>Female</option><option>Male</option><option>Other</option><option>Not specified</option></select></label><label>Relationship to member<select name="relationship" required><option value="">Select…</option></select></label><label>Nominee date of birth<input name="nomBirth" type="date" required></label><label>Nominee mobile number<input required name="nomPhone" type="tel"></label><label>Nominee email id<input required name="nomEmail" type="email"></label><label>Nominee address<input name="nomAddress" type="text"></label><label>Guardian full name (required if nominee is under 18)<input name="nomGuardian" type="text"></label><label>Guardian relationship to nominee (required if nominee is under 18)<input name="nomGuardianRelationship" type="text"></label><label><input name="nomineeTermsAccepted" type="checkbox" value="true" required>I accept that nominee details must match Society and department office records and changes are registered only after Society approval.</label><label hidden><input name="nomineeLegalBindingAccepted" type="checkbox" value="true">For divorced or widowed members: I confirm this request matches current legal and office records and accept review under applicable law and Society bye-laws.</label><label>Nominee Share Percentage<input name="nomShare" type="number" step="any" min="0"></label></fieldset><div class="intake-controls" id="intake-step-controls" hidden><button type="button" id="intake-back" disabled>← Back</button><span class="intake-step-label" id="intake-step-label"></span><button type="button" id="intake-next">Next →</button></div><section id="intake-preview" hidden aria-live="polite"></section><div class="intake-action-controls"><button id="edit" type="button" hidden>Edit details</button><button type="button" id="cancelEdit" hidden>Cancel edits</button><button type="button" id="saveDraft" hidden>Save draft</button><button id="submit" hidden>Submit details for Society review</button></div></form></main><script>
+const form=document.querySelector('form'), fields=document.querySelector('#fields');
+const msg=document.querySelector('#status'), submit=document.querySelector('#submit');
+const lookup=document.querySelector('#lookup'),first=document.querySelector('#first'),edit=document.querySelector('#edit');
+const saveDraft=document.querySelector('#saveDraft');
+let key='',lookupToken='',record=null,editing=false;
+const saved={};
+let intakeSteps=[],intakeStepIndex=0;
+const intakeStepDefinitions=[
+  {title:'Member details',fields:['name','email','employee','birth','gender','marital','designation','office','joined','address','admitted','retirement','salary']},
+  {title:'Nominee identity',fields:['nominee','nomGender','relationship','nomBirth']},
+  {title:'Nominee contact and guardian',fields:['nomPhone','nomEmail','nomAddress','nomGuardian','nomGuardianRelationship','nomShare']},
+  {title:'Terms and declarations',fields:['nomineeTermsAccepted','nomineeLegalBindingAccepted']}
+];
+function initIntakeSteps(){
+  if(intakeSteps.length)return;
+  const host=document.getElementById('intake-step-host');
+  const labels=Array.from(fields.children).filter(node=>node.tagName==='LABEL');
+  intakeStepDefinitions.forEach((definition,index)=>{
+    const page=document.createElement('section');page.className='intake-step';page.dataset.step=String(index);
+    const heading=document.createElement('h2');heading.textContent=definition.title;page.append(heading);host.append(page);intakeSteps.push(page);
+  });
+  labels.forEach(label=>{
+    const control=label.querySelector('input,select,textarea');
+    const name=control&&control.name;
+    let index=intakeStepDefinitions.findIndex(step=>step.fields.includes(name));
+    if(index<0)index=0;
+    intakeSteps[index].append(label);
+  });
+  const tabs=document.getElementById('intake-stepper');
+  tabs.innerHTML=intakeStepDefinitions.map((step,index)=>'<span class="intake-step-tab" data-step="'+index+'">'+(index+1)+'. '+step.title+'</span>').join('');
+}
+function intakeFieldValue(name){
+  const control=form.elements[name];
+  if(control){if(control.type==='checkbox')return control.checked?'Accepted':'Not accepted';const value=String(control.value||'').trim();if(value)return value;}
+  return String(saved[name]||'').trim()||'No value recorded';
+}
+function buildIntakePreview(){
+  const preview=document.getElementById('intake-preview');preview.replaceChildren();
+  const heading=document.createElement('h2');heading.textContent='Review before submission';preview.append(heading);
+  const note=document.createElement('p');note.textContent='Check each section with Back. Use Submit details for Society review when ready.';preview.append(note);
+  const list=document.createElement('dl');
+  intakeStepDefinitions.forEach(step=>step.fields.forEach(name=>{
+    const control=form.elements[name];if(!control)return;
+    const label=control.closest('label');if(!label||label.hidden)return;
+    const dt=document.createElement('dt');dt.textContent=label.childNodes[0]&&label.childNodes[0].textContent.trim()||name;
+    const dd=document.createElement('dd');dd.textContent=intakeFieldValue(name);list.append(dt,dd);
+  }));
+  preview.append(list);
+}
+function showIntakeStep(index,scroll){
+  initIntakeSteps();intakeStepIndex=Math.max(0,Math.min(index,intakeSteps.length));
+  const preview=document.getElementById('intake-preview'),controls=document.getElementById('intake-step-controls');
+  document.getElementById('intake-stepper').hidden=false;
+  controls.hidden=false;
+  intakeSteps.forEach((page,i)=>page.classList.toggle('is-active',i===intakeStepIndex&&intakeStepIndex<intakeSteps.length));
+  const isPreview=intakeStepIndex===intakeSteps.length;preview.hidden=!isPreview;
+  if(isPreview)buildIntakePreview();
+  document.getElementById('intake-back').disabled=intakeStepIndex===0;
+  const next=document.getElementById('intake-next');next.hidden=isPreview;next.textContent=intakeStepIndex===intakeSteps.length-1?'Preview →':'Next →';
+  document.getElementById('intake-step-label').textContent=isPreview?'Final review':('Step '+(intakeStepIndex+1)+' of '+intakeSteps.length);
+  document.querySelectorAll('.intake-step-tab').forEach((tab,i)=>tab.setAttribute('aria-current',i===intakeStepIndex?'step':'false'));
+  submit.hidden=!(editing&&isPreview);
+  saveDraft.hidden=!(editing&&isPreview&&!!key);
+  if(scroll)window.scrollTo({top:0,behavior:'smooth'});
+}
+function validateCurrentIntakeStep(){
+  const page=intakeSteps[intakeStepIndex];if(!page)return true;
+  const controls=Array.from(page.querySelectorAll('input,select,textarea')).filter(control=>!control.disabled&&!control.closest('label').hidden);
+  const invalid=controls.find(control=>!control.checkValidity());
+  if(invalid){invalid.reportValidity();return false;}return true;
+}
+document.getElementById('intake-back').onclick=()=>showIntakeStep(intakeStepIndex-1,true);
+document.getElementById('intake-next').onclick=()=>{if(editing&&!validateCurrentIntakeStep())return;showIntakeStep(intakeStepIndex+1,true)};
+function tell(text,error=false){msg.textContent=text;msg.classList.toggle('error',error)}
+function fail(e){tell(e.message,true);submit.disabled=false;lookup.disabled=false}
+function failRecord(){msg.textContent='Could not load your record';msg.className='member-load-error';submit.disabled=true;lookup.disabled=false}
+function choices(show){lookup.hidden=first.hidden=!show}
+function showMobileMismatchQuery_(attemptedMobile,message){
+  form.hidden=true;choices(false);tell(message,true);
+  const main=document.querySelector('main');let panel=document.getElementById('mobile-mismatch-query');
+  if(panel)panel.remove();
+  panel=document.createElement('section');panel.id='mobile-mismatch-query';panel.style.cssText='margin-top:1rem;padding:1rem;border:1px solid #d6bd72;border-radius:14px;background:#fffaf0';
+  const heading=document.createElement('h2');heading.textContent='Report a mobile number mismatch';panel.append(heading);
+  const guidance=document.createElement('p');guidance.textContent='This sends a verification query to the Society only. It does not register a member or change the Members register. The Society will verify the information and email its decision to the address already registered for your membership.';panel.append(guidance);
+  const attempted=document.createElement('p');attempted.textContent='Mobile number entered: '+attemptedMobile;panel.append(attempted);
+  const queryForm=document.createElement('form');panel.append(queryForm);
+  function addField(labelText,name,type,required,maxLength){
+    const label=document.createElement('label');label.textContent=labelText;
+    const input=document.createElement('input');input.name=name;input.type=type;input.required=!!required;if(maxLength)input.maxLength=maxLength;
+    if(type==='email')input.autocomplete='email';label.append(input);queryForm.append(label);return input;
+  }
+  addField('Full name as recorded by the Society','name','text',true,150);
+  const memberId=addField('Society Member ID (enter this or the EPF Employee ID)','memberId','text',false,80);
+  const employeeId=addField('EPF Employee ID (enter this or the Society Member ID)','employeeId','text',false,80);
+  addField('Email address already registered with the Society','email','email',true,254);
+  const reasonLabel=document.createElement('label');reasonLabel.textContent='Explain why this mobile number should be verified';
+  const reason=document.createElement('textarea');reason.name='reason';reason.required=true;reason.maxLength=500;reason.rows=4;reason.style.cssText='display:block;width:100%;box-sizing:border-box;padding:.65rem;border:1px solid #a6c2b8;border-radius:8px';reasonLabel.append(reason);queryForm.append(reasonLabel);
+  const send=document.createElement('button');send.type='submit';send.textContent='Send verification query';queryForm.append(send);
+  const retry=document.createElement('button');retry.type='button';retry.textContent='Try another mobile number';retry.style.cssText='margin-left:.5rem;background:#e5ecf5;color:#123b68';retry.onclick=function(){panel.remove();form.hidden=false;form.elements.mobile.readOnly=false;form.elements.mobile.focus();tell('Enter the mobile number recorded by the Society, or report a mismatch.',false)};queryForm.append(retry);
+  queryForm.onsubmit=function(event){
+    event.preventDefault();
+    if(!memberId.value.trim()&&!employeeId.value.trim()){tell('Enter either your Society Member ID or EPF Employee ID.',true);(memberId).focus();return;}
+    send.disabled=true;send.textContent='Sending query…';
+    const details={name:queryForm.elements.name.value,memberId:memberId.value,employeeId:employeeId.value,email:queryForm.elements.email.value,reason:reason.value};
+    google.script.run.withSuccessHandler(function(result){panel.remove();tell(result.message||'Your query was sent to the Society.');}).withFailureHandler(function(error){send.disabled=false;send.textContent='Send verification query';tell(error.message||'Could not send the verification query. Please try again.',true);}).intakeSubmitMobileQuery(attemptedMobile,details);
+  };
+  main.append(panel);panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function fill(d){for(const [k,v] of Object.entries(d))if(form.elements[k]){const control=form.elements[k];if(control.type==="checkbox")control.checked=String(v)==="true";else control.value=v}}
+function intakeHasChangesOrConsent(savedValues){
+  const changed=Object.keys(savedValues||{}).some(function(k){
+    const control=form.elements[k];if(!control)return false;
+    const current=control.type==='checkbox'?(control.checked?'true':''):String(control.value||'').trim();
+    return current!==''&&current!==String(savedValues[k]||'');
+  });
+  const terms=form.elements.nomineeTermsAccepted;
+  const legal=form.elements.nomineeLegalBindingAccepted;
+  return changed||!!(terms&&terms.checked&&(!legal||!legal.required||legal.checked));
+}
+form.elements.mobile.oninput=()=>{form.elements.member.value='CS'+form.elements.mobile.value};
+const nomineeRelationship=form.elements.relationship;
+const nomineeLegalBinding=form.elements.nomineeLegalBindingAccepted;
+function intakeMaritalCategory(value){const status=String(value||'').trim().toLowerCase().replace(/[^a-z]/g,'');if(!status)return'';if(status==='single'||status.indexOf('single')===0||status==='unmarried'||status.indexOf('unmarried')===0)return'single';if(status.indexOf('widow')>=0)return'widowed';if(status.indexOf('divorc')>=0)return'divorced';if(status==='married'||status.indexOf('married')===0)return'married';return status}
+function updateNomineeRelationshipOptions(){const status=intakeMaritalCategory(form.elements.marital.value);const options=status==='single'?['Father','Mother']:status==='married'?['Spouse']:['Father','Mother','Son','Daughter','Brother','Sister','Other'];const current=nomineeRelationship.value;nomineeRelationship.innerHTML='<option value="">Select…</option>'+options.map(v=>'<option value="'+v+'"'+(status==='married'&&v==='Spouse'?' selected':'')+'>'+v+'</option>').join('');if(options.some(v=>v.toLowerCase()===String(current||'').toLowerCase()))nomineeRelationship.value=current;else if(status==='married')nomineeRelationship.value='Spouse';const requireLegal=['divorced','widowed'].includes(status);nomineeLegalBinding.required=requireLegal;nomineeLegalBinding.closest('label').hidden=!requireLegal}
+form.elements.marital.addEventListener('change',updateNomineeRelationshipOptions);
+function statusView(r){
+  record=r;editing=false;choices(false);form.hidden=false;
+  Object.keys(saved).forEach(function(k){delete saved[k]});
+  Object.keys(r.details||{}).forEach(function(k){if(form.elements[k])saved[k]=String(r.details[k]??'')});
+  const legacyPending=/confirmation link re-issued|awaiting member confirmation|confirmation pending/i.test(String(r.stage||''));
+  const memberActionNeeded=['Awaiting email confirmation','Correction requested','Member draft'].includes(r.stage)||legacyPending;
+  fields.hidden=!memberActionNeeded;fields.disabled=true;
+  if(memberActionNeeded)initIntakeSteps();
+  fill({...r.details,email:r.email,member:r.member});updateNomineeRelationshipOptions();
+  form.elements.mobile.readOnly=true;
+  submit.hidden=true;submit.disabled=true;document.getElementById('cancelEdit').hidden=true;
+  edit.hidden=!['Correction requested','Member draft'].includes(r.stage);
+  const statusMessage=legacyPending?'Your member confirmation was recorded. Society review is pending; no further confirmation is required.':(r.stage==='Pending review'?'Your details have been submitted. No further action is required unless the Society requests a correction.':r.reason);
+  tell((legacyPending?'Pending review':r.stage)+' · '+r.updated+' · '+statusMessage,r.stage==='Correction requested');
+  if(memberActionNeeded)showIntakeStep(0,true);
+  else{document.getElementById('intake-step-controls').hidden=true;document.getElementById('intake-stepper').hidden=true;document.getElementById('intake-preview').hidden=true;}
+  if(r.stage==='Awaiting email confirmation'){editing=true;fields.disabled=false;form.elements.email.readOnly=true;submit.disabled=false;submit.textContent='Confirm email and submit';showIntakeStep(0,false);}
+}
+document.getElementById('cancelEdit').onclick=()=>statusView(record);
+edit.onclick=()=>{
+  initIntakeSteps();
+  document.getElementById('cancelEdit').hidden=false;
+  form.elements.nomineeTermsAccepted.checked=false;form.elements.nomineeLegalBindingAccepted.checked=false;
+  editing=true;fields.disabled=false;form.elements.email.readOnly=true;
+  edit.hidden=true;submit.hidden=true;submit.disabled=true;submit.textContent=record.stage==='Awaiting email confirmation'?'Confirm email and submit':'Submit changes for Society review';showIntakeStep(0,true);
+  tell('Edit the details that need correction, then save.');
+};
+saveDraft.onclick=()=>{
+  if(!key||!record||!editing||intakeStepIndex!==intakeSteps.length)return;
+  const data=Object.fromEntries(new FormData(form));
+  for(const [field,value] of Object.entries(saved))if(!String(data[field]||'').trim())data[field]=value;
+  saveDraft.disabled=true;saveDraft.textContent='Saving draft…';
+  google.script.run.withSuccessHandler(result=>{saveDraft.disabled=false;saveDraft.textContent='Save draft';statusView(result)}).withFailureHandler(error=>{saveDraft.disabled=false;saveDraft.textContent='Save draft';fail(error)}).intakePrivate(key,'draft',data,record.revision);
+};
+fields.oninput=()=>{if(editing&&record)submit.disabled=!intakeHasChangesOrConsent(record.details)};
+lookup.onclick=()=>{
+  if(!form.elements.mobile.reportValidity())return;
+  const mobile=form.elements.mobile;mobile.readOnly=true;lookup.disabled=true;
+  google.script.run.withSuccessHandler(result=>{
+    lookup.disabled=false;
+    if(result.notFound){showMobileMismatchQuery_(mobile.value,result.message);return;}
+    if(!result.first && !result.registeredEmail){mobile.readOnly=false;tell(result.message);return}
+    choices(false);
+    const email=form.elements.email;
+    if(result.first){
+      const label=document.createElement('label');label.textContent='Your email for Society verification';const input=document.createElement('input');input.type='email';input.required=true;label.append(input);lookup.before(label);input.id='proposed-email';
+      tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email for approval to view all saved details.');
+    }else tell(result.message);
+    lookup.hidden=false;lookup.textContent=result.first?'Submit email for Society verification':'Submit and send my private link';
+    lookup.onclick=()=>{
+      const proposed=document.getElementById('proposed-email');
+      if(proposed&&!proposed.reportValidity())return;
+      lookup.disabled=true;
+      const run=google.script.run.withFailureHandler(fail).withSuccessHandler(message=>{form.hidden=true;tell(message)});
+      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value);else run.intakeRequestPrefill(mobile.value);
+    };
+  }).withFailureHandler(e=>{mobile.readOnly=false;fail(e)}).intakeStart(mobile.value);
+};
+google.script.url.getLocation(loc=>{
+  key=loc.hash||'';
+  if(key.startsWith('lookup-')){
+    lookupToken=key.slice(7);key='';
+    google.script.run.withSuccessHandler(d=>{
+      fill(d);updateNomineeRelationshipOptions();form.hidden=false;choices(false);fields.hidden=false;initIntakeSteps();showIntakeStep(0,false);form.elements.mobile.readOnly=true;
+      for(const f of ["name", "email", "employee", "nominee", "relationship", "birth", "gender", "marital", "designation", "office", "joined", "address", "admitted", "retirement", "salary", "nomGender", "nomBirth", "nomPhone", "nomEmail", "nomAddress", "nomShare", "nomGuardian", "nomGuardianRelationship"]){
+        const input=form.elements[f],v=d[f]||'';saved[f]=v;
+        const hint=document.createElement('small');hint.textContent=v?'Approved value: '+v:'No value recorded';hint.className='saved-value'+(v?'':' error');input.after(hint);
+        input.value='';input.required=!v && ['name','email','employee','nominee','relationship','nomGender','nomPhone','nomEmail'].includes(f);input.placeholder=v?'Enter a correction if needed':'Enter if applicable';
+      }
+      fields.disabled=true;submit.hidden=true;edit.hidden=false;edit.onclick=()=>{
+        editing=true;
+        form.elements.nomineeTermsAccepted.checked=false;form.elements.nomineeLegalBindingAccepted.checked=false;
+        fields.disabled=false;edit.hidden=true;submit.hidden=true;submit.disabled=true;showIntakeStep(0,true);
+        fields.oninput=()=>{submit.disabled=!intakeHasChangesOrConsent(saved)};
+        tell('Enter corrections or missing details, then submit for Society approval.');
+      };
+      tell('Your registered details are shown below. Choose Edit details to request a change.');
+    }).withFailureHandler(failRecord).intakeLoadPrefill(lookupToken);
+  }else if(key){google.script.run.withSuccessHandler(statusView).withFailureHandler(fail).intakePrivate(key,'read',{},0)}
+  else{
+    form.hidden=false;
+    const invitedMobile=String((loc.parameter&&loc.parameter.mobile)||'').replace(/\D/g,'');
+    if(/^\d{10}$/.test(invitedMobile)){form.elements.mobile.value=invitedMobile;tell('Your registered mobile number has been filled in. Continue to request Society email registration.');lookup.click();}
+    else tell('Enter your mobile number. For a pending submission, use the private link in your Society email.');
+  }
+});
+form.onsubmit=e=>{
+  e.preventDefault();
+  if(submit.hidden||submit.disabled)return;
+  if(intakeStepIndex<intakeSteps.length){showIntakeStep(intakeSteps.length,true);return;}
+  submit.disabled=true;document.getElementById('cancelEdit').hidden=true;
+  const d=Object.fromEntries(new FormData(form));
+  for(const [f,v] of Object.entries(saved))if(!String(d[f]||'').trim())d[f]=v;
+  if(key)google.script.run.withSuccessHandler(statusView).withFailureHandler(fail).intakePrivate(key,'submit',d,record.revision);
+  else{if(lookupToken)d.lookupToken=lookupToken;google.script.run.withSuccessHandler(s=>{form.hidden=true;document.getElementById('intake-step-controls').hidden=true;document.getElementById('intake-stepper').hidden=true;document.getElementById('intake-preview').hidden=true;tell('Your details have been submitted. The Society will review them and email you when action is completed. '+(typeof s==='string'?s:''))}).withFailureHandler(fail).intakeSubmit(d)}
+};
+</script></body></html>

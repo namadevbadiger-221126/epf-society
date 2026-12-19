@@ -1,0 +1,103 @@
+<script>
+function openPaymentReviewEditor_(id, source) {
+  const dialog=document.createElement('dialog');
+  dialog.className='payment-review-dialog';
+  dialog.style.cssText='width:min(760px,94vw);max-height:90vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:22px;color:#25384b';
+  dialog.innerHTML='<h2>Review and edit loan payment</h2><p>Loading the member’s submission…</p><button type="button" class="secondary-action-button" data-close>Close</button>';
+  document.body.appendChild(dialog);
+  const close=function(){if(dialog.open)dialog.close();else dialog.remove();};
+  dialog.addEventListener('close',function(){dialog.remove();});
+  dialog.querySelector('[data-close]').onclick=close;
+  dialog.showModal();
+  const esc=escapeHtml;
+  const money=function(n){return n==null?'Not available':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});};
+  const describe=function(r){return [r.category,r.allocationMode,r.loanAccountId,(r.emiMonths||[]).join(', '),r.paymentDate,money(r.amount),r.paymentMode,r.reference].filter(Boolean).join(' · ');};
+  let original=null,loans=[],due=null,sequence=0,previewed=null;
+  const fail=function(message){const p=dialog.querySelector('[data-message]')||dialog.querySelector('p');if(p){p.textContent=message;p.className='inline-message is-error';}};
+  const load=function(account,date,first){
+    const n=++sequence;
+    google.script.run.withSuccessHandler(function(r){
+      if(n!==sequence||!dialog.isConnected)return;
+      if(!r||!r.success){fail(r&&r.message||'Could not load payment details.');return;}
+      original=r.original;loans=r.loans||[];due=r.due;
+      if(first){render();const selected=dialog.querySelector('[name=account]').value;if(selected)load(selected,dialog.querySelector('[name=date]').value,false);}
+      else {drawDue();invalidate();}
+    }).withFailureHandler(function(e){fail(e&&e.message||'Could not load payment details.');})
+      .epfAdminGetPaymentEdit(adminSessionToken,id,source,account||'',date||'');
+  };
+  const field=function(label,control){return '<label class="portal-field"><span>'+label+'</span>'+control+'</label>';};
+  function render(){
+    const mode=original.category==='Foreclosure of Loan Account'?'FORECLOSURE':original.category==='Part Payment of Loan'?'LOAN_BALANCE':'EMI';
+    dialog.innerHTML='<h2>Review and edit loan payment</h2><div class="data-record"><strong>Member submitted</strong><p>'+esc(describe(original))+'</p></div>'+
+      '<form class="portal-form" data-form><div class="form-grid">'+
+      field('Loan account','<select name="account" required><option value="">Select account</option>'+loans.map(function(l){return '<option value="'+esc(l.id)+'"'+(l.id===original.loanAccountId?' selected':'')+'>'+esc(l.id+' · '+l.type)+'</option>';}).join('')+'</select>')+
+      field('Payment allocation','<select name="mode">'+[['EMI','EMI instalment(s)'],['LEGACY_INTEREST_ONLY','Legacy interest only'],['LOAN_BALANCE','Legacy / outstanding loan balance (part payment)'],['FORECLOSURE','Foreclosure']].map(function(x){return '<option value="'+x[0]+'"'+(x[0]===mode?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select>')+
+      field('Verified payment date','<input type="date" name="date" required value="'+esc(original.paymentDate)+'">')+
+      field('Verified amount (₹)','<input type="number" name="amount" min="0.01" step="0.01" required value="'+esc(original.amount)+'">')+
+      field('Payment mode','<input name="paymentMode" required maxlength="80" value="'+esc(original.paymentMode)+'">')+
+      field('Receipt / transaction reference','<input name="reference" required maxlength="120" value="'+esc(original.reference)+'">')+
+      '</div><div data-due class="data-record"></div><div data-months></div>'+
+      field('Reason for the administrator’s correction / acceptance','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="Explain the verified allocation and any corrections."></textarea>')+
+      '<p data-message role="status"></p><button class="action-button" type="submit">Preview acceptance and email</button> <button class="secondary-action-button" type="button" data-close>Cancel</button></form><section data-preview hidden></section>';
+    dialog.querySelector('[data-close]').onclick=close;
+    const form=dialog.querySelector('[data-form]');
+    form.addEventListener('input',invalidate);
+    form.elements.account.onchange=form.elements.date.onchange=function(){
+      ++sequence;due=null;drawDue();invalidate();
+      if(form.elements.account.value&&form.elements.date.value)load(form.elements.account.value,form.elements.date.value,false);
+    };
+    form.elements.mode.onchange=function(){drawDue();invalidate();};
+    form.onsubmit=function(e){
+      e.preventDefault();
+      if(!due){fail('Load the selected account’s balance first.');return;}
+      const months=Array.from(form.querySelectorAll('[name=month]:checked')).map(function(x){return x.value;});
+      if(form.elements.mode.value==='EMI'&&!months.length){fail('Select the unpaid EMI month(s).');return;}
+      if(form.elements.mode.value==='LEGACY_INTEREST_ONLY'&&(due.legacyInterest==null||Number(form.elements.amount.value)>due.legacyInterest)){
+        fail('The verified amount exceeds the available legacy interest, or the opening interest needs reconciliation.');return;
+      }
+      previewed={loanAccountId:form.elements.account.value,mode:form.elements.mode.value,paymentDate:form.elements.date.value,
+        amount:Number(form.elements.amount.value),paymentMode:form.elements.paymentMode.value,reference:form.elements.reference.value,
+        emiMonths:months,reason:form.elements.reason.value.trim()};
+      const labels={EMI:'Loan EMI',LEGACY_INTEREST_ONLY:'Legacy interest only',LOAN_BALANCE:'Legacy / outstanding loan balance (part payment)',FORECLOSURE:'Foreclosure'};
+      const accepted=Object.assign({},previewed,{category:labels[previewed.mode],allocationMode:labels[previewed.mode]});
+      const box=dialog.querySelector('[data-preview]');box.hidden=false;
+      box.innerHTML='<div class="data-record"><h3>Acceptance email preview</h3><p><strong>Member submitted</strong><br>'+esc(describe(original))+'</p><p><strong>Administrator accepted</strong><br>'+esc(describe(accepted))+'</p><p><strong>Reason</strong><br>'+esc(previewed.reason)+'</p></div>'+
+        '<button type="button" class="action-button" data-accept>Accept, record receipt and email member</button>';
+      box.querySelector('[data-accept]').onclick=submit;
+      box.scrollIntoView({block:'nearest'});
+    };
+    drawDue();
+  }
+  function invalidate(){
+    previewed=null;const box=dialog.querySelector('[data-preview]');if(box){box.hidden=true;box.replaceChildren();}
+    const msg=dialog.querySelector('[data-message]');if(msg){msg.textContent='';msg.className='';}
+  }
+  function drawDue(){
+    const form=dialog.querySelector('[data-form]');if(!form)return;
+    const box=dialog.querySelector('[data-due]'),months=dialog.querySelector('[data-months]');
+    box.innerHTML=due?'<strong>Balance on the selected date</strong><p>Principal '+esc(money(due.principal))+' · Total interest '+esc(money(due.interest))+' · Legacy interest '+esc(money(due.legacyInterest))+' · Penalty '+esc(money(due.penalty))+'</p>':
+      '<p>Select the loan account and payment date to load its balance.</p>';
+    months.innerHTML='';
+    if(form.elements.mode.value==='EMI'){
+      const list=due&&due.months||[];
+      months.innerHTML='<fieldset><legend>Unpaid EMI months</legend>'+(list.length?list.map(function(m){
+        return '<label style="display:block;padding:5px"><input type="checkbox" name="month" value="'+esc(m.key)+'"'+((original.emiMonths||[]).indexOf(m.key)>=0?' checked':'')+'> '+esc(m.key)+' · '+esc(money(m.unpaid))+'</label>';
+      }).join(''):'<p>No unpaid EMI months are available for this account and date.</p>')+'</fieldset>';
+    }else if(form.elements.mode.value==='LEGACY_INTEREST_ONLY'){
+      months.innerHTML='<p class="record-check-note">This allocation pays recorded legacy interest only. It leaves principal, EMI months and penalties unchanged. A dated opening interest balance is required.</p>';
+    }else if(form.elements.mode.value==='LOAN_BALANCE'){
+      months.innerHTML='<p class="record-check-note">A part payment uses the loan’s standard allocation in the order of interest, penalty and principal. It does not mark an EMI month paid.</p>';
+    }
+  }
+  function submit(){
+    if(!previewed)return;
+    const b=dialog.querySelector('[data-accept]');b.disabled=true;
+    google.script.run.withSuccessHandler(function(r){
+      if(!r||!r.success){b.disabled=false;fail(r&&r.message||'Payment could not be accepted.');return;}
+      close();window.alert(r.message||'Payment accepted.');loadPortalAction('admin-payment-verification','Payment Verification',{});
+    }).withFailureHandler(function(e){b.disabled=false;fail(e&&e.message||'Payment could not be accepted. Check the queue before retrying.');})
+      .epfReviewPaymentIntimation(adminSessionToken,id,'VERIFIED','Administrator reviewed the payment.',source,'','','',previewed);
+  }
+  load('','',true);
+}
+</script>

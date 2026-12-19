@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Society Email Registration Reminder</title>
+  <style>
+    :root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#18283b;background:#f3f5f7;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(ellipse at 8% 0%,#fff7df 0,transparent 32rem),#f3f5f7}
+    .shell{max-width:1120px;margin:0 auto;padding:24px 18px 50px}
+    header{padding:22px 24px;border:1px solid #d8c58e;border-radius:20px;background:linear-gradient(115deg,#172c4c,#254b62 62%,#92603e);color:#fff;box-shadow:0 10px 26px #13263a22}
+    header h1{margin:0;font-size:clamp(22px,4vw,32px);letter-spacing:.01em}
+    header p{margin:8px 0 0;color:#f5e2ac;line-height:1.5}
+    .badge{display:inline-block;margin-top:13px;padding:6px 10px;border-radius:999px;background:#ffffff17;border:1px solid #ffffff52;color:#fff;font-size:12px;font-weight:700}
+    main{display:grid;grid-template-columns:minmax(280px,370px) 1fr;gap:18px;margin-top:18px;align-items:start}
+    .card{background:#fff;border:1px solid #e1e6ec;border-radius:18px;padding:19px;box-shadow:0 8px 22px #1d334112}
+    h2{margin:0 0 12px;color:#163651;font-size:19px}
+    p,li{line-height:1.55}
+    .subtle{color:#5a6d7e;font-size:13px}
+    label{display:block;margin:14px 0 6px;font-size:13px;font-weight:750;color:#26445b}
+    input[type=file],select,input[type=text],textarea{width:100%;border:1px solid #cbd5df;border-radius:10px;background:#fff;color:#172b3c;padding:10px 11px;font:inherit}
+    input[type=file]{padding:9px;font-size:13px}
+    select:focus,input:focus,textarea:focus{outline:3px solid #dfb54a33;border-color:#bb9137}
+    textarea{min-height:190px;resize:vertical;font-size:13px;line-height:1.55}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .btn{border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:750;cursor:pointer}
+    .btn-primary{background:linear-gradient(110deg,#f1cb70,#c46d37);color:#17283c;box-shadow:0 3px 0 #98602d}
+    .btn-secondary{background:#eaf0f5;color:#18374e}
+    .btn-whatsapp{background:#128c55;color:#fff;white-space:nowrap}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .notice{border-left:4px solid #d6a63e;padding:10px 12px;background:#fff8e5;border-radius:0 9px 9px 0;color:#4d4b40;font-size:13px;line-height:1.5}
+    .status{min-height:22px;margin:12px 0 0;color:#1c5960;font-size:13px;font-weight:700}
+    .status.error{color:#b42318}
+    .table-wrap{overflow:auto;border:1px solid #e0e6ec;border-radius:12px;margin-top:14px}
+    table{width:100%;border-collapse:collapse;min-width:560px}
+    th,td{padding:11px 12px;border-bottom:1px solid #e8edf1;text-align:left;font-size:13px;vertical-align:middle}
+    th{background:#f3f6f8;color:#314f64;font-size:12px;letter-spacing:.03em}
+    tbody tr:last-child td{border-bottom:0}
+    .empty{padding:38px 18px;text-align:center;color:#687b8c;font-size:14px}
+    .step{display:flex;gap:10px;margin:10px 0;color:#40566a;font-size:13px;line-height:1.5}
+    .step b{flex:0 0 23px;height:23px;border-radius:50%;background:#f2d788;color:#243b4d;text-align:center;line-height:23px}
+    .small{font-size:12px;color:#647689}
+    @media(max-width:780px){.shell{padding:14px 10px 32px}main{grid-template-columns:1fr}.card{padding:16px}header{padding:19px}.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <h1>Society Email Registration Reminder</h1>
+      <p>Prepare an individual WhatsApp reminder for each member whose email registration is pending.</p>
+      <span class="badge">Separate local tool · No Apps Script connection</span>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="setupHeading">
+        <h2 id="setupHeading">1. Load pending members</h2>
+        <p class="subtle">Export only the pending email-registration rows from the Society spreadsheet as a CSV file. This page reads that file in your browser.</p>
+        <label for="csvFile">Pending-members CSV</label>
+        <input id="csvFile" type="file" accept=".csv,text/csv">
+
+        <div id="mapping" hidden>
+          <div class="row">
+            <div><label for="nameColumn">Member name column</label><select id="nameColumn"></select></div>
+            <div><label for="phoneColumn">Registered mobile column</label><select id="phoneColumn"></select></div>
+          </div>
+          <label for="statusColumn">Status column (optional)</label>
+          <select id="statusColumn"></select>
+          <label for="pendingText">Keep rows whose status contains</label>
+          <input id="pendingText" type="text" value="pending" autocomplete="off">
+          <div class="row">
+            <div><label for="countryCode">Default country code</label><input id="countryCode" type="text" value="91" inputmode="numeric" aria-label="Default country code without plus sign"></div>
+            <div><label for="messageGreeting">Greeting style</label><select id="messageGreeting"><option value="Dear">Dear member</option><option value="Hello">Hello</option><option value="Respected">Respected member</option></select></div>
+          </div>
+          <p class="small">Numbers already beginning with the country code are kept as entered. Other numbers use the country code above. Check the displayed member and number before opening WhatsApp.</p>
+          <div class="actions"><button class="btn btn-secondary" type="button" id="clearButton">Clear imported data</button></div>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card" aria-labelledby="messageHeading">
+        <h2 id="messageHeading">2. Review the reminder</h2>
+        <p class="subtle">The message includes a clickable link to the Society portal’s email and nominee registration page. The member enters their registered mobile number there and submits the form.</p>
+        <label for="portalUrl">Society portal registration link</label>
+        <input id="portalUrl" type="text" value="https://script.google.com/macros/s/AKfycbyWiB_lOhGENcOKuLcD1Qww6z3uQleclLkFslRhRFvuGFrXg8J2fc3ZqIUif7iHGhER/exec?intake=1" autocomplete="url" spellcheck="false">
+        <p class="small">This is the deployment link previously shared in the Society messages. Replace it if the Society deploys a different web-app URL.</p>
+        <label for="messageTemplate">WhatsApp message ({name} is replaced for each member)</label>
+        <textarea id="messageTemplate" spellcheck="true">{greeting} {name},
+
+Greetings from The EPF Employees’ Co-operative Credit Society Limited.
+
+Society records indicate that your email ID registration is pending. To complete it, open the Society’s registration page here:
+{registrationLink}
+
+Enter your Society-registered mobile number and email ID, follow the on-screen steps, and submit the details for Society verification.
+
+After the Society’s approval email arrives, review the member and nominee details using the private link in that email. Save the details, then select Submit/Confirm to complete the submission. If you have already completed registration, please disregard this reminder.
+
+For assistance, please contact the Society office.
+
+Regards,
+Society Office</textarea>
+        <div class="notice" style="margin-top:13px">Each button opens a WhatsApp chat addressed to only the selected member’s mobile number and places this message, including the clickable registration link, in the compose box. Review the recipient and press <b>Send</b> in WhatsApp. Nothing is sent automatically.</div>
+        <div id="memberList" class="empty">Import a pending-members CSV to prepare individual reminders.</div>
+      </section>
+    </main>
+    <section class="card" style="margin-top:18px" aria-labelledby="stepsHeading">
+      <h2 id="stepsHeading">How to use it</h2>
+      <div class="step"><b>1</b><span>In the spreadsheet, filter the email-registration register to pending cases and download those rows as CSV. Include the member name and the mobile number already registered with the Society.</span></div>
+      <div class="step"><b>2</b><span>Open this HTML file in a browser, select the CSV, and map the name, mobile, and optional pending-status columns.</span></div>
+      <div class="step"><b>3</b><span>For each row, choose <b>Open WhatsApp</b>. Confirm the recipient number and clickable Society registration link in the draft, then send it yourself. WhatsApp Web or the WhatsApp app must be available on that device.</span></div>
+      <p class="small">The helper does not upload the CSV, save the member list, change the Society spreadsheet, or accept email-registration details. Members complete registration in the existing Society Portal.</p>
+    </section>
+  </div>
+
+  <script>
+    (function(){
+      'use strict';
+      var headers = [];
+      var rows = [];
+      var byId = function(id){ return document.getElementById(id); };
+      var statusNode = byId('status');
+
+      function setStatus(message, isError){
+        statusNode.textContent = message || '';
+        statusNode.className = isError ? 'status error' : 'status';
+      }
+
+      function parseCsv(text){
+        var result = [], row = [], value = '', quoted = false;
+        text = String(text || '').replace(/^\uFEFF/, '');
+        for(var i=0;i<text.length;i++){
+          var ch = text.charAt(i);
+          if(quoted){
+            if(ch === '"' && text.charAt(i+1) === '"'){ value += '"'; i++; }
+            else if(ch === '"'){ quoted = false; }
+            else{ value += ch; }
+          }else if(ch === '"' && value === ''){ quoted = true; }
+          else if(ch === ','){ row.push(value); value = ''; }
+          else if(ch === '\n' || ch === '\r'){
+            if(ch === '\r' && text.charAt(i+1) === '\n') i++;
+            row.push(value); value = '';
+            if(row.some(function(cell){ return String(cell).trim() !== ''; })) result.push(row);
+            row = [];
+          }else{ value += ch; }
+        }
+        row.push(value);
+        if(row.some(function(cell){ return String(cell).trim() !== ''; })) result.push(row);
+        if(result.length < 2) throw new Error('The CSV needs a header row and at least one member row.');
+        var cols = result.shift().map(function(h, i){ return String(h || ('Column ' + (i+1))).trim(); });
+        var data = result.map(function(cells){
+          var obj = {};
+          cols.forEach(function(h, i){ obj[h] = String(cells[i] || '').trim(); });
+          return obj;
+        });
+        return {headers:cols, rows:data};
+      }
+
+      function guessHeader(patterns){
+        for(var p=0;p<patterns.length;p++){
+          var found = headers.find(function(h){ return patterns[p].test(h); });
+          if(found) return found;
+        }
+        return '';
+      }
+
+      function fillSelect(select, values, selected, includeBlank){
+        select.innerHTML = '';
+        if(includeBlank){ var blank = document.createElement('option'); blank.value = ''; blank.textContent = 'Do not filter by status'; select.appendChild(blank); }
+        values.forEach(function(v){ var opt = document.createElement('option'); opt.value=v; opt.textContent=v; select.appendChild(opt); });
+        if(selected) select.value = selected;
+      }
+
+      function normalizePhone(raw){
+        var digits = String(raw || '').replace(/\D/g, '');
+        var country = String(byId('countryCode').value || '91').replace(/\D/g, '');
+        if(digits.length === 10) return country + digits;
+        if(country && digits.indexOf(country) === 0 && digits.length >= 11) return digits;
+        if(digits.length === 11 && digits.charAt(0) === '0') return country + digits.slice(1);
+        return '';
+      }
+
+      function getPendingRows(){
+        var nameKey = byId('nameColumn').value;
+        var phoneKey = byId('phoneColumn').value;
+        var statusKey = byId('statusColumn').value;
+        var needle = String(byId('pendingText').value || 'pending').trim().toLowerCase();
+        return rows.map(function(row, index){
+          return {row:row, index:index, name:String(row[nameKey] || '').trim(), rawPhone:String(row[phoneKey] || '').trim(), status:statusKey ? String(row[statusKey] || '').trim() : ''};
+        }).filter(function(item){
+          if(statusKey && needle && item.status.toLowerCase().indexOf(needle) === -1) return false;
+          return item.rawPhone !== '';
+        });
+      }
+
+      function makeMessage(name){
+        var greeting = byId('messageGreeting').value || 'Dear';
+        return byId('messageTemplate').value.replace(/\{name\}/g, name || 'Member').replace(/\{greeting\}/g, greeting).replace(/\{registrationLink\}/g, getRegistrationLink());
+      }
+
+      function getRegistrationLink(){
+        var raw=String(byId('portalUrl').value || '').trim();
+        try{
+          var url=new URL(raw);
+          if(url.protocol!=='https:') return '';
+          if(url.searchParams.get('intake')!=='1') url.searchParams.set('intake','1');
+          return url.href;
+        }catch(ignore){ return ''; }
+      }
+
+      function render(){
+        var list = byId('memberList');
+        if(!rows.length){ list.className='empty'; list.textContent='Import a pending-members CSV to prepare individual reminders.'; return; }
+        var pending = getPendingRows();
+        var registrationLink = getRegistrationLink();
+        if(registrationLink) setStatus(pending.length + ' row(s) ready. Rows with no mobile number were skipped.' + (byId('statusColumn').value ? ' Status filter: “' + byId('pendingText').value + '”.' : ''), false);
+        else setStatus('Enter a valid HTTPS Society portal URL before preparing reminders.', true);
+        if(!pending.length){ list.className='empty'; list.textContent='No matching pending rows with a mobile number. Check the column choices and status filter.'; return; }
+        list.className='table-wrap';
+        var table=document.createElement('table');
+        var thead=document.createElement('thead');
+        thead.innerHTML='<tr><th>Member</th><th>WhatsApp number</th><th>Registration status</th><th>Individual action</th></tr>';
+        table.appendChild(thead);
+        var tbody=document.createElement('tbody');
+        pending.forEach(function(item){
+          var tr=document.createElement('tr');
+          var recipient=normalizePhone(item.rawPhone);
+          var display=recipient ? ('+' + recipient.slice(0, recipient.length-4).replace(/\d/g,'•') + recipient.slice(-4)) : 'Check number';
+          var safeName=item.name || 'Member';
+          var nameCell=document.createElement('td'); nameCell.textContent=safeName;
+          var phoneCell=document.createElement('td'); phoneCell.textContent=display;
+          var statusCell=document.createElement('td'); statusCell.textContent=item.status || 'Pending list';
+          var actionCell=document.createElement('td');
+          var button=document.createElement('button'); button.className='btn btn-whatsapp'; button.type='button'; button.textContent='Open WhatsApp'; button.disabled=!recipient||!registrationLink;
+          button.title=!recipient ? 'Enter a valid 10-digit or international number' : (!registrationLink ? 'Enter a valid Society portal HTTPS link' : 'Open a one-to-one WhatsApp chat with +' + recipient);
+          button.addEventListener('click',function(){
+            var url='https://wa.me/' + recipient + '?text=' + encodeURIComponent(makeMessage(safeName));
+            window.open(url,'_blank','noopener,noreferrer');
+          });
+          actionCell.appendChild(button); tr.appendChild(nameCell); tr.appendChild(phoneCell); tr.appendChild(statusCell); tr.appendChild(actionCell); tbody.appendChild(tr);
+        });
+        table.appendChild(tbody); list.innerHTML=''; list.appendChild(table);
+      }
+
+      byId('csvFile').addEventListener('change',function(event){
+        var file=event.target.files && event.target.files[0]; if(!file) return;
+        var reader=new FileReader();
+        reader.onload=function(){
+          try{
+            var parsed=parseCsv(reader.result); headers=parsed.headers; rows=parsed.rows;
+            fillSelect(byId('nameColumn'),headers,guessHeader([/member\s*name/i,/employee\s*name/i,/^name$/i]) || headers[0],false);
+            fillSelect(byId('phoneColumn'),headers,guessHeader([/registered.*mobile/i,/mobile/i,/phone/i,/contact/i]) || headers[0],false);
+            fillSelect(byId('statusColumn'),headers,guessHeader([/stage/i,/status/i,/registration/i]),true);
+            byId('mapping').hidden=false;
+            setStatus('Loaded ' + rows.length + ' CSV row(s). Confirm the member and registered-mobile columns.',false);
+            render();
+          }catch(err){ headers=[]; rows=[]; byId('mapping').hidden=true; setStatus(err.message || 'Could not read this CSV file.',true); }
+        };
+        reader.onerror=function(){ setStatus('Could not read this file. Please export it again as CSV.',true); };
+        reader.readAsText(file);
+      });
+
+      ['nameColumn','phoneColumn','statusColumn','pendingText','countryCode','messageGreeting','messageTemplate','portalUrl'].forEach(function(id){
+        byId(id).addEventListener('input',render);
+        byId(id).addEventListener('change',render);
+      });
+      byId('clearButton').addEventListener('click',function(){
+        headers=[]; rows=[]; byId('csvFile').value=''; byId('mapping').hidden=true; byId('memberList').className='empty'; byId('memberList').textContent='Import a pending-members CSV to prepare individual reminders.'; setStatus('Imported member data cleared from this page.',false);
+      });
+    })();
+  </script>
+</body>
+</html>

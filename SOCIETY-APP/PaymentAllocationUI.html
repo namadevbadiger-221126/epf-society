@@ -1,0 +1,162 @@
+<script>
+function openPaymentAllocationReview_(id,source) {
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(980px,96vw);max-height:92vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:22px;color:#25384b';
+  document.body.appendChild(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+  const esc=escapeHtml, money=n=>n==null?'Not recorded':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+  let context=null,lines=[],previewInput=null,locked=null,sequence=0;
+  const kinds=[['EMI','EMI instalments'],['ADVANCE','Festival advance repayment'],['LEGACY_INTEREST_ONLY','Legacy interest only'],['LOAN_BALANCE','Loan balance / part payment'],
+    ['CUSTOM','Administrator loan allocation'],['FORECLOSURE','Foreclosure'],['SHARE','Share contribution and fee'],['PROCESSING_FEE','Loan processing fee']];
+  const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.style.color='#a21b2a';}};
+  const close=()=>dialog.close();
+  const field=(label,html)=>'<label class="portal-field"><span>'+label+'</span>'+html+'</label>';
+  const option=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
+  const describe=r=>[r.category,r.loanAccountId,(r.emiMonths||[]).join(', '),r.paymentDate,money(r.amount),r.paymentMode,r.reference].filter(Boolean).join(' · ');
+  function renderLocked(r){
+    locked=r.saved;dialog.innerHTML='<h2>Saved payment allocation</h2><p>State: '+esc(r.state)+'. The saved allocation is locked to prevent duplicate or changed postings.</p>'+
+      '<div data-error role="status"></div><button class="action-button" data-resume>Resume saved allocation</button> <button class="secondary-action-button" data-close>Close</button>';
+    dialog.querySelector('[data-close]').onclick=close;
+    dialog.querySelector('[data-resume]').onclick=()=>{if(!locked||!locked.input){fail('The saved plan needs Society reconciliation.');return;}accept(locked.input);};
+  }
+  function initial(){
+    dialog.innerHTML='<h2>Review payment allocation</h2><p data-error role="status">Loading submission…</p><button data-close>Close</button>';
+    dialog.querySelector('[data-close]').onclick=close;
+    google.script.run.withSuccessHandler(r=>{
+      if(!r||!r.success){fail(r&&r.message||'Could not load payment.');return;}
+      if(r.locked){renderLocked(r);return;}
+      context=r;const o=r.original;
+      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?'SHARE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
+        o.category==='Foreclosure of Loan Account'?'FORECLOSURE':o.category==='Part Payment of Loan'?'LOAN_BALANCE':o.category==='Loan EMI'?'EMI':'';
+      lines=[{kind,amount:o.amount,loanAccountId:o.loanAccountId||'',emiMonths:o.emiMonths||[],
+        numberOfShares:r.numberOfShares||5,applicationId:r.applicationId||'',custom:{interest:0,penalty:0,principal:0},override:false}];
+      render();
+    }).withFailureHandler(e=>fail(e.message||'Could not load payment.')).epfAdminGetAllocationContext(adminSessionToken,id,source,'','');
+  }
+  function render(){
+    const o=context.original;
+    dialog.innerHTML='<h2>Review payment allocation</h2><div class="data-record"><strong>Member submitted</strong><p>'+esc(describe(o))+'</p></div>'+
+      '<p>Correct the verified payment details below. Use Add component to split one payment across loan, share and processing-fee heads.</p><form data-form><div class="form-grid">'+
+      field('Verified payment date','<input name="date" type="date" required value="'+esc(o.paymentDate)+'">')+
+      field('Verified total (₹)','<input name="amount" type="number" min=".01" step=".01" required value="'+esc(o.amount)+'">')+
+      field('Payment mode','<input name="mode" required value="'+esc(o.paymentMode||'')+'">')+
+      field('Receipt / transaction reference','<input name="reference" required value="'+esc(o.reference||'')+'">')+
+      '</div><h3>Accepted components</h3><p>Loan payments clear interest first. An administrator may authorize a different allocation with a recorded reason.</p>'+
+      '<div data-lines></div><button type="button" class="secondary-action-button" data-add>Add component</button><p data-total></p>'+
+      field('Reason for acceptance or correction','<textarea name="reason" minlength="8" maxlength="1000" required></textarea>')+
+      '<p data-error role="status"></p><button class="action-button" type="submit">Preview allocation and email</button> <button type="button" class="secondary-action-button" data-close>Cancel</button></form><section data-preview hidden></section>';
+    const f=dialog.querySelector('[data-form]');dialog.querySelector('[data-close]').onclick=close;
+    dialog.querySelector('[data-add]').onclick=()=>{if(lines.length>=12){fail('A maximum of 12 components is allowed.');return;}lines.push({kind:'SHARE',amount:525,numberOfShares:5,custom:{interest:0,penalty:0,principal:0}});drawLines();invalidate();};
+    f.addEventListener('input',invalidate);
+    f.elements.date.addEventListener('change',()=>{lines.forEach(l=>{l.due=null;l.emiMonths=[];});drawLines();invalidate();});
+    f.onsubmit=e=>{e.preventDefault();const input=collect();const b=f.querySelector('button[type=submit]');b.disabled=true;
+      google.script.run.withSuccessHandler(r=>{b.disabled=false;if(!r||!r.success){fail(r&&r.message||'Validation failed.');return;}input.previewFingerprint=r.fingerprint;previewInput=input;showPreview(r.plan,input,r.email);})
+      .withFailureHandler(e=>{b.disabled=false;fail(e.message||'Preview failed.');}).epfAdminPreviewPaymentAllocation(adminSessionToken,id,source,input);
+    };
+    drawLines();
+  }
+  function invalidate(){
+    previewInput=null;const p=dialog.querySelector('[data-preview]');if(p){p.hidden=true;p.replaceChildren();}
+    const e=dialog.querySelector('[data-error]');if(e)e.textContent='';updateTotal();
+  }
+  function updateTotal(){
+    const t=dialog.querySelector('[data-total]'),f=dialog.querySelector('[data-form]');if(!t||!f)return;
+    const sum=lines.reduce((s,l)=>s+(Number(l.amount)||0),0),diff=(Number(f.elements.amount.value)||0)-sum;
+    t.textContent='Components '+money(sum)+' · Unallocated '+money(Math.round(diff*100)/100);
+    t.style.color=Math.abs(diff)<.005?'#167052':'#a21b2a';
+  }
+  function drawLines(){
+    const host=dialog.querySelector('[data-lines]');if(!host)return;host.replaceChildren();
+    lines.forEach((l,i)=>{
+      const box=document.createElement('section');box.className='data-record';box.style.marginBottom='12px';
+      box.innerHTML='<h4>Component '+(i+1)+'</h4><div class="form-grid">'+
+        field('Type','<select data-kind required>'+option('','Choose the verified payment type',!l.kind)+kinds.map(k=>option(k[0],k[1],k[0]===l.kind)).join('')+'</select>')+
+        field('Amount (₹)','<input data-amount type="number" min=".01" step=".01" required value="'+esc(l.amount||'')+'">')+
+        '</div><div data-specific></div><button type="button" class="secondary-action-button" data-remove>Remove component</button>';
+      host.appendChild(box);
+      box.querySelector('[data-kind]').onchange=e=>{l.kind=e.target.value;l.emiMonths=[];l.due=null;drawLines();invalidate();};
+      box.querySelector('[data-amount]').oninput=e=>{l.amount=e.target.value;invalidate();};
+      box.querySelector('[data-remove]').onclick=()=>{if(lines.length===1){fail('Keep at least one component.');return;}lines.splice(i,1);drawLines();invalidate();};
+      drawSpecific(box,l,i);
+    });updateTotal();
+  }
+  function drawSpecific(box,l,i){
+    const host=box.querySelector('[data-specific]');
+    if(!l.kind){host.textContent='Choose the payment type to enter its details.';return;}
+    if(l.kind==='SHARE'){
+      host.innerHTML=field('Number of shares','<input data-shares type="number" min="5" step="5" required value="'+esc(l.numberOfShares||5)+'">')+
+        '<p>₹100 share value and ₹5 share fee per share.</p>';
+      host.querySelector('[data-shares]').oninput=e=>{l.numberOfShares=Number(e.target.value);l.amount=l.numberOfShares*105;box.querySelector('[data-amount]').value=l.amount;invalidate();};return;
+    }
+    if(l.kind==='PROCESSING_FEE'){
+      host.innerHTML=field('Loan application','<select data-app required>'+option('','Select application',!l.applicationId)+context.applications.map(a=>option(a.id,a.id+' · due '+money(a.due),a.id===l.applicationId)).join('')+'</select>');
+      host.querySelector('[data-app]').onchange=e=>{l.applicationId=e.target.value;invalidate();};return;
+    }
+    host.innerHTML=field('Loan account','<select data-loan required>'+option('','Select account',!l.loanAccountId)+context.loans.map(a=>option(a.id,a.id+' · '+a.type,a.id===l.loanAccountId)).join('')+'</select>')+'<div data-due></div>';
+    host.querySelector('[data-loan]').onchange=e=>{l.loanAccountId=e.target.value;l.emiMonths=[];l.due=null;invalidate();loadDue(box,l,i);};
+    if(l.loanAccountId)loadDue(box,l,i);
+  }
+  function loadDue(box,l,i){
+    const host=box.querySelector('[data-due]'),f=dialog.querySelector('[data-form]'),n=++sequence;
+    l.request=n;host.textContent='Loading loan dues…';
+    google.script.run.withSuccessHandler(r=>{
+      if(!box.isConnected||l.request!==n)return;
+      if(!r||!r.success||!r.due){host.textContent=r&&r.message||'Loan dues unavailable.';return;}
+      l.due=r.due;drawDue(host,l);
+    }).withFailureHandler(e=>{if(box.isConnected)host.textContent=e.message||'Loan dues unavailable.';})
+      .epfAdminGetAllocationContext(adminSessionToken,id,source,l.loanAccountId,f.elements.date.value);
+  }
+  function drawDue(host,l){
+    const d=l.due,g=d.legacy||{};
+    host.innerHTML='<div class="data-record"><strong>Loan dues on payment date</strong><p>Principal '+esc(money(d.principal))+
+      ' · Total interest '+esc(money(d.interest))+' · Penalty '+esc(money(d.penalty))+'</p><p>Legacy interest remaining '+esc(money(g.remaining))+
+      ' · Last booked through '+esc(g.bookedThrough||'Not recorded')+' · Calculation period '+esc(g.calculationFrom||'Unknown')+' to '+esc(g.calculationThrough||'Unknown')+'</p></div>';
+    if(l.kind==='EMI'){
+      const f=dialog.querySelector('[data-form]'),date=f.elements.date.value;
+      const eligible=d.months.filter(m=>{const p=String(m.dueDate||'').split('-');return Number(m.unpaid)>0&&p.length===3&&(p[2]+'-'+p[1]+'-'+p[0])<=date;});
+      const list=document.createElement('fieldset');list.innerHTML='<legend>Due EMI months, oldest first</legend>'+eligible.map(m=>
+        '<label style="display:block"><input type="checkbox" data-month value="'+esc(m.key)+'"'+(l.emiMonths.includes(m.key)?' checked':'')+'> '+esc(m.key+' · due '+m.dueDate+' · '+money(m.unpaid))+'</label>').join('');
+      if(!eligible.length)list.insertAdjacentHTML('beforeend','<p>No EMI is due on this date.</p>');
+      host.appendChild(list);const boxes=Array.from(list.querySelectorAll('[data-month]'));
+      boxes.forEach((b,i)=>b.onchange=()=>{boxes.forEach((x,j)=>{if(b.checked&&j<=i)x.checked=true;if(!b.checked&&j>=i)x.checked=false;});
+        l.emiMonths=boxes.filter(x=>x.checked).map(x=>x.value);invalidate();});
+    }
+    if(l.kind==='CUSTOM'){
+      host.insertAdjacentHTML('beforeend','<div class="form-grid">'+['interest','penalty','principal'].map(k=>
+        field(k[0].toUpperCase()+k.slice(1)+' (₹)','<input data-custom="'+k+'" type="number" min="0" step=".01" required value="'+esc(l.custom[k]||0)+'">')).join('')+
+        '</div><label><input type="checkbox" data-override'+(l.override?' checked':'')+'> Authorize principal while interest remains outstanding</label>');
+      host.querySelectorAll('[data-custom]').forEach(x=>x.oninput=()=>{l.custom[x.dataset.custom]=Number(x.value);invalidate();});
+      host.querySelector('[data-override]').onchange=e=>{l.override=e.target.checked;invalidate();};
+    }
+  }
+  function collect(){
+    const f=dialog.querySelector('[data-form]');
+    return {paymentDate:f.elements.date.value,amount:Number(f.elements.amount.value),paymentMode:f.elements.mode.value,
+      reference:f.elements.reference.value,reason:f.elements.reason.value,lines:JSON.parse(JSON.stringify(lines.map(l=>{
+        const c=Object.assign({},l);delete c.due;delete c.request;return c;
+      })))};
+  }
+  function showPreview(plan,input,email){
+    const p=dialog.querySelector('[data-preview]');p.hidden=false;
+    p.innerHTML='<div class="data-record"><h3>Acceptance email preview</h3><p><strong>Member submitted</strong> '+esc(describe(context.original))+
+      '</p><strong>Administrator accepted · '+esc(money(plan.amount))+'</strong><ul>'+plan.lines.map(l=>{
+        const d=l.details,b=d.previewBreakdown;
+        return '<li>'+esc(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · '+money(l.amount))+
+          (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
+          (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+'</li>';
+      }).join('')+'</ul><p><strong>Reason</strong> '+esc(plan.reason)+'</p></div>'+
+      '<details class="data-record" open><summary>Email to member</summary><p data-email-header></p><pre data-email-body style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>'+
+      '<button class="action-button" data-accept>Accept and record components</button>';
+    p.querySelector('[data-email-header]').textContent=email&&email.to?'To: '+email.to+' · Subject: '+email.subject:(email&&email.message||'Email preview unavailable.');
+    p.querySelector('[data-email-body]').textContent=email&&email.body||'';
+    p.querySelector('[data-accept]').onclick=()=>accept(input);p.scrollIntoView({block:'nearest'});
+  }
+  function accept(input){
+    const b=dialog.querySelector('[data-accept]')||dialog.querySelector('[data-resume]');if(b)b.disabled=true;
+    google.script.run.withSuccessHandler(r=>{if(!r||!r.success){if(b)b.disabled=false;fail(r&&r.message||'Check the saved allocation before retrying.');return;}
+      close();window.alert(r.message);loadPortalAction('admin-payment-verification','Payment Verification',{});
+    }).withFailureHandler(e=>{if(b)b.disabled=false;fail(e.message||'Check the saved allocation before retrying.');})
+      .epfAdminAcceptPaymentAllocation(adminSessionToken,id,source,input);
+  }
+  initial();
+}
+</script>

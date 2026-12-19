@@ -1,0 +1,229 @@
+<script>
+// Loan-only enhancement. Uses the portal's existing form controls and theme.
+function loanMoney_(value) { return '₹' + Number(value || 0).toLocaleString('en-IN', {maximumFractionDigits:2}); }
+function loanDateLabel_(value) {
+  if (!value) return 'Society verification required';
+  const day = String(value).slice(0, 10).split('-');
+  return day.length === 3 ? day[2] + '-' + day[1] + '-' + day[0] : String(value);
+}
+function loanEligibilityTable_(e, q) {
+  const rows = [
+    ['Existing shares', Number(e.shareCount || 0).toLocaleString('en-IN') + ' shares · ' + loanMoney_(e.shareCredit) + ' face value'],
+    ['Regular-loan principal outstanding as of ' + loanDateLabel_(e.regularPrincipalAsOfDate), loanMoney_(e.existingRegularPrincipalOutstanding)],
+    ['Existing regular-loan outstanding', loanMoney_(e.existingRegularOutstanding)],
+    ['Latest regular loan availed', loanDateLabel_(e.latestLoanAvailedDate)],
+    ['Request type (automatic)', e.loanRequestType || 'Society verification required'],
+    ['Basic salary used', loanMoney_(e.basicSalary)],
+    ['Share-based eligibility', loanMoney_(e.shareLimit)],
+    ['Salary-based eligibility', loanMoney_(e.salaryLimit)],
+    ['Retirement / service limit', loanMoney_(e.retirementLimit)],
+    ['Society maximum', loanMoney_(e.societyLoanLimit || 1000000)],
+    ['Gross eligibility', loanMoney_(e.grossEligibleAmount)],
+    ['Available additional amount', loanMoney_(e.eligibleAmount)],
+    ['Special-loan exception', e.specialLoanRequested ? (e.specialLoanStatus === 'APPROVED' ? 'Administrator approved · up to ' + loanMoney_(e.specialLoanApprovedAmount) : 'Requested · awaiting explicit administrator approval') : 'Not requested']
+  ];
+  if (q && q.requestedAmount) rows.push(
+    ['Requested amount', loanMoney_(q.requestedAmount)],
+    [q.specialLoanRequested && !q.specialLoanApproved ? 'Requested amount for administrator exception review' : 'Proposed sanction within eligibility', loanMoney_(q.suggestedSanction)],
+    ['Consolidated amount for EMI', loanMoney_(q.consolidatedAmount)],
+    ['New money available to member', loanMoney_(q.approvedNewMoney)],
+    ['First disbursement spell', loanMoney_(q.firstSpell)],
+    ['Maximum per spell', loanMoney_(q.perSpellCap || 500000)],
+    ['Remaining after first spell', loanMoney_(q.remainingAmount) + (q.remainingAmount ? ' · after 30 complete days' : '')],
+    ['Monthly EMI under existing rules', q.monthlyEmi ? loanMoney_(q.monthlyEmi) : 'Complete repayment details'],
+    ['Processing fee', loanMoney_(q.processingFee)]
+  );
+  return '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Loan eligibility and proposed repayment</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
+}
+function loanExistingDuesHtml_(loans) {
+  const rows = (loans || []).filter(function (loan) { return String(loan.status || '').toLowerCase() === 'active'; });
+  if (!rows.length) return '<section class="data-record"><h3>Existing loan dues</h3><p>No active loan account is recorded for you.</p></section>';
+  const body = rows.map(function (loan) {
+    const due = loan.duePreview || {};
+    const isFestival = String(loan.loanType || '').toLowerCase() === 'festival advance';
+    const account = String(loan.loanAccountId || '');
+    const buttons = '<div class="record-actions compact-actions"><button type="button" class="secondary-action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'ALREADY_PAID\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">I already paid — report it</button><button type="button" class="action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'PAY_NOW\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">I want to pay now</button></div>';
+    return '<tr><td><strong>' + escapeHtml(account) + '</strong><br>' + escapeHtml(loan.loanType || '') + (isFestival ? '<br><small>Festival Advance is separate from regular-loan eligibility.</small>' : '') + '</td><td>' + loanMoney_(due.principal == null ? loan.outstanding : due.principal) + '</td><td>' + loanMoney_(due.interest == null ? loan.outstandingInterest : due.interest) + '</td><td>' + loanMoney_(due.penalty == null ? loan.outstandingPenalty : due.penalty) + '</td><td><strong>' + loanMoney_(due.totalDue == null ? Number(loan.outstanding || 0) + Number(loan.outstandingInterest || 0) + Number(loan.outstandingPenalty || 0) : due.totalDue) + '</strong></td><td>' + loanMoney_(loan.emi) + '</td><td>' + escapeHtml(due.lastEmiPaidDate || 'Not recorded') + (due.lastEmiPaidAmount ? '<br>' + loanMoney_(due.lastEmiPaidAmount) : '') + '</td><td>' + buttons + '</td></tr>';
+  }).join('');
+  return '<section class="data-record"><h3>Existing loan balances and dues (as recorded today)</h3><p>Existing principal, interest, penalty, EMI and last verified EMI are displayed for payment follow-up. These dues do not block a new application or Society sanction. Final payment amount is subject to Society verification. For a Tally opening snapshot with no portal vouchers, the register balance is shown with a reconciliation note.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Loan account</th><th>Principal</th><th>Interest</th><th>Penalty</th><th>Total due</th><th>EMI</th><th>Last EMI paid</th><th>Payment</th></tr></thead><tbody>' + body + '</tbody></table></div>' + rows.map(function (loan) { return loan.duePreview && loan.duePreview.note ? '<p class="record-check-note"><strong>' + escapeHtml(loan.loanAccountId || 'Loan account') + ':</strong> ' + escapeHtml(loan.duePreview.note) + '</p>' : ''; }).join('') + '</section>';
+}
+function openLoanPaymentFromApplication(accountId, intent, action) {
+  const paymentAction = action || 'loan-emi';
+  showPage(paymentAction, paymentAction === 'advance-loan-emi' ? 'Advance EMI' : 'Loan EMI');
+  const form = document.getElementById('portal-action-form');
+  if (!form) return;
+  const account = form.querySelector('[name="loanAccountId"]');
+  if (account) { account.value = String(accountId || ''); account.dispatchEvent(new Event('change', {bubbles:true})); }
+  const intentOption = Array.from(form.querySelectorAll('[name="paymentIntent"]')).find(function (input) { return intent === 'PAY_NOW' ? input.value === 'I want to pay now' : input.value.indexOf('Already paid') === 0; });
+  if (intentOption) { intentOption.checked = true; intentOption.dispatchEvent(new Event('change', {bubbles:true})); }
+  const asOf = form.querySelector('[name="dueAsOfDate"]');
+  if (asOf && !asOf.value) { const d = new Date(); asOf.value = [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); asOf.dispatchEvent(new Event('change', {bubbles:true})); }
+}
+function loanWorkedExamplesHtml_() {
+  return '<details class="loan-worked-examples" open><summary>Worked examples — Fresh, Rebond and Additional</summary>' +
+    '<p>Illustrations of how the existing eligibility and loan rules apply. Actual eligibility is recalculated from Society records. The EMI uses the existing repayment rules shown in this application; these examples do not change the EMI formula.</p>' +
+    '<div class="loan-example-grid">' +
+      '<article class="loan-example-card"><h4>A · Fresh loan</h4><p><strong>Profile:</strong> 2,000 shares (₹2,00,000 face value; share fee excluded), ₹40,000 basic salary, 6 years to retirement.</p><p><strong>Illustrative eligibility:</strong> ₹8,00,000. A ₹10,00,000 request is limited to ₹8,00,000 under ordinary eligibility.</p><p><strong>Disbursement:</strong> ₹5,00,000 first spell + ₹3,00,000 in the same application and loan account after 30 complete days.</p><p><strong>Processing fee:</strong> ₹800 on ₹8,00,000. EMI is based on the approved ₹8,00,000 under the existing repayment rules.</p></article>' +
+      '<article class="loan-example-card"><h4>B · Rebond after six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; current outstanding ₹4,52,000; 1,200 shares, ₹45,000 basic salary, 5 years to retirement. The application is after the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹6,00,000. The new rebond amount is a ₹6,00,000 total, including the ₹4,52,000 existing outstanding.</p><p><strong>New money:</strong> ₹1,48,000, subject to Society processing. EMI is based on the consolidated ₹6,00,000.</p><p><strong>Processing fee:</strong> ₹600 on the full ₹6,00,000 rebond amount.</p></article>' +
+      '<article class="loan-example-card"><h4>C · Additional loan within six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; outstanding ₹4,52,000; 1,800 shares, ₹45,000 basic salary, 10 years to retirement. The application is within the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹9,00,000. A requested additional ₹5,00,000 is limited to ₹4,48,000 after accounting for the existing outstanding.</p><p><strong>Consolidated amount for EMI:</strong> ₹9,00,000, including the existing ₹4,52,000. EMI follows the existing repayment rules.</p><p><strong>Processing fee:</strong> ₹500 on the requested additional amount of ₹5,00,000.</p></article>' +
+    '</div><p class="record-check-note">All amounts are illustrative. The portal’s live calculation, verified salary slip, latest regular-loan date, outstanding balance, service, shares, repayment choice and administrator review determine the application outcome. Festival Advance follows its separate rules.</p></details>';
+}
+function initializeLoanApplication_(content) {
+  const form = content.querySelector('#portal-action-form');
+  const panel = content.querySelector('#loan-eligibility-panel');
+  if (!form || !panel) return;
+  const field = function (name) { return form.querySelector('[name="' + name + '"]'); };
+  const submit = form.querySelector('button[type="submit"]');
+  let eligibility = null, quote = null, loans = [], sequence = 0, timer = null, loaded = false, salaryEdited = false;
+  let suretyState = null, suretySequence = 0;
+  const required = document.createElement('section');
+  required.className = 'required-information-box loan-machine-alert'; required.setAttribute('role', 'status');
+  required.id = 'loan-required-information'; panel.after(required);
+  const preview = document.createElement('section'); preview.className = 'data-record'; preview.hidden = true;
+  preview.id = 'loan-form-review';
+  const previewButton = document.createElement('button'); previewButton.type = 'button';
+  previewButton.className = 'secondary-action-button'; previewButton.textContent = 'Preview application';
+  submit.before(previewButton, preview);
+  function festival() { return field('loanType').value === 'Festival Advance'; }
+  function value(name) { const n = field(name); return n && !n.disabled ? n.value : ''; }
+  function request() { return {loanAmount:value('loanAmount'), payMatrixLevel:value('payMatrixLevel'), payMatrixCell:value('payMatrixCell'), repaymentChoice:value('repaymentChoice'), loanPeriod:value('loanPeriod'), requestedEmiAmount:value('requestedEmiAmount'), specialLoanRequest:field('specialLoanRequest').checked ? 'true' : '', specialLoanJustification:value('specialLoanJustification')}; }
+  function missingItems() {
+    const missing = [];
+    if (!value('loanType')) missing.push('Select the loan type.');
+    if (!festival()) {
+      if (!value('loanPurpose')) missing.push('Select the loan purpose.');
+      if (!value('loanAmount')) missing.push('Enter the requested loan amount.');
+      if (field('specialLoanRequest').checked && !value('specialLoanJustification').trim()) missing.push('Provide a justification for the Special Loan request.');
+      if (!value('salaryMonth')) missing.push('Confirm the salary month shown on your slip.');
+      if (!value('repaymentChoice')) missing.push('Select the existing repayment preference.');
+      if (value('repaymentChoice') === 'Term (months)' && !value('loanPeriod')) missing.push('Select the repayment period.');
+      if (value('repaymentChoice') === 'Monthly EMI amount' && !value('requestedEmiAmount')) missing.push('Enter the preferred monthly EMI.');
+    }
+    if (field('salarySlip') && !field('salarySlip').files.length) missing.push('Attach the latest salary slip.');
+    if (!value('suretyMemberId')) missing.push('Enter the surety Member ID.');
+    if (suretyState && !suretyState.suretyEligible) missing.push(suretyState.message || 'Select a surety with fewer than four active commitments.');
+    ['caseOrMisappropriation','otherBankLoans'].forEach(function (name) { if (!form.querySelector('[name="' + name + '"]:checked')) missing.push(name === 'otherBankLoans' ? 'Complete the other-bank-loan declaration.' : 'Complete the departmental-case declaration.'); });
+    const choice = form.querySelector('[name="nomineeChoice"]:checked');
+    if (!choice || (choice.value === 'Confirm existing nominee' && !field('nomineeConfirmation').checked)) missing.push('Confirm the recorded nominee, or use the existing nominee-update process.');
+    if (!field('loanDeclaration').checked) missing.push('Confirm the application declaration.');
+    // Eligibility and policy review notes are not missing member fields. In
+    // particular, a Special Loan request above ordinary eligibility must reach
+    // Society review instead of being trapped in INCOMPLETE_DETAILS.
+    const recordIssues = eligibility && eligibility.ineligibilityReasons || [];
+    const trueMissingRecords = recordIssues.filter(function (reason) { return /missing or invalid|share balance is missing|nominee/i.test(reason); });
+    return Array.from(new Set(missing.concat(trueMissingRecords).concat(quote && !festival() ? quote.errors : [])));
+  }
+  function updateMissing() {
+    const items = missingItems();
+    required.hidden = !items.length;
+    required.innerHTML = '<strong>Required information for Society review</strong><ul>' + items.map(function (item) { return '<li>' + escapeHtml(item) + '</li>'; }).join('') + '</ul>';
+    submit.textContent = items.length ? 'Submit for Society review' : 'Submit loan application';
+  }
+  function draw() {
+    if (!eligibility) return;
+    const reviewNotes = festival() ? (eligibility.ineligibilityReasons || []) : (quote && quote.reviewReasons || []);
+    const reviewHtml = reviewNotes.length ? '<div class="loan-machine-alert" role="status"><strong>FOR SOCIETY REVIEW</strong><ul>' + reviewNotes.map(function (item) { return '<li>' + escapeHtml(item) + '</li>'; }).join('') + '</ul></div>' : '';
+    const spellAlert = !festival() ? '<div class="loan-machine-alert" role="alert"><strong>REGULAR LOAN DISBURSEMENT LIMIT</strong><br>Maximum ₹5,00,000 per spell. If the approved new-money amount is higher, the remainder stays in the same application and loan account and may be disbursed only after 30 complete days. The cap becomes ₹8,00,000 only after an administrator approves a Special Loan exception. Festival Advance is separate.' + (quote && quote.remainingAmount > 0 ? '<br><strong>THIS PROPOSAL:</strong> First spell ' + escapeHtml(loanMoney_(quote.firstSpell)) + '; remaining ' + escapeHtml(loanMoney_(quote.remainingAmount)) + ' may be considered after 30 complete days.' : '') + '</div>' : '';
+    panel.innerHTML = loanEligibilityTable_(eligibility, festival() ? null : quote) + spellAlert + loanExistingDuesHtml_(loans) + (!festival() ? loanWorkedExamplesHtml_() : '') + '<p class="record-check-note">₹100 face value per share; the ₹5 share fee is excluded. Existing eligibility, interest, repayment and consent conditions apply. The figures are a proposal for Society review.</p>' + (quote && quote.specialLoanRequested && !quote.specialLoanApproved && !festival() ? '<div class="loan-machine-alert" role="alert">SPECIAL LOAN EXCEPTION REQUESTED: The amount above ordinary eligibility is not approved yet. An administrator must record a separate approval and reason before sanction.</div>' : (quote && quote.reducedToEligibility && !festival() ? '<div class="loan-machine-alert" role="alert">ELIGIBILITY LIMIT: The proposed sanction is limited to current eligibility. A Special Loan request with justification is required for an exception.</div>' : '')) + reviewHtml;
+    const label = document.getElementById('loanRequestTypeLabel');
+    if (label) label.textContent = festival() ? 'Festival Advance — existing separate rules apply' : eligibility.loanRequestType + ' · ' + (eligibility.loanRequestReason || '');
+    const emi = document.getElementById('emiPreview');
+    if (emi) emi.textContent = festival() ? 'Existing Festival Advance terms: one-time repayment ₹24,000 between day 45 and day 48.' : (quote && quote.monthlyEmi ? loanMoney_(quote.monthlyEmi) + ' per month on ' + loanMoney_(quote.consolidatedAmount) + ' under the existing repayment rules. The existing balance is counted once.' : 'Select the amount and repayment preference to calculate the consolidated EMI.');
+    updateMissing();
+  }
+  function refresh() {
+    clearTimeout(timer); const call = ++sequence; preview.hidden = true;
+    if (!loaded || !document.contains(form)) return;
+    if (festival()) { quote = null; draw(); return; }
+    submit.disabled = true;
+    timer = setTimeout(function () {
+      google.script.run.withSuccessHandler(function (r) {
+        if (call !== sequence || !document.contains(form)) return;
+        submit.disabled = false;
+        if (!r || !r.success) { required.hidden = false; required.textContent = 'Required information for Society review: ' + (r && r.message || 'The eligibility could not be loaded.'); return; }
+        eligibility = r.eligibility; quote = r.quote; draw();
+      }).withFailureHandler(function (error) {
+        if (call !== sequence || !document.contains(form)) return;
+        submit.disabled = false; required.hidden = false;
+        required.textContent = 'Eligibility could not be verified: ' + (error.message || 'Please retry.');
+      }).epfGetLoanPolicyPreview(memberSessionToken, request());
+    }, 250);
+  }
+  function updateProduct() {
+    const f = festival(), amount = field('loanAmount');
+    const specialToggle = field('specialLoanRequest'), specialJustification = field('specialLoanJustification');
+    if (f) specialToggle.checked = false;
+    specialToggle.disabled = f;
+    if (specialToggle.closest('label')) specialToggle.closest('label').hidden = f;
+    specialJustification.disabled = f || !specialToggle.checked;
+    if (specialJustification.closest('label')) specialJustification.closest('label').hidden = f || !specialToggle.checked;
+    amount.min = f ? '23456' : '1000'; amount.max = f ? '23456' : (field('specialLoanRequest').checked ? '1500000' : '1000000'); amount.step = f ? '1' : '1000'; amount.readOnly = f;
+    const rule = document.getElementById('loanProductNotice');
+    if (rule) rule.textContent = f ? 'Festival Advance follows its existing separate rules.' : (field('specialLoanRequest').checked ? 'Special Loan request: up to ₹15,00,000 consolidated exposure, with a member justification. Administrator approval is mandatory. If approved, disbursement may be up to ₹8,00,000 per spell; any second spell remains subject to 30 complete days.' : 'Enter an amount in ₹1,000 increments, subject to verified eligibility and a maximum sanctioned amount of ₹10,00,000. Regular-loan disbursement is limited to ₹5,00,000 per spell; any permitted balance may be considered in the same loan account after 30 complete days. Festival Advance is separate.');
+    const requestRule = document.getElementById('loanRequestRule');
+    if (requestRule && field('specialLoanRequest').checked) requestRule.textContent = 'Fresh, Additional, or Rebond is determined automatically. The Special Loan route is a request for an exception to financial eligibility rules; it is not approval. The administrator must separately record approval and reasons. Festival Advance remains separate.';
+    else if (requestRule) requestRule.textContent = 'Fresh loan: the amount entered is the new loan requirement. Rebond / Refinance: the requested amount is the new total and includes the existing regular-loan outstanding. Additional loan: the amount entered is the additional requirement and is available only when the latest regular loan was availed within the previous six months. A request type never overrides verified eligibility, Society limits, or approval requirements.';
+    if (f) amount.value = '23456'; else if (amount.value === '23456') amount.value = '';
+    ['loanPurpose','repaymentChoice','salaryMonth'].forEach(function (name) { const n = field(name); if (n) { n.disabled = f; n.required = false; n.closest('label').hidden = f; } });
+    if (!f && !value('repaymentChoice')) field('repaymentChoice').value = 'Term (months)';
+    ['loanPeriod','requestedEmiAmount'].forEach(function (name) { const n = field(name), visible = !f && value('repaymentChoice') === (name === 'loanPeriod' ? 'Term (months)' : 'Monthly EMI amount'); n.disabled = !visible; n.required = false; n.closest('label').hidden = !visible; });
+    // A saved salary is sufficient for the initial preview; a new selection is optional.
+    ['payMatrixLevel','payMatrixCell'].forEach(function (name) { field(name).required = false; });
+    refresh();
+  }
+  ['loanType','repaymentChoice'].forEach(function (name) { field(name).addEventListener('change', updateProduct); });
+  field('specialLoanRequest').addEventListener('change', updateProduct);
+  ['loanAmount','loanPeriod','requestedEmiAmount'].forEach(function (name) { field(name).addEventListener('input', refresh); field(name).addEventListener('change', refresh); });
+  ['payMatrixLevel','payMatrixCell'].forEach(function (name) { field(name).addEventListener('change', function () { salaryEdited = true; refresh(); }); });
+  form.addEventListener('change', function () { preview.hidden = true; updateMissing(); });
+  form.addEventListener('input', function () { preview.hidden = true; });
+  field('suretyMemberId').addEventListener('change', function () {
+    const id = value('suretyMemberId').trim(), call = ++suretySequence, target = document.getElementById('suretyNamePreview');
+    suretyState = null; target.textContent = id ? 'Checking the surety record…' : 'Enter the surety Member ID.';
+    if (!id) { updateMissing(); return; }
+    google.script.run.withSuccessHandler(function (r) {
+      if (call !== suretySequence || !document.contains(form)) return;
+      suretyState = r || {suretyEligible:false};
+      const summary = r && r.suretySummary || {};
+      const loanStatus = (summary.loans || []).map(function (l) { return l.loanType + ': ' + l.status; }).join('; ');
+      target.textContent = r && r.success ? r.name + ' · ' + r.memberId + ' · Active portal surety commitments: ' + Number(summary.count || 0) + '/4 · ' + (r.suretyEligible ? 'Within the existing surety limit.' : 'Not eligible: four or more active portal commitments. Choose another surety.') + (Number(summary.legacyReferenceCount||0) ? ' · Historical Tally surety references: ' + Number(summary.legacyReferenceCount) + ' (shown for reference and not counted toward the new-application limit).' : '') + (loanStatus ? ' Own loan status: ' + loanStatus : ' No own loan accounts recorded.') : (r && r.message || 'Surety not found.');
+      target.classList.toggle('is-error', !r || !r.suretyEligible); target.style.color = r && r.suretyEligible ? '' : '#b42318'; updateMissing();
+    }).withFailureHandler(function (error) { if (call !== suretySequence) return; suretyState = {suretyEligible:false, message:error.message}; target.textContent = error.message; updateMissing(); }).getLoanSuretyDisplay(memberSessionToken, id);
+  });
+  previewButton.addEventListener('click', function () {
+    preview.innerHTML = '<h3>Review your loan application</h3>' + (eligibility ? loanEligibilityTable_(eligibility, quote) : '<p>Eligibility has not loaded.</p>') + '<p><strong>Salary month:</strong> ' + escapeHtml(value('salaryMonth') || 'Not entered') + ' · <strong>Surety:</strong> ' + escapeHtml(value('suretyMemberId') || 'Not entered') + '</p><p>Review the missing-information box before submitting. You can continue editing the form; nothing is saved by this preview.</p>';
+    preview.hidden = false; preview.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+  updateProduct(); submit.disabled = true;
+  google.script.run.withSuccessHandler(function (r) {
+    if (!document.contains(form)) return;
+    loaded = true; submit.disabled = false;
+    if (!r || !r.success) { panel.textContent = r && r.message || 'Society records could not be loaded.'; updateMissing(); return; }
+    eligibility = r.eligibility; loans = Array.isArray(r.loans) ? r.loans : [];
+    if (!salaryEdited) {
+      field('payMatrixLevel').value = String(eligibility.payMatrixLevel || '');
+      populatePayMatrixCells_(content); field('payMatrixCell').value = String(eligibility.payMatrixCell || '');
+      if (field('payMatrixCell').value && field('payMatrixCell').onchange) field('payMatrixCell').onchange();
+      field('basicSalary').value = Number(eligibility.basicSalary) > 0 ? loanMoney_(eligibility.basicSalary) : '';
+      setSavedMemberValue('basicSalary', Number(eligibility.basicSalary) > 0 ? 'Recorded basic salary: ' + loanMoney_(eligibility.basicSalary) + '. Confirm or update for the salary month below.' : 'Salary requires an update.', false);
+    }
+    const month = field('salaryMonth'); if (month) { const now = new Date(); month.max = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0'); month.value = /^\d{4}-\d{2}$/.test(r.salaryMonth || '') ? r.salaryMonth : ''; }
+    const n = (r.nominees || [])[0] || {};
+    document.getElementById('nomineeCurrentDetails').textContent = n['Nominee Name'] ? [n['Nominee Name'], n.Relationship, n['Mobile Number'], n['Email ID']].filter(Boolean).join(' · ') : 'Nominee details require Society verification.';
+    const names = {nomineeName:'Nominee Name', nomineeDob:'Date of Birth', nomineeRelationship:'Relationship', nomineeMobile:'Mobile Number', nomineeEmail:'Email ID', nomineeAddress:'Address'};
+    Object.keys(names).forEach(function (name) { const node = field(name); if (node) node.value = name === 'nomineeDob' ? memberDateInputValue(n[names[name]]) : n[names[name]] || ''; setSavedMemberValue(name, n[names[name]], false); });
+    draw(); refresh();
+  }).withFailureHandler(function (error) { loaded = true; submit.disabled = false; panel.textContent = error.message || 'Society records could not be loaded.'; updateMissing(); }).getLoanApplicationForm(memberSessionToken);
+}
+</script>
+<style>
+@media (max-width: 640px) {
+  .loan-eligibility-table { overflow: visible !important; }
+  .loan-eligibility-table table, .loan-eligibility-table tbody { display: block; width: 100%; min-width: 0 !important; }
+  .loan-eligibility-table caption { display: block !important; width: 100% !important; box-sizing: border-box; }
+  .loan-eligibility-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .loan-eligibility-table tr { display: grid; grid-template-columns: minmax(0,1fr); width: 100%; }
+  .loan-eligibility-table td { display: block !important; min-width: 0; width: 100% !important; box-sizing: border-box; overflow-wrap: anywhere; }
+  .loan-eligibility-table td + td { padding-top: 0; border-top: 0; }
+}
+</style>

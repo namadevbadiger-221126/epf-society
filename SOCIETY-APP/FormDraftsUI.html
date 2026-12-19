@@ -1,0 +1,180 @@
+<script>
+/* ---- Unfinished form entries -------------------------------------------
+   Keeps what a member or administrator typed in a portal form, in this
+   browser only, until the form is submitted successfully or 30 days pass.
+   Entries are filed under a server-issued owner key, so one login never
+   sees another login's entries. Files, passwords, OTPs, signatures and
+   consent or declaration ticks are never stored. */
+const EPF_DRAFT_PREFIX_ = 'epfDraft1:';
+const EPF_DRAFT_DAYS_ = 30;
+const EPF_DRAFT_SKIP_ = /otp|password|passcode|signature|consent|declar|terms|accept|confirm|captcha/i;
+let epfDraftOwner_ = { token: '', key: '' };
+let epfDraftMuted_ = false;
+let epfDraftActive_ = null;
+
+function epfDraftToken_() { return currentPortal === 'ADMIN' ? adminSessionToken : (currentPortal === 'MEMBER' ? memberSessionToken : ''); }
+
+function epfDraftStore_() { try { return window.localStorage; } catch (ignore) { return null; } }
+
+function epfReadDraft_(storageKey) {
+  const store = epfDraftStore_();
+  if (!store) return null;
+  try {
+    const draft = JSON.parse(store.getItem(storageKey) || 'null');
+    if (!draft || !draft.fields || !(Date.now() - Number(draft.savedAt) < EPF_DRAFT_DAYS_ * 86400000)) { store.removeItem(storageKey); return null; }
+    return draft;
+  } catch (ignore) { return null; }
+}
+
+(function removeExpiredDrafts_() {
+  const store = epfDraftStore_();
+  if (!store) return;
+  try { Object.keys(store).filter(function (k) { return k.indexOf(EPF_DRAFT_PREFIX_) === 0; }).forEach(epfReadDraft_); } catch (ignore) {}
+})();
+
+function epfDraftField_(node) {
+  if (!node || !node.name || node.readOnly || EPF_DRAFT_SKIP_.test(node.name)) return false;
+  return ['file', 'password', 'hidden', 'submit', 'button', 'reset'].indexOf(node.type) < 0;
+}
+
+function epfDraftValue_(form, name) {
+  const nodes = Array.from(form.querySelectorAll('[name="' + name + '"]')).filter(epfDraftField_);
+  if (!nodes.length) return null;
+  if (nodes[0].type === 'radio') { const on = nodes.find(function (n) { return n.checked; }); return on ? on.value : ''; }
+  if (nodes[0].type === 'checkbox') return nodes[0].checked ? 'true' : '';
+  return nodes[0].value;
+}
+
+function epfWithDraftOwner_(token, done) {
+  if (epfDraftOwner_.token === token && epfDraftOwner_.key) { done(epfDraftOwner_.key); return; }
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success || !r.key) return;
+    epfDraftOwner_ = { token: token, key: r.key };
+    done(r.key);
+  }).withFailureHandler(function () {}).epfGetFormDraftOwner(token, currentPortal);
+}
+
+function epfAttachFormDraft_(action, title, mode) {
+  epfDraftActive_ = null;
+  const form = document.getElementById('portal-action-form');
+  const token = epfDraftToken_();
+  if (!form || mode === 'filter' || isPreviewMode || !token || !epfDraftStore_()) return;
+  const state = { form: form, action: action, key: '', touched: {}, timer: 0, closed: false, savedAt: 0, kept: {} };
+  epfDraftActive_ = state;
+  // Values shown straight after the form opens. A value that another screen
+  // fills in later (for example a linked loan account) is never overwritten.
+  const baseline = {};
+  Array.from(form.elements).forEach(function (n) { if (epfDraftField_(n)) baseline[n.name] = epfDraftValue_(form, n.name); });
+
+  const note = document.createElement('div');
+  note.className = 'draft-note'; note.setAttribute('role', 'status'); note.hidden = true;
+  form.parentNode.insertBefore(note, form);
+  const showNote = function (text, offerClear) {
+    note.replaceChildren();
+    const p = document.createElement('p'); p.textContent = text; note.appendChild(p);
+    if (offerClear) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'secondary-action-button'; b.textContent = 'Clear saved entries';
+      b.onclick = function () {
+        if (!window.confirm('Clear the entries saved for this form and start again?')) return;
+        epfClearFormDraft_(action);
+        renderPortalForm(action, title, mode);
+      };
+      note.appendChild(b);
+    }
+    note.hidden = false;
+  };
+
+  const save = function () {
+    clearTimeout(state.timer);
+    if (state.closed || !state.key || !Object.keys(state.touched).length) return;
+    const fields = Object.assign({}, state.kept);
+    Object.keys(state.touched).forEach(function (name) {
+      const value = epfDraftValue_(form, name);
+      if (value === null) return;
+      fields[name] = value;
+    });
+    state.kept = fields;
+    try {
+      epfDraftStore_().setItem(state.key, JSON.stringify({ savedAt: Date.now(), fields: fields }));
+      showNote('Your entries are saved on this device. Files, OTPs, signatures and consent ticks are not saved.', true);
+    } catch (ignore) {}
+  };
+  const changed = function (event) {
+    if (epfDraftMuted_ || state.closed || !epfDraftField_(event.target)) return;
+    state.touched[event.target.name] = true;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(save, 500);
+  };
+  form.addEventListener('input', changed);
+  form.addEventListener('change', changed);
+  state.save = save;
+
+  epfWithDraftOwner_(token, function (owner) {
+    if (state.closed || !form.isConnected || token !== epfDraftToken_()) return;
+    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + action;
+    const draft = epfReadDraft_(state.key);
+    if (draft) {
+      state.kept = Object.assign({}, draft.fields);
+      epfRestoreDraft_(state, draft.fields, baseline);
+      const when = new Date(draft.savedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      showNote('Your unfinished entries from ' + when + ' are back. Choose files again, and repeat any OTP, signature or consent tick.', true);
+    }
+    save();
+  });
+}
+
+function epfRestoreDraft_(state, fields, baseline) {
+  const form = state.form;
+  const order = [];
+  Array.from(form.elements).forEach(function (n) { if (epfDraftField_(n) && n.name in fields && order.indexOf(n.name) < 0) order.push(n.name); });
+  const put = function (name) {
+    const value = fields[name];
+    const nodes = Array.from(form.querySelectorAll('[name="' + name + '"]')).filter(epfDraftField_);
+    if (!nodes.length) return false;
+    let node = nodes[0];
+    if (node.type === 'radio') { node = nodes.find(function (n) { return n.value === value; }); if (!node) return !value; node.checked = true; }
+    else if (node.type === 'checkbox') node.checked = value === 'true';
+    else if (node.tagName === 'SELECT') {
+      if (value && !Array.from(node.options).some(function (o) { return o.value === value; })) return false;
+      node.value = value;
+    }
+    else node.value = value;
+    epfDraftMuted_ = true;
+    try {
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+    } finally { epfDraftMuted_ = false; }
+    return true;
+  };
+  // Some lists arrive from the server after the form opens; try those again.
+  let waiting = order;
+  const pass = function () {
+    if (state.closed || !form.isConnected) return;
+    waiting = waiting.filter(function (name) {
+      // The loan form only prefills defaults from the member record, so the
+      // member's own unfinished entry comes first there.
+      if (state.touched[name] || (state.action !== 'apply' && epfDraftValue_(form, name) !== baseline[name])) return false;
+      return !put(name);
+    });
+  };
+  pass();
+  [600, 2000, 5000, 10000].forEach(function (ms) { setTimeout(function () { if (waiting.length) pass(); }, ms); });
+}
+
+/* Called once the server confirms the form was saved. */
+function epfClearFormDraft_(action) {
+  const state = epfDraftActive_;
+  if (!state || state.action !== action) return;
+  state.closed = true;
+  clearTimeout(state.timer);
+  try { if (state.key) epfDraftStore_().removeItem(state.key); } catch (ignore) {}
+  const note = state.form.parentNode && state.form.parentNode.querySelector('.draft-note');
+  if (note) note.hidden = true;
+  epfDraftActive_ = null;
+}
+
+// Closing the page within half a second of typing must not lose that entry.
+window.addEventListener('pagehide', function () { if (epfDraftActive_) epfDraftActive_.save(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden && epfDraftActive_) epfDraftActive_.save(); });
+</script>

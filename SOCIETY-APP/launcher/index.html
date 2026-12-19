@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Society app launcher. Members add this page to their phone's home
+       screen; it carries the Society logo as the app icon. Opened from the
+       icon (the address then ends in ?launch=1), it goes straight to the
+       member portal, the Apps Script web app, as a normal page in the
+       browser: no frame, so it opens exactly like the portal link itself.
+       Opened from a plain link, it shows how to add the icon. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EPF Society</title>
+  <meta name="description" content="The EPF Employees' Co-operative Credit Society member portal, Navanagar, Hubballi.">
+  <meta name="theme-color" content="#0B1826">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="EPF Society">
+  <script>
+    // The live Apps Script deployment ("Renewed"). It does not change when a
+    // new version is deployed.
+    var PORTAL_URL = 'https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec';
+    (function () {
+      var params = new URLSearchParams(location.search);
+      if (params.get('launch') === '1' && navigator.onLine !== false) {
+        params.delete('launch');
+        var rest = params.toString();
+        // replace(): the Back button then leaves the app instead of
+        // returning to this page.
+        location.replace(PORTAL_URL + (rest ? '?' + rest : ''));
+      }
+    })();
+  </script>
+  <style>
+    html,body{margin:0;min-height:100%;background:#0B1826;}
+    body{
+      font-family:Georgia,"Palatino Linotype",serif;
+      color:#EAF4FF;
+      display:flex;align-items:center;justify-content:center;
+      min-height:100vh;min-height:100dvh;
+      padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));
+      box-sizing:border-box;
+      background:radial-gradient(640px 420px at 50% 30%,rgba(53,232,224,.14),rgba(11,24,38,0) 70%),#0B1826;
+    }
+    main{width:100%;max-width:380px;text-align:center;}
+    .badge{width:108px;height:108px;border-radius:22%;filter:drop-shadow(0 0 22px rgba(255,200,97,.45));}
+    h1{margin:16px 0 6px;font-size:17px;font-weight:700;letter-spacing:.04em;line-height:1.45;color:#FFF6DF;}
+    .place{margin:0 0 22px;font-size:14px;color:#9DB2C6;}
+    .open{
+      display:block;padding:15px 22px;border-radius:999px;
+      background:linear-gradient(180deg,#8AF7F1,#1FA9BC);color:#03171D;
+      font-weight:700;font-size:17px;text-decoration:none;
+      box-shadow:0 6px 0 #0A5A66,0 10px 18px rgba(0,0,0,.45);
+      transition:transform .05s ease-out, box-shadow .05s ease-out;
+    }
+    .open:active{transform:translateY(5px);box-shadow:0 1px 0 #0A5A66,0 3px 6px rgba(0,0,0,.45);}
+    .open:focus-visible{outline:3px solid #FFC861;outline-offset:4px;}
+    .steps{
+      margin:26px 0 0;padding:16px 18px;border-radius:18px;text-align:left;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+      font-size:15px;line-height:1.55;color:#D7E4F0;
+    }
+    .steps h2{margin:0 0 8px;font-size:15px;color:#9DF6F2;}
+    .steps p{margin:6px 0;}
+    .steps b{color:#FFFFFF;}
+    .offline{display:none;margin:0 0 18px;color:#FFD27A;}
+    .offline.is-shown{display:block;}
+  </style>
+</head>
+<body>
+  <main>
+    <img class="badge" src="icons/icon-192.png" alt="EPF Employees' Co-operative Credit Society logo" width="108" height="108">
+    <h1>THE EPF EMPLOYEES'<br>CO&#8209;OPERATIVE CREDIT<br>SOCIETY LIMITED (R)</h1>
+    <p class="place">Navanagar, Hubballi – 580025</p>
+    <p class="offline" id="offline">You are offline. Connect to the internet, then open the portal.</p>
+    <a class="open" id="openPortal" href="#">Open the member portal</a>
+    <section class="steps" aria-labelledby="stepsTitle">
+      <h2 id="stepsTitle">Put the Society app on your phone</h2>
+      <p><b>Android (Chrome):</b> tap <b>⋮</b> (top right), then <b>Add to Home screen</b>.</p>
+      <p><b>iPhone (Safari):</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+      <p>The Society logo then opens the portal directly.</p>
+    </section>
+  </main>
+  <script>
+    (function () {
+      document.getElementById('openPortal').href = PORTAL_URL;
+      if (navigator.onLine === false) {
+        document.getElementById('offline').classList.add('is-shown');
+        window.addEventListener('online', function () { location.reload(); });
+      }
+      // Whatever address is on screen when the member taps "Add to Home
+      // Screen" is the one the icon opens (iPhone). Mark it now, without
+      // reloading, so the icon lands with ?launch=1 and goes straight on.
+      // Android takes the same address from start_url in the manifest.
+      try {
+        if (new URLSearchParams(location.search).get('launch') !== '1') {
+          history.replaceState(null, '', location.pathname + '?launch=1');
+        }
+      } catch (e) {}
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    })();
+  </script>
+</body>
+</html>

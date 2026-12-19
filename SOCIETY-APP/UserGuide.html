@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Society App Guide</title>
+  <meta name="theme-color" content="#070E16">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Same set as the portal, so the guide does not read as a different product. -->
+  <link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Edu+VIC+WA+NT+Hand:wght@400..700&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--navy:#0b2c55;--blue:#1764a5;--gold:#d8ae47;--rose:#c9775b;--paper:#fffdf7;--ink:#26374b;--muted:#60748a;--line:#e6d7b4;--red:#aa2929;--green:#186b58}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#fff3d3 0,#f4f6fa 44%,#e8edf4 100%);font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color:var(--ink);min-height:100vh}
+    .shell{width:min(940px,100%);margin:0 auto;padding:18px 16px 42px}.top{display:flex;align-items:center;gap:14px;padding:15px 18px;border-radius:20px;background:linear-gradient(115deg,#102f59,#19517a 62%,#985638);color:white;box-shadow:0 7px 18px #152a4430}
+    .seal{width:58px;height:58px;flex:none;display:grid;place-items:center;border:3px solid #f4d474;border-radius:50%;background:radial-gradient(circle at 30% 22%,#fff 0,#f4e8c7 45%,#b98c36 100%);color:#10335c;font-weight:900;overflow:hidden;box-shadow:inset 2px 2px 4px #fff,0 3px 0 #77561e,0 7px 12px #0005}.seal img{display:block;width:100%;height:100%;object-fit:cover}.top h1{font-size:clamp(17px,4vw,24px);line-height:1.15;margin:0;color:#fff2c5}.top p{margin:5px 0 0;color:#f5e6bf;font-size:13px}.top a{margin-left:auto;color:white;font-weight:750;text-decoration:none;border:1px solid #ffffff75;border-radius:999px;padding:9px 14px;white-space:nowrap}
+    .brand-image{margin:14px 0 0;border-radius:16px;overflow:hidden;background:#092c5c;box-shadow:0 7px 18px #152a4430}.brand-image img{display:block;width:100%;height:auto}.resource-links{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 4px}.resource-links a,.resource-links button{border:1px solid #c9d5e3;border-radius:12px;background:#fff;color:var(--navy);padding:11px 15px;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;box-shadow:0 3px 8px #18304712;transition:transform .18s,box-shadow .18s}.resource-links a.primary,.resource-links button.primary{background:linear-gradient(120deg,#f4d98e,#d99462);border-color:#b8773d;color:#3b2d25}.resource-links a:hover,.resource-links button:hover{transform:translateY(-2px);box-shadow:0 7px 14px #18304724}.resource-note{margin:7px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+    .intro{padding:24px 8px 8px}.eyebrow{color:#98632d;font-size:12px;font-weight:850;letter-spacing:.13em;text-transform:uppercase}.intro h2{margin:6px 0;color:var(--navy);font-size:clamp(26px,6vw,39px)}.intro p{max-width:720px;color:var(--muted);line-height:1.6;margin:0}
+    .role-tabs{display:flex;gap:10px;margin:20px 0 14px}.role-tabs button,.controls button{border:1px solid #c9d5e3;border-radius:12px;background:#fff;color:var(--navy);padding:11px 16px;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 3px 8px #18304712;transition:transform .18s,box-shadow .18s}.role-tabs button[aria-selected=true]{background:linear-gradient(120deg,#f4d98e,#d99462);border-color:#b8773d;color:#3b2d25}.role-tabs button:hover,.controls button:hover{transform:translateY(-2px);box-shadow:0 7px 14px #18304724}
+    .walkthrough{position:relative;min-height:290px;padding:24px clamp(19px,5vw,40px);overflow:hidden;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#fff 0%,var(--paper) 100%);box-shadow:0 12px 28px #152c451b,inset 0 2px 0 #fff;perspective:1100px}.walkthrough::before{position:absolute;content:"";inset:0 0 auto;height:6px;background:linear-gradient(90deg,#d6ae51,#e4a274,#b0becd)}.slide{position:relative;transform-origin:left center}.slide.flip-next{animation:page-next .43s ease}.slide.flip-prev{animation:page-prev .43s ease}@keyframes page-next{0%{opacity:.25;transform:rotateY(-16deg) translateX(15px)}100%{opacity:1;transform:rotateY(0) translateX(0)}}@keyframes page-prev{0%{opacity:.25;transform:rotateY(16deg) translateX(-15px)}100%{opacity:1;transform:rotateY(0) translateX(0)}}
+    .step-count{color:var(--green);font-weight:850;font-size:13px;letter-spacing:.04em}.slide h3{font-size:clamp(21px,4vw,29px);color:var(--navy);margin:9px 0}.slide p{font-size:16px;line-height:1.65;max-width:760px;margin:0 0 14px}.slide ul{margin:10px 0;padding-left:22px;line-height:1.7}.slide li::marker{color:#bc8a32}.tip{padding:12px 14px;border-left:4px solid var(--gold);border-radius:7px;background:#fff7e5;color:#65502b;line-height:1.5}.warn{color:var(--red);font-weight:700}
+    .progress{height:6px;background:#e7edf2;border-radius:99px;overflow:hidden;margin:18px 0 14px}.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#d9b14c,#c77953);transition:width .3s ease}.controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.controls .spacer{flex:1}.controls .primary{background:linear-gradient(120deg,#f2d37d,#d88855);border-color:#be8046;color:#35291f}.controls button:disabled{opacity:.45;cursor:not-allowed;transform:none}.page-number{color:var(--muted);font-size:13px;min-width:78px;text-align:center;font-weight:700}.autoplay{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px;font-weight:700}.autoplay input{accent-color:var(--green);width:17px;height:17px}
+    .faq{margin-top:28px}.faq h2{font-size:22px;color:var(--navy)}details{margin:9px 0;border:1px solid #dbe2e9;border-radius:12px;background:#fff;box-shadow:0 3px 8px #1830470d}summary{cursor:pointer;padding:14px 16px;font-weight:800;color:#234b70}details p{margin:0;padding:0 16px 15px;line-height:1.6;color:var(--muted)}.foot{margin-top:24px;padding:15px;border-top:1px solid #d7dde4;color:var(--muted);font-size:12px;line-height:1.6}.foot strong{color:var(--navy)}
+    @media(max-width:560px){.shell{padding:10px 10px 30px}.top{padding:12px;gap:10px}.seal{width:48px;height:48px}.top p{font-size:11px}.top a{padding:8px 10px;font-size:12px}.resource-links a,.resource-links button{flex:1;text-align:center}.role-tabs button{flex:1;padding:10px 8px}.walkthrough{min-height:350px;padding:22px 18px}.controls{gap:7px}.controls button{padding:10px 12px}.autoplay{width:100%;margin-top:3px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+    @media print{body{background:#fff}.shell{max-width:none;padding:0}.top,.walkthrough,details{box-shadow:none}.role-tabs,.controls,.progress{display:none}.walkthrough{min-height:0}.foot{break-inside:avoid}}
+
+    /* ============================================================
+       NEON CARVED — matches the portal. Appended last so it wins over
+       the light rules above without editing them. Status colours keep
+       their meaning: red for warnings, green for progress, gold for tips.
+       ============================================================ */
+    :root{
+      --n-bg:#070E16; --n-gold:#FFC861; --n-cyan:#35E8E0;
+      --n-text:#EAF4FF; --n-dim:#9DB2C6;
+      --g-surface:#101A26; --g-surface-2:#16222F; --g-edge:rgba(255,255,255,.10);
+      --g-lip:inset 0 2px 0 rgba(255,255,255,.18), inset 0 -3px 0 rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.06);
+      --g-lift:0 12px 30px rgba(0,0,0,.55);
+    }
+    body{
+      background:radial-gradient(circle at 80% 0,#13233a 0,#0A1320 46%,#070E16 100%) !important;
+      color:var(--n-text) !important;
+      font-family:"DM Sans","Segoe UI",Arial,sans-serif !important;
+    }
+    /* Headings and the guide's own voice take the Society hand. */
+    .intro h2,.slide h3,.faq h2,summary{
+      font-family:"Edu VIC WA NT Hand","Caveat",cursive !important;
+      word-spacing:0.07em !important;
+    }
+    .top h1{font-family:"Audiowide",system-ui,sans-serif !important; font-size:clamp(15px,3.4vw,21px) !important; color:var(--n-gold) !important;}
+    .top{
+      background:linear-gradient(115deg,#0E2444,#17405F 58%,#5E3A24) !important;
+      border:1px solid rgba(255,200,97,.3) !important;
+      box-shadow:var(--g-lip), var(--g-lift) !important;
+    }
+    .top p{color:#F0DFB6 !important;}
+    .top a{border-color:rgba(255,200,97,.55) !important; color:var(--n-gold) !important;}
+    .brand-image{border:1px solid var(--g-edge) !important; box-shadow:var(--g-lift) !important;}
+
+    .intro h2,.faq h2{color:var(--n-text) !important;}
+    .intro p,.resource-note,.page-number,.autoplay,.foot,details p{color:var(--n-dim) !important;}
+    .eyebrow{color:var(--n-gold) !important;}
+
+    /* Controls: carved, not paper. */
+    .resource-links a,.resource-links button,.role-tabs button,.controls button{
+      background:var(--g-surface-2) !important;
+      border:1px solid var(--g-edge) !important;
+      color:var(--n-text) !important;
+      border-radius:999px !important;
+      box-shadow:var(--g-lip) !important;
+    }
+    .resource-links a.primary,.resource-links button.primary,
+    .role-tabs button[aria-selected=true],.controls .primary{
+      background:linear-gradient(120deg,#FFD98A,#E0A14F 60%,#C8891C) !important;
+      border-color:#8A6414 !important;
+      color:#2A1B02 !important;
+      font-weight:800 !important;
+    }
+    .controls button:disabled{opacity:.4 !important;}
+    :is(.resource-links a,.resource-links button,.role-tabs button,.controls button):focus-visible{
+      outline:3px solid var(--n-cyan) !important; outline-offset:2px !important;
+    }
+
+    .walkthrough{
+      background:linear-gradient(165deg,var(--g-surface) 0%,#0C1520 100%) !important;
+      border:1px solid var(--g-edge) !important;
+      border-radius:22px !important;
+      box-shadow:var(--g-lip), var(--g-lift) !important;
+    }
+    .walkthrough::before{background:linear-gradient(90deg,var(--n-gold),var(--n-cyan),#9A7BFF) !important;}
+    .slide h3{color:var(--n-text) !important;}
+    .slide p,.slide li{color:var(--n-text) !important;}
+    .slide li::marker{color:var(--n-gold) !important;}
+    .step-count{color:#5BE8B0 !important;}          /* progress: positive, green */
+    .warn{color:#FF8E8E !important;}                 /* warning: negative, red */
+    .tip{
+      background:rgba(255,200,97,.1) !important;
+      border-left:4px solid var(--n-gold) !important;
+      color:#FFE2A8 !important;
+    }
+    code{background:rgba(255,255,255,.08) !important; color:var(--n-gold) !important; padding:1px 5px; border-radius:5px;}
+
+    .progress{background:rgba(255,255,255,.1) !important;}
+    .progress span{background:linear-gradient(90deg,var(--n-gold),var(--n-cyan)) !important;}
+    .autoplay input{accent-color:var(--n-cyan) !important;}
+
+    details{
+      background:var(--g-surface) !important;
+      border:1px solid var(--g-edge) !important;
+      border-radius:16px !important;
+      box-shadow:var(--g-lip) !important;
+    }
+    summary{color:var(--n-gold) !important; font-size:17px !important;}
+    summary:focus-visible{outline:3px solid var(--n-cyan) !important; outline-offset:-3px; border-radius:16px;}
+    .foot{border-top:1px solid var(--g-edge) !important;}
+    .foot strong{color:var(--n-gold) !important;}
+
+    /* Printing stays on paper: ink on white, not a dark slab. */
+    @media print{
+      body{background:#fff !important; color:#111 !important;}
+      .walkthrough,details{background:#fff !important; border-color:#bbb !important; box-shadow:none !important;}
+      .slide h3,.intro h2,.faq h2,summary,.foot strong{color:#111 !important;}
+      .slide p,.slide li,.intro p,details p,.foot{color:#222 !important;}
+      .tip{background:#fff7e5 !important; color:#65502b !important;}
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <span class="seal" aria-hidden="true"><? if (guideLogoUrl) { ?><img src="<?= guideLogoUrl ?>" alt="Society logo"><? } else { ?>EPF<? } ?></span>
+      <div><h1><?= societyName || 'EPF Staff Co-operative Credit Society Limited' ?> (R)</h1><p><?= societyLocation || 'Navanagar, Hubballi – 580025' ?></p></div>
+      <a href="<?= portalUrl ?>" aria-label="Return to Society portal">Return to portal</a>
+    </header>
+    <? if (guideBannerUrl) { ?><div class="brand-image" aria-label="Society portal title image"><img src="<?= guideBannerUrl ?>" alt="Society portal title image with Society logo"></div><? } ?>
+    <section class="intro">
+      <div class="eyebrow">Step-by-step help</div>
+      <h2>Use the portal with confidence</h2>
+      <p>Choose your role, then play the animated walkthrough or move page by page. It covers every member service and the main office workflows currently shown in this portal. Society approval and payment verification remain required where applicable.</p>
+    </section>
+    <section class="resource-links" id="resource-links" aria-label="Guide resources">
+      <? if (guidePdfUrl) { ?><a class="primary" href="<?= guidePdfUrl ?>" target="_blank" rel="noopener">Download PDF guide</a><? } else { ?><button class="primary" type="button" id="printGuide">Print / save guide as PDF</button><? } ?>
+      <? if (guideVideoUrl) { ?><a href="<?= guideVideoUrl ?>" target="_blank" rel="noopener">Watch guide video</a><? } else { ?><button type="button" id="playAnimatedGuide">Play animated walkthrough</button><? } ?>
+      <p class="resource-note">The interactive walkthrough is the built-in video-style guide. A direct PDF or video opens here when its public link is configured in <code>Config.gs</code>.</p>
+    </section>
+    <nav class="role-tabs" aria-label="Guide role">
+      <button type="button" data-role="member" aria-selected="true">Member guide</button>
+      <button type="button" data-role="admin" aria-selected="false">Administrator guide</button>
+      <button type="button" data-role="recovery" aria-selected="false">Recovery officer</button>
+    </nav>
+    <section class="walkthrough" id="walkthrough" aria-live="polite">
+      <article class="slide" id="guideSlide"></article>
+      <div class="progress" aria-hidden="true"><span id="guideProgress"></span></div>
+      <div class="controls">
+        <button type="button" id="backStep">Back</button>
+        <span class="page-number" id="pageNumber" aria-live="polite"></span>
+        <button type="button" class="primary" id="nextStep">Next</button>
+        <span class="spacer"></span>
+        <label class="autoplay"><input id="autoPlay" type="checkbox"> Play steps</label>
+      </div>
+    </section>
+    <section class="faq">
+      <h2>Frequently asked questions</h2>
+      <details><summary>How do I register or confirm my email?</summary><p>Use the member registration/update option and enter the mobile number already recorded by the Society. Submit the proposed email and details. Where Society approval is needed, wait for the Society email and open its private link to review, save, and submit the information. Current links stay active until submitted or replaced; links issued by the previous 15-minute process may still expire during migration. If that happens or the record conflicts, contact the Society office instead of creating a second registration.</p></details>
+      <details><summary>Does saving a form finish the submission?</summary><p>Saving a draft or reviewing a preview may be separate from final submission. Follow the final Submit or Confirm step shown after review and wait for the success message or confirmation email.</p></details>
+      <details><summary>Does paying through UPI automatically update my account?</summary><p>No. After paying, open Payments → Upload a Payment and upload the screenshot, photo or PDF of the payment. The portal reads the amount, date and reference, gives you a payment number (for example PI-2612-0042), and shows only what is due. Choose what the payment is for and submit. The Society verifies it against its bank statement before it is posted.</p></details>
+      <details><summary>What are my SPAN and PLAN numbers?</summary><p>Every member has one permanent share account, SPAN-followed by your 10-digit mobile number, and one permanent loan account, PLAN-followed by the same number. They are shown on My Profile and My Loan Account. Every loan you take sits inside your PLAN account. The numbers do not change even if you later change your mobile number.</p></details>
+      <details><summary>Can a member sign in with mobile OTP?</summary><p>Email OTP remains available. SMS OTP is an optional member sign-in method and appears only after the Society configures an SMS gateway, approved message template, and provider account. If SMS delivery is delayed, select Email OTP. Administrator and Recovery Officer sign-in continue to use their registered email OTP.</p></details>
+      <details><summary>How do I add shares?</summary><p>Shares are bought in groups of five at Rs. 105 each (Rs. 100 share value plus Rs. 5 share fee), so Rs. 525, Rs. 1,050 and so on. Pay the amount, then open Payments → Upload a Payment, upload the receipt and choose Shares. The shares go into your SPAN account once the Society verifies the payment.</p></details>
+      <details><summary>How do I repay an EMI, make a part payment, or close a loan?</summary><p>Pay the amount, then open Payments → Upload a Payment, upload the receipt and choose Loan repayment. The portal works out which EMI months it covers (oldest first), whether it is a part payment, or whether it closes the loan, and shows this before you submit. My Loan Account shows the amount needed to close the loan today. ECS scheduled EMIs do not need an upload unless a separate payment was made outside ECS.</p></details>
+      <details><summary>How is loan eligibility and Basic Pay shown?</summary><p>There is no salary dropdown or member-entered salary. The application shows the Society-recorded Basic Pay read-only and one maximum eligible amount with its calculation components. If the Members record has a valid 7th CPC Pay Level and current Pay Cell, the portal checks the matrix amount against recorded Basic Pay. Upload the latest salary slip. Designation alone does not identify the current cell; the Society must verify the post-to-level mapping and cell from EPFO service/pay records. The preview is not a sanction.</p></details>
+      <details><summary>How do email and WhatsApp reminders work?</summary><p>Administrators can preview and send a one-to-one email or open a prefilled WhatsApp message for a pending member action. The administrator must confirm the recipient and press Send in WhatsApp. Manual repeats are allowed and logged. Scheduled EMI/share reminder emails are separate and require the Society script owner to install the daily trigger. Optional Admin-1 alerts go to the configured address and are deduplicated by case. Email alerts show a case reference and filtered summary; approve, edit request, or reject actions still require administrator sign-in to the portal.</p></details>
+      <details><summary>Where are meetings, rules, and enquiries?</summary><p>Open Society Governance for meeting notices, rules, resolutions, voting, and acknowledgements. Enquiry / Grievance contains the available status and request forms such as membership withdrawal, loan foreclosure, and nominee withdrawal.</p></details>
+      <details><summary>What if I paid the wrong category or paid more than due?</summary><p>Submit the actual payment information and proof. During verification, an administrator can correct the payment category with a recorded reason and set the amount applied. A verified unapplied amount is retained under the same payment category for a later adjustment.</p></details>
+      <details><summary>What should I do if an action or status does not move forward?</summary><p>Refresh the portal and reopen the relevant dashboard queue. If it still shows pending, note the member/application/intimation reference and contact the Society office. Do not submit duplicate payments or applications just to clear a pending status.</p></details>
+      <details><summary>Can I install the portal from an app store?</summary><p>The Society portal is opened as a web app. Use the browser's Add to Home Screen option only if your device and current deployment offer it. A custom installable icon requires web-app manifest and hosting setup; the Society logo inside the portal is separate from that phone icon.</p></details>
+      <details><summary>Does Tally upload import every voucher and create loan accounts?</summary><p>The administrator can import Tally opening balances and voucher rows through the separate CSV finance workflow, map ledgers, and view period reports and member loan movements. It does not read native Tally backup files, synchronize with Tally, or create portal loan accounts and EMI schedules. Reconcile the mapped report with Tally and source vouchers before use.</p></details>
+      <details><summary>How does an administrator open a recovery case?</summary><p>The administrator checks the eligible arrears and confirmed ledger, then assigns a case to an active recovery officer. The officer signs in through the Society-issued Recovery Officer link and sees assigned cases only.</p></details>
+    </section>
+    <footer class="foot"><strong>Privacy reminder:</strong> Never share an OTP or a private registration link. Society approval, member payment proof, and office-record verification remain part of the Society's process.</footer>
+  </main>
+  <script>
+    const guidePages = {
+      member: [
+        {title:'1. Sign in safely',text:'Choose Member Login and enter the registered mobile number. Use Email OTP by default; if the Society has activated SMS OTP, you may choose either delivery method.',bullets:['SMS OTP is optional and requires an approved paid SMS gateway. If it is not available or delayed, choose Email OTP.','If your mobile is not found, raise the information query; the Society must verify it before registration.','Never share an OTP or private link.']},
+        {title:'2. Register email and nominee details',text:'Submit the registration/update form. After office review, open the Society email link, review the information, make corrections if required, then save and complete Submit/Confirm.',bullets:['Current private links stay active until submitted or replaced; earlier 15-minute links may expire during migration.','Nominee details must match Society/department records. For a minor, enter a guardian different from the member.','Existing populated nominee values are not silently overwritten; ask the office to reconcile conflicts.']},
+        {title:'3. Update member data',text:'Open My Profile → Update My Details. Review the approved value shown under each field, change only what needs correction, and submit the request for Society review.',bullets:['Changes are not written to the official register until an administrator verifies them.','Include nominee-change reason and supporting death/legal reference when applicable. Accept the terms before submitting.']},
+        {title:'4. View shares and add a share contribution',text:'Open My Profile → Shares Details to view recorded share information. To add shares, pay in groups of five shares (Rs. 525 buys 5) and open Payments → Upload a Payment.',bullets:['Upload the receipt, check the amount read from it, and choose Shares.','Your shares go into your SPAN account.','Wait for Society verification before treating the balance as posted.']},
+        {title:'5. Apply for a new loan',text:'Open My Loans → Apply for New Loan. Choose the loan type and purpose, review the single eligible amount and its calculation, enter a requested amount in Rs. 1,000 increments, and choose term or EMI preference.',bullets:['The current portal maximum is Rs. 10,00,000, subject to eligibility and Society rules.','Basic Pay is read-only from the Society member record or the recorded 7th CPC level and current cell. Upload the latest salary slip. Members do not select or type a salary amount.','Designation alone does not identify a pay cell. The Society verifies designation-to-level mapping, current cell and Basic Pay against EPFO service/pay records and the latest salary slip.','The salary, verified share, retirement, Society-cap and existing-outstanding components are displayed. Eligibility remains an estimate until the Society verifies the records and application.']},
+        {title:'6. Track sanction and disbursement',text:'Use Track Loan Application and Loan Sanction Letters. When sanctioned, review the amount, terms, due dates, and EMI schedule.',bullets:['Pay the applicable processing fee only using the exact amount and application reference shown.','Complete the selected repayment-mode forms and required consent/documents. ECS requires the bank mandate and acknowledgement.','Keep the sanction, disbursement letter, and EMI schedule for your records.']},
+        {title:'7. Repay an EMI',text:'For a payment outside ECS, pay the EMI, then open Payments → Upload a Payment, upload the receipt and choose Loan repayment. The portal picks the oldest unpaid EMI months for you.',bullets:['For ECS/auto-debit scheduled EMI, do not submit a duplicate intimation; use one only for a separate payment outside ECS.','If recording a payment made earlier, enter its actual date and keep bank proof. Society verification controls ledger posting.']},
+        {title:'8. Advance EMI, part payment, or foreclosure',text:'Upload the receipt under Payments → Upload a Payment and choose Loan repayment. The portal records a payment for an upcoming month as an advance EMI, a smaller amount as a part payment, and the full closing amount as foreclosure.',bullets:['My Loan Account shows the amount needed to close the loan today.','If one payment covers two things, for example EMI and shares, choose the second purpose for the remaining amount.','Wait for verification and the loan-ledger update.']},
+        {title:'9. Membership services',text:'Open Membership for referral, new membership tracking, the confirmation letter, or a withdrawal request.',bullets:['A referral or application is not accepted until Society review is complete.','For withdrawal, submit the reason and follow any outstanding dues or share-settlement steps shown by the Society.']},
+        {title:'10. Meetings, rules, and enquiries',text:'Open Society Governance → Meetings & Society Rules for notices, approved rules, resolutions, voting, and reading acknowledgements.',bullets:['Open Enquiry / Grievance for withdrawal, foreclosure, and nominee-withdrawal requests/status.','Use the relevant form, provide a clear reason, and keep the case reference.']},
+        {title:'11. Check payment and request status',text:'After any submission, wait for the on-screen confirmation and check the relevant tracking/status screen.',bullets:['A UPI success screen does not automatically post a Society receipt. Return to the portal and submit the payment intimation.','If a payment is extra or mis-categorized, submit true details and proof; the administrator reviews category and credit treatment.']}
+      ],
+      admin: [
+        {title:'1. Start with Pending Society Actions',text:'Sign in as Administrator and open the relevant pending queue: member details, payment verification, requests/grievances, loan applications, membership applications, or withdrawals.',bullets:['Open and review the record, not only the dashboard count.','Search by member, application, or intimation reference.']},
+        {title:'2. Approve member details and nominations',text:'Open Member details awaiting approval. Compare the submitted data with Society and EPFO office records before approval.',bullets:['Use Request correction with a specific reason when details need clarification.','Matching nominee data can be retained and missing fields filled; populated conflicts require reconciliation, not overwrite.','Record that the office-record check was completed.']},
+        {title:'3. Review membership applications',text:'Open Membership Applications, review identity and nominee details, then accept/reject. For accepted applications, verify the membership fee and share payment before activating membership.',bullets:['The admission payment is a separate fixed membership/share bundle flow.','Use nominee correction request if submitted nomination needs a change.','Confirm the member ID and receipts before activation.']},
+        {title:'4. Verify and categorize payments',text:'Open Payment Verification and compare the date, amount, mode, reference, proof, member, and selected loan/application against the Society ledger and bank evidence.',bullets:['Choose the correct payment category. A category change requires a reason of at least 8 characters.','Enter the amount to apply to the current due; unapplied excess becomes same-category credit.','The Member Payment Credits worksheet is created by the portal when needed.']},
+        {title:'5. Apply credits and reconcile receipts',text:'Verified processing-fee credit can reduce a later processing-fee due automatically. Other same-category credits can be applied during a later payment review.',bullets:['Review the receipt rows and accounting/journal status after verification.','If no due exists, retain the verified amount as category credit rather than rejecting a valid receipt.','Reconcile a journal warning before retrying a posting.']},
+        {title:'6. Verify, sanction, and disburse a loan',text:'Use Verify Loan Applications and Process Loan Applications to review eligibility, salary proof, purpose, surety, nominee, and requested amount. Record sanction terms and issue the sanction letter only after the required checks.',bullets:['Check the Members row for Designation, 7th CPC Pay Level, current Pay Cell and latest-month Basic Pay. The member cannot edit or choose Basic Pay in the loan application.','Verify the level and cell from official EPFO service/pay records and match the computed matrix amount with the latest salary slip. Correct Members before sanction if the amounts do not match.','Verify processing-fee state and receipt.','Record the funding account, disbursement amount/reference/date, and save the office record.','Confirm disbursement letter and EMI schedule are generated and linked to the application.']},
+        {title:'7. Review repayments and loan accounts',text:'Use Loan Transactions, principal and interest receipts, advance payment, and loan reports to review posted activity.',bullets:['Confirm loan account ID and payment allocation before posting.','Member screenshots support review; compare with bank/receipt evidence.','Use current balance and transaction history for part-payment or foreclosure review.']},
+        {title:'8. Manage shares and Tally financial records',text:'Use Share Management and Share Receipts for portal share records. Administrators use Finance and Registers → Financial Statements & Tally Import for a separate historical Tally CSV snapshot.',bullets:['Import the Opening Import and Voucher Import CSV exports, then map group, nature, statement section, cash/bank status, and Member ID.','The importer is not a native Tally backup reader and does not keep Tally synchronized. Use the cutoff date to avoid importing an overlapping period.','The member loan movement report separates Payment / Pay Advance advances, Journal / Interest on Advance interest, and Receipt repayments.','Date-range statements remain provisional until every ledger is mapped and reconciled with source vouchers and bank records.']},
+        {title:'9. Reports, meetings, and Society governance',text:'Use Dashboard reports and period/member filters for member and loan reports. Meetings & Governance creates notices, invitations, agendas, minutes, resolutions, voting, and rules documents.',bullets:['Review report filters and output before sharing.','Announcements and Society settings are managed separately.','Governance Finance records attendance, resolutions, and approved finance schedules.']},
+        {title:'10. Review enquiries and recovery',text:'Requests & Grievances handles member requests. Recovery Review lists qualifying arrears for administrator confirmation and officer assignment.',bullets:['Confirm the outstanding amount from the loan ledger before assignment.','Review service/response records and keep case history.','Legal notices require advocate review and the Society process; the portal does not itself establish legal liability.']},
+        {title:'11. Choose a communication method',text:'Open Member Reminders, select the pending item and choose email or WhatsApp. Review the text and recipient before sending.',bullets:['Email sends only after the administrator selects Send. WhatsApp opens a prefilled draft; press Send in WhatsApp and then confirm it in the portal. Delivery cannot be independently confirmed by the portal.','Manual repeat reminders are allowed and logged. Scheduled EMI/share emails are a separate daily-trigger workflow.','Configure the optional Admin-1 submission alert and Society sign-off in Society Settings. Emails are notifications; case decisions still require administrator sign-in to the portal.']}
+      ],
+      recovery: [
+        {title:'1. Sign in and open assigned cases',text:'Use the Recovery Officer access link issued by the Society, then open Assigned Recovery Cases. The page lists only cases assigned to your account after administrator review of three consecutive unpaid instalments.',bullets:['If the direct login link is missing, contact the administrator for the approved link and access.','Review the member, account, arrears, and administrator-confirmed outstanding snapshot.']},
+        {title:'2. Send a polite reminder',text:'Use the case action to prepare a reminder on behalf of the Society. Refer to the verified arrears and payment instructions, use the Society-approved response deadline, and keep wording respectful.',bullets:['Record the send date, recipient, and reference.','The administrator should confirm amount and recipient before dispatch.']},
+        {title:'3. Record replies and follow-up',text:'Record the member response, payment promise, dispute, follow-up date, or service evidence in the assigned case.',bullets:['Update the case after new evidence or a verified payment.','Do not alter the accounting ledger or claim a payment is settled without Society confirmation.']},
+        {title:'4. Prepare legal notice only after review',text:'If reminders do not resolve the issue, prepare the matter for the Society advocate to review the contract, amount, parties, and proper legal process before notice dispatch.',bullets:['Record dispatch and service evidence.','Portal notices and email reminders do not by themselves establish legal liability.']}
+      ]
+    };
+    let currentRole='member', currentPage=0, timer=null;
+    const slide=document.getElementById('guideSlide'), progress=document.getElementById('guideProgress'), pageNumber=document.getElementById('pageNumber');
+    function renderPage(direction){const pages=guidePages[currentRole],page=pages[currentPage],roleLabel={member:'MEMBER',admin:'ADMINISTRATOR',recovery:'RECOVERY OFFICER'}[currentRole];slide.classList.remove('flip-next','flip-prev');void slide.offsetWidth;slide.classList.add(direction==='prev'?'flip-prev':'flip-next');slide.innerHTML='<div class="step-count">'+roleLabel+' WALKTHROUGH</div><h3>'+page.title+'</h3><p>'+page.text+'</p><ul>'+page.bullets.map(item=>'<li>'+item+'</li>').join('')+'</ul>'+(page.tip?'<div class="tip">'+page.tip+'</div>':'');progress.style.width=((currentPage+1)/pages.length*100)+'%';pageNumber.textContent=(currentPage+1)+' / '+pages.length;document.getElementById('backStep').disabled=currentPage===0;document.getElementById('nextStep').textContent=currentPage===pages.length-1?'Start again':'Next';}
+    function stopPlay(){if(timer){clearInterval(timer);timer=null}document.getElementById('autoPlay').checked=false;}
+    document.querySelectorAll('[data-role]').forEach(button=>button.addEventListener('click',()=>{stopPlay();currentRole=button.dataset.role;currentPage=0;document.querySelectorAll('[data-role]').forEach(item=>item.setAttribute('aria-selected',String(item===button)));renderPage('next')}));
+    document.getElementById('backStep').addEventListener('click',()=>{if(currentPage>0){currentPage--;renderPage('prev')}});
+    document.getElementById('nextStep').addEventListener('click',()=>{currentPage=(currentPage+1)%guidePages[currentRole].length;renderPage('next')});
+    document.getElementById('autoPlay').addEventListener('change',function(){if(this.checked){timer=setInterval(()=>{currentPage=(currentPage+1)%guidePages[currentRole].length;renderPage('next')},8500)}else stopPlay()});
+    const printGuide=document.getElementById('printGuide'); if(printGuide) printGuide.addEventListener('click',()=>window.print());
+    const playAnimatedGuide=document.getElementById('playAnimatedGuide'); if(playAnimatedGuide) playAnimatedGuide.addEventListener('click',()=>{document.getElementById('walkthrough').scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('autoPlay').checked=true;document.getElementById('autoPlay').dispatchEvent(new Event('change'));});
+    renderPage('next');
+  </script>
+</body>
+</html>

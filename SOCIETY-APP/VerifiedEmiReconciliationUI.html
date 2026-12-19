@@ -1,0 +1,47 @@
+<script>
+function openVerifiedEmiReconciliation_() {
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(760px,96vw);max-height:92vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:22px;color:#25384b';
+  document.body.appendChild(dialog);dialog.addEventListener('close',()=>dialog.remove());
+  dialog.innerHTML='<h3>Reconcile verified EMI months</h3><p>Use the verified receipt and Society records to correct its month allocation. This changes the EMI schedule attribution only. Financial amounts remain unchanged.</p>'+
+    '<form data-find class="portal-form"><label class="portal-field"><span>Member ID</span><input name="member" required></label><label class="portal-field"><span>Loan account ID</span><input name="account" required></label><button class="secondary-action-button">Find verified receipts</button></form>'+
+    '<div data-result></div><p data-error role="status" aria-live="polite" style="color:#a21b2a"></p><button type="button" data-close class="secondary-action-button">Close</button>';
+  dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  const result=dialog.querySelector('[data-result]'),error=dialog.querySelector('[data-error]'),esc=escapeHtml;
+  const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+  let member='',account='',sequence=0,preview=null;
+  function fail(e){error.textContent=e&&e.message||String(e||'Unable to load the receipt.');}
+  function request(id,done){const seq=++sequence;error.textContent='';
+    google.script.run.withSuccessHandler(r=>{if(seq!==sequence||!dialog.isConnected)return;if(!r||!r.success){fail(r&&r.message);return;}done(r);})
+      .withFailureHandler(fail).epfAdminGetVerifiedEmiReconciliation(adminSessionToken,member,account,id||'');}
+  dialog.querySelector('[data-find]').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);member=String(f.get('member')).trim();account=String(f.get('account')).trim();preview=null;result.textContent='Loading verified receipts…';
+    request('',r=>{result.innerHTML='<label class="portal-field"><span>Verified receipt</span><select data-receipt><option value="">Select…</option>'+r.candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.date,c.type,money(c.amount),c.receipt||c.id].join(' · '))+'</option>').join('')+'</select></label>'+(r.candidates.length?'':'<p>No verified repayment receipts match this member and loan.</p>');
+      result.querySelector('[data-receipt]').onchange=e=>{preview=null;sequence++;const old=result.querySelector('[data-edit]');if(old)old.remove();const id=e.target.value;if(id)request(id,r=>show(id,r));};});};
+  function show(id,r){
+    const selected=result.querySelector('[data-receipt]');if(!selected||selected.value!==id)return;
+    const old=result.querySelector('[data-edit]');if(old)old.remove();
+    const section=document.createElement('section');section.dataset.edit='';section.className='data-record';
+    section.innerHTML='<p>Amount available for EMI attribution after recorded legacy interest and penalty '+esc(money(r.capacity))+'. Verify the source before allocating.</p>'+
+      '<form data-allocate class="portal-form"><div data-lines></div><button type="button" data-add class="secondary-action-button">Add month</button>'+
+      '<label class="portal-field"><span>Reason and source checked</span><textarea name="reason" minlength="8" required></textarea></label>'+
+      '<label><input type="checkbox" name="confirm" required> I verified these month amounts against the receipt and Society records.</label>'+
+      '<button class="secondary-action-button">Preview allocation</button></form><div data-preview></div>';
+    result.appendChild(section);const lines=section.querySelector('[data-lines]');
+    function add(k,n){const line=document.createElement('div');line.className='portal-form';line.innerHTML='<label class="portal-field"><span>EMI month</span><select data-month required><option value="">Select…</option>'+r.options.map(o=>'<option value="'+esc(o.key)+'">'+esc(o.key+' · available '+money(o.available))+'</option>').join('')+'</select></label><label class="portal-field"><span>Amount for month (₹)</span><input data-amount type="number" min="0.01" step="0.01" required></label><button type="button" data-remove>Remove</button>';
+      lines.appendChild(line);line.querySelector('[data-month]').value=k||'';line.querySelector('[data-amount]').value=n||'';line.querySelector('[data-remove]').onclick=()=>{line.remove();invalidate();};}
+    let editVersion=0;
+    function invalidate(){editVersion++;preview=null;section.querySelector('[data-preview]').textContent='';}
+    Object.keys(r.existing||{}).sort().forEach(k=>add(k,r.existing[k]));if(!lines.children.length)add('', '');
+    section.querySelector('[data-add]').onclick=()=>{add('','');invalidate();};section.addEventListener('input',invalidate);section.addEventListener('change',invalidate);
+    section.querySelector('[data-allocate]').onsubmit=e=>{e.preventDefault();error.textContent='';const f=new FormData(e.target);
+      const input={confirm:f.get('confirm')==='on',reason:String(f.get('reason')||''),allocations:Array.from(lines.children).map(l=>({month:l.querySelector('[data-month]').value,amount:Number(l.querySelector('[data-amount]').value)}))};
+      const version=editVersion;
+      google.script.run.withSuccessHandler(p=>{if(version!==editVersion||!section.isConnected)return;if(!p||!p.success){fail(p&&p.message);return;}preview={input:{...input,revision:p.revision},id:id};
+        const target=section.querySelector('[data-preview]');target.innerHTML='<p>Preview · '+esc(Object.keys(p.allocations).sort().map(k=>k+' '+money(p.allocations[k])).join(' / '))+' · total '+esc(money(p.total))+'</p><button type="button" data-save>Save verified month allocation</button>';
+        target.querySelector('[data-save]').onclick=()=>{if(!preview||preview.id!==id)return;const b=target.querySelector('[data-save]');b.disabled=true;
+          google.script.run.withSuccessHandler(s=>{if(!s||!s.success){b.disabled=false;fail(s&&s.message);return;}result.textContent=s.message+' Audit '+s.auditId;preview=null;})
+            .withFailureHandler(e=>{b.disabled=false;fail(e);}).epfAdminSaveVerifiedEmiReconciliation(adminSessionToken,member,account,id,preview.input,true);};
+      }).withFailureHandler(fail).epfAdminSaveVerifiedEmiReconciliation(adminSessionToken,member,account,id,input,false);};
+  }
+}
+</script>

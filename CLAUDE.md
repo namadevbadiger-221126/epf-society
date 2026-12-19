@@ -66,6 +66,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Expenditure, Balance Sheet, member account statements, and a **Tally
   upload** sheet so entries can be imported back into Tally.
 
+## Data cleaning (decided 19-12-2026)
+
+- Data is cleaned **outside the portal**, in a separate cleaning workbook
+  (Google Sheets), then uploaded. Each row has an action: Keep, Edit,
+  Merge with, Delete, Mark Closed, Mark Active, with reason, decided by and
+  date. Delete is not allowed when a row has a balance (merge instead), and
+  group totals must stay equal to Tally at 30-09-2026.
+- **Closed members** keep their share and loan accounts, visible to
+  administrators only. They get a **self-generated Member ID** `CLM-0001`,
+  `CLM-0002`, … (never reused), with `SPAN-CLM0001` / `PLAN-CLM0001`.
+  Active members keep `CS` + 10-digit mobile.
+- Portal work still to do: accept CLM IDs (today `MemberAccounts.js` builds
+  account numbers only from a 10-digit mobile) and show closed members'
+  accounts in the admin view only.
+
 ## Known data problems to fix
 
 - Old data was imported only up to **30-09-2026**; the bank closing balance at

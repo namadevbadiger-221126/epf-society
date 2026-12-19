@@ -51,3 +51,38 @@ function epfAdminViewAsMemberCall(adminToken, memberId, functionName, args) {
   try { return fn.apply(null, list); }
   finally { EPF_VIEW_AS_ = null; }
 }
+
+/*
+ * Run from the Apps Script editor (select epfCheckAdminAccess → Run) when an
+ * administrator cannot sign in. It needs no portal login and changes nothing;
+ * it writes to the Execution log, for each row of Users & Access, whether
+ * the row counts as an active administrator and, if not, why.
+ */
+function epfCheckAdminAccess(emailOrMobile) {
+  const table = epfAdminRows_();
+  const lines = ['Users & Access columns: ' + table.headers.filter(Boolean).join(' | ')];
+  table.records.forEach(function (row) {
+    const reasons = [];
+    const role = epfNormalize_(epfReadCell_(row, 'User Role'));
+    const login = epfNormalize_(epfReadCell_(row, 'Login Status'));
+    const session = epfNormalize_(epfReadCell_(row, 'Session Status'));
+    const access = epfNormalize_(epfReadCell_(row, 'Access Level'));
+    if (!(role.indexOf('admin') >= 0 || role === 'creator')) reasons.push('User Role is "' + epfReadCell_(row, 'User Role') + '" (needs ADMIN)');
+    if (login !== 'active') reasons.push('Login Status is "' + epfReadCell_(row, 'Login Status') + '" (needs Active)');
+    if (session && session !== 'active') reasons.push('Session Status is "' + epfReadCell_(row, 'Session Status') + '" (needs blank or Active)');
+    if (access.indexOf('admin') < 0) reasons.push('Access Level is "' + epfReadCell_(row, 'Access Level') + '" (needs ... Admin)');
+    const email = String(epfReadCell_(row, 'Email ID') || '').trim();
+    const mobile = epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number'));
+    if (!email) reasons.push('no Email ID (Email OTP cannot be sent)');
+    lines.push('Row ' + row._rowNumber + ' ' + (epfReadCell_(row, 'User ID') || '(no User ID)') + ': ' +
+      (reasons.length ? 'NOT active: ' + reasons.join('; ') : 'active administrator') +
+      ' · email ' + (email ? email.replace(/^(.).*(@.*)$/, '$1***$2') : 'missing') + ' · mobile ' + (mobile ? '******' + mobile.slice(-4) : 'missing'));
+  });
+  if (emailOrMobile) {
+    const match = epfFindAdmin_(emailOrMobile);
+    lines.push('Sign-in with "' + emailOrMobile + '": ' + (match ? 'FOUND as ' + epfReadCell_(match.record, 'User ID') : 'NOT found as an active administrator'));
+  }
+  try { lines.push('Email quota left today: ' + MailApp.getRemainingDailyQuota()); } catch (ignore) {}
+  Logger.log(lines.join('\n'));
+  return lines.join('\n');
+}

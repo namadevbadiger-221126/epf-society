@@ -6103,10 +6103,17 @@
           const feeDue = Number(application['Processing Fee Due']) || 0;
           const feePaymentAction = !festivalAdvance && status === 'SANCTIONED_PENDING_PROCESSING_FEE' && feeDue > 0
             ? '<div class="record-actions"><button class="action-button" type="button" onclick="openLoanProcessingFeePayment(\'' + escapeHtml(application['Application ID']) + '\',' + feeDue + ')">Submit processing-fee payment</button></div>' : '';
-          const incompletePdf = application['Application PDF URL'] ? '<div class="record-actions"><a class="action-button" href="' + escapeHtml(application['Application PDF URL']) + '" target="_blank" rel="noopener">Open application PDF</a></div>' : '';
+          const incompletePdf = (application['Application PDF URL'] || status === 'INCOMPLETE_DETAILS') ? '<div class="record-actions">' + (application['Application PDF URL'] ? '<a class="action-button" href="' + escapeHtml(application['Application PDF URL']) + '" target="_blank" rel="noopener">Open application PDF</a>' : '') + (status === 'INCOMPLETE_DETAILS' ? '<button type="button" class="action-button" data-edit-application="' + escapeHtml(application['Application ID']) + '">Edit and continue this application</button>' : '') + '</div>' : '';
           return '<div class="data-record"><h3>' + escapeHtml(stage) + '</h3>' + reply + replyGateNote + '<div class="profile-details">' + (rows || profileRow('Application', 'Submitted')) + '</div>' + incompletePdf + feePaymentAction + loanAcknowledgements + postDisbursementDocs + '</div>';
         }).join('');
         content.innerHTML = '<h2>Track Loan Application</h2><p>Showing active applications and disbursed loans with generated documents or pending Society tasks. Rejected applications are hidden.</p><div class="data-record"><h3>Loan application steps</h3><p>1. Submit your application and salary slip. The nominee and surety receive separate OTPs for verification.</p><p>2. After all three email consents, regular loans go through Society review and sanction. Pay the processing fee within 7 days of the sanction email; Admin disburses after the Society verifies the receipt. The member undertaking and repayment preference are completed after disbursement. For Festival Advance, the administrator directly chooses disbursement or rejection with a reason; no processing fee applies.</p><p>3. After disbursement, open the generated member undertaking with its EMI schedule, choose ECS/auto-debit or manual UPI/netbanking, and upload the signed undertaking. ECS requires a signed mandate and bank acknowledgement and stays pending until verified. Manual payments require payment intimation for each payment. The member and nominee can each upload a short awareness video; upload the department intimation after submitting it to your office.</p><p>4. Any additional documents separately marked in the Society checklist continue to use the existing checklist submission. Standard-loan instalments are due by the 5th. Festival Advance principal is ₹23,456, with ₹24,000 due once between day 45 and day 48. Only one active Festival Advance is allowed per member.</p></div>' + cards;
+        content.querySelectorAll('[data-edit-application]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            const id = button.getAttribute('data-edit-application');
+            window.epfLoanEditApplication_ = response.applications.find(function (a) { return String(a['Application ID'] || '') === id; }) || null;
+            showPage('apply', 'Apply for New Loan');
+          });
+        });
       })
       .withFailureHandler(function (error) { showDataError(content, 'Track Loan Application', error && error.message); })
       .getMyLoanApplications(memberSessionToken);

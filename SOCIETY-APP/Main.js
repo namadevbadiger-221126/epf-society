@@ -2061,12 +2061,37 @@ function epfDetermineLoanRequestType_(memberId, eligibility, loanType) {
   return decision;
 }
 
+// "2026-12" → "2026-11"; worked on the year-month text, so time zones and
+// month lengths cannot shift it.
+function epfPreviousMonthKey_(monthKey) {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return '';
+  let year = Number(m[1]), month = Number(m[2]) - 1;
+  if (month < 1) { month = 12; year -= 1; }
+  return year + '-' + (month < 10 ? '0' : '') + month;
+}
+function epfMonthKeyLabel_(monthKey) {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  return m ? ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(m[2]) - 1] + ' ' + m[1] : String(monthKey || '');
+}
+
 function createLoanApplicationForConsent(token, form) {
   const session = validateMemberSession(token);
   if (!session.success) return session;
   form = form || {};
   const memberRecord = epfGetMemberRecord_(session.memberId);
   if (!memberRecord || epfNormalize_(epfReadCell_(memberRecord, 'Membership Status')) !== 'active') return { success:false, message:'Only an active Society member can submit a loan application.' };
+  // Editing an incomplete application from Track Loan Application updates
+  // that same application; it never creates a second one.
+  const editApplicationId = String(form.existingApplicationId || '').trim();
+  let editRecord = null;
+  if (editApplicationId) {
+    editRecord = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.find(function (row) {
+      return String(epfReadCell_(row, 'Application ID') || '').trim() === editApplicationId && epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), session.memberId);
+    }) || null;
+    if (!editRecord) return { success:false, message:'Application ' + editApplicationId + ' was not found for your member account.' };
+    if (String(epfReadCell_(editRecord, 'Application Status') || '').trim().toUpperCase() !== 'INCOMPLETE_DETAILS') return { success:false, message:'Only an incomplete application can be edited. Application ' + editApplicationId + ' has already moved on; see Track Loan Application.' };
+  }
   const selectedPayMatrixLevel = String(form.payMatrixLevel || epfReadCell_(memberRecord, '7th CPC Pay Level') || '').trim();
   const selectedPayMatrixCell = String(form.payMatrixCell || epfReadCell_(memberRecord, '7th CPC Pay Cell') || '').trim();
   const selectedMatrixBasicSalary = selectedPayMatrixLevel && selectedPayMatrixCell && typeof epfSeventhCpcMatrixPay_ === 'function' ? Number(epfSeventhCpcMatrixPay_(selectedPayMatrixLevel, selectedPayMatrixCell)) || 0 : 0;
@@ -2092,7 +2117,13 @@ function createLoanApplicationForConsent(token, form) {
   if (!isFestivalAdvance && !(declaredBasicSalary > 0)) missing.push('Confirm or update your last-month basic salary using the pay level and cell.');
   const salaryMonth = String(form.salaryMonth || '').trim();
   const monthNow = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM');
-  if (!isFestivalAdvance && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth) || salaryMonth > monthNow)) missing.push('Choose the salary month shown on the uploaded salary slip (not a future month).');
+  const previousMonth = epfPreviousMonthKey_(monthNow);
+  if (!isFestivalAdvance) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryMonth) || salaryMonth > monthNow) missing.push('Choose the salary month shown on the uploaded salary slip (not a future month).');
+    // A new regular-loan application needs the previous month's salary slip.
+    // An incomplete application being completed may keep the month of its slip.
+    else if (!editRecord && salaryMonth !== previousMonth) return { success:false, message:'A new loan application needs your salary slip for ' + epfMonthKeyLabel_(previousMonth) + ' (the previous month). Choose ' + epfMonthKeyLabel_(previousMonth) + ' and attach that slip.' };
+  }
   const loanPurpose = isFestivalAdvance ? 'Not applicable – Festival Advance' : String(form.loanPurpose || '').trim();
   const allowedPurposes = ['Education purpose','Medical emergency','Marriage related expenses','Repayment of Bank Loan','Housing needs – Plot purchase','Housing needs – Flat purchase','Others'];
   if (validType && !isFestivalAdvance && allowedPurposes.indexOf(loanPurpose) < 0) missing.push('Select the purpose of the loan.');
@@ -2167,7 +2198,8 @@ function createLoanApplicationForConsent(token, form) {
   if (form.caseOrMisappropriation !== 'Yes' && form.caseOrMisappropriation !== 'No') missing.push('Answer Yes or No for pending departmental case or financial misappropriation.');
   if (form.otherBankLoans === 'Yes' && !String(form.otherBankLoanDetails || '').trim()) missing.push('Provide the lender, outstanding amount and purpose of other bank loans.');
   if (form.otherBankLoans !== 'Yes' && form.otherBankLoans !== 'No') missing.push('Answer Yes or No about other bank loans.');
-  if (!form.salarySlip) missing.push('Upload your latest month salary slip.');
+  const savedSalarySlipUrl = editRecord ? String(epfReadCell_(editRecord, 'Salary Slip URL') || '').trim() : '';
+  if (!form.salarySlip && !savedSalarySlipUrl) missing.push('Upload your latest month salary slip.');
   if (String(form.loanDeclaration) !== 'true') missing.push('Confirm that the application information is true and complete.');
   if (!eligibility.nomineeFound) missing.push('Add complete nominee details, including name, mobile and email, in My Profile → Update Missing Details.');
   else if (form.nomineeChoice === 'Add or update nominee') {
@@ -2225,6 +2257,7 @@ function createLoanApplicationForConsent(token, form) {
     try { salarySlipUrl = epfSaveLoanSalarySlip_(form.salarySlip, session.memberId); }
     catch (error) { missing.push('Salary slip could not be saved; upload it again or provide it to the Society.'); }
   }
+  if (!salarySlipUrl && savedSalarySlipUrl) salarySlipUrl = savedSalarySlipUrl;
   const nomineeUpdate = null;
   let consentDetails = null;
   if (!missing.length) {
@@ -2252,7 +2285,7 @@ function createLoanApplicationForConsent(token, form) {
       const currentSuretySummary = epfGetSuretySummary_(suretyMemberId);
       if (!currentSuretySummary.eligible) missing.push('The selected surety now has four active surety commitments. Select a different eligible Society member.');
     }
-    const applicationId = 'LA-' + Utilities.getUuid().substring(0, 8).toUpperCase();
+    const applicationId = editRecord ? editApplicationId : 'LA-' + Utilities.getUuid().substring(0, 8).toUpperCase();
     const details = {
       'Loan type':loanType,
       'Loan request type':loanRequestType,
@@ -2272,7 +2305,7 @@ function createLoanApplicationForConsent(token, form) {
       'Eligibility relaxation requested':eligibilityRelaxationRequested ? relaxationCategories.join(', ') : 'No',
       'Member reason for relaxation':eligibilityRelaxationReason,
       'Nominee action':form.nomineeChoice || (eligibility.nomineeFound ? 'Existing Society-approved nominee reused' : 'Nominee details missing'),
-      'Salary slip uploaded':form.salarySlip ? 'Yes' : 'No'
+      'Salary slip uploaded':form.salarySlip || salarySlipUrl ? 'Yes' : 'No'
     };
     let pdfUrl = '';
     let pdfGenerationMessage = '';
@@ -2280,9 +2313,10 @@ function createLoanApplicationForConsent(token, form) {
       try { pdfUrl = epfCreateIncompleteLoanPdf_(applicationId, session.memberId, details, missing); }
       catch (pdfError) { pdfGenerationMessage = ' PDF generation failed: ' + (pdfError.message || 'Document or Drive access needs authorization.'); }
     }
-    epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, Object.assign({}, loanQuote ? epfLoanPolicyFields_(loanQuote) : {}, {
+    const applicationValues = Object.assign({}, loanQuote ? epfLoanPolicyFields_(loanQuote) : {}, {
       'Application ID':applicationId, 'Member ID':session.memberId, 'Loan Type':loanType, 'Loan Request Type':loanRequestType,
-      'Salary Month at Application':salaryMonth,
+      // Kept as text so the sheet does not turn "2026-11" into a date.
+      'Salary Month at Application':salaryMonth ? "'" + salaryMonth : '',
       'Special Loan Requested':specialLoanRequested ? 'Yes' : 'No',
       'Special Loan Justification':specialLoanJustification,
       'Special Loan Status':specialLoanRequested ? 'PENDING_ADMIN_REVIEW' : 'NOT_REQUESTED',
@@ -2311,7 +2345,19 @@ function createLoanApplicationForConsent(token, form) {
       'Nominee Updated During Application':nomineeUpdate ? 'Yes' : 'No',
       'Repayment Product Terms':isFestivalAdvance ? 'Fixed ₹23,456 principal; one-time repayment of ₹24,000 between day 45 and day 48 after disbursement.' : '',
       'Incomplete Details':missing.join('\n'), 'Application PDF URL':pdfUrl
-    }));
+    });
+    if (editRecord) {
+      // Same application, same ID and application date; only the details change.
+      delete applicationValues['Application Date'];
+      const editTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Member Edit History']);
+      const current = editTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID') || '').trim() === applicationId; });
+      if (!current || String(epfReadCell_(current, 'Application Status') || '').trim().toUpperCase() !== 'INCOMPLETE_DETAILS') return { success:false, message:'Application ' + applicationId + ' has already moved on and was not changed.' };
+      const history = String(epfReadCell_(current, 'Member Edit History') || '').trim();
+      applicationValues['Member Edit History'] = (history ? history + '\n' : '') + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy HH:mm') + ' · edited by the member from Track Loan Application' + (missing.length ? '' : ' · now complete');
+      epfSetRecordFields_(editTable, current, applicationValues);
+    } else {
+      epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, applicationValues);
+    }
     if (missing.length) {
       let notificationEmail = '';
       let notificationError = '';

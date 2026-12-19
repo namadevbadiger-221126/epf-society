@@ -136,6 +136,35 @@ function epfLoanApplicationFormInit_(content) {
   const submit = form.querySelector('button[type="submit"]');
   let eligibility = null, quote = null, loans = [], sequence = 0, timer = null, loaded = false, salaryEdited = false;
   let suretyState = null, suretySequence = 0;
+  // Set by Track Loan Application → "Edit and continue this application".
+  const editApp = window.epfLoanEditApplication_ || null; window.epfLoanEditApplication_ = null;
+  const editId = editApp ? String(editApp['Application ID'] || '').trim() : '';
+  const editHasSlip = !!(editApp && String(editApp['Salary Slip URL'] || '').trim());
+  if (editId) {
+    const hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = 'existingApplicationId'; hidden.value = editId; form.appendChild(hidden);
+    const banner = document.createElement('div'); banner.className = 'loan-machine-alert'; banner.setAttribute('role', 'status');
+    banner.innerHTML = '<strong>EDITING INCOMPLETE APPLICATION ' + escapeHtml(editId) + '</strong><br>Correct or complete any detail below and submit. The same application is updated; no new application is created.' + (editHasSlip ? ' Your uploaded salary slip is kept unless you attach a new one.' : '');
+    panel.before(banner);
+  }
+  function monthKey_(v) {
+    if (!v) return '';
+    const text = String(v);
+    if (/^'?\d{4}-\d{2}$/.test(text)) return text.replace("'", '');
+    const d = new Date(v); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function prefillEdit_() {
+    if (!editApp) return;
+    const set = function (name, v) { const n = field(name); if (n && v != null && v !== '') { n.value = String(v); n.dispatchEvent(new Event('change', { bubbles:true })); } };
+    set('loanType', editApp['Loan Type']); set('loanPurpose', editApp['Loan Purpose']);
+    set('repaymentChoice', editApp['Repayment Calculation Mode']); set('loanPeriod', editApp['Repayment Period (Months)']);
+    set('requestedEmiAmount', Number(editApp['Requested EMI Amount']) || ''); set('loanAmount', Number(editApp['Requested Loan Amount']) || '');
+    set('salaryMonth', monthKey_(editApp['Salary Month at Application'])); set('suretyMemberId', editApp['Surety Member ID']);
+    ['caseOrMisappropriation','otherBankLoans'].forEach(function (name) {
+      const v = String(editApp[name === 'otherBankLoans' ? 'Other Bank Loans and Purpose' : 'Combined Case or Misappropriation Declaration'] || '').trim();
+      const choice = v === 'No' ? 'No' : (v ? 'Yes' : '');
+      const radio = choice && form.querySelector('[name="' + name + '"][value="' + choice + '"]'); if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles:true })); }
+    });
+  }
   const required = document.createElement('section');
   required.className = 'required-information-box loan-machine-alert'; required.setAttribute('role', 'status');
   required.id = 'loan-required-information'; panel.after(required);
@@ -159,7 +188,7 @@ function epfLoanApplicationFormInit_(content) {
       if (value('repaymentChoice') === 'Term (months)' && !value('loanPeriod')) missing.push('Select the repayment period.');
       if (value('repaymentChoice') === 'Monthly EMI amount' && !value('requestedEmiAmount')) missing.push('Enter the preferred monthly EMI.');
     }
-    if (field('salarySlip') && !field('salarySlip').files.length) missing.push('Attach the latest salary slip.');
+    if (field('salarySlip') && !field('salarySlip').files.length && !editHasSlip) missing.push('Attach the latest salary slip.');
     if (!value('suretyMemberId')) missing.push('Enter the surety Member ID.');
     if (suretyState && !suretyState.suretyEligible) missing.push(suretyState.message || 'Select a surety with fewer than four active commitments.');
     ['caseOrMisappropriation','otherBankLoans'].forEach(function (name) { if (!form.querySelector('[name="' + name + '"]:checked')) missing.push(name === 'otherBankLoans' ? 'Complete the other-bank-loan declaration.' : 'Complete the departmental-case declaration.'); });
@@ -298,7 +327,16 @@ function epfLoanApplicationFormInit_(content) {
       field('basicSalary').value = Number(eligibility.basicSalary) > 0 ? loanMoney_(eligibility.basicSalary) : '';
       setSavedMemberValue('basicSalary', Number(eligibility.basicSalary) > 0 ? 'Recorded basic salary: ' + loanMoney_(eligibility.basicSalary) + '. Confirm or update for the salary month below.' : 'Salary requires an update.', false);
     }
-    const month = field('salaryMonth'); if (month) { const now = new Date(); month.max = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0'); if (!month.value) month.value = /^\d{4}-\d{2}$/.test(r.salaryMonth || '') ? r.salaryMonth : ''; }
+    const month = field('salaryMonth');
+    if (month) {
+      // A new application needs last month's salary slip; an incomplete
+      // application being completed may keep the month of its slip.
+      const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const current = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0'), previous = prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0');
+      if (editId) { month.max = current; month.min = ''; }
+      else { month.min = previous; month.max = previous; if (month.value !== previous) month.value = previous; }
+    }
+    if (!isReload) prefillEdit_();
     const n = (r.nominees || [])[0] || {};
     document.getElementById('nomineeCurrentDetails').textContent = n['Nominee Name'] ? [n['Nominee Name'], n.Relationship, n['Mobile Number'], n['Email ID']].filter(Boolean).join(' · ') : 'Nominee details require Society verification.';
     const names = {nomineeName:'Nominee Name', nomineeDob:'Date of Birth', nomineeRelationship:'Relationship', nomineeMobile:'Mobile Number', nomineeEmail:'Email ID', nomineeAddress:'Address'};

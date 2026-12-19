@@ -8707,7 +8707,7 @@ function epfSubmitPortalAction(token, role, action, payload) {
         specialLoanRequest:data.specialLoanRequest, specialLoanJustification:data.specialLoanJustification,
         eligibilityRelaxationRequested:data.eligibilityRelaxationRequested, relaxSocietyTenure:data.relaxSocietyTenure,
         relaxEpfoTenure:data.relaxEpfoTenure, relaxRetirement:data.relaxRetirement, relaxOther:data.relaxOther,
-        eligibilityRelaxationReason:data.eligibilityRelaxationReason
+        eligibilityRelaxationReason:data.eligibilityRelaxationReason, existingApplicationId:data.existingApplicationId
       };
       const result = createLoanApplicationForConsent(token, application);
       return epfAdmin1AlertAfterSuccess_(result, { category:'Loan application', memberId:member.memberId, submitted:application, queue:'Loan Verification' });

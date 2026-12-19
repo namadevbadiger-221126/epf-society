@@ -77,6 +77,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   administrators only. They get a **self-generated Member ID** `CLM-0001`,
   `CLM-0002`, … (never reused), with `SPAN-CLM0001` / `PLAN-CLM0001`.
   Active members keep `CS` + 10-digit mobile.
+- Mismatches and duplicates must always offer **Edit, Transfer or Remove**
+  (plus Keep). Transfer moves an amount to another account (e.g. an
+  overpayment to "Payable to member", a fee in the share ledger to fee
+  income) and must not leave a balance in credit; Remove is only for
+  duplicates or test values that are not in Tally. The same choices are
+  wanted in the portal's administrator screens.
 - **Every member gets a FIXD account** (`FIXD-<id>`), even with a zero
   balance, alongside SPAN and PLAN.
 - Portal users who are not Society members (ADMIN-2 Vishwas Badiger, the

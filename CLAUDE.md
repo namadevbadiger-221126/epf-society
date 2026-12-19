@@ -107,9 +107,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   paid out (Fresh, Additional, Renewal) adds to its single balance and every
   principal repayment reduces it. The system-generated `LA-…` number is only
   the **application/sanction ID** of each loan, not a separate account.
-- **Festival Advance is the only loan kept outside PLAN** (its own account).
+- **Festival Loan is the only loan kept outside PLAN**: its own account **FLAN-<id>**.
 - **Every active member has all 4 accounts** whatever the balance: SPAN,
-  PLAN, FIXD and the Festival Advance account (exact prefix to confirm).
+  PLAN, FIXD and **FLAN-<id>** (Festival Loan account).
 - Old loans are **not typed in by hand**: disbursements come from Tally
   Payment vouchers on the member's loan ledger; manual legacy rows are linked
   to them, never duplicated, and changes are shown for approval first.

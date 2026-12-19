@@ -3785,7 +3785,7 @@
       loadMemberApprovedValues();
     }
     if (action === 'apply') {
-      initializeLoanApplication_(content);
+      (typeof epfLoanApplicationFormInit_ === 'function' ? epfLoanApplicationFormInit_ : initializeLoanApplication_)(content);
       if (typeof setupLoanApplicationWizard_ === 'function') setupLoanApplicationWizard_(content);
     }
     if (action === 'membership' || action === 'referral' || action === 'apply' || action === 'member-details-update' || isPayment) {

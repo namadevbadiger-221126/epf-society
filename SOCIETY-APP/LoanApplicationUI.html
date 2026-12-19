@@ -7,33 +7,50 @@ function loanDateLabel_(value) {
   return day.length === 3 ? day[2] + '-' + day[1] + '-' + day[0] : String(value);
 }
 function loanEligibilityTable_(e, q) {
+  // Members see their own position and the proposal only. Salary-based,
+  // retirement, Society-maximum and gross eligibility figures are not shown;
+  // the Society still applies all of them when it reviews the application.
+  const outstanding = Number(e.existingRegularOutstanding) || 0;
   const rows = [
     ['Existing shares', Number(e.shareCount || 0).toLocaleString('en-IN') + ' shares · ' + loanMoney_(e.shareCredit) + ' face value'],
-    ['Regular-loan principal outstanding as of ' + loanDateLabel_(e.regularPrincipalAsOfDate), loanMoney_(e.existingRegularPrincipalOutstanding)],
-    ['Existing regular-loan outstanding', loanMoney_(e.existingRegularOutstanding)],
-    ['Latest regular loan availed', loanDateLabel_(e.latestLoanAvailedDate)],
-    ['Request type (automatic)', e.loanRequestType || 'Society verification required'],
-    ['Basic salary used', loanMoney_(e.basicSalary)],
-    ['Share-based eligibility', loanMoney_(e.shareLimit)],
-    ['Salary-based eligibility', loanMoney_(e.salaryLimit)],
-    ['Retirement / service limit', loanMoney_(e.retirementLimit)],
-    ['Society maximum', loanMoney_(e.societyLoanLimit || 1000000)],
-    ['Gross eligibility', loanMoney_(e.grossEligibleAmount)],
-    ['Available additional amount', loanMoney_(e.eligibleAmount)],
-    ['Special-loan exception', e.specialLoanRequested ? (e.specialLoanStatus === 'APPROVED' ? 'Administrator approved · up to ' + loanMoney_(e.specialLoanApprovedAmount) : 'Requested · awaiting explicit administrator approval') : 'Not requested']
+    ['Request type (automatic)', e.loanRequestType || 'Society verification required']
   ];
-  if (q && q.requestedAmount) rows.push(
-    ['Requested amount', loanMoney_(q.requestedAmount)],
-    [q.specialLoanRequested && !q.specialLoanApproved ? 'Requested amount for administrator exception review' : 'Proposed sanction within eligibility', loanMoney_(q.suggestedSanction)],
-    ['Consolidated amount for EMI', loanMoney_(q.consolidatedAmount)],
-    ['New money available to member', loanMoney_(q.approvedNewMoney)],
-    ['First disbursement spell', loanMoney_(q.firstSpell)],
-    ['Maximum per spell', loanMoney_(q.perSpellCap || 500000)],
-    ['Remaining after first spell', loanMoney_(q.remainingAmount) + (q.remainingAmount ? ' · after 30 complete days' : '')],
-    ['Monthly EMI under existing rules', q.monthlyEmi ? loanMoney_(q.monthlyEmi) : 'Complete repayment details'],
-    ['Processing fee', loanMoney_(q.processingFee)]
-  );
-  return '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Loan eligibility and proposed repayment</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
+  if (outstanding > 0) rows.push(['Existing regular-loan outstanding', loanMoney_(outstanding)]);
+  if (e.latestLoanAvailedDate) rows.push(['Latest regular loan availed', loanDateLabel_(e.latestLoanAvailedDate)]);
+  if (e.specialLoanRequested) rows.push(['Special-loan exception', e.specialLoanStatus === 'APPROVED' ? 'Administrator approved · up to ' + loanMoney_(e.specialLoanApprovedAmount) : 'Requested · awaiting administrator approval']);
+  if (q && q.requestedAmount) {
+    rows.push(['Requested amount', loanMoney_(q.requestedAmount)]);
+    rows.push([q.specialLoanRequested && !q.specialLoanApproved ? 'Requested amount for administrator exception review' : 'Amount that can be sanctioned now', loanMoney_(q.suggestedSanction)]);
+    if (Math.abs((Number(q.consolidatedAmount) || 0) - (Number(q.suggestedSanction) || 0)) > 0.5) rows.push(['Consolidated amount for EMI', loanMoney_(q.consolidatedAmount)]);
+    if (Math.abs((Number(q.approvedNewMoney) || 0) - (Number(q.suggestedSanction) || 0)) > 0.5) rows.push(['New money available to member', loanMoney_(q.approvedNewMoney)]);
+    if (Number(q.remainingAmount) > 0) rows.push(['First disbursement spell', loanMoney_(q.firstSpell)], ['Remaining after first spell', loanMoney_(q.remainingAmount) + ' · after 30 complete days']);
+    rows.push(['Monthly EMI under existing rules', q.monthlyEmi ? loanMoney_(q.monthlyEmi) : 'Complete repayment details'], ['Processing fee', loanMoney_(q.processingFee)]);
+  }
+  return '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Your loan request</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
+}
+// When the request is above what can be sanctioned now, works out whether
+// more share capital alone would cover it, and how much. Mirrors the server
+// rules (shares × 5, or × months/12 within five years of retirement; the
+// lowest of the share, salary and ₹10 lakh limits, less any existing loan).
+function loanShareTopUp_(e, requested) {
+  const R = Number(requested) || 0;
+  if (!e || !(R > 0)) return null;
+  const total = Math.max(0, Number(e.existingRegularOutstanding) || 0);
+  const same = e.existingSameTypePrincipal == null ? total : Math.max(0, Number(e.existingSameTypePrincipal) || 0);
+  const rebond = e.loanRequestType === 'Rebond / Refinance';
+  const gross = Math.max(0, Math.min(1000000, Number(e.grossEligibleAmount) || 0));
+  const deduction = rebond ? Math.max(0, total - same) : total;
+  const limit = Math.max(0, gross - deduction);
+  if (R <= limit) return { within: true, limit: limit };
+  const needed = R + deduction;
+  const otherCap = Math.min(Number(e.salaryLimit) || 0, Number(e.societyLoanLimit) || 1000000, 1000000);
+  const months = e.monthsToRetirement == null || e.monthsToRetirement === '' ? null : Number(e.monthsToRetirement);
+  const multiplier = months == null || months >= 60 ? 5 : (months >= 6 ? months / 12 : 0);
+  if (!(multiplier > 0) || needed > otherCap) return { within: false, fixable: false, limit: limit };
+  const extraCredit = Math.max(0, Math.ceil(needed / multiplier) - (Number(e.shareCredit) || 0));
+  const shares = Math.ceil(extraCredit / 500) * 5; // shares are issued in groups of 5
+  if (!(shares > 0)) return { within: false, fixable: false, limit: limit };
+  return { within: false, fixable: true, limit: limit, shares: shares, shareValue: shares * 100, payable: shares * 105 };
 }
 function loanExistingDuesHtml_(loans) {
   const rows = (loans || []).filter(function (loan) { return String(loan.status || '').toLowerCase() === 'active'; });
@@ -50,13 +67,13 @@ function loanExistingDuesHtml_(loans) {
 function openLoanPaymentFromApplication(accountId, intent, action) {
   showPage('upload-payment', 'Upload a payment', { hint: 'LOAN' });
 }
-function loanWorkedExamplesHtml_() {
-  return '<details class="loan-worked-examples" open><summary>Worked examples — Fresh, Rebond and Additional</summary>' +
+function loanWorkedExamplesHtml_(hasLoan) {
+  return '<details class="loan-worked-examples"><summary>' + (hasLoan ? 'Worked examples — Rebond and Additional' : 'Worked example — Fresh loan') + '</summary>' +
     '<p>Illustrations of how the existing eligibility and loan rules apply. Actual eligibility is recalculated from Society records. The EMI uses the existing repayment rules shown in this application; these examples do not change the EMI formula.</p>' +
     '<div class="loan-example-grid">' +
-      '<article class="loan-example-card"><h4>A · Fresh loan</h4><p><strong>Profile:</strong> 2,000 shares (₹2,00,000 face value; share fee excluded), ₹40,000 basic salary, 6 years to retirement.</p><p><strong>Illustrative eligibility:</strong> ₹8,00,000. A ₹10,00,000 request is limited to ₹8,00,000 under ordinary eligibility.</p><p><strong>Disbursement:</strong> ₹5,00,000 first spell + ₹3,00,000 in the same application and loan account after 30 complete days.</p><p><strong>Processing fee:</strong> ₹800 on ₹8,00,000. EMI is based on the approved ₹8,00,000 under the existing repayment rules.</p></article>' +
-      '<article class="loan-example-card"><h4>B · Rebond after six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; current outstanding ₹4,52,000; 1,200 shares, ₹45,000 basic salary, 5 years to retirement. The application is after the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹6,00,000. The new rebond amount is a ₹6,00,000 total, including the ₹4,52,000 existing outstanding.</p><p><strong>New money:</strong> ₹1,48,000, subject to Society processing. EMI is based on the consolidated ₹6,00,000.</p><p><strong>Processing fee:</strong> ₹600 on the full ₹6,00,000 rebond amount.</p></article>' +
-      '<article class="loan-example-card"><h4>C · Additional loan within six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; outstanding ₹4,52,000; 1,800 shares, ₹45,000 basic salary, 10 years to retirement. The application is within the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹9,00,000. A requested additional ₹5,00,000 is limited to ₹4,48,000 after accounting for the existing outstanding.</p><p><strong>Consolidated amount for EMI:</strong> ₹9,00,000, including the existing ₹4,52,000. EMI follows the existing repayment rules.</p><p><strong>Processing fee:</strong> ₹500 on the requested additional amount of ₹5,00,000.</p></article>' +
+      (hasLoan ? '' : '<article class="loan-example-card"><h4>A · Fresh loan</h4><p><strong>Profile:</strong> 2,000 shares (₹2,00,000 face value; share fee excluded), ₹40,000 basic salary, 6 years to retirement.</p><p><strong>Illustrative eligibility:</strong> ₹8,00,000. A ₹10,00,000 request is limited to ₹8,00,000 under ordinary eligibility.</p><p><strong>Disbursement:</strong> ₹5,00,000 first spell + ₹3,00,000 in the same application and loan account after 30 complete days.</p><p><strong>Processing fee:</strong> ₹800 on ₹8,00,000. EMI is based on the approved ₹8,00,000 under the existing repayment rules.</p></article>') +
+      (hasLoan ? '<article class="loan-example-card"><h4>B · Rebond after six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; current outstanding ₹4,52,000; 1,200 shares, ₹45,000 basic salary, 5 years to retirement. The application is after the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹6,00,000. The new rebond amount is a ₹6,00,000 total, including the ₹4,52,000 existing outstanding.</p><p><strong>New money:</strong> ₹1,48,000, subject to Society processing. EMI is based on the consolidated ₹6,00,000.</p><p><strong>Processing fee:</strong> ₹600 on the full ₹6,00,000 rebond amount.</p></article>' +
+      '<article class="loan-example-card"><h4>C · Additional loan within six months</h4><p><strong>Profile:</strong> Previous loan ₹5,00,000; principal repaid ₹48,000; outstanding ₹4,52,000; 1,800 shares, ₹45,000 basic salary, 10 years to retirement. The application is within the six-month window.</p><p><strong>Illustrative gross eligibility:</strong> ₹9,00,000. A requested additional ₹5,00,000 is limited to ₹4,48,000 after accounting for the existing outstanding.</p><p><strong>Consolidated amount for EMI:</strong> ₹9,00,000, including the existing ₹4,52,000. EMI follows the existing repayment rules.</p><p><strong>Processing fee:</strong> ₹500 on the requested additional amount of ₹5,00,000.</p></article>' : '') +
     '</div><p class="record-check-note">All amounts are illustrative. The portal’s live calculation, verified salary slip, latest regular-loan date, outstanding balance, service, shares, repayment choice and administrator review determine the application outcome. Festival Advance follows its separate rules.</p></details>';
 }
 // Offers a relaxation only for a rule that currently blocks this member.
@@ -110,7 +127,8 @@ function applyLoanRelaxationChoices_(form, eligibility, quote) {
   finally { if (muted !== null) epfDraftMuted_ = muted; }
 }
 
-function initializeLoanApplication_(content) {
+function initializeLoanApplication_(content) { return epfLoanApplicationFormInit_(content); }
+function epfLoanApplicationFormInit_(content) {
   const form = content.querySelector('#portal-action-form');
   const panel = content.querySelector('#loan-eligibility-panel');
   if (!form || !panel) return;
@@ -166,12 +184,26 @@ function initializeLoanApplication_(content) {
     applyLoanRelaxationChoices_(form, eligibility, quote);
     const reviewNotes = festival() ? (eligibility.ineligibilityReasons || []) : (quote && quote.reviewReasons || []);
     const reviewHtml = reviewNotes.length ? '<div class="loan-machine-alert" role="status"><strong>FOR SOCIETY REVIEW</strong><ul>' + reviewNotes.map(function (item) { return '<li>' + escapeHtml(item) + '</li>'; }).join('') + '</ul></div>' : '';
-    const spellAlert = !festival() ? '<div class="loan-machine-alert" role="alert"><strong>REGULAR LOAN DISBURSEMENT LIMIT</strong><br>Maximum ₹5,00,000 per spell. If the approved new-money amount is higher, the remainder stays in the same application and loan account and may be disbursed only after 30 complete days. The cap becomes ₹8,00,000 only after an administrator approves a Special Loan exception. Festival Advance is separate.' + (quote && quote.remainingAmount > 0 ? '<br><strong>THIS PROPOSAL:</strong> First spell ' + escapeHtml(loanMoney_(quote.firstSpell)) + '; remaining ' + escapeHtml(loanMoney_(quote.remainingAmount)) + ' may be considered after 30 complete days.' : '') + '</div>' : '';
-    panel.innerHTML = loanEligibilityTable_(eligibility, festival() ? null : quote) + spellAlert + loanExistingDuesHtml_(loans) + (!festival() ? loanWorkedExamplesHtml_() : '') + '<p class="record-check-note">₹100 face value per share; the ₹5 share fee is excluded. Existing eligibility, interest, repayment and consent conditions apply. The figures are a proposal for Society review.</p>' + (quote && quote.specialLoanRequested && !quote.specialLoanApproved && !festival() ? '<div class="loan-machine-alert" role="alert">SPECIAL LOAN EXCEPTION REQUESTED: The amount above ordinary eligibility is not approved yet. An administrator must record a separate approval and reason before sanction.</div>' : (quote && quote.reducedToEligibility && !festival() ? '<div class="loan-machine-alert" role="alert">ELIGIBILITY LIMIT: The proposed sanction is limited to current eligibility. A Special Loan request with justification is required for an exception.</div>' : '')) + reviewHtml;
+    const topUp = festival() ? null : loanShareTopUp_(eligibility, value('loanAmount'));
+    const special = field('specialLoanRequest'), specialHolder = special.closest('label');
+    const specialAllowed = !festival() && !!(topUp && !topUp.within && !topUp.fixable);
+    if (specialHolder) {
+      specialHolder.hidden = !specialAllowed;
+      const textNode = Array.prototype.find.call(specialHolder.querySelectorAll('span'), function (n) { return /Special Loan/.test(n.textContent); });
+      if (textNode) textNode.textContent = 'Request a Special Loan exception for the amount above your current limit. This is only a request; administrator approval is required.';
+    }
+    special.disabled = !specialAllowed; special.dataset.allowed = specialAllowed ? 'true' : 'false';
+    const topUpHtml = !topUp || topUp.within ? '' : (topUp.fixable
+      ? '<div class="loan-machine-alert" role="status"><strong>MORE SHARE CAPITAL NEEDED FOR THIS AMOUNT</strong><br>Your current share balance allows ' + escapeHtml(loanMoney_(topUp.limit)) + ' now. To be sanctioned ' + escapeHtml(loanMoney_(value('loanAmount'))) + ', add at least <strong>' + topUp.shares.toLocaleString('en-IN') + ' shares</strong> (' + escapeHtml(loanMoney_(topUp.shareValue)) + ' share capital; ' + escapeHtml(loanMoney_(topUp.payable)) + ' payable including the ₹5 fee per share). You may submit this request now; sanction above ' + escapeHtml(loanMoney_(topUp.limit)) + ' waits until the shares are paid and shown in your verified share balance. The EMI is recalculated then. Other eligibility conditions still apply.</div>'
+      : '<div class="loan-machine-alert" role="status"><strong>ABOVE YOUR CURRENT LIMIT</strong><br>Up to ' + escapeHtml(loanMoney_(topUp.limit)) + ' can be sanctioned now. Additional shares alone do not cover the rest. You may request a Special Loan exception below with your reason; it needs administrator approval.</div>');
+    const spellAlert = !festival() && quote && Number(quote.remainingAmount) > 0 ? '<div class="loan-machine-alert" role="alert"><strong>REGULAR LOAN DISBURSEMENT LIMIT</strong><br>Maximum ₹5,00,000 per spell. If the approved new-money amount is higher, the remainder stays in the same application and loan account and may be disbursed only after 30 complete days. The cap becomes ₹8,00,000 only after an administrator approves a Special Loan exception. Festival Advance is separate.' + (quote && quote.remainingAmount > 0 ? '<br><strong>THIS PROPOSAL:</strong> First spell ' + escapeHtml(loanMoney_(quote.firstSpell)) + '; remaining ' + escapeHtml(loanMoney_(quote.remainingAmount)) + ' may be considered after 30 complete days.' : '') + '</div>' : '';
+    const hasLoan = (Number(eligibility.existingRegularOutstanding) || 0) > 0 || (eligibility.loanRequestType && eligibility.loanRequestType !== 'Fresh loan');
+    panel.innerHTML = loanEligibilityTable_(eligibility, festival() ? null : quote) + topUpHtml + spellAlert + loanExistingDuesHtml_(loans) + (!festival() ? loanWorkedExamplesHtml_(hasLoan) : '') + '<p class="record-check-note">₹100 face value per share; the ₹5 share fee is excluded. Existing eligibility, interest, repayment and consent conditions apply. The figures are a proposal for Society review.</p>' + (quote && quote.specialLoanRequested && !quote.specialLoanApproved && !festival() ? '<div class="loan-machine-alert" role="alert">SPECIAL LOAN EXCEPTION REQUESTED: The amount above ordinary eligibility is not approved yet. An administrator must record a separate approval and reason before sanction.</div>' : '') + reviewHtml;
+    if (!specialAllowed && special.checked) { special.checked = false; updateProduct(); return; }
     const label = document.getElementById('loanRequestTypeLabel');
     if (label) label.textContent = festival() ? 'Festival Advance — existing separate rules apply' : eligibility.loanRequestType + ' · ' + (eligibility.loanRequestReason || '');
     const emi = document.getElementById('emiPreview');
-    if (emi) emi.textContent = festival() ? 'Existing Festival Advance terms: one-time repayment ₹24,000 between day 45 and day 48.' : (quote && quote.monthlyEmi ? loanMoney_(quote.monthlyEmi) + ' per month on ' + loanMoney_(quote.consolidatedAmount) + ' under the existing repayment rules. The existing balance is counted once.' : 'Select the amount and repayment preference to calculate the consolidated EMI.');
+    if (emi) emi.textContent = festival() ? 'Existing Festival Advance terms: one-time repayment ₹24,000 between day 45 and day 48.' : (topUp && topUp.fixable && quote && quote.monthlyEmi ? loanMoney_(quote.monthlyEmi) + ' per month on the ' + loanMoney_(quote.consolidatedAmount) + ' that can be sanctioned now. It is recalculated once the additional shares are recorded.' : quote && quote.monthlyEmi ? loanMoney_(quote.monthlyEmi) + ' per month on ' + loanMoney_(quote.consolidatedAmount) + ' under the existing repayment rules. The existing balance is counted once.' : 'Select the amount and repayment preference to calculate the consolidated EMI.');
     updateMissing();
   }
   function refresh() {
@@ -196,13 +228,17 @@ function initializeLoanApplication_(content) {
     const f = festival(), amount = field('loanAmount');
     const specialToggle = field('specialLoanRequest'), specialJustification = field('specialLoanJustification');
     if (f) specialToggle.checked = false;
-    specialToggle.disabled = f;
-    if (specialToggle.closest('label')) specialToggle.closest('label').hidden = f;
+    // Shown only when the request is above the current limit and more shares
+    // alone cannot cover it (decided in draw()).
+    const specialOpen = !f && specialToggle.dataset.allowed === 'true';
+    if (!specialOpen && specialToggle.dataset.allowed !== undefined) specialToggle.checked = false; // keep a restored draft until eligibility is known
+    specialToggle.disabled = !specialOpen;
+    if (specialToggle.closest('label')) specialToggle.closest('label').hidden = !specialOpen;
     specialJustification.disabled = f || !specialToggle.checked;
     if (specialJustification.closest('label')) specialJustification.closest('label').hidden = f || !specialToggle.checked;
     amount.min = f ? '23456' : '1000'; amount.max = f ? '23456' : (field('specialLoanRequest').checked ? '1500000' : '1000000'); amount.step = f ? '1' : '1000'; amount.readOnly = f;
     const rule = document.getElementById('loanProductNotice');
-    if (rule) rule.textContent = f ? 'Festival Advance follows its existing separate rules.' : (field('specialLoanRequest').checked ? 'Special Loan request: up to ₹15,00,000 consolidated exposure, with a member justification. Administrator approval is mandatory. If approved, disbursement may be up to ₹8,00,000 per spell; any second spell remains subject to 30 complete days.' : 'Enter an amount in ₹1,000 increments, subject to verified eligibility and a maximum sanctioned amount of ₹10,00,000. Regular-loan disbursement is limited to ₹5,00,000 per spell; any permitted balance may be considered in the same loan account after 30 complete days. Festival Advance is separate.');
+    if (rule) rule.textContent = f ? 'Festival Advance follows its existing separate rules.' : (field('specialLoanRequest').checked ? 'Special Loan request: up to ₹15,00,000 consolidated exposure, with a member justification. Administrator approval is mandatory. If approved, disbursement may be up to ₹8,00,000 per spell; any second spell remains subject to 30 complete days.' : 'Enter the amount you need in ₹1,000 steps. The Society checks it against your verified Society records. Regular-loan disbursement is limited to ₹5,00,000 per spell; any permitted balance may be considered in the same loan account after 30 complete days. Festival Advance is separate.');
     const requestRule = document.getElementById('loanRequestRule');
     if (requestRule && field('specialLoanRequest').checked) requestRule.textContent = 'Fresh, Additional, or Rebond is determined automatically. The Special Loan route is a request for an exception to financial eligibility rules; it is not approval. The administrator must separately record approval and reasons. Festival Advance remains separate.';
     else if (requestRule) requestRule.textContent = 'Fresh loan: the amount entered is the new loan requirement. Rebond / Refinance: the requested amount is the new total and includes the existing regular-loan outstanding. Additional loan: the amount entered is new money. The existing same-type principal is carried into the new account for the revised EMI schedule. Additional treatment is available only when the latest relevant loan was availed within the previous six months. A request type never overrides verified eligibility, Society limits, or approval requirements.';
@@ -239,9 +275,20 @@ function initializeLoanApplication_(content) {
   });
   applyLoanRelaxationChoices_(form, null);
   updateProduct(); submit.disabled = true;
+  // Reloads member, nominee, share and loan details from the Society records.
+  // Entries already typed in the form (and the saved draft) are kept.
+  const reloadButton = document.createElement('button'); reloadButton.type = 'button';
+  reloadButton.className = 'secondary-action-button'; reloadButton.textContent = 'Refresh latest Society data';
+  const reloadNote = document.createElement('p'); reloadNote.className = 'record-check-note'; reloadNote.setAttribute('role', 'status'); reloadNote.hidden = true;
+  panel.before(reloadButton, reloadNote);
+  reloadButton.addEventListener('click', function () { loadSocietyData(true); });
+  function loadSocietyData(isReload) {
+  reloadButton.disabled = true;
+  if (isReload) { reloadNote.hidden = false; reloadNote.textContent = 'Loading the latest Society records… your entries are kept.'; }
   google.script.run.withSuccessHandler(function (r) {
     if (!document.contains(form)) return;
-    loaded = true; submit.disabled = false;
+    loaded = true; submit.disabled = false; reloadButton.disabled = false;
+    if (isReload) reloadNote.textContent = r && r.success ? 'Society records refreshed. Your entries were kept.' : '';
     if (!r || !r.success) { panel.textContent = r && r.message || 'Society records could not be loaded.'; updateMissing(); return; }
     eligibility = r.eligibility; loans = Array.isArray(r.loans) ? r.loans : [];
     if (!salaryEdited) {
@@ -257,7 +304,10 @@ function initializeLoanApplication_(content) {
     const names = {nomineeName:'Nominee Name', nomineeDob:'Date of Birth', nomineeRelationship:'Relationship', nomineeMobile:'Mobile Number', nomineeEmail:'Email ID', nomineeAddress:'Address'};
     Object.keys(names).forEach(function (name) { const node = field(name); if (node) node.value = name === 'nomineeDob' ? memberDateInputValue(n[names[name]]) : n[names[name]] || ''; setSavedMemberValue(name, n[names[name]], false); });
     draw(); refresh();
-  }).withFailureHandler(function (error) { loaded = true; submit.disabled = false; panel.textContent = error.message || 'Society records could not be loaded.'; updateMissing(); }).getLoanApplicationForm(memberSessionToken);
+    if (isReload && value('suretyMemberId')) field('suretyMemberId').dispatchEvent(new Event('change'));
+  }).withFailureHandler(function (error) { loaded = true; submit.disabled = false; reloadButton.disabled = false; if (isReload) { reloadNote.textContent = error.message || 'Society records could not be loaded. Try again.'; return; } panel.textContent = error.message || 'Society records could not be loaded.'; updateMissing(); }).getLoanApplicationForm(memberSessionToken);
+  }
+  loadSocietyData(false);
 }
 </script>
 <style>

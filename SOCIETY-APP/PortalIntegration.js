@@ -2229,12 +2229,21 @@ function epfAdminAllowed_(record) {
   return (role.indexOf('admin') >= 0 || role === 'creator') && login === 'active' && (!session || session === 'active') && access.indexOf('admin') >= 0;
 }
 
+// A mobile number is matched on its last 10 digits, so +91, 0 or spaces in
+// front of it (or a number stored as a sheet number) do not stop the sign-in.
+function epfAdminMobileKey_(value) {
+  let digits = String(value == null ? '' : value).replace(/\.0+$/, '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : '';
+}
+
 function epfFindAdmin_(identifier) {
   const needle = epfNormalize_(identifier);
+  const mobile = /@/.test(String(identifier || '')) ? '' : epfAdminMobileKey_(identifier);
   const table = epfAdminRows_();
   const record = table.records.find(function (row) {
-    const emailMatches = epfNormalize_(epfReadCell_(row, 'Email ID')) === needle;
-    const mobileMatches = epfNormalize_(epfReadCell_(row, 'Mobile Number')) === needle;
+    const emailMatches = !!needle && epfNormalize_(epfReadCell_(row, 'Email ID')) === needle;
+    const mobileMatches = (!!needle && epfNormalize_(epfReadCell_(row, 'Mobile Number')) === needle) ||
+      (!!mobile && epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number')) === mobile);
     return (emailMatches || mobileMatches) && epfAdminAllowed_(row);
   });
   return record ? { table: table, record: record } : null;
@@ -2447,7 +2456,7 @@ function epfAdminPasswordRecord_(userId) {
 
 function getAdminPasswordChallenge(identifier) {
   const match = epfFindAdmin_(identifier);
-  if (!match) return { success: false, message: 'Administrator password sign-in is unavailable. Use administrator Email OTP or contact the Society.' };
+  if (!match) return { success: false, message: 'This email or mobile number is not an active administrator in Users & Access. Go back, check the email or 10-digit mobile number you entered, or use administrator Email OTP.' };
   const userId = epfAdminPasswordUserId_(match);
   const cache = CacheService.getScriptCache();
   if (Number(cache.get(epfAdminPasswordFailureKey_(userId)) || 0) >= 8) {

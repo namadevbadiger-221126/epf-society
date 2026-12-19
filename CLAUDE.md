@@ -315,6 +315,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).
+- 19-12-2026: admin sign-in lookup (`epfFindAdmin_`) also matches a mobile
+  number on its last 10 digits (+91, leading 0, spaces); the "password
+  sign-in is unavailable" message now says the email/mobile is not an active
+  administrator in Users & Access (that is what it always meant).
 - Portal work still to do: show closed members' accounts in the admin view
   only (CLM account numbers are now accepted).
 

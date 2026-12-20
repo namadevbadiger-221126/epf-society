@@ -90,12 +90,34 @@
   html body :is(#epfHelp,.eh-inline) .eh-open{background:var(--sx-dark)!important}
   /* Keep the Help button clear of the Society's bottom menu bar on phones */
   html body #epfHelpBtn.epf-help-btn{bottom:104px}html.gw-login body #epfHelpBtn.epf-help-btn{bottom:14px}html.gw-login body #epfHelp.epf-help{bottom:66px}html.gw-login #login-screen{padding-bottom:76px!important}html body #epfHelp.epf-help{bottom:156px}#sxBusy{bottom:160px}
-  /* Login check box (mobile not found / no email / waiting), in the Society login card's colours */
-  .sx-login-check{margin:10px 0 4px;padding:12px 14px;border:1px solid #d7b96e;border-radius:14px;background:#fffaf0;color:#303741;font:500 15px/1.45 "DM Sans",Arial,sans-serif;text-align:left}
-  .sx-login-check b{color:#3d3b43}
-  .sx-login-check input{width:100%;box-sizing:border-box;min-height:44px;margin:8px 0;padding:8px 12px;border:1.5px solid #d7b96e;border-radius:12px;font:500 16px "DM Sans",Arial,sans-serif}
-  .sx-login-check button{min-height:42px;padding:8px 16px;border:1px solid #8e4e32;border-radius:12px;background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);color:#302c2a;font:800 15px "DM Sans",Arial,sans-serif;cursor:pointer}
-  .sx-login-check .sx-err{color:#9b1c2c;font-weight:700}
+  /* Login in steps (20-12-2026): only the parts of the Society login card that belong to the step show */
+  .auth-card[data-sx-step] :is(#memberAuthMethodChoice,#otpDeliveryChoice){display:none!important}
+  .auth-card[data-sx-step]:not([data-sx-step="id"]) label.input-shell[for="loginId"]{display:none!important}
+  .auth-card[data-sx-step]:not([data-sx-step="code"]):not([data-sx-step="pass"]) :is(#loginButton,#otpField,#passwordField,#changeOtpMethodButton,#passwordSetupButton,#passwordSetupPanel){display:none!important}
+  .auth-card[data-sx-step="who"] #loginMessage{display:none}
+  .auth-card[data-sx-step]:not([data-sx-step="newform"]) #new-member-access{display:none!important}
+  .auth-card[data-sx-step]:not([data-sx-step="who"]) :is(.intake-entry,#new-member-access-toggle){display:none!important}
+  .auth-card[data-sx-step="newform"] #new-member-access-toggle{display:none!important}
+  .auth-card[data-sx-step="who"] .login-nameplate-wrap{pointer-events:none}
+  .sx-step{margin:6px 0 12px;color:#303741;font:500 15.5px/1.5 "DM Sans",Arial,sans-serif;text-align:center}
+  .sx-step h3{margin:6px 0 4px;color:#744d59;font:700 30px/1.15 Caveat,cursive}
+  .sx-step p{margin:4px 0 10px}
+  .sx-step .sx-kn{margin-top:-2px;color:#7a5a3a;font-size:14px}
+  .sx-dots{display:flex;justify-content:center;gap:8px;margin:0 0 6px!important}
+  .sx-dots i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid #d7b96e;background:#fff;color:#8a6a3a;font:700 12px "DM Sans",Arial,sans-serif;font-style:normal}
+  .sx-dots i.done{background:#f3e3b8}
+  .sx-dots i.on{background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);color:#302c2a;border-color:#8e4e32}
+  .sx-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:60px;margin:10px 0;padding:10px 16px;border:1px solid #c9a24f;border-radius:18px;background:linear-gradient(180deg,#fffaf0 0%,#f6e7c3 100%);box-shadow:inset 0 1px 0 #fff,0 3px 0 #c9a24f,0 8px 16px rgba(56,37,28,.14);color:#303741;font:800 18px "DM Sans",Arial,sans-serif;cursor:pointer}
+  .sx-choice small{font:600 13px "Baloo Tamma 2","DM Sans",Arial,sans-serif;color:#7a5a3a}
+  .sx-choice:hover,.sx-choice:focus-visible{border-color:#b96632;outline:3px solid #d4ad59;outline-offset:2px}
+  .sx-go,.sx-step-tail .sx-go{display:block;width:100%;min-height:54px;margin:12px 0 6px;border:1px solid #8e4e32;border-radius:18px;background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);box-shadow:inset 1px 1px 0 #fff7d8,0 3px 0 #8e4e32,0 7px 13px #38251c30;color:#302c2a;font:800 17px "DM Sans",Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+  .sx-go[disabled]{opacity:.75;cursor:progress}
+  .sx-back{display:block;width:100%;min-height:44px;margin:8px 0;border:1.5px solid #d7b96e;border-radius:14px;background:#fff;color:#3d3b43;font:700 15px "DM Sans",Arial,sans-serif;cursor:pointer}
+  .sx-input{width:100%;box-sizing:border-box;min-height:50px;margin:6px 0;padding:10px 14px;border:1.5px solid #d7b96e;border-radius:14px;background:#fff;color:#303741;font:500 17px "DM Sans",Arial,sans-serif}
+  .sx-input:focus{outline:3px solid #d4ad59;border-color:#b96632}
+  .sx-err{color:#9b1c2c;font-weight:700}
+  .sx-todo{margin:8px 0 12px;padding-left:22px;text-align:left}
+  .sx-todo li{margin:6px 0}.sx-todo li.ok{color:#2f6b3a;font-weight:700}
   html:has(#login-screen.is-active) #sxSearch{display:none}
   #siteHeader .sx-search{width:min(560px,calc(100% - 28px));margin:10px auto 4px}
   #siteHeader .sx-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -237,69 +259,184 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
 })();
 
-/* ---- Login check before a code is sent (from this portal's login, in the Society login page) ----
-   The member's mobile number is first checked against the Members list:
-   found with an email → the code is sent as before; no email → the member can
-   send an email address for the Society to approve; not found / waiting /
-   contact office → a clear message. Nothing here signs anyone in. */
+/* ---- Login in steps, in the Society login card (owner, 20-12-2026) ----
+   The same steps as the personal portal's login, inside the Society app's own
+   login card, colours and buttons:
+     1. Who is logging in?  Member / Society office (Administrator)
+     2. Mobile number (members) or registered email / mobile (office) → Continue
+        members: the number is checked first (epfGatewayCheckMobile):
+        found → step 3; no email → send an email for the Society to approve;
+        not in the list → "Are you an accepted new member?"; waiting → message
+     3. How do you want to log in?  Email OTP / SMS OTP / Password
+     4. Enter the code or the password → the Society's own sign-in.
+   Every step has a Back button. Nothing here signs anyone in: the Society's
+   own sendLoginOTP / handleLoginClick do that as before. */
 (function () {
-  if (typeof window.sendLoginOTP !== 'function') return;
-  var baseSend = window.sendLoginOTP, checked = '';
+  var card = document.querySelector('#login-screen .auth-card');
+  if (!card || typeof window.handleLoginClick !== 'function') return;
+  var panel = document.createElement('div');
+  panel.id = 'sxStep'; panel.className = 'sx-step'; panel.setAttribute('aria-live', 'polite');
+  var plate = card.querySelector('.login-nameplate-wrap');
+  (plate ? plate.parentNode : card).insertBefore(panel, plate ? plate.nextSibling : card.firstChild);
+  var step = '', num = '', admission = null;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function box(html) {
-    var old = document.getElementById('sxLoginCheck'); if (old) old.remove();
-    if (!html) return null;
-    var anchor = document.getElementById('loginMessage') || document.getElementById('loginButton');
-    if (!anchor) return null;
-    var b = document.createElement('div');
-    b.id = 'sxLoginCheck'; b.className = 'sx-login-check'; b.setAttribute('role', 'status');
-    b.innerHTML = html;
-    anchor.parentNode.insertBefore(b, anchor.nextSibling);
-    b.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return b;
-  }
+  function role() { return typeof currentPortal === 'undefined' ? 'MEMBER' : currentPortal; }
+  function roleName() { return role() === 'ADMIN' ? 'Administrator' : role() === 'RECOVERY' ? 'Recovery Officer' : 'Member'; }
+  function smsOn() { return typeof memberSmsOtpAvailable !== 'undefined' && memberSmsOtpAvailable; }
   function tenDigits(v) {
     var d = String(v || '').replace(/[\s()+-]/g, '');
     if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); else if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
     return /^\d{10}$/.test(d) ? d : '';
   }
-  window.sendLoginOTP = function () {
-    var self = this, args = arguments;
-    if (typeof currentPortal === 'undefined' || currentPortal !== 'MEMBER' || !window.google || !google.script || !google.script.run) return baseSend.apply(self, args);
-    var num = tenDigits((document.getElementById('loginId') || {}).value);
-    if (!num || checked === num) return baseSend.apply(self, args);
-    box('');
-    if (typeof setLoginBusy === 'function') setLoginBusy(true);
-    google.script.run.withSuccessHandler(function (reply) {
-      if (typeof setLoginBusy === 'function') setLoginBusy(false);
-      var status = reply && reply.status;
-      if (status === 'ready' || status === 'invalid' || !status) { checked = num; return baseSend.apply(self, args); }
-      if (status === 'noemail') {
-        var b = box('<b>No email is registered for ' + esc(num) + '.</b><br>Your login codes come by email. Enter your email address; the Society checks it is yours and then opens login.' +
-          '<input type="email" id="sxLoginEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address"><button type="button" id="sxLoginEmailSend">Send to the Society</button><p class="sx-err" id="sxLoginEmailErr" hidden></p>');
-        if (!b) return;
-        b.querySelector('#sxLoginEmailSend').onclick = function () {
-          var email = b.querySelector('#sxLoginEmail').value.trim(), err = b.querySelector('#sxLoginEmailErr');
-          if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Enter a full email address, like name@example.com.'; err.hidden = false; return; }
-          this.disabled = true; this.textContent = 'Sending… please wait';
-          var btn = this;
-          google.script.run.withSuccessHandler(function () {
-            box('<b>Your email is with the Society.</b><br>For your safety the Society checks that this email is yours before login opens. You will be told when it is ready.');
-          }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = 'Send to the Society'; err.textContent = e && e.message || 'Could not send. Please try again.'; err.hidden = false; })
-            .intakeSubmitEmailRequest(num, email);
-        };
-        return;
-      }
-      if (status === 'unknown') {
-        box('<b>' + esc(num) + ' is not in the members list.</b><br>Check the number. If the Society has accepted your new membership application, use <b>Accepted new member?</b> below. To join, ask a present member to refer you.');
-        return;
-      }
-      box('<b>' + (status === 'waiting' ? 'Already with the Society' : 'Please contact the Society') + '</b><br>' + esc(reply.message || 'Please contact the Society office.'));
-    }).withFailureHandler(function () {
-      if (typeof setLoginBusy === 'function') setLoginBusy(false);
-      checked = num; baseSend.apply(self, args);
-    }).epfGatewayCheckMobile(num);
+  function btn(act, text, cls) { return '<button type="button" class="' + (cls || 'sx-go') + '" data-sx="' + act + '">' + text + '</button>'; }
+  function choice(act, text, kn) { return '<button type="button" class="sx-choice" data-sx="' + act + '"><span>' + text + '</span>' + (kn ? '<small lang="kn">' + kn + '</small>' : '') + '</button>'; }
+  function dots(n) {
+    return '<p class="sx-dots" aria-label="Step ' + n + ' of 4">' + [1, 2, 3, 4].map(function (i) { return '<i class="' + (i < n ? 'done' : i === n ? 'on' : '') + '">' + i + '</i>'; }).join('') + '</p>';
+  }
+  function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>'; }
+  var VIEW = {
+    who: function () {
+      return dots(1) + '<h3>Who is logging in?</h3><p lang="kn" class="sx-kn">ಯಾರು ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
+        choice('member', 'Member', 'ಸದಸ್ಯರು') + choice('admin', 'Society office (Administrator)', 'ಆಡಳಿತಗಾರರು');
+    },
+    id: function () {
+      return dots(2) + (role() === 'MEMBER'
+        ? '<h3>Enter your mobile number</h3><p>Use the number you gave to the Society.</p>'
+        : '<h3>' + roleName() + ' login</h3><p>Use the email or mobile number registered for this office.</p>');
+    },
+    idEnd: function () { return btn('continue', 'Continue') + (role() === 'RECOVERY' ? '' : btn('who', 'Back', 'sx-back')); },
+    method: function () {
+      return dots(3) + '<h3>How do you want to log in?</h3><p>' + who() + '</p>' +
+        choice('email', 'Email OTP', 'ಇಮೇಲ್ ಒಟಿಪಿ') + (smsOn() ? choice('sms', 'SMS OTP', 'ಎಸ್‌ಎಂಎಸ್ ಒಟಿಪಿ') : '') + choice('pass', 'Password', 'ಪಾಸ್‌ವರ್ಡ್') +
+        btn('id', 'Change ' + (role() === 'MEMBER' ? 'mobile number' : 'email or mobile'), 'sx-back');
+    },
+    code: function () { return dots(4) + '<h3>Enter your code</h3><p>' + who() + '</p>'; },
+    codeEnd: function () { return (role() === 'RECOVERY' ? '' : btn('method', 'Choose another way to log in', 'sx-back')) + btn('id', 'Change ' + (role() === 'MEMBER' ? 'mobile number' : 'email or mobile'), 'sx-back'); },
+    pass: function () { return dots(4) + '<h3>Enter your password</h3><p>' + who() + '</p>'; },
+    passEnd: function () { return VIEW.codeEnd(); },
+    noemail: function () {
+      return '<h3>Add your email address</h3><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' +
+        '<input type="email" class="sx-input" id="sxEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address"><p class="sx-err" id="sxErr" hidden></p>' +
+        btn('sendemail', 'Send to the Society') + btn('id', 'Change mobile number', 'sx-back');
+    },
+    emailsent: function () {
+      return '<h3>Your email is with the Society</h3><p>For your safety, the Society checks that this email is yours before login opens.</p>' +
+        '<ol class="sx-todo"><li class="ok">Email address sent ✓</li><li>Society checks it – you will get an email when it is approved</li><li>Set up your login – email OTP, and a password if you like</li></ol>' + btn('who', 'Back to the first step');
+    },
+    newask: function () {
+      return '<h3>Are you an accepted new member?</h3><p><b>' + esc(num) + '</b> is not in the members list yet. If the Society has accepted your application, you can continue here.</p>' +
+        choice('newstart', 'Yes, I am accepted', 'ಹೌದು') + choice('unknown', 'No', 'ಇಲ್ಲ') + btn('id', 'Change mobile number', 'sx-back');
+    },
+    newcode: function () {
+      return '<h3>Enter your code</h3><p>If <b>' + esc(num) + '</b> is on an accepted application, a 6-digit code has been sent to the email address on it. The code works for 15 minutes.</p>' +
+        '<input type="text" class="sx-input" id="sxCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code" aria-label="6-digit code"><p class="sx-err" id="sxErr" hidden></p>' +
+        btn('newverify', 'Continue') + btn('newstart', 'Send a new code', 'sx-back') + btn('newid', 'Use my Application ID instead', 'sx-back') + btn('id', 'Change mobile number', 'sx-back');
+    },
+    welcome: function () {
+      var a = (admission && admission.application) || {};
+      return '<h3>Welcome to your new Society family, ' + esc(a['Applicant Name'] || 'new member') + '</h3>' +
+        (admission && admission.referredBy ? '<p>Your membership was referred by <b>' + esc(admission.referredBy) + '</b>.</p>' : '') +
+        '<p>Your admission payment, nominee details and your details are on the next page. We are glad to grow together with you.</p>' + btn('newform', 'Open my details') + btn('who', 'Do it later', 'sx-back');
+    },
+    newform: function () { return '<h3>New member details</h3>'; },
+    newformEnd: function () { return btn('who', 'Back to the first step', 'sx-back'); },
+    unknown: function () {
+      return '<h3>We could not find this number</h3><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number (Register my email and nominee, below). To join, ask a present member to refer you.</p>' +
+        btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back');
+    },
+    notice: function () { return '<h3>' + esc(VIEW.title) + '</h3><p>' + esc(VIEW.text) + '</p>' + btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back'); }
   };
+  var tail = document.createElement('div'); tail.className = 'sx-step-tail';
+  var msg = document.getElementById('loginMessage');
+  function show(name) {
+    step = name;
+    card.setAttribute('data-sx-step', name);
+    panel.innerHTML = VIEW[name]();
+    tail.innerHTML = VIEW[name + 'End'] ? VIEW[name + 'End']() : '';
+    var after = name === 'newform' ? document.getElementById('new-member-access') : (document.getElementById('passwordSetupPanel') || msg);
+    if (tail.innerHTML && after) after.parentNode.insertBefore(tail, after.nextSibling); else if (tail.parentNode) tail.remove();
+    var focus = name === 'id' ? document.getElementById('loginId') : name === 'pass' ? document.getElementById('loginPassword') : panel.querySelector('input, .sx-choice, .sx-go');
+    if (focus && document.getElementById('login-screen').classList.contains('is-active')) try { focus.focus({ preventScroll: true }); } catch (e) {}
+    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  window.epfSocietyLoginStep_ = show;
+  function err(text) { var e = panel.querySelector('#sxErr'); if (e) { e.textContent = text; e.hidden = !text; } else if (typeof setLoginMessage === 'function') setLoginMessage(text, true); }
+  function server(name, args, done, label) {
+    if (!window.google || !google.script || !google.script.run) { err('Open this page from the Society web app to log in.'); return; }
+    var at = step, busy = panel.querySelector('.sx-go');
+    if (busy) { busy.disabled = true; busy.setAttribute('data-was', busy.textContent); busy.textContent = label || 'Checking… please wait'; }
+    var run = google.script.run.withSuccessHandler(function (reply) { if (step === at) done(reply); })
+      .withFailureHandler(function (e) { if (step !== at) return; if (busy) { busy.disabled = false; busy.textContent = busy.getAttribute('data-was'); } err(e && e.message || 'The Society server did not answer. Please try again.'); });
+    run[name].apply(run, args);
+  }
+  var DO = {
+    who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
+    member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },
+    admin: function () { document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
+    id: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); show('id'); },
+    method: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); setMemberAuthMethod('OTP'); show('method'); },
+    'continue': function () {
+      var value = document.getElementById('loginId').value.trim();
+      if (role() === 'RECOVERY') { if (!value) return setLoginMessage('Please enter your registered email or mobile number.', true); show('code'); return sendLoginOTP(); }
+      if (role() !== 'MEMBER') { if (!value) return setLoginMessage('Please enter your registered email or mobile number.', true); setLoginMessage(''); return show('method'); }
+      num = tenDigits(value);
+      if (!num) { setLoginMessage('Enter your 10-digit mobile number.', true); document.getElementById('loginId').focus(); return; }
+      setLoginMessage('');
+      server('epfGatewayCheckMobile', [num], function (reply) {
+        var status = reply && reply.status;
+        if (status === 'ready' || !status) show('method');
+        else if (status === 'invalid') { show('id'); setLoginMessage(reply.message || 'Enter your 10-digit mobile number.', true); }
+        else if (status === 'noemail') show('noemail');
+        else if (status === 'unknown') show('newask');
+        else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; show('notice'); }
+      });
+    },
+    email: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('EMAIL'); show('code'); sendLoginOTP(); },
+    sms: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('SMS'); show('code'); sendLoginOTP(); },
+    pass: function () { setMemberAuthMethod('PASSWORD'); show('pass'); },
+    sendemail: function () {
+      var email = (panel.querySelector('#sxEmail') || {}).value || '';
+      email = email.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a full email address, like name@example.com.');
+      server('intakeSubmitEmailRequest', [num, email], function () { show('emailsent'); }, 'Sending… please wait');
+    },
+    unknown: function () { show('unknown'); },
+    newstart: function () { server('epfGatewayStartNewMember', [num], function () { show('newcode'); }, 'Sending a code… please wait'); },
+    newverify: function () {
+      var code = ((panel.querySelector('#sxCode') || {}).value || '').trim();
+      if (!/^\d{6}$/.test(code)) return err('Enter the 6-digit code from your email.');
+      server('epfGatewayVerifyNewMember', [num, code], function (reply) {
+        if (!reply || !reply.success) return err(reply && reply.message || 'The code is incorrect or has expired.');
+        newMemberAccessToken = reply.token; admission = reply; show('welcome');
+      });
+    },
+    newform: function () { var box = document.getElementById('new-member-access'); box.hidden = false; renderNewMemberAdmissionForm((admission && admission.application) || {}); show('newform'); },
+    newid: function () { newMemberAccessToken = ''; showNewMemberAccess(); show('newform'); }
+  };
+  card.addEventListener('click', function (event) {
+    var t = event.target.closest('[data-sx]');
+    if (t && DO[t.getAttribute('data-sx')]) { event.preventDefault(); DO[t.getAttribute('data-sx')](); }
+  });
+  card.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter') return;
+    var id = event.target && event.target.id;
+    if (id === 'loginId' && step === 'id') { event.preventDefault(); DO['continue'](); }
+    else if (id === 'sxEmail') { event.preventDefault(); DO.sendemail(); }
+    else if (id === 'sxCode') { event.preventDefault(); DO.newverify(); }
+  });
+  /* The nameplate still turns between Member and Administrator: go to the matching step 2. */
+  var plateBtn = document.getElementById('loginNameplate');
+  if (plateBtn) plateBtn.addEventListener('click', function () { document.getElementById('loginId').value = ''; num = ''; show('id'); });
+  /* Old links: ?newMember=1 opens the Application ID form; ?recovery=1 opens the Recovery Officer step. */
+  var baseShowNew = window.showNewMemberAccess;
+  if (typeof baseShowNew === 'function') window.showNewMemberAccess = function () { var r = baseShowNew.apply(this, arguments); if (step !== 'newform') show('newform'); return r; };
+  var baseSwitch = window.switchLoginTab;
+  if (typeof baseSwitch === 'function') window.switchLoginTab = function (r) { var out = baseSwitch.apply(this, arguments); if (r === 'RECOVERY') show('id'); return out; };
+  /* Back on the login page (log out): start again at step 1. */
+  var screen = document.getElementById('login-screen');
+  new MutationObserver(function () { if (screen.classList.contains('is-active') && step !== 'who' && !document.getElementById('loginId').value) show('who'); })
+    .observe(screen, { attributes: true, attributeFilter: ['class'] });
+  show('who');
 })();
 </script>
 

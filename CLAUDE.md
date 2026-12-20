@@ -815,6 +815,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   members list / waiting / contact office → a clear message). The **option
   search** now sits in the header under the portal name on every page after
   sign-in (hidden on the login page).
+- 20-12-2026 (owner, after testing: "login page not changed the steps"):
+  the Society login now goes **in steps** like this portal, inside the
+  Society login card and in its colours (`SocietyExtras.html`, "Login in
+  steps"; the old one-shot mobile check is replaced): 1 Who is logging in
+  (Member / Society office) → 2 mobile number (or office email/mobile) →
+  Continue (members checked by `epfGatewayCheckMobile`: no email → send an
+  email; not in the list → "Are you an accepted new member?" →
+  `epfGatewayStartNewMember` / `epfGatewayVerifyNewMember` → welcome → the
+  new member form; waiting → message) → 3 Email OTP / SMS OTP / Password →
+  4 code or password with the Society's own buttons. Numbered step dots,
+  Back on every step, nameplate still flips Member/Administrator,
+  `?recovery=1` and `?newMember=1` still work, logout returns to step 1.
+  The card's own method radio boxes are hidden (the step buttons replace
+  them). Help topic "How do I log in?" updated. Preview: no page errors.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

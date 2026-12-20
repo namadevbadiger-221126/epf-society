@@ -626,8 +626,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - 20-12-2026 (owner: a member paid the share contribution without the share
   fee; keep a share fee due account and, when paid, account it as share fee
   received): **Share Fee Receivable** (`SOCIETY-APP/ShareFeeDue.js`; Tally
-  map "Share Fees Receivable", Sundry Debtors). Chosen accounting (accrual,
-  can be changed if the owner prefers income only on receipt): shares without
+  map "Share Fees Receivable", Sundry Debtors). Accounting **confirmed by the
+  owner 20-12-2026**: share fee is income when the shares are allotted,
+  whether paid or not; if unpaid it is due from the member: shares without
   the fee → Dr Share Fee Receivable / Cr Share Fee Income (₹5 a share); fee
   received later → Dr Bank / Cr Share Fee Receivable. A member's due = Journal
   balance of that account for the Member ID (`epfShareFeeDues_`). Cash & Bank

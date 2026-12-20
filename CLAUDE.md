@@ -927,6 +927,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Society app link** (`/exec`, checked by `okUrl`, kept on the device) as
   well as the Get the app route; then a "Ready" note and the Install
   button / steps.
+  Fix (owner: the installed app only showed the install page): the link
+  check refused the Google Workspace form `script.google.com/a/macros/<domain>/s/<id>/exec`
+  (the Society app is on Workspace), so no link was saved and the app had
+  nowhere to go. Both forms are accepted now; a "Change the Society app
+  link saved on this device" link clears a wrong one.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

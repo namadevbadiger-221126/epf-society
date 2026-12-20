@@ -27,7 +27,9 @@
     // Only a Google Apps Script web-app address is accepted, so this page
     // can never be used to send someone elsewhere.
     function okUrl(u) {
-      return /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(String(u || ''));
+      // Personal accounts: script.google.com/macros/s/<id>/exec
+      // Google Workspace (the Society's accounts@): script.google.com/a/macros/<domain>/s/<id>/exec
+      return /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(String(u || ''));
     }
 
     // Opened from the installed icon: show the portal full screen inside this
@@ -132,6 +134,7 @@
     <p class="note" id="ready" hidden><b>Ready.</b> Now install: press <b>Install the app on this device</b> below, or follow the steps for your phone / PC.</p>
     <button class="btn" id="install" type="button" hidden>Install the app on this device</button>
     <a class="btn" id="openApp" href="#" hidden>Open the Society app</a>
+    <p id="changeWrap" hidden style="margin:4px 0 0;font-size:14px"><a href="#" id="changeLink" style="color:#fff3c8">Change the Society app link saved on this device</a></p>
     <section class="steps" aria-labelledby="stepsTitle">
       <h2 id="stepsTitle">Put the app icon on your phone or PC</h2>
       <p><b>Android (Chrome):</b> tap <b>⋮</b> (top right) → <b>Install app</b> or <b>Add to Home screen</b> → <b>Install</b>.
@@ -147,6 +150,12 @@
       if (APP_URL) {
         open.href = APP_URL; open.hidden = false;
         document.getElementById('ready').hidden = false;
+        document.getElementById('changeWrap').hidden = false;
+        document.getElementById('changeLink').addEventListener('click', function (ev) {
+          ev.preventDefault();
+          try { localStorage.removeItem(KEY); } catch (e) {}
+          location.replace(location.pathname);
+        });
         // iPhone uses the address on screen when "Add to Home Screen" is
         // tapped: keep the app address in it, marked to launch.
         // (Only on iPhone / iPad: elsewhere the manifest's start_url does this,

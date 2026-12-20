@@ -1,0 +1,700 @@
+<style id="memberHub">
+/* Member loan home and upload-first payment.
+   Dark mode: dark glass surfaces, light text. Light mode: white surfaces,
+   dark text. Accent colours are re-tuned per mode for contrast. */
+#app-content{
+  --hub-surface:rgba(255,255,255,.06); --hub-surface-2:rgba(255,255,255,.10);
+  --hub-line:rgba(255,255,255,.16); --hub-ink:var(--r-ink,#F3F7FC); --hub-dim:var(--r-dim,#A9BCCE);
+  --hub-accent:#7DF2EC; --hub-good:#7EE2B0; --hub-warn:#F2C46A; --hub-bad:#FF9E9E;
+  --hub-good-bg:rgba(126,226,176,.12); --hub-warn-bg:rgba(242,196,106,.12); --hub-bad-bg:rgba(255,158,158,.12);
+}
+html[data-theme="light"] #app-content{
+  --hub-surface:#FFFFFF; --hub-surface-2:#F2F8FA; --hub-line:#CFE0EA; --hub-ink:#10263A; --hub-dim:#3E556A;
+  --hub-accent:#0B6B72; --hub-good:#146B48; --hub-warn:#7A4A00; --hub-bad:#A21B2A;
+  --hub-good-bg:#E8F6EF; --hub-warn-bg:#FFF5E0; --hub-bad-bg:#FDECEE;
+}
+.hub{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;color:var(--hub-ink);max-width:980px}
+.hub > *{min-width:0}
+.hub p{margin:0;line-height:1.55}
+.hub-dim{color:var(--hub-dim)}
+.hub-card{background:var(--hub-surface);border:1px solid var(--hub-line);border-radius:16px;padding:16px 18px}
+html[data-theme="light"] .hub-card{box-shadow:0 6px 18px rgba(16,38,58,.07)}
+.hub-card > h3{margin:0 0 10px}
+.hub-accounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.hub-account{display:grid;gap:4px;padding:14px 16px;border-radius:14px;border:1px dashed var(--hub-line);background:var(--hub-surface-2)}
+.hub-account small{color:var(--hub-dim);font-size:13px}
+.hub-account strong{font-family:var(--r-sans);font-size:clamp(19px,4.6vw,24px);letter-spacing:.04em;color:var(--hub-accent);font-variant-numeric:tabular-nums}
+.hub-account button{justify-self:start;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid var(--hub-line);background:transparent;color:var(--hub-ink);font:inherit;font-size:13px;cursor:pointer}
+.hub-account button:focus-visible,.hub-btn:focus-visible,.hub-choice:focus-within,.hub-drop:focus-within{outline:3px solid var(--hub-accent);outline-offset:2px}
+.hub-alert{border-radius:14px;padding:14px 16px;border:1px solid transparent}
+.hub-alert.is-care{background:var(--hub-bad-bg);border-color:var(--hub-bad);color:var(--hub-ink)}
+.hub-alert.is-care strong{color:var(--hub-bad)}
+.hub-alert.is-warn{background:var(--hub-warn-bg);border-color:var(--hub-warn)}
+.hub-alert.is-warn strong{color:var(--hub-warn)}
+.hub-alert.is-good{background:var(--hub-good-bg);border-color:var(--hub-good)}
+.hub-alert.is-good strong{color:var(--hub-good)}
+.hub-standing{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.hub-meter{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;text-align:center;line-height:1.15;border:3px solid currentColor;padding:6px}
+.hub-meter.is-excellent,.hub-meter.is-good,.hub-meter.is-current,.hub-meter.is-clear{color:var(--hub-good)}
+.hub-meter.is-fair,.hub-meter.is-none{color:var(--hub-warn)}
+.hub-meter.is-attention,.hub-meter.is-overdue{color:var(--hub-bad)}
+.hub-standing h3{margin:0 0 4px}
+.hub-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.hub-figure{background:var(--hub-surface-2);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
+.hub-figure small{color:var(--hub-dim);font-size:13px}
+.hub-figure strong{font-size:19px;font-variant-numeric:tabular-nums}
+.hub-loan{border-top:1px solid var(--hub-line);padding-top:12px;margin-top:12px;display:grid;gap:8px}
+.hub-loan:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.hub-loan-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
+.hub-loan-head strong{font-size:17px}
+.hub-chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;border:1px solid currentColor}
+.hub-chip.is-good{color:var(--hub-good)} .hub-chip.is-warn{color:var(--hub-warn)} .hub-chip.is-bad{color:var(--hub-bad)} .hub-chip.is-dim{color:var(--hub-dim)}
+.hub-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.hub-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid var(--hub-line);background:var(--hub-surface-2);color:var(--hub-ink);font:inherit;font-weight:600;cursor:pointer;text-align:center;touch-action:manipulation;transition:transform .12s ease,background .15s ease}
+.hub-btn:hover{background:var(--hub-surface)}
+.hub-btn:active{transform:translateY(1px) scale(.99)}
+.hub-btn.is-primary{background:var(--hub-accent);border-color:var(--hub-accent);color:#062A2E}
+html[data-theme="light"] .hub-btn.is-primary{color:#FFFFFF}
+.hub-btn[disabled]{opacity:.5;cursor:not-allowed}
+.hub-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.hub-list li{background:var(--hub-surface-2);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.hub-consent{display:flex;flex-wrap:wrap;gap:6px}
+.hub-notes{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.hub-note{border-left:4px solid var(--hub-good);background:var(--hub-surface-2);border-radius:10px;padding:12px 14px;display:grid;gap:4px}
+.hub-note strong{color:var(--hub-good)}
+.hub-ways{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.hub-way{display:grid;gap:4px;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--hub-line);background:transparent;color:var(--hub-ink);font:inherit;cursor:pointer;min-height:44px}
+.hub-way[disabled]{cursor:default}
+.hub-way strong{color:var(--hub-accent)}
+.hub-way:not([disabled]):hover{background:var(--hub-surface-2)}
+/* Upload-first payment */
+.hub-steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;flex-wrap:wrap}
+.hub-steps li{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--hub-line);color:var(--hub-dim)}
+.hub-steps li[aria-current="step"]{color:var(--hub-ink);border-color:var(--hub-accent);font-weight:700}
+.hub-drop{position:relative;display:grid;place-items:center;gap:8px;text-align:center;min-height:180px;border:2px dashed var(--hub-line);border-radius:16px;padding:22px;background:var(--hub-surface-2);cursor:pointer}
+.hub-drop.is-over{border-color:var(--hub-accent)}
+.hub-drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.hub-drop strong{font-size:18px}
+.hub-pi{display:grid;gap:2px;padding:14px 16px;border-radius:14px;background:var(--hub-surface-2);border:1px solid var(--hub-accent)}
+.hub-pi strong{font-size:clamp(22px,6vw,30px);letter-spacing:.05em;color:var(--hub-accent);font-variant-numeric:tabular-nums}
+.hub-receipt{display:grid;grid-template-columns:minmax(0,120px) 1fr;gap:14px;align-items:start}
+.hub-receipt img{width:100%;border-radius:10px;border:1px solid var(--hub-line)}
+.hub-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.hub-field{display:grid;gap:6px}
+.hub-field span{font-size:14px;font-weight:600}
+.hub-field em{font-style:normal;font-size:12px;font-weight:600;color:var(--hub-good)}
+.hub-field em.is-check{color:var(--hub-warn)}
+.hub-field input,.hub-field select{min-height:46px;font-size:16px}
+.hub-choices{display:grid;gap:10px}
+.hub-choice{display:grid;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--hub-line);background:var(--hub-surface-2)}
+.hub-choice-head{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;cursor:pointer}
+.hub-choice-head input{width:20px;height:20px;margin-top:3px;accent-color:var(--hub-accent)}
+.hub-choice:has(.hub-choice-head input:checked){border-color:var(--hub-accent);box-shadow:inset 0 0 0 1px var(--hub-accent)}
+.hub-choice-head strong{display:block}
+.hub-choice .hub-sub{display:grid;gap:8px;padding-left:30px}
+.hub-field input,.hub-field select{width:100%;box-sizing:border-box}
+.hub-stepper{flex-wrap:wrap}
+.hub-stepper{display:inline-flex;align-items:center;gap:8px}
+.hub-stepper button{width:44px;height:44px;border-radius:10px;border:1px solid var(--hub-line);background:var(--hub-surface);color:var(--hub-ink);font-size:20px;cursor:pointer}
+.hub-stepper output{min-width:90px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.hub-plan{display:grid;gap:8px}
+.hub-plan li{border-left:4px solid var(--hub-accent)}
+.hub-status{min-height:1.4em}
+.hub-status.is-error{color:var(--hub-bad);font-weight:600}
+.hub-check{display:flex;gap:10px;align-items:flex-start}
+.hub-check input{width:20px;height:20px;margin-top:2px;accent-color:var(--hub-accent)}
+.hub-table{width:100%;border-collapse:collapse;font-size:14px}
+.hub-table th,.hub-table td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--hub-line);vertical-align:top}
+.hub-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hub-spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--hub-line);border-top-color:var(--hub-accent);animation:hubSpin 0.9s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes hubSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.hub-spin{animation:none}.hub-btn{transition:none}}
+@media (max-width:520px){.hub-card{padding:14px}.hub-receipt{grid-template-columns:1fr}.hub-receipt img{max-width:160px}.hub-standing{grid-template-columns:1fr}}
+/* Older theme layers colour p, strong and [role=alert] with !important;
+   these keep the new pages on the light/dark rule. */
+#app-content .hub,#app-content .hub p,#app-content .hub li,#app-content .hub label,#app-content .hub legend,#app-content .hub td,#app-content .hub th,
+#app-content .hub-alert,#app-content .hub-alert p,#app-content .loan-wizard-nav,#app-content .loan-exception{color:var(--hub-ink) !important}
+#app-content .hub .hub-dim,#app-content .hub-dim,#app-content .hub-account small,#app-content .hub-figure small{color:var(--hub-dim) !important}
+#app-content .hub-alert.is-care strong{color:var(--hub-bad) !important}
+#app-content .hub-alert.is-warn strong{color:var(--hub-warn) !important}
+#app-content .hub-alert.is-good strong{color:var(--hub-good) !important}
+#app-content .hub-note strong{color:var(--hub-good) !important}
+#app-content .hub-way strong{color:var(--hub-accent) !important}
+#app-content .hub-account strong,#app-content .hub-pi strong{color:var(--hub-accent) !important;font-family:var(--r-sans) !important;font-weight:700}
+#app-content .hub-figure strong{color:var(--hub-ink) !important;font-family:var(--r-sans) !important}
+#app-content .hub-chip.is-good{color:var(--hub-good) !important}#app-content .hub-chip.is-warn{color:var(--hub-warn) !important}#app-content .hub-chip.is-bad{color:var(--hub-bad) !important}#app-content .hub-chip.is-dim{color:var(--hub-dim) !important}
+#app-content .hub-status.is-error{color:var(--hub-bad) !important}
+#app-content .hub-field em{color:var(--hub-good) !important}#app-content .hub-field em.is-check{color:var(--hub-warn) !important}
+#app-content .hub-btn.is-primary{color:#062A2E !important}
+html[data-theme="light"] #app-content .hub-btn.is-primary{color:#FFFFFF !important}
+#app-content .hub [hidden],#app-content .loan-wizard-nav [hidden],#portal-action-form > [hidden]{display:none !important}
+.loan-wizard-steps{margin:0 0 14px}
+.loan-step{display:grid;gap:12px}
+.loan-step[hidden]{display:none}
+.loan-exception{margin-top:6px}
+.loan-exception summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.loan-exception[open] summary{margin-bottom:10px}
+.loan-wizard-nav{margin-top:14px;display:grid;gap:8px}
+.loan-wizard-nav [hidden]{display:none}
+.payment-member-note{margin-top:6px;padding:8px;border-left:4px solid #2a7f9e;background:rgba(42,127,158,.10);font-size:13px;line-height:1.45}
+.payment-member-note.is-split{border-left-color:#c5911f;background:rgba(197,145,31,.14)}
+</style>
+<script>
+/* ---------- shared helpers ---------- */
+function hubMoney_(n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+function hubEsc_(v) { return escapeHtml(v == null ? '' : String(v)); }
+function hubContent_() { return document.getElementById('app-content'); }
+function hubGo_(action, title, payload) { if (action) showPage(action, title || '', payload); }
+function hubCopy_(button, text) {
+  const done = function () { const old = button.textContent; button.textContent = 'Copied'; setTimeout(function () { button.textContent = old; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+}
+const HUB_TITLES_ = { 'upload-payment': 'Upload a payment', apply: 'Apply for New Loan', tracking: 'Track Loan Application', sanction: 'Loan Sanction Letters', loans: 'Existing Loans', referral: 'Refer New Member', 'member-meetings': 'Meetings & Society Rules', nominee: 'Nominee Details', 'my-loan': 'My loan account', 'member-legacy-loans': 'Confirm Historical Loan Details' };
+
+/* ================= Member loan home ================= */
+function openLoanHub_() {
+  const content = hubContent_();
+  content.innerHTML = '<h2>My loan account</h2><p class="hub-status" role="status"><span class="hub-spin" aria-hidden="true"></span> Loading your loan account…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { content.innerHTML = '<h2>My loan account</h2><p class="hub-status is-error" role="alert">' + hubEsc_(r && r.message || 'Your loan account could not be loaded.') + '</p><button class="hub-btn" type="button" data-retry>Try again</button>'; content.querySelector('[data-retry]').onclick = openLoanHub_; return; }
+    renderLoanHub_(r);
+  }).withFailureHandler(function (e) {
+    content.innerHTML = '<h2>My loan account</h2><p class="hub-status is-error" role="alert">' + hubEsc_(e && e.message || 'Your loan account could not be loaded.') + '</p>';
+  }).epfGetMemberLoanHub(memberSessionToken);
+}
+
+function hubRatingLabel_(rating) {
+  return { excellent: 'Excellent', good: 'Good', current: 'Up to date', clear: 'No loan', fair: 'Fair', none: 'New', attention: 'Overdue', overdue: 'Overdue' }[rating] || 'Status';
+}
+
+function renderLoanHub_(r) {
+  const content = hubContent_();
+  const rec = r.record || {}, c = r.contribution || {};
+  const html = [];
+  html.push('<h2>My loan account</h2><div class="hub">');
+  html.push('<section class="hub-accounts" aria-label="Your permanent account numbers">' +
+    '<div class="hub-account"><small>Loan account (PLAN)</small><strong>' + hubEsc_(r.plan || 'Not assigned yet') + '</strong>' + (r.plan ? '<button type="button" data-copy="' + hubEsc_(r.plan) + '">Copy</button>' : '') + '</div>' +
+    '<div class="hub-account"><small>Share account (SPAN)</small><strong>' + hubEsc_(r.span || 'Not assigned yet') + '</strong>' + (r.span ? '<button type="button" data-copy="' + hubEsc_(r.span) + '">Copy</button>' : '') + '</div>' +
+    (r.fixd ? '<div class="hub-account"><small>Fixed deposit (FIXD)</small><strong>' + hubEsc_(r.fixd) + '</strong><button type="button" data-copy="' + hubEsc_(r.fixd) + '">Copy</button></div>' : '') +
+    (r.flan ? '<div class="hub-account"><small>Festival Loan (FLAN)</small><strong>' + hubEsc_(r.flan) + '</strong><button type="button" data-copy="' + hubEsc_(r.flan) + '">Copy</button></div>' : '') +
+    '</section>');
+  (r.notes || []).filter(function (n) { return n.tone === 'care'; }).forEach(function (n) {
+    html.push('<div class="hub-alert is-care" role="alert"><strong>' + hubEsc_(n.title) + '.</strong> ' + hubEsc_(n.text) + ' <button class="hub-btn is-primary" type="button" data-go="upload-payment" style="margin-top:10px">Upload a payment</button></div>');
+  });
+  // Repayment standing
+  html.push('<section class="hub-card hub-standing" aria-labelledby="hub-standing-title"><div class="hub-meter is-' + hubEsc_(rec.rating) + '" aria-hidden="true">' + hubEsc_(hubRatingLabel_(rec.rating)) + '</div><div>' +
+    '<h3 id="hub-standing-title">Repayment record: ' + hubEsc_(rec.headline || '') + '</h3>' +
+    '<p class="hub-dim">' + (rec.onTime || rec.late ? hubEsc_(rec.onTime + ' EMI(s) paid on time and ' + rec.late + ' late in the last 12 months, from payments recorded in the portal.') : 'Based on payments recorded in the portal. Older Tally payments are not counted here.') + '</p></div></section>');
+  // Loans
+  const loans = r.loans || [];
+  let loanHtml = '<section class="hub-card" aria-labelledby="hub-loans-title"><h3 id="hub-loans-title">Loans in ' + hubEsc_(r.plan || 'your PLAN account') + '</h3>';
+  if (!loans.length && !r.opening) loanHtml += '<p class="hub-dim">You have no running loan. You can apply for one below.</p>';
+  if (r.opening) loanHtml += '<div class="hub-loan"><div class="hub-loan-head"><strong>Opening balance from earlier records</strong><span class="hub-chip is-dim">As of ' + hubEsc_(r.opening.asOf) + '</span></div><p>' + hubMoney_(r.opening.amount) + ' principal outstanding.</p></div>';
+  loans.forEach(function (l) {
+    const chip = l.overdueCount ? '<span class="hub-chip is-bad">' + l.overdueCount + ' EMI overdue</span>' : '<span class="hub-chip is-good">Up to date</span>';
+    loanHtml += '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong>' + chip + '</div>' +
+      '<div class="hub-figures">' +
+      '<div class="hub-figure"><small>Principal outstanding</small><strong>' + hubMoney_(l.principal) + '</strong></div>' +
+      (l.festival ? '' : '<div class="hub-figure"><small>Monthly EMI</small><strong>' + hubMoney_(l.emi) + '</strong></div>') +
+      (l.nextDue ? '<div class="hub-figure"><small>Next EMI · ' + hubEsc_(l.nextDue.month) + '</small><strong>' + hubEsc_(l.nextDue.date) + '</strong></div>' : '') +
+      (l.overdueCount ? '<div class="hub-figure"><small>Overdue with penalty</small><strong>' + hubMoney_(l.overdueAmount) + '</strong></div>' : '') +
+      '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' +
+      '</div>' +
+      '<p class="hub-dim">' + (l.lastPaid ? 'Last EMI received ' + hubEsc_(l.lastPaid.date) + ' (' + hubMoney_(l.lastPaid.amount) + '). ' : '') + (l.disbursedOn ? 'Disbursed ' + hubEsc_(l.disbursedOn) + '. ' : '') + 'Internal reference ' + hubEsc_(l.ref) + '.</p></div>';
+  });
+  loanHtml += '</section>';
+  html.push(loanHtml);
+  // Main actions
+  html.push('<nav class="hub-actions" aria-label="Loan actions">' +
+    '<button class="hub-btn is-primary" type="button" data-go="upload-payment">Upload a payment</button>' +
+    '<button class="hub-btn" type="button" data-go="apply">Apply for a loan</button>' +
+    '<button class="hub-btn" type="button" data-go="tracking">Track application</button>' +
+    '<button class="hub-btn" type="button" data-go="sanction">Sanction letters</button>' +
+    '<button class="hub-btn" type="button" data-go="loans">Full loan details</button>' +
+    '</nav>');
+  // Applications, consent
+  const apps = r.applications || [];
+  if (apps.length) {
+    let a = '<section class="hub-card" aria-labelledby="hub-apps-title"><h3 id="hub-apps-title">Applications in progress</h3><ul class="hub-list">';
+    apps.forEach(function (app) {
+      a += '<li><div class="hub-loan-head"><strong>' + hubEsc_(app.loanType) + ' · ' + hubMoney_(app.amount) + '</strong><span class="hub-chip ' + (app.needsAction ? 'is-warn' : 'is-dim') + '">' + hubEsc_(app.status) + '</span></div>' +
+        '<p>' + hubEsc_(app.next) + '</p>' +
+        (app.consent ? '<div class="hub-consent" aria-label="Consent status">' + ['member', 'nominee', 'surety'].map(function (k) {
+          const s = app.consent[k], ok = s === 'CONFIRMED';
+          return '<span class="hub-chip ' + (ok ? 'is-good' : 'is-warn') + '">' + ({ member: 'You', nominee: 'Nominee', surety: 'Surety' })[k] + ': ' + (ok ? 'given' : 'pending') + '</span>';
+        }).join('') + '</div>' : '') +
+        (app.surety ? '<p class="hub-dim">Surety: ' + hubEsc_(app.surety) + '. Application ' + hubEsc_(app.applicationId) + '.</p>' : '<p class="hub-dim">Application ' + hubEsc_(app.applicationId) + '.</p>') +
+        (app.feeDue ? '<button class="hub-btn is-primary" type="button" data-go="upload-payment">Upload processing fee payment (' + hubMoney_(app.feeDue) + ')</button>' : '<button class="hub-btn" type="button" data-go="tracking">Open in Track application</button>') +
+        '</li>';
+    });
+    html.push(a + '</ul></section>');
+  }
+  // Surety
+  const suretyReq = r.suretyRequests || [], suretyLoans = c.suretyLoans || [];
+  let s = '<section class="hub-card" aria-labelledby="hub-surety-title"><h3 id="hub-surety-title">Surety</h3>';
+  if (suretyReq.length) s += '<div class="hub-alert is-warn" role="status"><strong>Your consent is needed.</strong> ' + suretyReq.map(function (q) { return hubEsc_(q.borrower) + ' named you as surety for a ' + hubEsc_(q.loanType) + ' of ' + hubMoney_(q.amount) + '.'; }).join(' ') + ' Open the consent link sent to your email to accept or decline.</div>';
+  s += suretyLoans.length ? '<ul class="hub-list">' + suretyLoans.map(function (l) { return '<li><strong>' + hubEsc_(l.borrower) + '</strong><span class="hub-dim">' + hubEsc_(l.loanType) + ' · outstanding ' + hubMoney_(l.outstanding) + '</span></li>'; }).join('') + '</ul>' : '<p class="hub-dim">You are not standing surety for any running loan.</p>';
+  s += '<p class="hub-dim" style="margin-top:8px">You can stand surety for up to ' + (c.suretyLimit || 4) + ' loans. Places used: ' + (c.suretyCount || 0) + '.</p></section>';
+  html.push(s);
+  // Contribution and appreciation
+  html.push('<section class="hub-card" aria-labelledby="hub-contrib-title"><h3 id="hub-contrib-title">Your part in the Society</h3><div class="hub-figures">' +
+    '<div class="hub-figure"><small>Shares held</small><strong>' + Number(c.shares || 0).toLocaleString('en-IN') + '</strong><small>' + hubMoney_(c.shareValue) + ' share capital</small></div>' +
+    (c.years != null ? '<div class="hub-figure"><small>Member for</small><strong>' + c.years + (c.years === 1 ? ' year' : ' years') + '</strong><small>Since ' + hubEsc_(c.admittedOn) + '</small></div>' : '') +
+    '<div class="hub-figure"><small>Members referred</small><strong>' + (c.referrals || 0) + '</strong><small>' + (c.referralsJoined || 0) + ' joined</small></div>' +
+    '<div class="hub-figure"><small>Meetings attended</small><strong>' + (c.meetingsAttended || 0) + '</strong></div>' +
+    '<div class="hub-figure"><small>Surety support</small><strong>' + (c.suretyCount || 0) + '</strong><small>members helped</small></div>' +
+    '</div>');
+  const praise = (r.notes || []).filter(function (n) { return n.tone === 'praise'; });
+  if (praise.length) html.push('<div class="hub-notes" style="margin-top:14px">' + praise.map(function (n) { return '<div class="hub-note"><strong>' + hubEsc_(n.title) + '</strong><p>' + hubEsc_(n.text) + '</p></div>'; }).join('') + '</div>');
+  html.push('</section>');
+  html.push('<section class="hub-card" aria-labelledby="hub-ways-title"><h3 id="hub-ways-title">Ways to do more for the Society</h3><div class="hub-ways">' +
+    (r.ways || []).map(function (w) { return '<button class="hub-way" type="button" ' + (w.action ? 'data-go="' + hubEsc_(w.action) + '"' : 'disabled') + '><strong>' + hubEsc_(w.title) + '</strong><span class="hub-dim">' + hubEsc_(w.text) + '</span></button>'; }).join('') +
+    '</div></section>');
+  html.push('</div>');
+  content.innerHTML = html.join('');
+  content.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { hubCopy_(b, b.dataset.copy); }; });
+  content.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { hubGo_(b.dataset.go, HUB_TITLES_[b.dataset.go] || b.textContent.trim()); }; });
+}
+
+/* ================= Upload-first payment ================= */
+let hubPay_ = null;
+
+function hubReadFile_(file) {
+  return new Promise(function (resolve, reject) {
+    if (!file) { reject(new Error('Choose a file.')); return; }
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      if (file.size > 5 * 1024 * 1024) { reject(new Error('This PDF is larger than 5 MB. Take a screenshot of the receipt instead.')); return; }
+      const reader = new FileReader();
+      reader.onload = function () { resolve({ name: file.name, mimeType: 'application/pdf', dataUrl: String(reader.result).replace(/^data:[^;]*;/, 'data:application/pdf;'), preview: '' }); };
+      reader.onerror = function () { reject(new Error('The PDF could not be read.')); };
+      reader.readAsDataURL(file);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      const max = 1800, scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      resolve({ name: String(file.name || 'payment').replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', dataUrl: dataUrl, preview: dataUrl });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This picture type cannot be opened here. Take a screenshot of the receipt, or save it as a PDF, and try again.')); };
+    img.src = url;
+  });
+}
+
+function openSmartPayment_(payload) {
+  hubPay_ = { hint: payload && payload.hint || '' };
+  const content = hubContent_();
+  content.innerHTML = '<h2>Upload a payment</h2><div class="hub">' +
+    '<ol class="hub-steps" aria-label="Steps"><li aria-current="step">1 Upload receipt</li><li>2 Check and choose purpose</li><li>3 Done</li></ol>' +
+    '<p>Upload the screenshot, photo or PDF of the payment you made to the Society. The portal reads it, gives you a payment number, and shows what is due.</p>' +
+    '<label class="hub-drop" data-drop><input type="file" accept="image/*,application/pdf" aria-label="Choose payment screenshot, photo or PDF"><strong>Choose or drop your receipt</strong><span class="hub-dim">UPI screenshot, bank transfer receipt, photo or PDF (up to 5 MB)</span></label>' +
+    '<p class="hub-status" role="status" aria-live="polite" data-status></p>' +
+    '<details class="hub-card" data-paynow><summary><strong>Not paid yet? Show the Society UPI details</strong></summary><div data-paynow-body><p class="hub-dim">Loading…</p></div></details>' +
+    '<section class="hub-card" aria-labelledby="hub-recent-title"><h3 id="hub-recent-title">Your recent payments</h3><div data-recent><p class="hub-dim">Loading…</p></div></section>' +
+    '</div>';
+  const drop = content.querySelector('[data-drop]'), input = drop.querySelector('input'), status = content.querySelector('[data-status]');
+  const start = function (file) {
+    status.classList.remove('is-error');
+    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Preparing the file…';
+    hubReadFile_(file).then(function (data) {
+      hubPay_.preview = data.preview;
+      status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Uploading and reading your receipt. This can take up to 20 seconds…';
+      input.disabled = true;
+      google.script.run.withSuccessHandler(function (r) {
+        input.disabled = false;
+        if (!r || !r.success) { status.textContent = r && r.message || 'The receipt could not be uploaded.'; status.classList.add('is-error'); input.value = ''; return; }
+        Object.assign(hubPay_, r);
+        renderSmartPaymentDetails_();
+      }).withFailureHandler(function (e) {
+        input.disabled = false; input.value = '';
+        status.textContent = e && e.message || 'The receipt could not be uploaded. Check your connection and try again.'; status.classList.add('is-error');
+      }).epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl });
+    }).catch(function (e) { status.textContent = e.message; status.classList.add('is-error'); input.value = ''; });
+  };
+  input.addEventListener('change', function () { if (input.files && input.files[0]) start(input.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.remove('is-over'); }); });
+  drop.addEventListener('drop', function (e) { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) start(f); });
+  const payNow = content.querySelector('[data-paynow]');
+  payNow.addEventListener('toggle', function () {
+    if (!payNow.open || payNow.dataset.loaded) return;
+    payNow.dataset.loaded = '1';
+    google.script.run.withSuccessHandler(function (r) {
+      const body = payNow.querySelector('[data-paynow-body]');
+      if (!r || !r.success) { body.innerHTML = '<p class="hub-status is-error">' + hubEsc_(r && r.message || 'Payment details are not available.') + '</p>'; return; }
+      const qr = r.qrDataUrl || r.qrUrl;
+      body.innerHTML = '<p>Pay to <strong>' + hubEsc_(r.payeeName) + '</strong></p><p>UPI ID: <strong>' + hubEsc_(r.upiId) + '</strong> <button class="hub-btn" type="button" data-copy-upi style="min-height:36px">Copy</button></p>' +
+        (qr ? '<img src="' + hubEsc_(qr) + '" alt="Society UPI QR code" style="max-width:220px;border-radius:12px;background:#fff;padding:8px;margin-top:8px">' : '') +
+        '<p class="hub-dim" style="margin-top:8px">After paying, take a screenshot of the success screen and upload it above.</p>';
+      const copy = body.querySelector('[data-copy-upi]'); if (copy) copy.onclick = function () { hubCopy_(copy, r.upiId); };
+    }).withFailureHandler(function () { payNow.querySelector('[data-paynow-body]').innerHTML = '<p class="hub-status is-error">Payment details are not available.</p>'; }).epfGetMemberPaymentDetails(memberSessionToken);
+  });
+  hubLoadRecentPayments_(content.querySelector('[data-recent]'));
+}
+
+function hubLoadRecentPayments_(box) {
+  if (!box) return;
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { box.innerHTML = '<p class="hub-dim">' + hubEsc_(r && r.message || 'Recent payments could not be loaded.') + '</p>'; return; }
+    if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
+    const chip = function (s) { return s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
+    box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
+      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }).withFailureHandler(function () { box.innerHTML = '<p class="hub-dim">Recent payments could not be loaded.</p>'; }).epfSmartPaymentRecent(memberSessionToken);
+}
+
+function hubPurposeList_(o) {
+  const list = [];
+  if ((o.loans || []).length) list.push('LOAN');
+  if ((o.fees || []).some(function (f) { return !f.alreadySubmitted; })) list.push('FEE');
+  list.push('SHARES');
+  return list;
+}
+
+function renderSmartPaymentDetails_() {
+  const p = hubPay_, o = p.options || {}, read = p.read || {};
+  const content = hubContent_();
+  const tag = function (has) { return has ? '<em>Read from receipt</em>' : '<em class="is-check">Please fill in</em>'; };
+  const purposes = hubPurposeList_(o);
+  const firstLoanWithDue = (o.loans || []).find(function (l) { return l.months.some(function (m) { return m.isDue; }); }) || (o.loans || [])[0];
+  let defaultPurpose = p.hint || (purposes.indexOf('FEE') >= 0 ? 'FEE' : purposes[0]);
+  if (purposes.indexOf(defaultPurpose) < 0) defaultPurpose = purposes[0];
+  const warnings = [];
+  if (!p.readOk) warnings.push('<div class="hub-alert is-warn" role="status"><strong>The receipt could not be read clearly.</strong> Please type the amount, date and reference below.</div>');
+  if (read.warning) warnings.push('<div class="hub-alert is-care" role="alert"><strong>Check this receipt.</strong> ' + hubEsc_(read.warning) + ' Only successful payments can be accepted.</div>');
+  if (p.payee === 'NOT_FOUND') warnings.push('<div class="hub-alert is-warn" role="status"><strong>The Society name or UPI ID was not found on the receipt.</strong> Make sure this payment was made to the Society.</div>');
+  const loanSummary = function (l) {
+    const due = l.months.filter(function (m) { return m.isDue; });
+    if (l.festival) return 'Festival Advance · to close ' + hubMoney_(l.payoff);
+    if (due.length) return due.length + ' EMI due (' + due.map(function (m) { return m.month; }).join(', ') + ') · ' + hubMoney_(due.reduce(function (s, m) { return s + m.amount; }, 0)) + (due.some(function (m) { return m.penalty > 0; }) ? ' (late penalty ' + hubMoney_(due.reduce(function (s, m) { return s + m.penalty; }, 0)) + ' pending, Society to decide)' : '');
+    const next = l.months[0];
+    return next ? 'Next EMI ' + next.month + ' · ' + hubMoney_(next.amount) : 'Nothing due now · to close ' + hubMoney_(l.payoff);
+  };
+  const choice = function (value, title, sub, extra) {
+    return '<div class="hub-choice"><label class="hub-choice-head"><input type="radio" name="purpose" value="' + value + '"' + (value === defaultPurpose ? ' checked' : '') + '><span><strong>' + title + '</strong><span class="hub-dim">' + sub + '</span></span></label>' +
+      (extra ? '<div class="hub-sub" data-sub="' + value + '">' + extra + '</div>' : '') + '</div>';
+  };
+  let choices = '';
+  if (purposes.indexOf('LOAN') >= 0) {
+    const loanPick = o.loans.length > 1 ? '<label class="hub-field"><span>Which loan in ' + hubEsc_(o.plan) + '</span><select name="loanRef">' + o.loans.map(function (l) { return '<option value="' + hubEsc_(l.ref) + '"' + (firstLoanWithDue && l.ref === firstLoanWithDue.ref ? ' selected' : '') + '>' + hubEsc_(l.label + ' — ' + loanSummary(l)) + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" name="loanRef" value="' + hubEsc_(o.loans[0].ref) + '">';
+    choices += choice('LOAN', 'Loan repayment', hubEsc_((o.plan ? o.plan + ' · ' : '') + (o.loans.length === 1 ? loanSummary(o.loans[0]) : o.loans.length + ' loans in this account')), loanPick + '<label class="hub-field"><span>Amount for the loan (₹)</span><input name="loanAmount" type="number" min="1" step="0.01" inputmode="decimal"></label>');
+  }
+  if (purposes.indexOf('FEE') >= 0) {
+    const fees = o.fees.filter(function (f) { return !f.alreadySubmitted; });
+    const feePick = fees.length > 1 ? '<label class="hub-field"><span>For which loan</span><select name="feeApp">' + fees.map(function (f) { return '<option value="' + hubEsc_(f.applicationId) + '">' + hubEsc_(f.loanType + ' · ' + hubMoney_(f.amount)) + '</option>'; }).join('') + '</select></label>' : '<input type="hidden" name="feeApp" value="' + hubEsc_(fees[0].applicationId) + '">';
+    choices += choice('FEE', 'Loan processing fee', hubEsc_(fees.map(function (f) { return f.loanType + ': ' + hubMoney_(f.amount) + (f.deadline ? ', pay by ' + f.deadline : ''); }).join(' · ')), feePick);
+  }
+  choices += choice('SHARES', 'Shares', hubEsc_((o.span ? o.span + ' · ' : '') + 'you hold ' + Number(o.shares.current || 0).toLocaleString('en-IN') + ' shares · ₹525 buys 5 shares'),
+    '<span class="hub-stepper"><button type="button" data-shares="-1" aria-label="Five fewer shares">−</button><output data-shares-out aria-live="polite">5 shares</output><button type="button" data-shares="1" aria-label="Five more shares">+</button></span><span class="hub-dim" data-shares-cost></span>');
+  content.innerHTML = '<h2>Upload a payment</h2><div class="hub">' +
+    '<ol class="hub-steps" aria-label="Steps"><li>1 Upload receipt</li><li aria-current="step">2 Check and choose purpose</li><li>3 Done</li></ol>' +
+    '<div class="hub-pi"><small class="hub-dim">Your payment number</small><strong>' + hubEsc_(p.pi) + '</strong><small class="hub-dim">Keep this number. Use it if you contact the Society about this payment.</small></div>' +
+    warnings.join('') +
+    '<form class="hub" data-form novalidate>' +
+    '<section class="hub-card"><h3>Payment details</h3><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>') +
+    '<div class="hub-fields">' +
+    '<label class="hub-field"><span>Amount paid (₹) ' + tag(read.amount) + '</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal" required value="' + hubEsc_(read.amount || '') + '"></label>' +
+    '<label class="hub-field"><span>Date of payment ' + tag(read.date) + '</span><input name="paymentDate" type="date" required max="' + hubEsc_(p.today) + '" value="' + hubEsc_(read.date || p.today) + '"></label>' +
+    '<label class="hub-field"><span>UTR / UPI reference ' + tag(read.reference) + '</span><input name="reference" autocomplete="off" value="' + hubEsc_(read.reference || '') + '"></label>' +
+    '<label class="hub-field"><span>Paid by</span><select name="paymentMode">' + ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Cash', 'Other'].map(function (m) { return '<option' + ((read.mode || 'UPI') === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+    '</div></div>' +
+    (p.referenceUsed ? '<div class="hub-alert is-warn" role="status" style="margin-top:12px"><strong>This reference is already recorded as ' + hubEsc_(p.referenceUsed.pi) + '.</strong> If it is the same payment, you do not need to submit it again.<label class="hub-check" style="margin-top:8px"><input type="checkbox" name="separatePayment" value="true"><span>This is a separate payment</span></label></div>' : '') +
+    '</section>' +
+    '<fieldset class="hub-card" style="margin:0"><legend><h3 style="margin:0">What is this payment for?</h3></legend><p class="hub-dim" style="margin:6px 0 12px">Only purposes with something due are shown. Shares can be bought any time.</p><div class="hub-choices">' + choices + '</div></fieldset>' +
+    '<section class="hub-card" data-rest hidden><h3>Where should the remaining <span data-rest-amount></span> go?</h3><div class="hub-choices" data-rest-choices></div></section>' +
+    '<section class="hub-card" data-plan hidden aria-live="polite"><h3>This will be recorded as</h3><ul class="hub-list hub-plan" data-plan-list></ul>' +
+    '<label class="hub-check" style="margin-top:12px"><input type="checkbox" name="consent" value="true"><span>The details are correct, and the Society may store this receipt to verify the payment.</span></label></section>' +
+    '<p class="hub-status" role="status" data-status></p>' +
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="submit" data-submit>Check details</button><button class="hub-btn" type="button" data-restart>Upload a different receipt</button></div>' +
+    '</form></div>';
+  const form = content.querySelector('[data-form]'), status = form.querySelector('[data-status]');
+  let shares = 5, checked = null;
+  const purpose = function () { const r = form.querySelector('input[name=purpose]:checked'); return r ? r.value : ''; };
+  const total = function () { return Math.round((Number(form.elements.amount.value) || 0) * 100) / 100; };
+  const feeFor = function () { const id = form.elements.feeApp && form.elements.feeApp.value; return (o.fees || []).find(function (f) { return f.applicationId === id; }); };
+  const primaryAmount = function () {
+    const pp = purpose();
+    if (pp === 'FEE') { const f = feeFor(); return f ? f.amount : 0; }
+    if (pp === 'SHARES') return shares * 105;
+    if (pp === 'LOAN') return Number(form.elements.loanAmount.value) || 0;
+    return 0;
+  };
+  const restChoices = function () {
+    const rest = Math.round((total() - primaryAmount()) * 100) / 100;
+    const box = form.querySelector('[data-rest]');
+    if (!(rest > 0.009)) { box.hidden = true; return; }
+    box.hidden = false;
+    form.querySelector('[data-rest-amount]').textContent = hubMoney_(rest);
+    const pp = purpose(), keep = (form.querySelector('input[name=rest]:checked') || {}).value;
+    const opts = [];
+    if (pp !== 'LOAN' && purposes.indexOf('LOAN') >= 0) opts.push(['LOAN', 'Loan repayment', o.plan || '']);
+    if (pp !== 'SHARES') opts.push(['SHARES', 'Shares', rest % 525 === 0 ? (rest / 105) + ' shares' : 'Only possible for ₹525, ₹1,050, ₹1,575 …']);
+    if (pp !== 'FEE' && purposes.indexOf('FEE') >= 0) opts.push(['FEE', 'Loan processing fee', '']);
+    opts.push(['OFFICE', 'Let the Society office decide', 'The office will apply it and tell you']);
+    form.querySelector('[data-rest-choices]').innerHTML = opts.map(function (x, i) {
+      return '<div class="hub-choice"><label class="hub-choice-head"><input type="radio" name="rest" value="' + x[0] + '"' + ((keep ? keep === x[0] : i === 0) ? ' checked' : '') + '><span><strong>' + hubEsc_(x[1]) + '</strong><span class="hub-dim">' + hubEsc_(x[2]) + '</span></span></label></div>';
+    }).join('');
+  };
+  const sync = function () {
+    form.querySelectorAll('[data-sub]').forEach(function (el) { el.hidden = el.dataset.sub !== purpose(); });
+    const pp = purpose();
+    if (pp === 'SHARES') {
+      form.querySelector('[data-shares-out]').textContent = shares + ' shares';
+      form.querySelector('[data-shares-cost]').textContent = '= ' + hubMoney_(shares * 105) + ' (₹' + (shares * 100).toLocaleString('en-IN') + ' share value + ₹' + (shares * 5) + ' fee)';
+    }
+    restChoices();
+    checked = null;
+    form.querySelector('[data-plan]').hidden = true;
+    form.querySelector('[data-submit]').textContent = 'Check details';
+    status.textContent = ''; status.classList.remove('is-error');
+  };
+  const fitShares = function () { const t = total(); if (t >= 525) shares = Math.max(5, Math.floor(t / 525) * 5); };
+  form.addEventListener('change', function (e) {
+    if (e.target.name === 'consent' || e.target.name === 'separatePayment') { status.textContent = ''; status.classList.remove('is-error'); return; }
+    if (e.target.name === 'purpose') { if (purpose() === 'SHARES' && !form.dataset.sharesTouched) fitShares(); if (purpose() === 'LOAN' && !form.elements.loanAmount.value) form.elements.loanAmount.value = total() || ''; }
+    if (e.target.name === 'amount') { if (form.elements.loanAmount && (!form.elements.loanAmount.dataset.touched)) form.elements.loanAmount.value = total() || ''; if (!form.dataset.sharesTouched) fitShares(); }
+    sync();
+  });
+  form.addEventListener('input', function (e) {
+    if (e.target.name === 'loanAmount') e.target.dataset.touched = '1';
+    if (e.target.name === 'amount' && form.elements.loanAmount && !form.elements.loanAmount.dataset.touched) form.elements.loanAmount.value = total() || '';
+    if (['amount', 'loanAmount'].indexOf(e.target.name) >= 0) { checked = null; form.querySelector('[data-plan]').hidden = true; form.querySelector('[data-submit]').textContent = 'Check details'; restChoices(); }
+  });
+  form.querySelectorAll('[data-shares]').forEach(function (b) { b.onclick = function () { form.dataset.sharesTouched = '1'; shares = Math.max(5, shares + Number(b.dataset.shares) * 5); sync(); }; });
+  if (form.elements.loanAmount) form.elements.loanAmount.value = total() || '';
+  if (defaultPurpose === 'SHARES') fitShares();
+  sync();
+  form.querySelector('[data-restart]').onclick = function () { openSmartPayment_({ hint: p.hint }); };
+  const collect = function () {
+    const pp = purpose();
+    const primary = { purpose: pp, amount: primaryAmount() };
+    if (pp === 'LOAN') primary.loanRef = form.elements.loanRef.value;
+    if (pp === 'FEE') primary.applicationId = form.elements.feeApp.value;
+    const data = { pi: p.pi, amount: total(), paymentDate: form.elements.paymentDate.value, reference: form.elements.reference.value.trim(), paymentMode: form.elements.paymentMode.value, primary: primary };
+    const rest = form.querySelector('input[name=rest]:checked');
+    if (!form.querySelector('[data-rest]').hidden && rest) {
+      data.secondary = { purpose: rest.value };
+      if (rest.value === 'LOAN') data.secondary.loanRef = form.elements.loanRef ? form.elements.loanRef.value : '';
+      if (rest.value === 'FEE') data.secondary.applicationId = form.elements.feeApp ? form.elements.feeApp.value : '';
+    }
+    if (form.elements.separatePayment && form.elements.separatePayment.checked) data.separatePayment = 'true';
+    if (form.elements.consent.checked) data.consent = 'true';
+    return data;
+  };
+  const fail = function (msg, field) { status.textContent = msg; status.classList.add('is-error'); if (field && form.elements[field]) form.elements[field].focus(); };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    status.classList.remove('is-error');
+    if (!(total() > 0)) { fail('Enter the amount you paid.', 'amount'); return; }
+    if (!form.elements.paymentDate.value) { fail('Enter the date of payment.', 'paymentDate'); return; }
+    if (!purpose()) { fail('Choose what this payment is for.'); return; }
+    if (form.elements.paymentMode.value !== 'Cash' && !form.elements.reference.value.trim() && !p.proofUrl) { fail('Enter the UTR or UPI reference.', 'reference'); return; }
+    const data = collect();
+    const button = form.querySelector('[data-submit]');
+    button.disabled = true;
+    if (!checked) {
+      status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Checking against your dues…';
+      google.script.run.withSuccessHandler(function (r) {
+        button.disabled = false;
+        if (!r || !r.success) { fail(r && r.message || 'The payment could not be checked.'); return; }
+        status.textContent = '';
+        checked = JSON.stringify(data);
+        form.querySelector('[data-plan-list]').innerHTML = r.plan.parts.map(function (part) { return '<li><strong>' + hubMoney_(part.amount) + '</strong><span>' + hubEsc_(part.text) + '</span></li>'; }).join('');
+        const plan = form.querySelector('[data-plan]'); plan.hidden = false;
+        button.textContent = 'Submit payment ' + p.pi;
+        plan.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      }).withFailureHandler(function (err) { button.disabled = false; fail(err && err.message || 'The payment could not be checked.'); }).epfSmartPaymentPreview(memberSessionToken, data);
+      return;
+    }
+    if (!form.elements.consent.checked) { button.disabled = false; fail('Tick the confirmation box to submit.', 'consent'); return; }
+    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Submitting…';
+    google.script.run.withSuccessHandler(function (r) {
+      button.disabled = false;
+      if (!r || !r.success) { fail(r && r.message || 'The payment could not be submitted.'); checked = null; button.textContent = 'Check details'; return; }
+      renderSmartPaymentDone_(r);
+    }).withFailureHandler(function (err) { button.disabled = false; fail(err && err.message || 'The payment could not be submitted.'); }).epfSmartPaymentSubmit(memberSessionToken, data);
+  };
+}
+
+function renderSmartPaymentDone_(r) {
+  const content = hubContent_();
+  content.innerHTML = '<h2>Payment recorded</h2><div class="hub">' +
+    '<ol class="hub-steps" aria-label="Steps"><li>1 Upload receipt</li><li>2 Check and choose purpose</li><li aria-current="step">3 Done</li></ol>' +
+    '<div class="hub-pi"><small class="hub-dim">Payment number</small><strong>' + hubEsc_(r.pi) + '</strong></div>' +
+    '<div class="hub-alert is-good" role="status"><strong>Thank you.</strong> ' + hubEsc_(r.message) + '</div>' +
+    '<section class="hub-card"><h3>Recorded as</h3><ul class="hub-list hub-plan">' + (r.plan && r.plan.parts || []).map(function (part) { return '<li><strong>' + hubMoney_(part.amount) + '</strong><span>' + hubEsc_(part.text) + '</span></li>'; }).join('') + '</ul></section>' +
+    '<p class="hub-dim">The Society checks each payment against its bank statement. You will get an email receipt once it is verified. You can follow it under “Your recent payments”.</p>' +
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="button" data-go="my-loan">Go to my loan account</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
+  content.querySelector('[data-go]').onclick = function () { hubGo_('my-loan', 'My loan account'); };
+  content.querySelector('[data-again]').onclick = function () { openSmartPayment_(); };
+}
+
+/* ================= Loan application in three steps =================
+   Regroups the existing application form; every field, check and the
+   submit/preview logic stay exactly as they were. */
+function setupLoanApplicationWizard_(content) {
+  const form = content.querySelector('#portal-action-form');
+  if (!form || form.dataset.loanWizard) return;
+  form.dataset.loanWizard = '1';
+  const steps = [
+    { title: 'Loan and repayment', names: ['loanType', 'loanRequestTypeLabel', 'loanPurpose', 'loanAmount', 'loanProductNotice', 'loanRequestRule', 'repaymentChoice', 'loanPeriod', 'requestedEmiAmount', 'emiPreview'] },
+    { title: 'Salary', names: ['basicSalary', 'payMatrixLevel', 'payMatrixCell', 'selectedBasicSalaryPreview', 'salaryEligibilityHint', 'salaryMonth', 'salarySlipPortal', 'salarySlip'] },
+    { title: 'Surety, nominee and consent', names: ['caseOrMisappropriation', 'caseOrMisappropriationDetails', 'otherBankLoans', 'otherBankLoanDetails', 'suretyMemberId', 'suretyNamePreview', 'nomineeCurrentDetails', 'loanDeclaration', 'loan-form-review', 'portal-form-message'] }
+  ];
+  const exceptionNames = ['specialLoanRequest', 'specialLoanJustification', 'eligibilityRelaxationGuidance', 'eligibilityRelaxationRequested', 'relaxSocietyTenure', 'relaxEpfoTenure', 'relaxRetirement', 'relaxOther', 'eligibilityRelaxationReason'];
+  const stepOf = {};
+  steps.forEach(function (s, i) { s.names.forEach(function (n) { stepOf[n] = i; }); });
+  exceptionNames.forEach(function (n) { stepOf[n] = 'X'; });
+  const keyOf = function (node) {
+    if (node.id && stepOf[node.id] != null) return node.id;
+    if (node.querySelector && node.querySelector('.epfo-salary-link')) return 'salarySlipPortal';
+    const named = node.matches && node.matches('[name]') ? node : node.querySelector && node.querySelector('[name],[id]');
+    if (!named) return '';
+    return named.getAttribute('name') || named.id || '';
+  };
+  const boxes = steps.map(function (s, i) {
+    const box = document.createElement('div');
+    box.className = 'loan-step'; box.dataset.step = String(i);
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.title);
+    return box;
+  });
+  const exception = document.createElement('details');
+  exception.className = 'hub-card loan-exception';
+  exception.innerHTML = '<summary><strong>Need an exception?</strong> <span class="hub-dim">Special loan above eligibility, or relaxing an eligibility rule</span></summary>';
+  boxes[1].appendChild(exception);
+  const consentNote = document.createElement('div');
+  consentNote.className = 'hub-alert is-warn';
+  consentNote.innerHTML = '<strong>Consent comes next.</strong> After you submit, consent links are emailed to you, your nominee and your surety. The Society reviews the application once all three have consented. You can follow this on My loan account.';
+  boxes[2].appendChild(consentNote);
+  let last = 0;
+  const submit = form.querySelector('button[type="submit"]');
+  Array.from(form.children).forEach(function (child) {
+    if (child === submit) return;
+    const key = keyOf(child);
+    let step = key && stepOf[key] != null ? stepOf[key] : (child.id === 'loan-form-review' || /preview application/i.test(child.textContent || '') && child.tagName === 'BUTTON' ? 2 : last);
+    if (step === 'X') { exception.appendChild(child); return; }
+    last = step;
+    boxes[step].appendChild(child);
+  });
+  const nav = document.createElement('div');
+  nav.className = 'loan-wizard-nav';
+  nav.innerHTML = '<p class="hub-status" role="status" aria-live="polite" data-wizard-status></p><div class="hub-actions"><button type="button" class="hub-btn" data-wizard-back>Back</button><button type="button" class="hub-btn is-primary" data-wizard-next>Next</button></div>';
+  const header = document.createElement('ol');
+  header.className = 'hub-steps loan-wizard-steps'; header.setAttribute('aria-label', 'Application steps');
+  header.innerHTML = steps.map(function (s, i) { return '<li>' + (i + 1) + ' ' + s.title + '</li>'; }).join('');
+  form.insertBefore(header, form.firstChild);
+  boxes[1].appendChild(exception);
+  boxes.forEach(function (box) { form.insertBefore(box, submit); });
+  form.insertBefore(nav, submit);
+  if (exception.querySelector('input:checked')) exception.open = true;
+  const status = nav.querySelector('[data-wizard-status]'), back = nav.querySelector('[data-wizard-back]'), next = nav.querySelector('[data-wizard-next]');
+  const val = function (name) { const n = form.querySelector('[name="' + name + '"]'); return n && !n.disabled ? String(n.value || '').trim() : ''; };
+  const festival = function () { return val('loanType') === 'Festival Advance'; };
+  const problems = function (i) {
+    const list = [];
+    if (i === 0) {
+      if (!val('loanType')) list.push('Choose the loan type.');
+      if (!festival()) {
+        if (!val('loanPurpose')) list.push('Choose the purpose of the loan.');
+        if (!val('loanAmount')) list.push('Enter the loan amount.');
+        if (!val('repaymentChoice')) list.push('Choose how you want to repay.');
+        else if (val('repaymentChoice') === 'Term (months)' && !val('loanPeriod')) list.push('Choose the repayment period.');
+        else if (val('repaymentChoice') === 'Monthly EMI amount' && !val('requestedEmiAmount')) list.push('Enter the monthly EMI you prefer.');
+      }
+    }
+    if (i === 1 && !festival()) {
+      if (!val('payMatrixLevel') || !val('payMatrixCell')) list.push('Choose your pay level and pay-matrix cell.');
+      if (!val('salaryMonth')) list.push('Enter the salary month shown on your slip.');
+      const slip = form.querySelector('[name="salarySlip"]');
+      if (slip && !slip.disabled && !slip.files.length) list.push('Attach your latest salary slip.');
+    }
+    return list;
+  };
+  let current = 0;
+  const show = function (i, focus) {
+    current = Math.max(0, Math.min(steps.length - 1, i));
+    boxes.forEach(function (box, n) { box.hidden = n !== current; });
+    header.querySelectorAll('li').forEach(function (li, n) { if (n === current) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+    back.hidden = current === 0;
+    next.hidden = current === steps.length - 1;
+    if (submit) submit.hidden = current !== steps.length - 1;
+    status.textContent = ''; status.classList.remove('is-error');
+    if (focus) {
+      header.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      const first = boxes[current].querySelector('input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])');
+      if (first) first.focus({ preventScroll: true });
+    }
+  };
+  back.onclick = function () { show(current - 1, true); };
+  next.onclick = function () {
+    const list = problems(current);
+    if (list.length) { status.textContent = list.join(' '); status.classList.add('is-error'); return; }
+    show(current + 1, true);
+  };
+  show(0, false);
+}
+
+/* ================= Admin: member accounts (SPAN, PLAN, FIXD, FLAN) ================= */
+function openAccountNumbersAdmin_() {
+  const content = hubContent_();
+  content.innerHTML = '<h2>Member accounts</h2><div class="hub"><section class="hub-card"><p>Every member has four permanent accounts on the same number as the Member ID (CS + mobile number):</p>' +
+    '<ul><li><strong>SPAN-9876543210</strong>: share account</li><li><strong>PLAN-9876543210</strong>: loan account. Every regular loan (Fresh, Additional, Rebond) adds to this one balance and every repayment reduces it.</li><li><strong>FIXD-9876543210</strong>: fixed deposit</li><li><strong>FLAN-9876543210</strong>: Festival Loan</li></ul>' +
+    '<p class="hub-dim">Numbers are given to every member even with a zero balance, and are never changed. Closed members get CLM numbers.</p>' +
+    '<div class="hub-actions" style="margin-top:12px"><button class="hub-btn is-primary" type="button" data-assign>Assign missing numbers now</button></div><p class="hub-status" role="status" data-status></p><div data-report></div></section>' +
+    '<section class="hub-card"><h3>Loan accounts from Tally</h3><p>Old loans are taken from Tally, not typed in. A member with a Tally loan balance at 30-09-2026 and no loan account in the portal gets one PLAN loan account with that balance. Each loan paid out in Tally is kept as its application record in "PLAN Loan History". Members who already have a loan account are only linked, never duplicated. Interest is not recalculated before the member\'s latest Tally interest entry.</p>' +
+    '<div class="hub-actions"><button class="hub-btn" type="button" data-preview>Preview from Tally</button> <button class="hub-btn is-primary" type="button" data-apply disabled>Apply</button></div><p class="hub-status" role="status" data-tstatus></p><div data-tally></div></section></div>';
+  const button = content.querySelector('[data-assign]'), status = content.querySelector('[data-status]');
+  button.onclick = function () {
+    button.disabled = true; status.classList.remove('is-error');
+    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Assigning…';
+    google.script.run.withSuccessHandler(function (r) {
+      button.disabled = false;
+      if (!r || !r.success) { status.textContent = r && r.message || 'Numbers could not be assigned.'; status.classList.add('is-error'); return; }
+      status.textContent = r.message;
+      const rep = r.report || {};
+      content.querySelector('[data-report]').innerHTML =
+        (rep.missingMobile && rep.missingMobile.length ? '<div class="hub-alert is-warn"><strong>No 10-digit mobile number:</strong> ' + rep.missingMobile.map(hubEsc_).join(', ') + '</div>' : '') +
+        (rep.duplicates && rep.duplicates.length ? '<div class="hub-alert is-care"><strong>Mobile number already used by another member:</strong> ' + rep.duplicates.map(hubEsc_).join(', ') + '. Correct the Members tab, then run this again.</div>' : '');
+    }).withFailureHandler(function (e) { button.disabled = false; status.textContent = e && e.message || 'Numbers could not be assigned.'; status.classList.add('is-error'); }).epfAdminAssignAccountNumbers(adminSessionToken);
+  };
+  const preview = content.querySelector('[data-preview]'), apply = content.querySelector('[data-apply]');
+  const tstatus = content.querySelector('[data-tstatus]'), box = content.querySelector('[data-tally]');
+  const labels = { CREATE: 'Open PLAN account', LINK: 'Already has a loan account', NO_BALANCE: 'Repaid (history only)', OVERPAID: 'Overpaid: Mismatch review', NOT_IN_MEMBERS: 'Not in Members tab', NO_ACCOUNT_NUMBER: 'No mobile number' };
+  const busy = function (t) { tstatus.classList.remove('is-error'); tstatus.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> ' + hubEsc_(t); };
+  const fail = function (e) { preview.disabled = false; tstatus.textContent = e && e.message || 'Something went wrong.'; tstatus.classList.add('is-error'); };
+  preview.onclick = function () {
+    preview.disabled = true; apply.disabled = true; busy('Reading Tally data…');
+    google.script.run.withSuccessHandler(function (r) {
+      preview.disabled = false;
+      if (!r || !r.success) return fail(r);
+      const c = r.counts || {};
+      tstatus.textContent = (c.CREATE || 0) + ' account(s) to open, ' + (c.LINK || 0) + ' already linked, ' + (c.NO_BALANCE || 0) + ' repaid, ' + (c.OVERPAID || 0) + ' overpaid, ' + ((c.NOT_IN_MEMBERS || 0) + (c.NO_ACCOUNT_NUMBER || 0)) + ' to check. Nothing is saved until you press Apply.';
+      apply.disabled = false;
+      box.innerHTML = (r.unlinkedLedgers && r.unlinkedLedgers.length ? '<div class="hub-alert is-warn"><strong>Tally loan ledgers with no Member ID</strong> (map them in the Tally bridge): ' + r.unlinkedLedgers.map(hubEsc_).join(', ') + '</div>' : '') +
+        '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Member</th><th scope="col">Account</th><th scope="col">Tally balance 30-09-2026</th><th scope="col">Latest loan paid</th><th scope="col">First EMI / EMI</th><th scope="col">Tally interest up to</th><th scope="col">What happens</th></tr></thead><tbody>' +
+        r.rows.map(function (x) {
+          return '<tr><td>' + hubEsc_(x.memberName || '') + '<br><span class="hub-dim">' + hubEsc_(x.memberId) + '</span></td><td style="white-space:nowrap">' + hubEsc_(x.plan) + '</td><td class="num">' + hubMoney_(x.balance) + '</td>' +
+            '<td>' + (x.lastAdvanceDate ? hubEsc_(x.lastAdvanceDate) + '<br>' + hubMoney_(x.lastAdvanceAmount) + (x.advances > 1 ? '<br><span class="hub-dim">' + x.advances + ' payments in Tally</span>' : '') : '<span class="hub-dim">Not in Tally</span>') + '</td>' +
+            '<td>' + hubEsc_(x.firstEmiDate || '–') + '<br>' + (x.emi ? hubMoney_(x.emi) : '<span class="hub-dim">to fill</span>') + '</td><td>' + hubEsc_(x.interestThrough || '–') + '</td>' +
+            '<td><strong>' + hubEsc_(labels[x.action] || x.action) + '</strong><br><span class="hub-dim">' + hubEsc_(x.note) + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).withFailureHandler(fail).epfAdminPreviewTallyAccountSetup(adminSessionToken);
+  };
+  apply.onclick = function () {
+    if (!confirm('Open the PLAN loan accounts and record the Tally loan history as shown?')) return;
+    apply.disabled = true; preview.disabled = true; busy('Applying…');
+    google.script.run.withSuccessHandler(function (r) {
+      preview.disabled = false;
+      if (!r || !r.success) return fail(r);
+      tstatus.textContent = r.message; box.innerHTML = '';
+    }).withFailureHandler(fail).epfAdminApplyTallyAccountSetup(adminSessionToken, []);
+  };
+}
+</script>

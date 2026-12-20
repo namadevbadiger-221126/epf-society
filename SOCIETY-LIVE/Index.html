@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07356f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EPF Society">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <? if (APP_CONFIG.APP_ICON_URL) { ?><link rel="apple-touch-icon" href="<?= APP_CONFIG.APP_ICON_URL ?>"><? } ?>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Caveat:wght@500;600;700&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <img class="society-watermark" alt="" aria-hidden="true" src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>">
+
+  <div class="app-frame">
+    <header class="brand-header" id="siteHeader">
+      <div class="brand-row">
+        <div class="brand-seal-wrap">
+          <div class="brand-seal">
+            <a class="society-logo-link" href="<?= ScriptApp.getService().getUrl() ?>?guide=1" target="_top" aria-label="Open Society User Guide"><img src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>" alt="The EPF Employees’ Co-operative Credit Society Limited logo"></a>
+          </div>
+          <a class="society-guide-strip" href="<?= ScriptApp.getService().getUrl() ?>?guide=1" target="_top">User_Guide…</a>
+        </div>
+        <div class="brand-copy">
+          <h1 class="brand-society-name">THE EPF EMPLOYEES’<br>CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1>
+          <p class="brand-location"><span aria-hidden="true">📍</span>Navanagar, Hubballi – 580025</p>
+        </div>
+        <button class="logout-button" id="logoutButton" type="button" onclick="logout()" aria-label="Back to login" hidden>
+          <span aria-hidden="true" id="headerActionIcon">←</span>
+        </button>
+      </div>
+      <div class="portal-pill" id="portalPill" hidden>
+        <span id="portalTitle">Member Services Portal</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="screen is-active" id="login-screen" aria-labelledby="authHeading">
+        <div class="login-layout">
+          <section class="auth-card">
+            <div class="auth-heading">
+              <h2 id="authHeading">SERVE DIGITALLY,<br>SECURE DIGITALLY</h2>
+            </div>
+
+            <div class="login-nameplate-wrap" aria-label="Sign-in choice">
+              <span class="nameplate-chain nameplate-chain-left" aria-hidden="true"></span>
+              <span class="nameplate-chain nameplate-chain-right" aria-hidden="true"></span>
+              <button class="login-nameplate" id="loginNameplate" type="button" aria-pressed="false" aria-label="Member Login selected. Switch to Administrator Login.">
+                <span class="login-nameplate-inner" aria-hidden="true">
+                  <span class="login-nameplate-face login-nameplate-member">Member Login</span>
+                  <span class="login-nameplate-face login-nameplate-admin">Administrator Login</span>
+                </span>
+              </button>
+            </div>
+
+            <label class="input-shell" for="loginId">
+              <span class="input-symbol" aria-hidden="true" id="identityIcon">▣</span>
+              <input id="loginId" name="loginId" type="text" placeholder="10-digit mobile number" autocomplete="username" autocapitalize="characters">
+            </label>
+
+            <fieldset class="otp-delivery-choice" id="memberAuthMethodChoice">
+              <legend>Choose member sign-in method</legend>
+              <div class="otp-delivery-options">
+                <label class="is-selected"><input type="radio" name="memberAuthMethod" value="OTP" checked onchange="setMemberAuthMethod(this.value)"><span id="memberOtpMethodLabel">Email OTP</span></label>
+                <label><input type="radio" name="memberAuthMethod" value="PASSWORD" onchange="setMemberAuthMethod(this.value)"><span>Password</span></label>
+              </div>
+              <p class="otp-delivery-note">Use either method. Set or reset a password after verifying the email OTP.</p>
+            </fieldset>
+
+            <fieldset class="otp-delivery-choice" id="otpDeliveryChoice" hidden>
+              <legend>Choose how to receive your sign-in code</legend>
+              <div class="otp-delivery-options">
+                <label><input type="radio" name="memberOtpChannel" value="EMAIL" checked onchange="setMemberOtpMethod(this.value)"><span>Email OTP</span></label>
+                <label id="smsOtpChoiceLabel" hidden><input id="smsOtpChoice" type="radio" name="memberOtpChannel" value="SMS" disabled onchange="setMemberOtpMethod(this.value)"><span>SMS OTP</span></label>
+              </div>
+              <p class="otp-delivery-note" id="smsOtpStatus">SMS OTP is optional and requires Society gateway setup.</p>
+            </fieldset>
+
+            <label class="input-shell otp-shell" id="otpField" for="loginOTP" hidden>
+              <span class="input-symbol" aria-hidden="true">⌑</span>
+              <input id="loginOTP" name="loginOTP" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit OTP">
+            </label>
+
+            <label class="input-shell otp-shell" id="passwordField" for="loginPassword" hidden>
+              <span class="input-symbol" aria-hidden="true">PW</span>
+              <input id="loginPassword" name="loginPassword" type="password" autocomplete="current-password" maxlength="128" placeholder="Enter your portal password">
+            </label>
+
+            <button class="primary-button" id="loginButton" type="button" onclick="handleLoginClick()">SEND OTP TO EMAIL</button>
+            <p class="form-message" id="loginMessage" role="status" aria-live="polite"></p>
+            <button class="otp-change-method" id="changeOtpMethodButton" type="button" onclick="changeLoginOtpMethod()" hidden>Request another code</button>
+            <button class="otp-change-method" id="passwordSetupButton" type="button" onclick="beginMemberPasswordSetup()" hidden>Set or reset password using email OTP</button>
+            <section class="password-setup-panel" id="passwordSetupPanel" hidden>
+              <p>A one-time code will be sent to the email address registered with the Society. Enter that code and choose a password.</p>
+              <label class="input-shell otp-shell" for="passwordSetupOTP"><span class="input-symbol" aria-hidden="true">OTP</span><input id="passwordSetupOTP" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Email OTP"></label>
+              <label class="input-shell otp-shell" for="newMemberPassword"><span class="input-symbol" aria-hidden="true">PW</span><input id="newMemberPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="New password (12 characters or more)"></label>
+              <label class="input-shell otp-shell" for="confirmMemberPassword"><span class="input-symbol" aria-hidden="true">PW</span><input id="confirmMemberPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="Confirm new password"></label>
+              <button class="secondary-action-button" id="saveMemberPasswordButton" type="button" onclick="saveMemberPassword()">Save password</button>
+            </section>
+            <a class="intake-entry" target="_top" href="<?= ScriptApp.getService().getUrl() ?>?intake=1"><strong>Register my email and nominee</strong><span>First-time member details →</span></a>
+            <button class="secondary-action-button" id="new-member-access-toggle" type="button" onclick="showNewMemberAccess()">Accepted new member? Payment intimation & nominee details</button>
+            <div id="new-member-access" class="new-member-access" hidden></div>
+          </section>
+
+          <button class="preview-button" type="button" onclick="openDeveloperPreview()"><span>App Preview</span></button>
+        </div>
+      </section>
+
+      <section class="screen portal-screen" id="portal-screen" aria-label="Member services portal">
+        <div class="portal-content">
+          <section class="welcome-card" role="img" aria-label="Hubballi and Dharwad Society wallpaper. Together We Grow, Together We Progress.">
+            <span class="welcome-tagline" aria-hidden="true">Together We Grow,<br>Together We Progress.</span>
+          </section>
+
+          <section class="announcement-strip" id="announcement-strip" aria-label="Society announcements" aria-live="polite">
+            <span class="announcement-icon" aria-hidden="true">◖))</span>
+            <div class="announcement-marquee"><div class="announcement-track" id="announcement-track"><span class="announcement-empty">Society announcements will appear here.</span></div></div>
+          </section>
+
+          <aside class="admin-action-alert" id="admin-action-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-payment-alert" id="admin-payment-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="admin-loan-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="admin-pending-summary" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="admin-mapping-actions" hidden aria-live="polite"></aside>
+          <aside class="member-action-alert" id="member-action-alert" hidden aria-live="polite"></aside>
+          <aside class="member-action-alert" id="member-pending-alert" hidden aria-live="polite"></aside>
+          <dialog class="admin-payment-dialog" id="admin-payment-dialog" aria-labelledby="admin-payment-dialog-title">
+            <div class="admin-payment-dialog-content" id="admin-payment-dialog-content"></div>
+            <div class="record-actions"><button class="secondary-action-button" type="button" onclick="document.getElementById('admin-payment-dialog').close()">Close</button></div>
+          </dialog>
+          <div class="dashboard-grid" id="dashboard-tiles" aria-label="Portal services"></div>
+          <div class="tile-pager" id="portal-pager" hidden>
+            <button type="button" id="portal-prev" onclick="changePortalPage(-1)">← Previous</button>
+            <span id="portal-page-label" aria-live="polite">Page 1 of 1</span>
+            <button type="button" id="portal-next" onclick="changePortalPage(1)">Next →</button>
+          </div>
+        </div>
+
+        <nav class="bottom-nav" aria-label="Main navigation">
+          <button class="nav-button is-current" type="button" data-tab="HOME" onclick="selectNav('HOME')">
+            <span class="nav-icon" aria-hidden="true">⌂</span><span>Home</span>
+          </button>
+          <button class="nav-button" type="button" data-tab="PROFILE" onclick="selectNav('PROFILE')">
+            <span class="nav-icon" aria-hidden="true">●</span><span>Profile</span>
+          </button>
+          <button class="nav-button" type="button" data-tab="LOANS" onclick="selectNav('LOANS')">
+            <span class="nav-icon" aria-hidden="true">▣</span><span>Loans</span>
+          </button>
+          <button class="nav-button" type="button" data-tab="SERVICES" onclick="selectNav('SERVICES')">
+            <span class="nav-icon nav-grid-icon" aria-hidden="true">▦</span><span>Services</span>
+          </button>
+        </nav>
+      </section>
+
+      <section class="screen detail-screen" id="group-screen" aria-label="Service group">
+        <div class="detail-toolbar">
+          <button class="back-button" type="button" onclick="showScreen('portal-screen')"><span aria-hidden="true">←</span> Back to portal</button>
+          <button class="back-button portal-home-shortcut" id="groupPortalHomeButton" type="button" onclick="goPortalHome()">Administrator Home</button>
+        </div>
+        <article class="group-card">
+          <h2 id="group-title"></h2>
+          <p id="group-description">Choose a service to continue.</p>
+          <div class="dashboard-grid group-grid" id="group-tiles" aria-label="Group services"></div>
+          <div class="tile-pager" id="group-pager" hidden>
+            <button type="button" id="group-prev" onclick="changeGroupPage(-1)">← Previous</button>
+            <span id="group-page-label" aria-live="polite">Page 1 of 1</span>
+            <button type="button" id="group-next" onclick="changeGroupPage(1)">Next →</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="screen detail-screen" id="detail-screen" aria-label="Service details">
+        <div class="detail-toolbar">
+          <button class="back-button" type="button" onclick="goBack()"><span aria-hidden="true">←</span> Back</button>
+          <button class="back-button portal-home-shortcut" id="detailPortalHomeButton" type="button" onclick="goPortalHome()">Administrator Home</button>
+        </div>
+        <div class="detail-portal-context" id="detail-portal-context">
+          <section class="announcement-strip" id="detail-announcement-strip" aria-label="Society announcements" aria-live="polite">
+            <span class="announcement-icon" aria-hidden="true">◖))</span>
+            <div class="announcement-marquee"><div class="announcement-track" id="detail-announcement-track"><span class="announcement-empty">Society announcements will appear here.</span></div></div>
+          </section>
+          <div class="detail-admin-quick-actions" id="detail-admin-quick-actions" hidden aria-label="Administrator loan queues">
+            <button class="secondary-action-button" type="button" onclick="loadPortalAction('admin-verify-loans','Verify Loan Applications',{})">Verify Loan Applications</button>
+            <button class="action-button" type="button" onclick="loadPortalAction('admin-process-loans','Process Loan Applications',{})">Process Loan Applications</button>
+          </div>
+          <aside class="admin-action-alert" id="detail-admin-action-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-payment-alert" id="detail-admin-payment-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="detail-admin-loan-alert" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="detail-admin-pending-summary" hidden aria-live="polite"></aside>
+          <aside class="admin-action-alert" id="detail-admin-mapping-actions" hidden aria-live="polite"></aside>
+          <aside class="member-action-alert" id="detail-member-action-alert" hidden aria-live="polite"></aside>
+          <aside class="member-action-alert" id="detail-member-pending-alert" hidden aria-live="polite"></aside>
+        </div>
+        <article class="detail-card" id="app-content"></article>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <?!= include('Scripts'); ?>
+  <?!= include('LoanApplicationUI'); ?>
+  <?!= include('LegacyLoanUI'); ?>
+  <?!= include('PaymentReviewUI'); ?>
+  <?!= include('PaymentAllocationUI'); ?>
+  <?!= include('VerifiedEmiReconciliationUI'); ?>
+  <?!= include('MappingActionAlertsUI'); ?>
+  <?!= include('MismatchReviewUI'); ?>
+  <?!= include('MemberPortfolioUI'); ?>
+  <?!= include('CashBankBookUI'); ?>
+  <?!= include('TallyExportUI'); ?>
+  <?!= include('AdminMemberViewUI'); ?>
+  <?!= include('MemberHubUI'); ?>
+  <?!= include('HelpAssistantUI'); ?>
+  <?!= include('SocietyExtras'); ?>
+</body>
+</html>

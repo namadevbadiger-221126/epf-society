@@ -1,0 +1,75 @@
+<script>
+
+let mappingActionRequestPending_=false;
+let mappingActionLastChecked_=0;
+function loadMappingActionAlert_(quiet){
+  const targets=portalAlertTargets_('admin-mapping-actions');
+  if(!targets.length||currentPortal!=='ADMIN'||isPreviewMode||!adminSessionToken||mappingActionRequestPending_)return;
+  mappingActionRequestPending_=true;
+  const token=adminSessionToken;
+  if(!quiet)targets.forEach(function(t){t.hidden=false;t.textContent='Checking mapping and reconciliation actions…';});
+  const failure=function(message){
+    mappingActionRequestPending_=false;
+    if(currentPortal!=='ADMIN'||token!==adminSessionToken)return;
+    targets.filter(function(t){return t.isConnected;}).forEach(function(t){
+      t.hidden=false;t.innerHTML='<p class="inline-message is-error">'+escapeHtml(message||'Mapping actions could not be checked.')+'</p><button type="button" class="secondary-action-button">Retry</button>';
+      t.querySelector('button').onclick=function(){loadMappingActionAlert_(false);};
+    });
+  };
+  google.script.run.withSuccessHandler(function(r){
+    mappingActionRequestPending_=false;
+    if(currentPortal!=='ADMIN'||token!==adminSessionToken)return;
+    if(!r||!r.success){failure(r&&r.message);return;}
+    mappingActionLastChecked_=Date.now();
+    targets.filter(function(t){return t.isConnected;}).forEach(function(t){
+      const counts=Object.keys(r.counts||{}).map(function(k){return escapeHtml(k)+' '+Number(r.counts[k]);}).join(' · ');
+      t.hidden=false;
+      t.innerHTML='<strong>Mapping and reconciliation actions ('+Number(r.total||0)+')</strong><p>Outstanding review records in the portal and bank archive.</p>'+
+        (counts?'<p>'+counts+'</p>':'<p>No outstanding mapping or reconciliation records were found.</p>')+
+        (r.alreadyRecorded?'<p><small>'+Number(r.alreadyRecorded)+' pending Tally review row(s) exactly match values already in the relevant portal register. They are excluded from this action count. Their original review status is retained for audit.</small></p>':'')+
+        (r.warnings||[]).map(function(w){return '<p class="inline-message is-error">'+escapeHtml(w)+'</p>';}).join('')+
+        '<p><small>Last checked '+escapeHtml(new Date(mappingActionLastChecked_).toLocaleString('en-IN'))+'. The summary refreshes while the administrator home page is visible.</small></p>'+
+        '<button type="button" class="secondary-action-button" data-view>View case list</button> <button type="button" class="secondary-action-button" data-refresh>Refresh counts</button>';
+      t.querySelector('[data-view]').onclick=function(){openMappingActionList_();};
+      t.querySelector('[data-refresh]').onclick=function(){loadMappingActionAlert_(false);};
+    });
+  }).withFailureHandler(function(e){failure(e&&e.message);})
+    .epfAdminGetMappingActionList(token,'ALL',0);
+}
+// Check only a visible administrator summary. Avoid background calls in member sessions.
+function refreshVisibleMappingActions_(){
+  if(document.hidden||currentPortal!=='ADMIN'||isPreviewMode||!adminSessionToken)return;
+  const visible=portalAlertTargets_('admin-mapping-actions').some(function(t){return !t.hidden&&t.getClientRects().length>0;});
+  if(visible&&Date.now()-mappingActionLastChecked_>=180000)loadMappingActionAlert_(true);
+}
+window.setInterval(refreshVisibleMappingActions_,180000);
+window.addEventListener('focus',refreshVisibleMappingActions_);
+document.addEventListener('visibilitychange',refreshVisibleMappingActions_);
+
+function openMappingActionList_(){
+  const d=document.createElement('dialog');d.style.cssText='width:min(1050px,96vw);max-height:90vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:20px;color:#25384b';
+  document.body.appendChild(d);d.addEventListener('close',function(){d.remove();});d.showModal();
+  d.innerHTML='<h2>Mapping and reconciliation cases</h2><p>Review the listed source references before accepting or correcting records in the relevant queue.</p><label class="portal-field"><span>Category</span><select data-category><option value="ALL">All categories</option></select></label><div data-list role="status"></div><p><button type="button" class="secondary-action-button" data-prev>Previous</button> <button type="button" class="secondary-action-button" data-next>Next</button> <button type="button" class="secondary-action-button" data-close>Close</button></p>';
+  const category=d.querySelector('[data-category]'),list=d.querySelector('[data-list]'),prev=d.querySelector('[data-prev]'),next=d.querySelector('[data-next]');
+  let page=0,seq=0;
+  d.querySelector('[data-close]').onclick=function(){d.close();};
+  function load(){
+    const n=++seq;list.textContent='Loading cases…';prev.disabled=next.disabled=true;
+    google.script.run.withSuccessHandler(function(r){
+      if(!d.isConnected||n!==seq)return;
+      if(!r||!r.success){list.textContent=r&&r.message||'Cases could not be loaded.';return;}
+      const selected=category.value;
+      category.innerHTML='<option value="ALL">All categories</option>'+Object.keys(r.counts||{}).map(function(k){return '<option value="'+escapeHtml(k)+'">'+escapeHtml(k)+' ('+Number(r.counts[k])+')</option>';}).join('');
+      category.value=Array.from(category.options).some(function(o){return o.value===selected;})?selected:'ALL';
+      page=r.page;prev.disabled=page===0;next.disabled=page+1>=r.pages;
+      list.innerHTML=(r.warnings||[]).map(function(w){return '<p class="inline-message is-error">'+escapeHtml(w)+'</p>';}).join('')+
+        '<p>Page '+(page+1)+' of '+r.pages+'</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Category</th><th>Reference</th><th>Member</th><th>Ledger / loan type</th><th>Date</th><th>Reason</th><th>Open</th></tr></thead><tbody>'+
+        (r.rows||[]).map(function(x,i){return '<tr><td>'+escapeHtml(x.category)+'</td><td>'+escapeHtml(x.id)+'</td><td>'+escapeHtml(x.member)+'</td><td>'+escapeHtml(x.ledger)+'</td><td>'+escapeHtml(x.date)+'</td><td>'+escapeHtml(x.reason)+'</td><td><button type="button" class="secondary-action-button" data-row="'+i+'">Open queue</button></td></tr>';}).join('')+
+        '</tbody></table></div>'+(r.rows.length?'':'<p>No cases in this category.</p>');
+      list.querySelectorAll('[data-row]').forEach(function(b){b.onclick=function(){const x=r.rows[Number(b.dataset.row)];d.close();showPage(x.route,x.route==='admin-bank-statement'?'Bank Statement Upload':x.route==='admin-legacy-loans'?'Legacy loan member review':'Financial Statements & Tally Import');};});
+    }).withFailureHandler(function(e){if(d.isConnected&&n===seq)list.textContent=e&&e.message||'Cases could not be loaded. Close and retry.';})
+      .epfAdminGetMappingActionList(adminSessionToken,category.value,page);
+  }
+  category.onchange=function(){page=0;load();};prev.onclick=function(){if(page>0){page--;load();}};next.onclick=function(){page++;load();};load();
+}
+</script>

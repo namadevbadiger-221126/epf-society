@@ -1,0 +1,6 @@
+# Only the portal code goes to Apps Script.
+backup-v12-before-merge/**
+launcher/**
+**/*.md
+**/*.xlsx
+.clasp.json

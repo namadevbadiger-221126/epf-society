@@ -1,0 +1,104 @@
+<style>
+  #epf-view-banner { position:fixed; left:0; right:0; top:0; z-index:9999; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:center;
+    padding:8px 12px; background:#111; color:#fff; font:600 14px/1.3 "DM Sans", system-ui, sans-serif; box-shadow:0 2px 10px #0006; }
+  #epf-view-banner button { border:0; border-radius:999px; padding:6px 14px; font:inherit; cursor:pointer; background:#F0C768; color:#111; }
+  #epf-view-banner button.is-light { background:#fff; }
+  body.epf-viewing-member { padding-top:48px; }
+  .epf-view-pick { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  .epf-view-pick input { min-width:260px; }
+</style>
+<script>
+// View member portal: the administrator sees a member's own portal screens,
+// read-only, from the administrator login (server: AdminMemberView.js).
+let epfViewAs_ = null;      // { memberId, name, token, allowed, realRun, adminName }
+
+function loadAdminViewMember_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<h2>View member portal</h2><div class="hub"><section class="hub-card">' +
+    '<p>Open any member\'s portal exactly as the member sees it: home, My Loan Account, My Portfolio (share, loan, FD), payments, loan applications, nominee and notices. It shows the member\'s live record from the spreadsheet, and every screen loads the latest data when you open it or press <strong>Refresh</strong>.</p>' +
+    '<p class="hub-dim">View only: nothing can be submitted or changed for the member from here. No member password or login code is needed. Each opening is noted in the Audit Log.</p>' +
+    '<div class="epf-view-pick"><label class="portal-field"><span>Member ID or name</span><input id="epf-view-member" list="epf-view-list" autocomplete="off" placeholder="CS9xxxxxxxxx"><datalist id="epf-view-list"></datalist></label>' +
+    '<button class="action-button" type="button" id="epf-view-open">Open member portal (view only)</button></div>' +
+    '<p class="inline-message" id="epf-view-msg"></p></section></div>';
+  google.script.run.withSuccessHandler(function (r) {
+    const list = document.getElementById('epf-view-list');
+    if (!list || !r || !r.members) return;
+    r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = m.name || m.id; o.textContent = (m.name || '') + ' ' + m.id; list.appendChild(o); });
+  }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
+  document.getElementById('epf-view-open').onclick = function () {
+    const raw = document.getElementById('epf-view-member').value.trim(), msg = document.getElementById('epf-view-msg');
+    const opt = Array.prototype.find.call(document.querySelectorAll('#epf-view-list option'), function (o) { return o.value === raw || (o.label || '').toLowerCase() === raw.toLowerCase(); });
+    msg.className = 'inline-message'; msg.textContent = 'Opening the member portal…';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The member portal could not be opened.'; return; }
+      epfStartMemberView_(r);
+    }).withFailureHandler(function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The member portal could not be opened.'; })
+      .epfAdminViewAsMemberStart(adminSessionToken, opt ? opt.value : raw);
+  };
+}
+
+// Calls with the view token go to the administrator's view-only server call;
+// anything not on the read-only list is stopped here as well as on the server.
+function epfViewRunner_(state) {
+  return new Proxy({}, { get: function (target, key) {
+    if (key === 'withSuccessHandler') return function (f) { return epfViewRunner_(Object.assign({}, state, { s: f })); };
+    if (key === 'withFailureHandler') return function (f) { return epfViewRunner_(Object.assign({}, state, { f: f })); };
+    if (key === 'withUserObject') return function (u) { return epfViewRunner_(Object.assign({}, state, { u: u, hasU: true })); };
+    return function () {
+      const args = Array.prototype.slice.call(arguments), view = epfViewAs_;
+      let run = view.realRun;
+      if (state.s) run = run.withSuccessHandler(state.s);
+      if (state.f) run = run.withFailureHandler(state.f);
+      if (state.hasU) run = run.withUserObject(state.u);
+      if (args[0] === view.token) {
+        if (view.allowed.indexOf(key) < 0) {
+          const error = new Error('View only: you are viewing ' + (view.name || view.memberId) + '\'s portal. Nothing can be submitted or changed here.');
+          setTimeout(function () { if (state.f) state.f(error, state.u); else alert(error.message); }, 0);
+          return;
+        }
+        return run.epfAdminViewAsMemberCall(adminSessionToken, view.memberId, key, args);
+      }
+      return run[key].apply(run, args);
+    };
+  } });
+}
+
+function epfSetRun_(value) {
+  try { google.script.run = value; } catch (e) {}
+  if (google.script.run !== value) Object.defineProperty(google.script, 'run', { value: value, configurable: true, writable: true });
+}
+
+function epfStartMemberView_(r) {
+  if (epfViewAs_) epfEndMemberView_(true);
+  epfViewAs_ = { memberId: r.memberId, name: r.name, token: r.token, allowed: r.allowed || [], realRun: google.script.run, adminName: portalDisplayName };
+  epfSetRun_(epfViewRunner_({}));
+  memberSessionToken = r.token;
+  portalDisplayName = r.name || r.memberId;
+  let bar = document.getElementById('epf-view-banner');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'epf-view-banner'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+  bar.innerHTML = '<span>👁 Viewing <strong>' + escapeHtml(r.name || '') + '</strong> (' + escapeHtml(r.memberId) + ') as the member sees it · view only</span>' +
+    '<button type="button" class="is-light" id="epf-view-refresh">Refresh</button><button type="button" id="epf-view-back">Back to administrator</button>';
+  document.body.classList.add('epf-viewing-member');
+  document.getElementById('epf-view-back').onclick = function () { epfEndMemberView_(false); };
+  document.getElementById('epf-view-refresh').onclick = function () {
+    const open = document.getElementById('detail-screen');
+    const lastAction = window.epfViewLastAction_;
+    if (open && !open.hidden && lastAction && typeof showPage === 'function') showPage(lastAction.action, lastAction.title || '', lastAction.payload);
+    else loadPortalDashboard('MEMBER', false);
+  };
+  loadPortalDashboard('MEMBER', false);
+}
+
+function epfEndMemberView_(quiet) {
+  const view = epfViewAs_;
+  if (!view) return;
+  epfSetRun_(view.realRun);
+  epfViewAs_ = null;
+  memberSessionToken = '';
+  portalDisplayName = view.adminName || '';
+  const bar = document.getElementById('epf-view-banner');
+  if (bar) bar.remove();
+  document.body.classList.remove('epf-viewing-member');
+  if (!quiet) loadPortalDashboard('ADMIN', false);
+}
+</script>

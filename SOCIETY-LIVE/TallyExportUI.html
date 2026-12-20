@@ -1,0 +1,86 @@
+<script>
+// Tally download: administrator screen (server: TallyExport.js).
+let tallyExportLast_ = null;
+
+function loadTallyExport_() {
+  const content = document.getElementById('app-content');
+  const today = new Date(), iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  content.innerHTML = '<h2>Tally download</h2><div class="hub"><section class="hub-card">' +
+    '<p>Download the portal\'s posted entries for any dates as Tally vouchers: Receipt, Payment, Pay Advance, Contra, Journal and Interest_on_advance. Member amounts go to each member\'s own Tally ledger.</p>' +
+    '<div class="hub-actions" style="flex-wrap:wrap;gap:12px;align-items:flex-end">' +
+    '<label>From<br><input type="date" data-from value="' + iso(first) + '"></label>' +
+    '<label>To<br><input type="date" data-to value="' + iso(today) + '"></label></div>' +
+    '<p><label><input type="checkbox" data-skip checked> Leave out entries already sent to Tally</label><br>' +
+    '<label><input type="checkbox" data-int checked> Tally-style interest (EMI credited to the loan ledger, interest charged by an Interest_on_advance voucher)</label></p>' +
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="button" data-go>Prepare download</button></div>' +
+    '<p class="hub-status" role="status" data-status></p><div data-out></div></section>' +
+    '<section class="hub-card"><h3>How to load it into Tally</h3><ol>' +
+    '<li>Open the Society company in Tally. Take a backup first.</li>' +
+    '<li>Gateway of Tally → Import → Transactions (Tally ERP 9: Import of Data → Vouchers).</li>' +
+    '<li>Choose the downloaded <strong>.xml</strong> file and import. New member ledgers in the file are created first.</li>' +
+    '<li>Check the Day Book for the dates, then press <strong>Mark as sent to Tally</strong> here so the next download leaves them out.</li></ol>' +
+    '<p class="hub-dim">Society ledger names come from the sheet "Tally Export Ledger Map" in the portal spreadsheet; member ledger names from the Members sheet. Importing the same file twice does not duplicate vouchers, because each carries its portal ID.</p></section></div>';
+  const q = function (s) { return content.querySelector(s); };
+  q('[data-go]').onclick = function () {
+    const btn = this, status = q('[data-status]');
+    btn.disabled = true; status.classList.remove('is-error');
+    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Preparing…';
+    google.script.run.withSuccessHandler(function (r) {
+      btn.disabled = false;
+      if (!r || !r.success) { status.textContent = r && r.message || 'The download could not be prepared.'; status.classList.add('is-error'); return; }
+      tallyExportLast_ = r;
+      renderTallyExport_(r, q('[data-out]'), status);
+    }).withFailureHandler(function (e) { btn.disabled = false; status.textContent = e && e.message || 'The download could not be prepared.'; status.classList.add('is-error'); })
+      .epfAdminTallyExport(adminSessionToken, q('[data-from]').value, q('[data-to]').value, { skipExported: q('[data-skip]').checked, tallyInterest: q('[data-int]').checked });
+  };
+}
+
+function tallyExportSave_(name, text, type) {
+  const blob = new Blob([text], { type: type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function renderTallyExport_(r, box, status) {
+  const counts = r.counts || {}, types = Object.keys(counts);
+  const total = types.reduce(function (s, k) { return s + counts[k]; }, 0);
+  const lo = r.leftOut || {};
+  status.textContent = total ? total + ' voucher(s) from ' + r.from + ' to ' + r.to + ': ' + types.map(function (k) { return counts[k] + ' ' + k; }).join(', ') + '.' : 'No portal entries to send for these dates.';
+  const money = function (n) { return n ? '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; };
+  const esc = function (v) { return escapeHtml(v == null ? '' : String(v)); };
+  const shown = (r.vouchers || []).slice(0, 300);
+  const stamp = r.from.replace(/-/g, '') + '-' + r.to.replace(/-/g, '');
+  box.innerHTML =
+    ((lo.exported || lo.memo || lo.reversed) ? '<p class="hub-dim">Left out: ' + [lo.exported ? lo.exported + ' already sent to Tally' : '', lo.reversed ? lo.reversed + ' cancelled by a reversal in the same dates' : '', lo.memo ? lo.memo + ' memo entries (loan fund budget)' : ''].filter(Boolean).join(', ') + '.</p>' : '') +
+    (r.newLedgers && r.newLedgers.length ? '<div class="hub-alert is-warn"><strong>New ledgers in this file</strong> (members not yet in Tally): ' + r.newLedgers.map(function (l) { return esc(l.name) + ' (' + esc(l.group) + (l.alias ? ', ' + esc(l.alias) : '') + ')'; }).join('; ') + '</div>' : '') +
+    (r.warnings || []).map(function (w) { return '<div class="hub-alert is-care">' + esc(w) + '</div>'; }).join('') +
+    (total ? '<div class="hub-actions" style="flex-wrap:wrap;gap:8px"><button class="hub-btn is-primary" type="button" data-xml>Download for Tally (.xml)</button> <button class="hub-btn" type="button" data-csv>Download as Excel (.csv)</button> <button class="hub-btn" type="button" data-mark>Mark as sent to Tally</button></div>' : '') +
+    (total ? '<div style="overflow-x:auto;margin-top:10px"><table class="hub-table"><thead><tr><th scope="col">Date</th><th scope="col">Voucher</th><th scope="col">Ledger</th><th scope="col">Debit</th><th scope="col">Credit</th><th scope="col">Narration</th></tr></thead><tbody>' +
+      shown.map(function (v) {
+        return v.lines.map(function (l, i) {
+          return '<tr>' + (i ? '<td></td><td></td>' : '<td style="white-space:nowrap">' + esc(v.date) + '</td><td><strong>' + esc(v.type) + '</strong></td>') +
+            '<td>' + esc(l.ledger) + '</td><td class="num">' + money(l.dr) + '</td><td class="num">' + money(l.cr) + '</td>' + (i ? '<td></td>' : '<td class="hub-dim">' + esc(v.narration) + '</td>') + '</tr>';
+        }).join('');
+      }).join('') + '</tbody></table></div>' + (r.vouchers.length > shown.length ? '<p class="hub-dim">First ' + shown.length + ' vouchers shown; the files have all ' + r.vouchers.length + '.</p>' : '') : '');
+  const b = function (s) { return box.querySelector(s); };
+  if (!total) return;
+  b('[data-xml]').onclick = function () { tallyExportSave_('EPF-Society-Tally-' + stamp + '.xml', r.xml, 'application/xml'); };
+  b('[data-csv]').onclick = function () {
+    const cell = function (v) { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const text = [r.header].concat(r.rows).map(function (row) { return row.map(cell).join(','); }).join('\r\n');
+    tallyExportSave_('EPF-Society-Tally-' + stamp + '.csv', '\ufeff' + text, 'text/csv');
+  };
+  b('[data-mark]').onclick = function () {
+    if (!confirm('Have these ' + total + ' voucher(s) been imported into Tally? They will be left out of the next download.')) return;
+    const btn = this; btn.disabled = true;
+    google.script.run.withSuccessHandler(function (m) {
+      status.textContent = m && m.message || 'Done.';
+      if (!m || !m.success) { btn.disabled = false; status.classList.add('is-error'); }
+    }).withFailureHandler(function (e) { btn.disabled = false; status.textContent = e && e.message || 'Could not mark the entries.'; status.classList.add('is-error'); })
+      .epfAdminMarkTallyExported(adminSessionToken, r.journalIds, r.from, r.to, r.newLedgers);
+  };
+}
+</script>

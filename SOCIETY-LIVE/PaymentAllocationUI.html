@@ -1,0 +1,287 @@
+<style>
+  dialog.pa-dlg{width:min(940px,96vw);max-height:92vh;overflow:auto;border-radius:16px;padding:0;font-size:15px;line-height:1.45}
+  dialog.pa-dlg .pa-head{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;background:#1D1719;color:#fff}
+  dialog.pa-dlg .pa-head h2{margin:0;font-size:20px;color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;text-shadow:none!important;font-family:inherit}
+  dialog.pa-dlg .pa-head small{color:#F6D98E!important;font-weight:600}
+  dialog.pa-dlg .pa-x{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff!important;border-radius:999px;padding:4px 12px;cursor:pointer}
+  dialog.pa-dlg .pa-body{padding:16px 20px 20px}
+  dialog.pa-dlg .pa-sec{border:1px solid #D9C3C7;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+  dialog.pa-dlg .pa-sec h3{margin:0 0 10px;font-size:16px;font-family:inherit;display:flex;gap:8px;align-items:center}
+  dialog.pa-dlg .pa-num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1D1719;color:#fff!important;font-size:13px}
+  dialog.pa-dlg .pa-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+  dialog.pa-dlg .pa-kv div{border-radius:8px;padding:6px 10px}
+  dialog.pa-dlg .pa-kv span{display:block;font-size:12px;opacity:.8}
+  dialog.pa-dlg .pa-kv b{font-size:15px;overflow-wrap:anywhere}
+  dialog.pa-dlg .pa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+  dialog.pa-dlg label.pa-f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;margin:0}
+  dialog.pa-dlg label.pa-f :is(input,select,textarea){font-size:15px;padding:8px 10px;border-radius:8px;border:1px solid #B9A6AA;min-height:40px;width:100%;box-sizing:border-box}
+  dialog.pa-dlg textarea{min-height:70px}
+  dialog.pa-dlg .pa-comp{border:1px solid #D9C3C7;border-radius:10px;padding:10px 12px;margin:0 0 10px}
+  dialog.pa-dlg .pa-comp-top{display:grid;grid-template-columns:minmax(220px,2fr) minmax(130px,1fr) auto;gap:10px;align-items:end}
+  dialog.pa-dlg .pa-comp h4{margin:0 0 8px;font-size:14px}
+  dialog.pa-dlg .pa-dues{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:10px 0 4px}
+  dialog.pa-dlg .pa-dues div{border-radius:8px;padding:6px 10px;text-align:center}
+  dialog.pa-dlg .pa-dues span{display:block;font-size:12px}
+  dialog.pa-dlg .pa-dues b{font-size:15px}
+  dialog.pa-dlg .pa-note{font-size:13px;margin:6px 0}
+  dialog.pa-dlg .pa-extra{margin-top:10px;padding:10px;border-radius:8px;border:1px dashed #B07A00}
+  dialog.pa-dlg .pa-total{font-weight:700;padding:8px 12px;border-radius:8px;margin:6px 0 0}
+  dialog.pa-dlg .pa-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+  dialog.pa-dlg .pa-err{font-weight:600;min-height:1em}
+  dialog.pa-dlg .pa-rm{padding:8px 12px;min-height:40px}
+  dialog.pa-dlg fieldset{border:1px solid #D9C3C7;border-radius:8px;margin:8px 0;padding:8px 10px}
+  @media(max-width:620px){dialog.pa-dlg .pa-comp-top{grid-template-columns:1fr}}
+  /* Light mode */
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg{background:#FFF7F8!important;color:#3d3b43!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg :is(.pa-sec,.pa-comp){background:#FFFFFF!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg :is(.pa-kv div,.pa-dues div){background:#F4ECEE!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body :is(p,span,li,label,strong,b,h3,h4,legend,small,summary,div){color:#3d3b43!important;text-shadow:none!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-extra{background:#FFF4D6!important}
+  /* Dark mode */
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg{background:#22282D!important;color:#F3EEE6!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg :is(.pa-sec,.pa-comp){background:#2C3338!important;border-color:#4A535B!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg :is(.pa-kv div,.pa-dues div){background:#3A4248!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body :is(p,span,li,label,strong,b,h3,h4,legend,small,summary,div){color:#F3EEE6!important;text-shadow:none!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-extra{background:#3B3420!important;border-color:#F0A500!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg fieldset{border-color:#4A535B!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body :is(input,select,textarea,option){color:#3d3b43!important;-webkit-text-fill-color:#3d3b43!important;background:#F7F2F3!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body .pa-num.pa-num.pa-num{color:#fff!important;-webkit-text-fill-color:#fff!important;background:#1D1719!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body .pa-ok.pa-ok.pa-ok{background:#DDF3E8!important;color:#0E4D33!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body .pa-bad.pa-bad.pa-bad{background:#FBE1E4!important;color:#8A1424!important}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body .pa-err{color:#A21B2A!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z):not(#pa-a) dialog.pa-dlg .pa-body .pa-err{color:#FFB3BC!important}
+</style>
+<script>
+function openPaymentAllocationReview_(id,source) {
+  const dialog=document.createElement('dialog');
+  dialog.className='pa-dlg';
+  document.body.appendChild(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+  const esc=escapeHtml, money=n=>n==null?'Not recorded':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+  let context=null,lines=[],previewInput=null,locked=null,sequence=0;
+  const kindGroups=[['Loan repayment',[['EMI','EMI instalments'],['LOAN_BALANCE','Part payment of loan balance'],['FORECLOSURE','Foreclosure (close the loan)'],['ADVANCE','Festival advance repayment']]],
+    ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only']]],
+    ['Shares and fees',[['SHARE','Share contribution and fee'],['PROCESSING_FEE','Loan processing fee']]]];
+  const EXTRA_KINDS=['FORECLOSURE','LOAN_BALANCE','CUSTOM'];
+  const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.classList.remove('gw-loading');n.classList.add('pa-err');
+    const old=dialog.querySelector('[data-order-help]');if(old)old.remove();
+    if(/dated after this payment/.test(String(m)))orderHelp(n,String(m));
+    n.scrollIntoView({block:'center',behavior:'smooth'});}};
+  // A later loan entry blocks this payment. The bank statement is final: show
+  // which of the payments is really in the bank and offer the right action.
+  const orderHelp=(n,m)=>{
+    const others=[];(m.match(/payment (PI-[A-Za-z0-9-]+)/g)||[]).forEach(t=>{const p=t.slice(8).replace(/-S\d+$/,'');if(p!==id&&others.indexOf(p)<0)others.push(p);});
+    const box=document.createElement('div');box.setAttribute('data-order-help','');box.className='pa-sec';
+    box.innerHTML='<h3>What to do</h3><p class="pa-note">Checking the bank statement… please wait</p>';n.insertAdjacentElement('afterend',box);
+    const reject=()=>{dialog.close();reviewPayment(id,source,'REJECTED');};
+    const removeOther=o=>{dialog.close();voidAcceptedMemberPayment_(o,'INTIMATION',null,'Same money submitted twice with a different date; '+o+' is not in the PNB statement, '+id+' is kept.');};
+    const toBank=()=>{dialog.close();cbTab_='BANK';cbFilter_='NIB';showPage('admin-cash-bank-book','Cash & Bank Book');};
+    const draw=res=>{
+      const r=res&&res.results||{},me=r[id]||{};
+      const state=x=>!x||!x.found?'<b>not found</b>':x.inBank?'<b class="pa-ok">✓ In the bank statement</b> ('+esc(x.how)+': '+esc(x.line)+')':
+        x.afterStatement?'<b>Not checked</b> – its date is after the last uploaded statement ('+esc(x.statementTo)+')':
+        '<b class="pa-bad">✗ Not in the bank statement</b>'+(x.possible?' – a line with the same amount: '+esc(x.possible)+' (check it)':'');
+      const desc=(p,x,label)=>'<li><strong>'+esc(p)+'</strong> '+esc(label)+(x&&x.found?' · '+esc(money(x.amount))+' · '+esc(x.date)+(x.reference?' · ref '+esc(x.reference):''):'')+'<br>'+state(x)+'</li>';
+      let advice='',btns='';
+      const otherIn=others.filter(o=>r[o]&&r[o].inBank),otherOut=others.filter(o=>r[o]&&r[o].found&&!r[o].inBank&&!r[o].afterStatement);
+      if(res&&res.noStatement)advice='No bank statement is uploaded, so it cannot be checked. Upload the PNB statement in Cash & Bank first.';
+      else if(!others.length)advice='The later entry is not a member payment (for example a loan payout or top-up). Ask how this payment should be placed before recording it; you can still reject it if it is not in the bank.';
+      else if(!me.inBank&&otherIn.length)advice='The bank record is final: '+otherIn.join(', ')+' is in the bank and this one is not. This intimation is most likely the same money submitted again with another date – reject it.';
+      else if(me.inBank&&otherOut.length)advice='The bank record is final: this payment is in the bank, '+otherOut.join(', ')+' is not. Remove '+otherOut.join(', ')+', then verify this one.';
+      else if(me.inBank&&otherIn.length)advice='Both are in the bank, so they are two real payments. Record this one with a payment date on or after the later entry\'s date (change the date above), or ask the Society how to place it.';
+      else advice='Neither payment could be confirmed in the bank. Check the statement (Cash & Bank → "In portal, not in bank") before deciding.';
+      btns+='<button type="button" class="'+(!me.inBank&&otherIn.length?'action-button':'secondary-action-button')+'" data-oh-reject>Reject this payment ('+esc(id)+')</button> ';
+      others.forEach(o=>{btns+='<button type="button" class="'+(me.inBank&&otherOut.indexOf(o)>=0?'action-button':'secondary-action-button')+'" data-oh-remove="'+esc(o)+'">Remove '+esc(o)+(r[o]&&r[o].inBank?' (it is in the bank – only if wrong)':' (accepted, not in the bank)')+'</button> ';});
+      btns+='<button type="button" class="secondary-action-button" data-oh-bank>Open Cash & Bank: in portal, not in bank</button>';
+      box.innerHTML='<h3>What to do</h3><ul class="pa-note">'+desc(id,me,'(this payment)')+others.map(o=>desc(o,r[o],'(already accepted, dated later)')).join('')+'</ul><p class="pa-note"><strong>'+esc(advice)+'</strong></p><div class="pa-actions">'+btns+'</div>';
+      box.querySelector('[data-oh-reject]').onclick=reject;
+      box.querySelectorAll('[data-oh-remove]').forEach(b=>b.onclick=()=>removeOther(b.getAttribute('data-oh-remove')));
+      box.querySelector('[data-oh-bank]').onclick=toBank;
+      box.scrollIntoView({block:'nearest',behavior:'smooth'});
+    };
+    google.script.run.withSuccessHandler(res=>{if(res&&!res.success){draw({results:{}});box.insertAdjacentHTML('afterbegin','<p class="pa-note">'+esc(res.message)+'</p>');}else draw(res);})
+      .withFailureHandler(e=>{draw({results:{}});}).epfAdminPaymentBankCheck(adminSessionToken,[id].concat(others));
+  };
+  const head=(title,sub)=>'<div class="pa-head"><div><h2>'+esc(title)+'</h2>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><button type="button" class="pa-x" data-x aria-label="Close">✕ Close</button></div>';
+  const sec=(n,title,html)=>'<section class="pa-sec"><h3><span class="pa-num">'+n+'</span>'+esc(title)+'</h3>'+html+'</section>';
+  const kv=pairs=>'<div class="pa-kv">'+pairs.filter(p=>p[1]!=null&&p[1]!=='').map(p=>'<div><span>'+esc(p[0])+'</span><b>'+esc(p[1])+'</b></div>').join('')+'</div>';
+  const wireX=()=>{const x=dialog.querySelector('[data-x]');if(x)x.onclick=close;};
+  const close=()=>dialog.close();
+  const field=(label,html)=>'<label class="pa-f"><span>'+label+'</span>'+html+'</label>';
+  const option=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
+  const describe=r=>[r.category,r.loanAccountId,(r.emiMonths||[]).join(', '),r.paymentDate,money(r.amount),r.paymentMode,r.reference].filter(Boolean).join(' · ');
+  function renderLocked(r){
+    locked=r.saved;dialog.innerHTML=head('Saved payment allocation',id)+'<div class="pa-body"><p>State: '+esc(r.state)+'. The saved allocation is locked to prevent duplicate or changed postings.</p>'+
+      '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" data-resume>Resume saved allocation</button> <button class="secondary-action-button" data-close>Close</button></div></div>';
+    dialog.querySelector('[data-close]').onclick=close;wireX();
+    dialog.querySelector('[data-resume]').onclick=()=>{if(!locked||!locked.input){fail('The saved plan needs Society reconciliation.');return;}accept(locked.input);};
+  }
+  function initial(){
+    dialog.innerHTML=head('Review payment allocation',id)+'<div class="pa-body"><p data-error role="status" class="gw-loading">Loading submission…</p><button class="secondary-action-button" data-close>Close</button></div>';
+    dialog.querySelector('[data-close]').onclick=close;wireX();
+    google.script.run.withSuccessHandler(r=>{
+      if(!r||!r.success){fail(r&&r.message||'Could not load payment.');return;}
+      if(r.locked){renderLocked(r);return;}
+      context=r;const o=r.original;
+      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?'SHARE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
+        o.category==='Foreclosure of Loan Account'?'FORECLOSURE':o.category==='Part Payment of Loan'?'LOAN_BALANCE':o.category==='Loan EMI'?'EMI':'';
+      lines=[{kind,amount:o.amount,loanAccountId:o.loanAccountId||'',emiMonths:o.emiMonths||[],
+        numberOfShares:r.numberOfShares||5,applicationId:r.applicationId||'',custom:{interest:0,penalty:0,principal:0},override:false,extraInterest:0}];
+      render();
+    }).withFailureHandler(e=>fail(e.message||'Could not load payment.')).epfAdminGetAllocationContext(adminSessionToken,id,source,'','');
+  }
+  function render(){
+    const o=context.original;
+    dialog.innerHTML=head('Review payment allocation',id+(o.memberId?' · '+o.memberId:''))+'<div class="pa-body">'+
+      sec(1,'What the member sent',kv([['Type',o.category],['Loan account',o.loanAccountId],['EMI months',(o.emiMonths||[]).join(', ')],['Date',o.paymentDate],['Amount',money(o.amount)],['Mode',o.paymentMode],['Reference',o.reference]]))+
+      '<form data-form>'+
+      sec(2,'Payment as verified (correct if needed)','<div class="pa-grid">'+
+        field('Payment date','<input name="date" type="date" required value="'+esc(o.paymentDate)+'">')+
+        field('Total received (₹)','<input name="amount" type="number" min=".01" step=".01" required value="'+esc(o.amount)+'">')+
+        field('Payment mode','<input name="mode" required value="'+esc(o.paymentMode||'')+'">')+
+        field('Reference','<input name="reference" required value="'+esc(o.reference||'')+'">')+'</div>')+
+      sec(3,'Where the money goes','<p class="pa-note">One component per head. Loan payments clear interest first. Interest the member worked out that the portal has not charged goes in <b>Extra interest</b> (Foreclosure, Part payment or Administrator split).</p>'+
+        '<div data-lines></div><div class="pa-actions"><button type="button" class="secondary-action-button" data-add>+ Add component</button></div><p data-total class="pa-total"></p>')+
+      sec(4,'Reason and confirm',field('Reason for acceptance or correction (at least 8 characters)','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="e.g. Interest not booked in the portal; member calculated and paid it with the foreclosure."></textarea>')+
+        '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" type="submit">Preview allocation and email</button><button type="button" class="secondary-action-button" data-close>Cancel</button></div>')+
+      '</form><section data-preview hidden></section></div>';
+    const f=dialog.querySelector('[data-form]');dialog.querySelector('[data-close]').onclick=close;wireX();
+    dialog.querySelector('[data-add]').onclick=()=>{if(lines.length>=12){fail('A maximum of 12 components is allowed.');return;}lines.push({kind:'',amount:'',numberOfShares:5,custom:{interest:0,penalty:0,principal:0},extraInterest:0});drawLines();invalidate();};
+    f.addEventListener('input',invalidate);
+    f.elements.date.addEventListener('change',()=>{lines.forEach(l=>{l.due=null;l.emiMonths=[];});drawLines();invalidate();});
+    f.onsubmit=e=>{e.preventDefault();const input=collect();const b=f.querySelector('button[type=submit]');b.disabled=true;
+      google.script.run.withSuccessHandler(r=>{b.disabled=false;if(!r||!r.success){fail(r&&r.message||'Validation failed.');return;}input.previewFingerprint=r.fingerprint;previewInput=input;showPreview(r.plan,input,r.email);})
+      .withFailureHandler(e=>{b.disabled=false;fail(e.message||'Preview failed.');}).epfAdminPreviewPaymentAllocation(adminSessionToken,id,source,input);
+    };
+    drawLines();
+  }
+  function invalidate(){
+    previewInput=null;const p=dialog.querySelector('[data-preview]');if(p){p.hidden=true;p.replaceChildren();}
+    const e=dialog.querySelector('[data-error]');if(e)e.textContent='';updateTotal();
+  }
+  function updateTotal(){
+    const t=dialog.querySelector('[data-total]'),f=dialog.querySelector('[data-form]');if(!t||!f)return;
+    const sum=lines.reduce((s,l)=>s+(Number(l.amount)||0),0),diff=(Number(f.elements.amount.value)||0)-sum;
+    const ok=Math.abs(diff)<.005;
+    t.textContent=ok?'✓ Components '+money(sum)+' = total received':'Components '+money(sum)+' · Still to allocate '+money(Math.round(diff*100)/100);
+    t.classList.toggle('pa-ok',ok);t.classList.toggle('pa-bad',!ok);
+  }
+  function drawLines(){
+    const host=dialog.querySelector('[data-lines]');if(!host)return;host.replaceChildren();
+    lines.forEach((l,i)=>{
+      const box=document.createElement('div');box.className='pa-comp';
+      box.innerHTML='<h4>Component '+(i+1)+'</h4><div class="pa-comp-top">'+
+        field('Type','<select data-kind required>'+option('','Choose the payment head',!l.kind)+kindGroups.map(g=>'<optgroup label="'+esc(g[0])+'">'+g[1].map(k=>option(k[0],k[1],k[0]===l.kind)).join('')+'</optgroup>').join('')+'</select>')+
+        field('Amount (₹)','<input data-amount type="number" min=".01" step=".01" required value="'+esc(l.amount||'')+'">')+
+        '<button type="button" class="secondary-action-button pa-rm" data-remove title="Remove this component">Remove</button></div><div data-specific></div>';
+      host.appendChild(box);
+      box.querySelector('[data-kind]').onchange=e=>{l.kind=e.target.value;l.emiMonths=[];l.due=null;if(EXTRA_KINDS.indexOf(l.kind)<0)l.extraInterest=0;drawLines();invalidate();};
+      box.querySelector('[data-amount]').oninput=e=>{l.amount=e.target.value;invalidate();const h=box.querySelector('[data-due]');if(h&&l.due)drawExtra(h,l);};
+      box.querySelector('[data-remove]').onclick=()=>{if(lines.length===1){fail('Keep at least one component.');return;}lines.splice(i,1);drawLines();invalidate();};
+      drawSpecific(box,l,i);
+    });updateTotal();
+  }
+  function drawSpecific(box,l,i){
+    const host=box.querySelector('[data-specific]');
+    if(!l.kind){host.textContent='Choose the payment type to enter its details.';return;}
+    if(l.kind==='SHARE'){
+      host.innerHTML=field('Number of shares','<input data-shares type="number" min="5" step="5" required value="'+esc(l.numberOfShares||5)+'">')+
+        '<p>₹100 share value and ₹5 share fee per share.</p>';
+      host.querySelector('[data-shares]').oninput=e=>{l.numberOfShares=Number(e.target.value);l.amount=l.numberOfShares*105;box.querySelector('[data-amount]').value=l.amount;invalidate();};return;
+    }
+    if(l.kind==='PROCESSING_FEE'){
+      host.innerHTML=field('Loan application','<select data-app required>'+option('','Select application',!l.applicationId)+context.applications.map(a=>option(a.id,a.id+' · due '+money(a.due),a.id===l.applicationId)).join('')+'</select>');
+      host.querySelector('[data-app]').onchange=e=>{l.applicationId=e.target.value;invalidate();};return;
+    }
+    if(!l.loanAccountId&&context.loans.length===1)l.loanAccountId=context.loans[0].id;
+    host.innerHTML='<div class="pa-grid" style="margin-top:8px">'+field('Loan account','<select data-loan required>'+option('','Select account',!l.loanAccountId)+context.loans.map(a=>option(a.id,a.id+' · '+a.type,a.id===l.loanAccountId)).join('')+'</select>')+'</div><div data-due></div>';
+    host.querySelector('[data-loan]').onchange=e=>{l.loanAccountId=e.target.value;l.emiMonths=[];l.due=null;invalidate();loadDue(box,l,i);};
+    if(l.loanAccountId)loadDue(box,l,i);
+  }
+  function loadDue(box,l,i){
+    const host=box.querySelector('[data-due]'),f=dialog.querySelector('[data-form]'),n=++sequence;
+    l.request=n;host.textContent='Loading loan dues…';
+    google.script.run.withSuccessHandler(r=>{
+      if(!box.isConnected||l.request!==n)return;
+      if(!r||!r.success||!r.due){host.textContent=r&&r.message||'Loan dues unavailable.';return;}
+      l.due=r.due;drawDue(host,l);
+    }).withFailureHandler(e=>{if(box.isConnected)host.textContent=e.message||'Loan dues unavailable.';})
+      .epfAdminGetAllocationContext(adminSessionToken,id,source,l.loanAccountId,f.elements.date.value);
+  }
+  function drawDue(host,l){
+    const d=l.due,g=d.legacy||{};
+    const total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0))*100)/100;
+    const cell=(k,v)=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+    host.innerHTML='<p class="pa-note" style="margin-top:10px"><b>Loan dues in the portal on the payment date</b></p><div class="pa-dues">'+
+      cell('Principal',money(d.principal))+cell('Interest',money(d.interest))+cell('Principal + interest due',money(total))+cell('Late penalty (pending, not taken automatically)',money(d.penalty))+'</div>'+
+      (Number(d.penalty)>0?'<p class="pa-note">Late penalty is collected only if you choose "Administrator split" and enter it, or it is waived. It is not needed to close the loan.</p>':'')+
+      '<p class="pa-note">Legacy interest remaining '+esc(money(g.remaining))+' · Last booked through '+esc(g.bookedThrough||'Not recorded')+
+      ' · Interest worked out '+esc(g.calculationFrom||'?')+' to '+esc(g.calculationThrough||'?')+'</p><div data-extra></div>';
+    drawExtra(host,l);
+    if(l.kind==='EMI'){
+      const f=dialog.querySelector('[data-form]'),date=f.elements.date.value;
+      const eligible=d.months.filter(m=>{const p=String(m.dueDate||'').split('-');return Number(m.unpaid)>0&&p.length===3&&(p[2]+'-'+p[1]+'-'+p[0])<=date;});
+      const list=document.createElement('fieldset');list.innerHTML='<legend>Due EMI months, oldest first</legend>'+eligible.map(m=>
+        '<label style="display:block"><input type="checkbox" data-month value="'+esc(m.key)+'"'+(l.emiMonths.includes(m.key)?' checked':'')+'> '+esc(m.key+' · due '+m.dueDate+' · '+money(m.unpaid))+'</label>').join('');
+      if(!eligible.length)list.insertAdjacentHTML('beforeend','<p>No EMI is due on this date.</p>');
+      host.appendChild(list);const boxes=Array.from(list.querySelectorAll('[data-month]'));
+      boxes.forEach((b,i)=>b.onchange=()=>{boxes.forEach((x,j)=>{if(b.checked&&j<=i)x.checked=true;if(!b.checked&&j>=i)x.checked=false;});
+        l.emiMonths=boxes.filter(x=>x.checked).map(x=>x.value);invalidate();});
+    }
+    if(l.kind==='CUSTOM'){
+      host.insertAdjacentHTML('beforeend','<div class="form-grid">'+['interest','penalty','principal'].map(k=>
+        field(k[0].toUpperCase()+k.slice(1)+' (₹)','<input data-custom="'+k+'" type="number" min="0" step=".01" required value="'+esc(l.custom[k]||0)+'">')).join('')+
+        '</div><label><input type="checkbox" data-override'+(l.override?' checked':'')+'> Authorize principal while interest remains outstanding</label>');
+      host.querySelectorAll('[data-custom]').forEach(x=>x.oninput=()=>{l.custom[x.dataset.custom]=Number(x.value);invalidate();});
+      host.querySelector('[data-override]').onchange=e=>{l.override=e.target.checked;invalidate();};
+    }
+  }
+  function drawExtra(host,l){
+    const x=host.querySelector('[data-extra]');if(!x)return;
+    if(EXTRA_KINDS.indexOf(l.kind)<0){x.replaceChildren();return;}
+    const d=l.due||{},total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0))*100)/100;
+    const excess=Math.round(((Number(l.amount)||0)-total)*100)/100;
+    x.className='pa-extra';
+    if(!l.extraInterestFrom)l.extraInterestFrom='2026-04-01';
+    x.innerHTML='<div class="pa-grid">'+field('Extra interest – for a period not charged earlier (₹)','<input data-extra-in type="number" min="0" step=".01" value="'+esc(l.extraInterest||0)+'">')+
+      field('Interest period from','<input data-extra-from type="date" value="'+esc(l.extraInterestFrom||'')+'">')+
+      field('Interest period to','<input data-extra-to type="date" value="'+esc(l.extraInterestTo||'')+'">')+'</div>'+
+      (l.kind==='FORECLOSURE'&&excess>0.005?'<p class="pa-note">This amount is '+esc(money(excess))+' more than the principal and interest due. If that is interest the member worked out, '+
+        '<button type="button" class="secondary-action-button" data-use-excess>Take '+esc(money(excess))+' as extra interest</button></p>':'')+
+      '<p class="pa-note">Posted as interest on the loan (interest income), never as principal. The period (e.g. 01-04-2026 to 31-07-2026) is written on the receipt, loan transaction and Journal.</p>';
+    const inp=x.querySelector('[data-extra-in]');inp.oninput=()=>{l.extraInterest=Number(inp.value)||0;invalidate();};
+    x.querySelector('[data-extra-from]').onchange=e=>{l.extraInterestFrom=e.target.value;invalidate();};
+    x.querySelector('[data-extra-to]').onchange=e=>{l.extraInterestTo=e.target.value;invalidate();};
+    const b=x.querySelector('[data-use-excess]');if(b)b.onclick=()=>{l.extraInterest=excess;inp.value=excess;invalidate();b.closest('p').textContent='Extra interest set to '+money(excess)+'.';};
+  }
+  function collect(){
+    const f=dialog.querySelector('[data-form]');
+    return {paymentDate:f.elements.date.value,amount:Number(f.elements.amount.value),paymentMode:f.elements.mode.value,
+      reference:f.elements.reference.value,reason:f.elements.reason.value,lines:JSON.parse(JSON.stringify(lines.map(l=>{
+        const c=Object.assign({},l);delete c.due;delete c.request;return c;
+      })))};
+  }
+  function showPreview(plan,input,email){
+    const p=dialog.querySelector('[data-preview]');p.hidden=false;
+    p.className='pa-sec';p.innerHTML='<div><h3><span class="pa-num">5</span>Check and accept</h3><p><strong>Member submitted</strong> '+esc(describe(context.original))+
+      '</p><strong>Administrator accepted · '+esc(money(plan.amount))+'</strong><ul>'+plan.lines.map(l=>{
+        const d=l.details,b=d.previewBreakdown;
+        return '<li>'+esc(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · '+money(l.amount))+
+          (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+(d.previewExtraInterest?' (incl. extra interest '+money(d.previewExtraInterest)+(d.reviewExtraInterestFrom?' for '+d.reviewExtraInterestFrom.split('-').reverse().join('-')+' to '+String(d.reviewExtraInterestTo||'').split('-').reverse().join('-'):'')+')':'')+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
+          (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+'</li>';
+      }).join('')+'</ul><p><strong>Reason</strong> '+esc(plan.reason)+'</p></div>'+
+      '<details open><summary>Email to member</summary><p data-email-header></p><pre data-email-body style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>'+
+      '<div class="pa-actions"><button class="action-button" data-accept>Accept and record components</button></div>';
+    p.querySelector('[data-email-header]').textContent=email&&email.to?'To: '+email.to+' · Subject: '+email.subject:(email&&email.message||'Email preview unavailable.');
+    p.querySelector('[data-email-body]').textContent=email&&email.body||'';
+    p.querySelector('[data-accept]').onclick=()=>accept(input);p.scrollIntoView({block:'nearest'});
+  }
+  function accept(input){
+    const b=dialog.querySelector('[data-accept]')||dialog.querySelector('[data-resume]');if(b)b.disabled=true;
+    google.script.run.withSuccessHandler(r=>{if(!r||!r.success){if(b)b.disabled=false;fail(r&&r.message||'Check the saved allocation before retrying.');return;}
+      close();window.alert(r.message);loadPortalAction('admin-payment-verification','Payment Verification',{});
+    }).withFailureHandler(e=>{if(b)b.disabled=false;fail(e.message||'Check the saved allocation before retrying.');})
+      .epfAdminAcceptPaymentAllocation(adminSessionToken,id,source,input);
+  }
+  initial();
+}
+</script>

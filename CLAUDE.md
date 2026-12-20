@@ -40,6 +40,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-LIVE/` | **Society edition**: the Society app (Apps Script project of accounts@) with every feature of `SOCIETY-APP/`, in the Society app's own look. Sent by `update-society-app.ps1`. |
 
 Live portal (Apps Script deployment "Renewed"), opened by the launcher:
 `https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec`
@@ -752,6 +753,64 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   administrator in Users & Access (that is what it always meant).
 - Portal work still to do: show closed members' accounts in the admin view
   only (CLM account numbers are now accepted).
+
+## Society edition (merged 20-12-2026)
+
+- Owner's request: bring every feature of this portal into the older
+  **Society app** (Apps Script project kept with the Society's
+  accounts@ Google account, cloned by the owner to
+  `%USERPROFILE%\society-app-download`), keeping the Society app's theme,
+  option buttons and fonts; no dark/light mode. Same Master Database and
+  Tally bridge, so both apps read and write the same records.
+- Code: `SOCIETY-LIVE/` (58 files). Look = the Society app's `Styles.html`
+  and `Index.html` (one light theme, DM Sans text, Audiowide only for the
+  Society name, charcoal / gold / copper, metal "piano" option buttons,
+  bottom bar). `<html data-theme="light">` is fixed so the newer screens
+  use their light colours. `SocietyExtras.html` (included last) adds: the
+  Society logo in a turning gold ring in place of "Loading… / Checking…"
+  lines, the "Please wait · …" bar at the bottom while the portal works,
+  a **search box for the portal's options** above the option panels, and
+  Society colours/fonts for the newer screens (Help box, Cash & Bank, My
+  Loan Account, Upload a Payment, Member Accounts). Fonts Poppins / Inter
+  in the copied UI files are replaced by DM Sans, black #141012 by #3d3b43.
+- Kept from the **Society app** where both had the same feature (owner's
+  decision): loan application form (`LoanApplicationUI.html`,
+  `initializeLoanApplicationV95_`, relaxation choices, share-contribution
+  notice, loan fund pictures `LoanFundVisualAssets.js`), completing an
+  incomplete application (`epfMemberCompleteIncompleteLoanApplication`),
+  previous-month salary slip rule (`epfNormalizeLoanSalaryMonth_`), its
+  own unfinished-form drafts (`*PortalFormDraft*` in Scripts), nominee and
+  member-details review (`MemberDetailsReview.js`, nominee functions in
+  `Main.js` / `PortalIntegration.js`), "Remove this notice" for rejected
+  payments (`member-payment-correction-close`, column Member Correction
+  Closure Status = CLOSED_CORRECTED_SEPARATELY), its pending-actions list
+  (`LegacyLoanUI.html`) and its menus / home page / navigation.
+- Added from this portal: every server file and feature (Cash & Bank,
+  suggestions, Quick entry, share fee due, Tally Download, Mismatch Review,
+  Member Portfolio, View Member Portal, Member Accounts SPAN/PLAN/FIXD/FLAN,
+  penalty move, extra interest, duplicate checks, Help box with error
+  answers, email sender, speed work) plus member options **My Loan
+  Account** (My Loans) and **Upload a Payment** (Payment Intimations).
+  Not brought: this portal's login gateway, header tabs, member home tiles
+  / greeting (`GatewayUI`, `MemberHomeUI`, `ModernTheme`, `FormDraftsUI`):
+  they are its design, not features.
+- Both closure columns are read everywhere (Member Notice Status =
+  CLOSED_BY_MEMBER from this portal, Member Correction Closure Status from
+  the Society app): member payment list, loan reminders, Mismatch Review.
+- Checked 20-12-2026 with made-up data in a browser preview: all 41
+  administrator and 27 member options open with no page error; every
+  server function of both apps is present; no function defined twice.
+  Not yet tested in Apps Script.
+- **Changes from now on:** a change made in `SOCIETY-APP/` must also be
+  made in `SOCIETY-LIVE/` (same file, unless it is one of the Society
+  versions listed above) until the owner decides which copy to keep.
+- Update: `update-society-app.ps1` (backup with clasp pull into
+  `%USERPROFILE%\society-app-backup-<date>`, clasp push of SOCIETY-LIVE,
+  a separate TEST deployment; the members' live deployment is changed only
+  by hand). The script ID is read from the owner's clone folder or asked
+  once and kept in `%USERPROFILE%\society.clasp.json` (not in GitHub).
+  After the first push, run `epfCheckSpreadsheetAccess` and
+  `epfCheckEmailSender` once in the Society app's editor.
 
 ## Known data problems to fix
 

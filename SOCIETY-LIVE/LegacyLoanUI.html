@@ -1,0 +1,943 @@
+<script>
+function revokeLegacyLoanPdfPreview_(container){
+  if(container&&container._legacyLoanPdfObjectUrl){try{URL.revokeObjectURL(container._legacyLoanPdfObjectUrl);}catch(ignore){}delete container._legacyLoanPdfObjectUrl;}
+}
+function legacyLoanPdfPreviewMarkup_(title){
+  return '<section class="record-check-note" data-legacy-pdf-preview><strong>'+escapeHtml(title||'Draft PDF preview')+'</strong><iframe title="'+escapeHtml(title||'Draft PDF preview')+'" width="100%" height="700" style="display:block;width:100%;height:700px;border:0" data-legacy-pdf-frame></iframe><p><a target="_blank" rel="noopener" data-legacy-pdf-open>Open the PDF preview separately</a></p></section>';
+}
+function mountLegacyLoanPdfPreview_(container,base64){
+  if(!container||!base64)return false;
+  const preview=container.querySelector('[data-legacy-pdf-preview]'),frame=preview&&preview.querySelector('[data-legacy-pdf-frame]'),link=preview&&preview.querySelector('[data-legacy-pdf-open]');
+  if(!frame||!link)return false;
+  try{
+    const binary=atob(String(base64)),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    revokeLegacyLoanPdfPreview_(container);
+    const objectUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    container._legacyLoanPdfObjectUrl=objectUrl;frame.src=objectUrl;link.href=objectUrl;
+    return true;
+  }catch(ignorePdfPreviewError){return false;}
+}
+function loadLegacyLoanAdminAlert_(){
+  const targets=portalAlertTargets_('admin-loan-alert');
+  if(!targets.length||currentPortal!=='ADMIN'||isPreviewMode||!adminSessionToken)return;
+  targets.forEach(function(t){t.hidden=true;t.replaceChildren();});
+  google.script.run.withSuccessHandler(function(r){
+    if(currentPortal!=='ADMIN')return;
+    if(!r||!r.success){targets.filter(function(t){return t.isConnected;}).forEach(function(target){target.innerHTML='<p class="inline-message is-error">Historical loan status could not be loaded: '+escapeHtml(r&&r.message||'Apps Script returned an empty response. Confirm the active web app deployment uses the latest project, then retry.')+'</p><button type="button" class="secondary-action-button">Retry historical loan status</button>';target.querySelector('button').onclick=loadLegacyLoanAdminAlert_;target.hidden=false;});return;}
+    const s=r.actionSummary;if(!s)return;
+    const n=s.toPrepare+s.signed+s.corrections+s.deliveryFailed;
+    if(!n&&!s.awaitingMember)return;
+    targets.filter(function(t){return t.isConnected;}).forEach(function(target){
+      target.innerHTML='<p><strong>'+(n?n+' historical loan action'+(n===1?'':'s')+' pending':'Historical loan confirmations in progress')+'</strong></p>'+
+        '<p>'+s.toPrepare+' account(s) awaiting preparation or confirmation. '+s.withMappedBalances+' have mapped principal and interest; '+s.withoutMappedBalances+' need mapping review.</p>'+
+        '<p>'+s.signed+' signed for Society review · '+s.corrections+' correction(s) · '+s.deliveryFailed+' email failure(s) · '+s.awaitingMember+' awaiting member confirmation.</p>'+
+        '<button class="secondary-action-button" type="button">Open historical loan actions</button>';
+      target.querySelector('button').onclick=function(){showPage('admin-legacy-loans','Legacy loan member review');};
+      target.hidden=false;
+    });
+  }).withFailureHandler(function(error){if(currentPortal!=='ADMIN')return;targets.filter(function(t){return t.isConnected;}).forEach(function(target){target.innerHTML='<p class="inline-message is-error">Historical loan status could not be loaded: '+escapeHtml(error&&error.message||'The Society service did not respond.')+'</p><button type="button" class="secondary-action-button">Retry historical loan status</button>';target.querySelector('button').onclick=loadLegacyLoanAdminAlert_;target.hidden=false;});}).epfGetLegacyLoanAdminStatus(adminSessionToken);
+}
+
+function loadAdminAllPendingActionsAlert_(){
+  const targets=portalAlertTargets_('admin-pending-summary');
+  if(!targets.length||currentPortal!=='ADMIN'||isPreviewMode||!adminSessionToken)return;
+  loadMappingActionAlert_();
+  targets.forEach(function(t){t.hidden=true;t.replaceChildren();});
+  const failure=function(message){
+    if(currentPortal!=='ADMIN')return;
+    targets.filter(function(t){return t.isConnected;}).forEach(function(t){
+      t.innerHTML='<p class="inline-message is-error">Society action counts could not be loaded: '+escapeHtml(message||'Please retry.')+'</p><button class="secondary-action-button" type="button">Retry action counts</button>';
+      t.querySelector('button').onclick=loadAdminAllPendingActionsAlert_;t.hidden=false;
+    });
+  };
+  google.script.run.withSuccessHandler(function(r){
+    if(currentPortal!=='ADMIN')return;
+    if(!r||!r.success){failure(r&&r.message);return;}
+    const items=r.items||[];if(!items.length)return;
+    let html='<strong>'+Number(r.total||0)+' Society actions awaiting attention</strong><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Queue</th><th>Pending</th><th>Open</th></tr></thead><tbody>';
+    items.forEach(function(x){html+='<tr><td>'+escapeHtml(x.label)+'</td><td>'+Number(x.count||0)+'</td><td><button type="button" class="secondary-action-button" data-admin-pending-action="'+escapeHtml(x.action)+'" data-admin-pending-title="'+escapeHtml(x.title)+'">Open queue</button></td></tr>';});
+    html+='</tbody></table></div>';
+    targets.filter(function(t){return t.isConnected;}).forEach(function(t){
+      t.innerHTML=html;t.querySelectorAll('[data-admin-pending-action]').forEach(function(b){b.onclick=function(){showPage(b.dataset.adminPendingAction,b.dataset.adminPendingTitle);};});t.hidden=false;
+    });
+  }).withFailureHandler(function(e){failure(e&&e.message);}).epfGetAdminPendingActionSummary(adminSessionToken);
+}
+
+function openLegacyLoanRevision_(caseId){const content=document.getElementById('app-content');content.innerHTML='<h2>Revise historical loan record</h2><p>Update only after checking the original sanction record and current Tally balance. The same portal loan account number and Tally row will be retained. The revised PDF goes to the member for a new portal signature.</p><p id="legacy-revision-status" class="inline-message">Loading case…</p>';google.script.run.withSuccessHandler(function(r){const status=document.getElementById('legacy-revision-status');if(!status)return;if(!r||!r.success){status.textContent=r&&r.message||'Case could not load.';status.classList.add('is-error');return}const c=(r.cases||[]).find(function(x){return String(x['Case ID']||'')===String(caseId)}),o=r.options||{};if(!c){status.textContent='Case is not available.';status.classList.add('is-error');return}const esc=escapeHtml,select=function(name,label,values,current){const all=Array.from(new Set((values||[]).concat(current?[String(current)]:[])));return '<label class="portal-field"><span>'+label+'</span><select name="'+name+'" required>'+all.map(function(v){return '<option value="'+esc(v)+'"'+(String(v)===String(current)?' selected':'')+'>'+esc(v)+'</option>'}).join('')+'</select></label>'},date=function(v){if(!v)return'';const d=new Date(v);return isNaN(d)?'':d.toISOString().slice(0,10)},input=function(n,l,v,type){return '<label class="portal-field"><span>'+l+'</span><input name="'+n+'" type="'+type+'" value="'+esc(type==='date'?date(v):v==null?'':String(v))+'" required></label>'};content.innerHTML='<h2>Revise historical loan record</h2><p>Loan account: <strong>'+esc(c['Proposed Loan Account ID'])+'</strong> · Member: '+esc(c['Member Name'])+' ('+esc(c['Member ID'])+')</p><form id="legacy-loan-revision-form" class="portal-form"><div class="form-grid">'+select('loanRequestType','Loan request type',['Fresh loan','Additional loan','Rebond / Refinance'],c['Loan Request Type'])+select('loanType','Loan type',o.loanTypes,c['Loan Type'])+select('loanPurpose','Loan purpose',o.loanPurposes,c['Loan Purpose'])+input('loanAvailedDate','Actual loan availed date',c['Loan Availed Date'],'date')+select('annualInterestRate','Annual interest rate',o.rates,c['Annual Interest Rate'])+select('repaymentMonths','Repayment term (months)',o.terms,c['Repayment Period (Months)'])+input('emiAmount','Monthly EMI (₹)',c['EMI Amount'],'number')+input('outstandingPrincipal','Outstanding principal (₹)',c['Outstanding Principal'],'number')+input('legacyInterestThroughDate','Interest already calculated through',c['Legacy Interest Through Date'],'date')+input('legacyInterestBaseAmount','Legacy interest at that date (₹)',c['Legacy Interest Base Amount'],'number')+input('legacyInterestCalculatedAddition','Additional legacy interest calculated (₹)',c['Legacy Interest Calculated Addition'],'number')+input('legacyInterestBalance','Legacy interest balance at opening (₹)',c['Legacy Interest Balance at Opening']||c['Outstanding Interest'],'number')+input('outstandingPenalty','Outstanding penalty (₹)',c['Outstanding Penalty'],'number')+input('outstandingAsOfDate','Balance as-of date',c['Outstanding As Of Date'],'date')+select('loanStatus','Account status',['ACTIVE','CLOSED','SETTLED','RECOVERY / LEGAL REVIEW'],c['Loan Status'])+'</div><button class="action-button" type="submit">Save and email revised PDF</button> <button class="secondary-action-button" type="button" id="legacy-revision-cancel">Back to loan queue</button><p class="inline-message" role="status"></p></form>';const revisionForm=document.getElementById('legacy-loan-revision-form'),revisionCalculator=document.createElement('section');revisionForm.dataset.memberId=String(c['Member ID']||'');revisionForm.dataset.sourceType=String(c['Source Type']||'');revisionForm.dataset.sourceRowNumber=String(c['Source Row Number']||0);revisionForm.dataset.sourceKey=String(c['Source Snapshot Key']||'');revisionCalculator.className='record-check-note legacy-interest-preview';revisionCalculator.innerHTML='<strong>Legacy interest calculation</strong><p>Existing principal, rate and previously recorded unpaid interest are taken from this case. Only enter or change the last date interest was booked. The preview reads the selected member’s mapped Loans &amp; Advances vouchers through the recorded closing date, skips months with no EMI recovery, and keeps interest separate from principal.</p><p class="inline-message" id="legacy-interest-calculation-result">Interest preview calculates automatically.</p>';const revisionGrid=revisionForm.querySelector('.form-grid'),revisionDateLabel=revisionForm.elements.legacyInterestThroughDate.closest('label');revisionGrid.appendChild(revisionDateLabel);revisionForm.elements.legacyInterestBaseAmount.closest('label').hidden=true;revisionForm.elements.legacyInterestCalculatedAddition.closest('label').hidden=true;revisionForm.elements.legacyInterestBalance.closest('label').hidden=true;['legacyInterestBaseAmount','legacyInterestCalculatedAddition','legacyInterestBalance'].forEach(function(name){revisionForm.elements[name].required=false;});revisionForm.querySelector('.form-grid').after(revisionCalculator);wireLegacyInterestCalculator_(revisionForm,revisionCalculator);setLegacyInterestFieldLabel_(revisionForm.elements.legacyInterestThroughDate,'Last date interest was booked in Tally — enter last','Complete all other recorded loan fields first. This date may be backdated; it runs the calculation.',false);document.getElementById('legacy-revision-cancel').onclick=loadLegacyLoanAdmin_;document.getElementById('legacy-loan-revision-form').onsubmit=function(e){e.preventDefault();const f=this,n=f.querySelector('[role=status]'),b=f.querySelector('[type=submit]'),d=Object.fromEntries(new FormData(f));['emiAmount','outstandingPrincipal','legacyInterestBaseAmount','legacyInterestCalculatedAddition','legacyInterestBalance','outstandingPenalty'].forEach(function(k){d[k]=Number(d[k])});b.disabled=true;n.textContent='Saving revised values and emailing the member…';google.script.run.withSuccessHandler(function(x){b.disabled=false;n.textContent=x&&x.message||'Revised confirmation prepared.';if(!x||!x.success){n.classList.add('is-error');return}loadLegacyLoanAdmin_()}).withFailureHandler(function(err){b.disabled=false;n.textContent=err&&err.message||'Could not revise the case.';n.classList.add('is-error')}).epfAdminReviseLegacyLoanReview(adminSessionToken,caseId,d)}}).epfGetLegacyLoanAdminData(adminSessionToken)}
+
+function addLegacyLoanRevisionButtons_(){document.querySelectorAll('#app-content tr').forEach(function(row){if(row.dataset.revisionButtonAdded)return;const status=row.cells&&row.cells[3]?row.cells[3].textContent.trim():'';if(status!=='CORRECTION_REQUESTED'&&status!=='EMAIL_FAILED')return;const trigger=row.querySelector('[data-ll-resend]');if(!trigger)return;const id=trigger.dataset.llResend,edit=document.createElement('button');edit.type='button';edit.className='secondary-action-button';edit.textContent='Edit and reissue';edit.onclick=function(){openLegacyLoanRevision_(id)};trigger.insertAdjacentElement('afterend',edit);row.dataset.revisionButtonAdded='1'})}
+
+const legacyLoanRevisionObserver_=new MutationObserver(function(){if(currentPortal==='ADMIN')addLegacyLoanRevisionButtons_()});
+legacyLoanRevisionObserver_.observe(document.body,{subtree:true,childList:true});
+
+function loadLegacyLoanMemberAlert_(){
+  const targets=portalAlertTargets_('member-pending-alert');
+  if(!targets.length||currentPortal!=='MEMBER'||isPreviewMode||!memberSessionToken)return;
+  targets.forEach(function(t){t.innerHTML='<p>Checking pending actions and missing details…</p>';t.hidden=false});
+  const showLoadError=function(message){
+    targets.filter(function(t){return t.isConnected}).forEach(function(target){
+      target.innerHTML='<p class="is-error">Pending actions could not be loaded: '+escapeHtml(message||'Please try again.')+'</p><button type="button" class="secondary-action-button">Retry</button>';
+      target.querySelector('button').onclick=loadLegacyLoanMemberAlert_;
+      target.hidden=false;
+    });
+  };
+  google.script.run.withSuccessHandler(function(r){
+    if(currentPortal!=='MEMBER')return;
+    if(!r||r.success!==true){showLoadError(r&&r.message||'The Society service returned no pending-action data.');return;}
+    const items=(r.items||[]).slice().sort(function(a,b){const rank=function(x){return x.category==='LEGACY_LOAN_CONFIRMATION'?0:x.category==='LEGACY_LOAN_REFRESH_NOTICE'?1:2};return rank(a)-rank(b);});
+    if(!Array.isArray(items)){showLoadError('The pending-action response was not in the expected format.');return;}
+    if(!items.length){targets.forEach(function(t){t.hidden=true;t.replaceChildren()});return;}
+    const actionButton=function(x,route,label){return '<button type="button" class="secondary-action-button" data-member-pending-action="'+escapeHtml(route[0])+'" data-member-pending-title="'+escapeHtml(route[1])+'" data-member-pending-category="'+escapeHtml(x.category||'')+'" data-member-pending-reference="'+escapeHtml(x.reference||'')+'" data-member-pending-amount="'+escapeHtml(x.amount||'')+'" data-member-pending-mobile="'+escapeHtml(x.mobile||'')+'" data-member-pending-summary="'+escapeHtml(x.summary||'')+'">'+label+'</button>';};
+    let html='<strong>Pending actions for your account ('+items.length+')</strong>';
+    const historicalItems=items.filter(function(x){return x.category==='LEGACY_LOAN_CONFIRMATION';});
+    historicalItems.forEach(function(x){html+='<section class="member-legacy-confirmation-card"><h3>Historical loan confirmation ready</h3><p>'+escapeHtml(x.summary||'Review the historical loan statement, add any discrepancy, and submit your confirmation.')+'</p>'+actionButton(x,['member-legacy-loans','Confirm Historical Loan Details'],'Review &amp; confirm')+'</section>';});
+    const refreshItems=items.filter(function(x){return x.category==='LEGACY_LOAN_REFRESH_NOTICE';});
+    refreshItems.forEach(function(x){html+='<section class="member-legacy-confirmation-card"><h3>Updated loan account notice ready</h3><p>'+escapeHtml(x.summary||'Review the updated account and repayment notice sent by the Society.')+'</p>'+actionButton(x,['member-loan-refresh-notice','Updated Loan Account Notice'],'Review notice')+'</section>';});
+    const otherItems=items.filter(function(x){return x.category!=='LEGACY_LOAN_CONFIRMATION'&&x.category!=='LEGACY_LOAN_REFRESH_NOTICE';});
+    if(otherItems.length){html+='<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Item</th><th>Details</th><th>Open</th></tr></thead><tbody>';otherItems.forEach(function(x){
+      const route=x.category==='LOAN_DETAILS'?['tracking','Track Loan Application']:
+        x.category==='PROCESSING_FEE'?['loan-processing-fee','Loan Processing Fee']:
+        x.category==='EMI'?['loan-emi','Loan EMI']:
+        x.category==='LOAN_SETUP_REVIEW'?['loan-emi','View loan details']:
+        x.category==='EMI_PENDING_VERIFICATION'?['member-payment-intimation-review','View pending payment']:
+        x.category==='PAYMENT_PENDING_VERIFICATION'?['member-payment-intimation-review','View pending payment']:
+        x.category==='PAYMENT_DUPLICATE_NOTICE'?['member-duplicate-payment-notice','Review duplicate payment notice']:
+        x.category==='PAYMENT_VOID_NOTICE'?['member-payment-void-notice','Review corrected payment record']:
+        x.category==='FESTIVAL_ADVANCE_DUE'?['advance-loan-emi','Festival Advance payment']:
+        x.category==='SHARE_CONTRIBUTION'?['share-contribution','Share Contribution']:
+        x.category==='PAYMENT_CORRECTION'?['member-payment-intimation-review','Review payment correction']:
+        ['member-details-update',x.category==='EMAIL_REGISTRATION'?'Register email address':'Update My Details'];
+      html+='<tr><td>'+escapeHtml(String(x.category||'').replace(/_/g,' '))+'</td><td>'+escapeHtml(x.summary||'')+'</td><td>'+actionButton(x,route,'Open')+'</td></tr>';
+    });html+='</tbody></table></div>';}
+    targets.filter(function(t){return t.isConnected}).forEach(function(target){
+      target.innerHTML=html;
+      target.querySelectorAll('[data-member-pending-action]').forEach(function(button){button.onclick=function(){openMemberPendingAction_(button)}});
+      target.hidden=false;
+    });
+  }).withFailureHandler(function(error){
+    if(currentPortal!=='MEMBER')return;
+    showLoadError(error&&error.message||'The Society service did not respond.');
+  }).epfGetMyPendingPortalActions(memberSessionToken);
+}
+
+function memberPendingSetField_(form,name,value,readOnly){
+  const field=form&&form.querySelector('[name="'+name+'"]');
+  if(!field||value==null||String(value)==='')return;
+  if(field.tagName==='SELECT'){
+    const text=String(value);
+    if(!Array.from(field.options||[]).some(function(option){return option.value===text;})){const option=document.createElement('option');option.value=text;option.textContent='Linked account · '+text;field.appendChild(option);}
+    field.value=text;
+    field.dataset.linkedLoanAccountId=text;
+    if(readOnly){
+      field.disabled=true;
+      let hidden=form.querySelector('input[type="hidden"][data-linked-field="'+name+'"]');
+      if(!hidden){hidden=document.createElement('input');hidden.type='hidden';hidden.name=name;hidden.dataset.linkedField=name;form.appendChild(hidden);}
+      hidden.value=text;
+    }
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+    return;
+  }
+  field.value=String(value);
+  if(readOnly){field.readOnly=true;field.setAttribute('aria-readonly','true')}
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.dispatchEvent(new Event('change',{bubbles:true}));
+}
+
+function memberPendingDateInput_(value){
+  const text=String(value||'').trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(text))return text;
+  let match=text.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
+  const months={jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};
+  if(match&&months[match[2].toLowerCase()])return match[3]+'-'+months[match[2].toLowerCase()]+'-'+String(match[1]).padStart(2,'0');
+  match=text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(match)return match[3]+'-'+String(match[2]).padStart(2,'0')+'-'+String(match[1]).padStart(2,'0');
+  return '';
+}
+
+function showMemberPendingContextNotice_(context){
+  const content=document.getElementById('app-content'),form=content&&content.querySelector('#portal-action-form');
+  if(!content||!form||!context)return;
+  const note=document.createElement('section');
+  note.className='data-record member-pending-context';
+  note.innerHTML='<h3>Linked pending action</h3><p><strong>Reference:</strong> '+escapeHtml(context.reference||'Member record')+'</p><p>'+escapeHtml(context.summary||'Review the highlighted record and complete the requested action.')+'</p>';
+  form.insertAdjacentElement('beforebegin',note);
+}
+
+function openMemberEmailRegistration_(mobile,memberId){
+  showPage('member-email-registration','Register email address',{mobile:mobile,memberId:memberId});
+}
+
+function renderMemberEmailRegistrationPage_(mobile,memberId){
+  const content=document.getElementById('app-content');
+  if(!content)return;
+  content.innerHTML='<h2>Register email address</h2><p>Your email address is not yet verified in the Society register. Enter the address you want the Society to verify. It will remain pending until administrator review.</p><section class="data-record"><p><strong>Member ID:</strong> '+escapeHtml(memberId||'')+'</p><form id="member-email-registration-form" class="portal-form"><label class="portal-field"><span>Email address for Society verification</span><input type="email" name="proposedEmail" maxlength="200" required autocomplete="email"></label><button class="action-button" type="submit">Submit email for verification</button><p class="inline-message" role="status" aria-live="polite"></p></form></section>';
+  const form=document.getElementById('member-email-registration-form');
+  form.onsubmit=function(event){event.preventDefault();const button=form.querySelector('button'),note=form.querySelector('[role="status"]'),email=form.elements.proposedEmail.value.trim();button.disabled=true;note.textContent='Submitting your email for Society verification…';google.script.run.withSuccessHandler(function(result){button.disabled=false;note.textContent=typeof result==='string'?result:(result&&result.message||'The email request could not be submitted.');const ok=typeof result==='string'&&/submitted for society verification/i.test(result)||result&&result.success;if(!ok)note.classList.add('is-error');else button.disabled=true;}).withFailureHandler(function(error){button.disabled=false;note.textContent=error&&error.message||'The email request could not be submitted.';note.classList.add('is-error');}).intakeSubmitEmailRequest(String(mobile||''),email)};
+}
+
+function openMemberPendingAction_(button){
+  const context={category:String(button.dataset.memberPendingCategory||''),reference:String(button.dataset.memberPendingReference||''),amount:String(button.dataset.memberPendingAmount||''),mobile:String(button.dataset.memberPendingMobile||''),summary:String(button.dataset.memberPendingSummary||'')};
+  const action=String(button.dataset.memberPendingAction||''),title=String(button.dataset.memberPendingTitle||'Pending Society action');
+  if(context.category==='EMAIL_REGISTRATION'){openMemberEmailRegistration_(context.mobile,context.reference);return}
+  if(action==='member-payment-intimation-review'){showPage(action,title,{intimationId:context.reference});return}
+   if(action==='member-duplicate-payment-notice'){showPage(action,title,{duplicateAlertId:context.reference});return}
+  if(action==='member-payment-void-notice'){showPage(action,title,{logId:context.reference});return}
+  if(action==='member-legacy-loans'){showPage(action,title,{caseId:context.reference});return}
+  if(action==='member-loan-refresh-notice'){showPage(action,title,{refreshId:context.reference});return}
+  if(action==='tracking'){showPage(action,title,{applicationId:context.reference});return}
+  showPage(action,title);
+  window.setTimeout(function(){
+    const form=document.getElementById('portal-action-form');
+    if(!form)return;
+    if(action==='member-details-update')showMemberPendingContextNotice_(context);
+    if(action==='loan-processing-fee'){
+      memberPendingSetField_(form,'loanApplicationId',context.reference,true);
+      memberPendingSetField_(form,'amount',context.amount,false);
+    }else if(action==='loan-emi'||action==='advance-loan-emi'){
+      memberPendingSetField_(form,'loanAccountId',context.reference,true);
+    }else if(action==='share-contribution'){
+      const shares=Number(context.amount)>0?Math.round(Number(context.amount)/105):0;
+      memberPendingSetField_(form,'numberOfShares',shares,false);
+    }
+  },0);
+}
+
+function loadLegacyLoanRefreshMemberNotice_(refreshId){
+  const content=document.getElementById('app-content');
+  if(!content)return;
+  content.innerHTML='<h2>Updated Loan Account Notice</h2><p class="inline-message">Loading the notice linked to your member account…</p>';
+  google.script.run.withSuccessHandler(function(r){
+    const current=document.getElementById('app-content');
+    if(!current)return;
+    if(!r||!r.success){current.innerHTML='<h2>Updated Loan Account Notice</h2><p class="inline-message is-error">'+escapeHtml(r&&r.message||'The refreshed loan notice could not be loaded.')+'</p><button type="button" class="secondary-action-button" onclick="goPortalHome()">Return to Portal Home</button>';return;}
+    const esc=escapeHtml,money=function(value){return '₹'+(Number(value)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})};
+    const rows=[['Loan account',r.loanAccountId],['Loan type',r.loanType],['Notice sent',r.noticeDate],['Latest disbursement date',r.latestDisbursementDate||'Not recorded'],['Outstanding principal as of '+(r.outstandingAsOfDate||'date not recorded'),money(r.principal)],['Outstanding interest (separate)',money(r.interest)],['Outstanding penalty',money(r.penalty)],[r.isFestival?'Recorded one-time repayment':'Recorded monthly EMI',money(r.emi)]];
+    if(!r.isFestival)rows.push(['Annual interest rate',Number(r.annualInterestRate||0)+'% p.a.'],['Repayment term',String(r.termMonths||'Not recorded')+' months'],['Schedule begins',r.scheduleStartDate||'05-Jan-2027']);
+    let html='<h2>Updated Loan Account Notice</h2><p class="record-check-note">Review the Society’s refreshed notice for your existing disbursed loan.</p><section class="data-record"><div class="report-table-wrap"><table class="report-table"><tbody>';
+    rows.forEach(function(row){html+='<tr><th>'+esc(row[0])+'</th><td>'+esc(row[1]||'Not recorded')+'</td></tr>';});
+    html+='</tbody></table></div>';
+    const pdfUrl=String(r.pdfUrl||'');
+    if(/^https:\/\/drive\.google\.com\//i.test(pdfUrl))html+='<p><a class="secondary-action-button" href="'+esc(pdfUrl)+'" target="_blank" rel="noopener">Open attached notice PDF</a></p>';
+    else html+='<p class="record-check-note">The original notice PDF was attached to the Society email. The key account details are shown here for review.</p>';
+    html+='<p class="record-check-note">This is an informational refreshed notice for an already-disbursed account. It does not create a new sanction or disbursement, change your loan balance, or request a new loan consent. Any later payment still requires Society verification.</p>';
+    if(!r.isFestival){
+      if(r.scheduleRows&&r.scheduleRows.length){html+='<h3>Refreshed EMI schedule</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>#</th><th>Due date</th><th>Opening principal</th><th>Interest</th><th>Principal paid</th><th>EMI</th><th>Closing principal</th></tr></thead><tbody>';r.scheduleRows.forEach(function(x){html+='<tr><td>'+esc(x.number)+'</td><td>'+esc(x.dueDate)+'</td><td>'+money(x.opening)+'</td><td>'+money(x.interest)+'</td><td>'+money(x.principal)+'</td><td>'+money(x.emi)+'</td><td>'+money(x.closing)+'</td></tr>';});html+='</tbody></table></div>';}
+      else if(r.scheduleMessage)html+='<p class="inline-message is-error">Schedule detail: '+esc(r.scheduleMessage)+'</p>';
+    }
+    if(r.reviewed){html+='<p class="inline-message">Your review was already recorded.'+(r.memberComment?' Society comment: '+esc(r.memberComment):'')+'</p><button type="button" class="secondary-action-button" onclick="goPortalHome()">Close and return Home</button></section>';current.innerHTML=html;return;}
+    html+='<form id="legacy-loan-refresh-review-form" class="portal-form"><label class="portal-field"><span>Discrepancy or comment (optional)</span><textarea name="memberComment" maxlength="1000" rows="4" placeholder="If a detail differs from your records, explain it here."></textarea></label><button class="action-button" type="submit">I have reviewed this notice</button><button class="secondary-action-button" type="button" id="legacy-loan-refresh-home">Close and return Home</button><p class="inline-message" role="status" aria-live="polite"></p></form></section>';
+    current.innerHTML=html;
+    document.getElementById('legacy-loan-refresh-home').onclick=goPortalHome;
+    document.getElementById('legacy-loan-refresh-review-form').onsubmit=function(event){event.preventDefault();const form=this,button=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');button.disabled=true;status.textContent='Recording your review…';google.script.run.withSuccessHandler(function(result){button.disabled=false;status.textContent=result&&result.message||'Your review could not be recorded.';if(!result||!result.success){status.classList.add('is-error');return;}form.innerHTML='<p class="inline-message">'+esc(result.message)+'</p><button type="button" class="secondary-action-button" onclick="goPortalHome()">Close and return Home</button>';}).withFailureHandler(function(error){button.disabled=false;status.textContent=error&&error.message||'Your review could not be recorded. Please retry.';status.classList.add('is-error');}).epfSubmitMyLegacyLoanRefreshNoticeReview(memberSessionToken,refreshId,form.elements.memberComment.value);};
+  }).withFailureHandler(function(error){const current=document.getElementById('app-content');if(current)current.innerHTML='<h2>Updated Loan Account Notice</h2><p class="inline-message is-error">'+escapeHtml(error&&error.message||'The Society service did not respond.')+'</p><button type="button" class="secondary-action-button" onclick="goPortalHome()">Return to Portal Home</button>';}).epfGetMyLegacyLoanRefreshNotice(memberSessionToken,refreshId);
+}
+
+function openCorrectedPaymentIntimation_(button){
+  const category=String(button.dataset.category||'').trim().toLowerCase();
+  const route=category.indexOf('share')>=0?['share-contribution','Share Contribution']:
+    category.indexOf('processing fee')>=0?['loan-processing-fee','Loan Processing Fee']:
+    category.indexOf('advance')>=0?['advance-loan-emi','Festival Advance payment']:
+    category.indexOf('foreclosure')>=0?['loan-foreclosure','Foreclosure of Loan Account']:
+    category.indexOf('part payment')>=0?['part-loan-payment','Part Payment of Loan']:
+    category.indexOf('emi')>=0||category.indexOf('loan')>=0?['loan-emi','Loan EMI']:null;
+  if(!route){const note=document.getElementById('payment-correction-route-note');if(note){note.textContent='This payment category does not have a matching member payment form. Contact the Society and quote intimation '+String(button.dataset.intimation||'')+'.';note.classList.add('is-error')}return}
+  const d=button.dataset,context={reference:d.intimation||'',summary:'Correct the returned '+(d.category||'payment')+' intimation. Society remarks are shown in the previous screen.'};
+  showPage(route[0],route[1]);
+  window.setTimeout(function(){
+    const form=document.getElementById('portal-action-form');if(!form)return;
+    const set=function(name,value,readOnly){memberPendingSetField_(form,name,value,readOnly)};
+    if(route[0]==='share-contribution')set('numberOfShares',d.shares||Math.round(Number(d.amount||0)/105),false);
+    else set('amount',d.amount||'',false);
+    if(route[0]==='loan-processing-fee')set('loanApplicationId',d.loanApplication||'',true);
+    else if(route[0]!=='share-contribution')set('loanAccountId',d.loanAccount||'',true);
+    set('paymentDate',memberPendingDateInput_(d.paymentDate),false);set('paymentMode',d.paymentMode||'',false);set('reference',d.reference||'',false);set('proofUrl',d.proofUrl||'',false);
+    const intent=form.querySelectorAll('[name="paymentIntent"]');intent.forEach(function(choice){if(d.intent&&choice.value.toLowerCase().indexOf(String(d.intent).toLowerCase())>=0){choice.checked=true;choice.dispatchEvent(new Event('change',{bubbles:true}))}});
+    showMemberPendingContextNotice_(context);
+  },0);
+}
+
+
+function legacyLoanTallyGroup_(row){return String(row&&(row['Group Name']||row['Ledger Group']||row['Tally Group'])||'').trim();}
+function legacyLoanTallyVoucher_(row){return String(row&&row['Voucher Type']||'').trim();}
+function legacyLoanTallyLedger_(row){return String(row&&(row['Ledger Name']||row['Tally Ledger Name'])||'').trim();}
+
+function setLegacyLoanHistoryFilterOptions_(select,values,label,current){
+  const list=Array.from(new Set((values||[]).map(function(value){return String(value||'').trim();}).filter(Boolean))).sort(function(a,b){return a.localeCompare(b);});
+  select.innerHTML='<option value="">'+escapeHtml(label)+'</option>'+list.map(function(value){return '<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>';}).join('');
+  if(current&&list.indexOf(String(current))>=0)select.value=String(current);
+}
+
+function legacyLoanTallyHistoryDateOrder_(row){
+  const raw=tallyHistoryValue_(row,['Date','Opening Date','Balance As Of Date','Deposit / Purchase Date','Deposit Date']);
+  if(raw instanceof Date)return raw.getTime();
+  const text=String(raw||'').trim(),named=text.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{4})$/);
+  if(named){const months={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};const month=months[named[2].slice(0,3).toLowerCase()];if(month!=null)return Date.UTC(Number(named[3]),month,Number(named[1]));}
+  const parsed=new Date(text).getTime();return isFinite(parsed)?parsed:Number.MAX_SAFE_INTEGER;
+}
+
+function legacyLoanTallySuggestedEvent_(row){
+  const saved=String(row['Legacy Loan Event Class']||'').trim().toUpperCase();if(saved)return saved;
+  const voucher=String(row['Voucher Type']||'').toLowerCase(),text=(voucher+' '+String(row.Narration||'')+' '+String(row.Reference||'')).toLowerCase(),side=String(row.DrCr||'').toUpperCase();
+  if(/interest|intrest/.test(text))return 'INTEREST_POSTED';
+  if(/foreclos|full.?settle|pre.?close/.test(text))return 'FORECLOSURE';
+  if(/part.?payment|part.?repay/.test(text))return 'PART_PAYMENT';
+  if(side==='CR'&&/receipt|repayment|emi|recovery/.test(voucher))return 'EMI_RECEIPT';
+  if(side==='DR'&&(/payment|contra|disburse|advance/.test(voucher)||/loan\s*advance|disburs|advance\s*paid/.test(text)))return 'DISBURSEMENT';
+  return '';
+}
+
+function legacyLoanTallyPaymentVoucher_(row){return /payment|pay\s*advance/i.test(legacyLoanTallyVoucher_(row));}
+function legacyLoanTallyIsLoanAdvanceGroup_(row){return /loans?\s*(?:&|and)\s*advances/i.test(legacyLoanTallyGroup_(row));}
+function legacyLoanTallyLatestDisbursementSummary_(rows,cell,allBridgeView){
+  const candidates=(rows||[]).filter(function(row){
+    if(!legacyLoanTallyIsLoanAdvanceGroup_(row))return false;
+    const event=legacyLoanTallySuggestedEvent_(row),side=String(row.DrCr||row['Dr/Cr']||'').toUpperCase();
+    const payAdvance=/pay\s*advance/i.test(legacyLoanTallyVoucher_(row));
+    return legacyLoanTallyPaymentVoucher_(row)&&event!=='EXCLUDE'&&(payAdvance?(side!=='CR'||event==='DISBURSEMENT'):(event==='DISBURSEMENT'||side==='DR'));
+  }).sort(function(a,b){const ad=legacyLoanTallyHistoryDateOrder_(a),bd=legacyLoanTallyHistoryDateOrder_(b),unknown=Number.MAX_SAFE_INTEGER;return (ad===unknown?-1:ad)-(bd===unknown?-1:bd)||Number(a.sourceRow||0)-Number(b.sourceRow||0);});
+  if(!candidates.length)return '<div class="legacy-status-strip legacy-status-warning" role="status">No Loans &amp; Advances Payment voucher appears in the current view.</div>';
+  const payAdvanceRows=candidates.filter(function(row){return /pay\s*advance/i.test(legacyLoanTallyVoucher_(row));}),latestRows=payAdvanceRows.length?payAdvanceRows:candidates,row=latestRows[latestRows.length-1],date=tallyHistoryValue_(row,['Date','Opening Date','Balance As Of Date']),voucher=[legacyLoanTallyVoucher_(row),tallyHistoryValue_(row,['Invoice Number','Voucher Number'])].filter(Boolean).join(' · '),ledger=tallyHistoryValue_(row,['Ledger Name','Tally Ledger Name']),amount=tallyHistoryValue_(row,['Ledger Amt','Amount','Ledger Amount']),narration=tallyHistoryValue_(row,['Narration','Reference','Review Notes']);
+  const dated=legacyLoanTallyHistoryDateOrder_(row)!==Number.MAX_SAFE_INTEGER;
+  return '<div class="legacy-loan-latest-disbursement" role="status"><strong>'+(dated?'Latest dated Loans &amp; Advances '+(payAdvanceRows.length?'Pay Advance':'Payment')+' voucher — verify as loan disbursement':'Loans &amp; Advances payment voucher found; its date is missing in the imported Tally row')+'</strong><div class="legacy-loan-latest-disbursement-grid"><span><b>Date</b>'+cell(date)+'</span><span><b>Voucher</b>'+cell(voucher)+'</span><span><b>Ledger</b>'+cell(ledger)+'</span><span><b>Amount</b>₹'+cell(amount)+'</span>'+(allBridgeView?'<span><b>Member ID</b>'+cell(row['Member ID'])+'</span>':'')+'</div><small>'+cell(narration)+(dated?' · Check the voucher details before using this date as the latest loan disbursement.':'')+'</small></div>';
+}
+
+function legacyLoanTallyPinnedSummary_(summary,cell,allBridgeView){
+  if(!summary)return '';
+  const overall=summary.latestPayAdvance||summary.latestPayAdvanceInWindow||null,shown=overall;
+  let html='<section class="legacy-tally-loan-summary-card is-member-summary" aria-label="Latest mapped Tally loan voucher"><div class="legacy-tally-loan-summary-heading"><strong>Latest recorded Loans &amp; Advances Pay Advance</strong><span>'+cell(shown&&shown.sourceSheet==='Portal Historical Loan Archive'?'Historical archive':'Current voucher import')+'</span></div>';
+  html+='<p class="legacy-tally-loan-summary-member">'+cell(summary.memberName||'Member')+' · '+cell(summary.memberId||'')+'</p>';
+  if(shown){
+    html+='<div class="legacy-tally-loan-summary-grid"><span><b>Latest loan date</b>'+cell(shown.date||'Date not recorded')+'</span><span><b>Voucher type / number</b>'+cell([shown.voucherType,shown.voucherNo].filter(Boolean).join(' · ')||'Not recorded')+'</span><span><b>Amount</b>₹'+cell(Number(shown.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}))+'</span><span><b>Tally loan ledger</b>'+cell(shown.ledgerName||'Not recorded')+'</span></div>';
+    if(!allBridgeView&&shown.isoDate)html+='<button type="button" class="secondary-action-button" data-legacy-use-date data-date="'+escapeHtml(shown.isoDate)+'" data-ledger="'+escapeHtml(shown.ledgerName||'')+'">Use this date in loan details</button>';
+  }else html+='<p class="record-check-note">No dated Loans &amp; Advances Pay Advance voucher was found for this member in the available Tally sources.</p>';
+  if(!summary.historicalArchiveAvailable)html+='<div class="legacy-status-strip legacy-status-warning" role="status">Earlier Pay Advance vouchers are not connected. The current date is limited to Portal Voucher Import. A separate read-only “Portal Historical Loan Archive” tab is needed for pre-April 2026 history; operational imports remain unchanged.</div>';
+  else if(!Number(summary.historicalArchiveRecordCount||0))html+='<div class="legacy-status-strip legacy-status-warning" role="status">The historical archive tab is connected but empty. Earlier loan dates cannot appear until prior-period Pay Advance vouchers are loaded.</div>';
+  const ledgers=(summary.loanLedgers||[]).filter(function(item){return item.ledgerName;});
+  if(ledgers.length)html+='<div class="legacy-tally-loan-ledger-list"><b>Loan account(s) mapped under Loans &amp; Advances:</b><ul>'+ledgers.map(function(item){const balance=Number(item.openingDr||0)?'Opening Dr ₹'+Number(item.openingDr).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):Number(item.openingCr||0)?'Opening Cr ₹'+Number(item.openingCr).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):'Opening balance ₹0.00 / not recorded';return '<li><strong>'+cell(item.ledgerName)+'</strong> · '+cell(item.group||'Loans & Advances')+' · '+cell(balance)+'</li>';}).join('')+'</ul></div>';
+  return html+'</section>';
+}
+
+function legacyLoanUseTallyDate_(button,target){
+  const date=String(button.dataset.date||''),ledger=String(button.dataset.ledger||'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!ledger){
+    const note=document.createElement('p');note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent='The imported voucher is missing its date or Tally ledger, so the date was not applied.';button.insertAdjacentElement('afterend',note);return;
+  }
+  let field=null,expected='';
+  const createForm=target.closest('#legacy-loan-create-form');
+  if(createForm){
+    field=createForm.elements.loanAvailedDate;
+    expected=createForm.dataset.selectedTallyLedgers||'';
+  }else{
+    const editor=target.closest('.legacy-refresh-editor'),editForm=editor&&editor.querySelector('[data-refresh-edit-form]');
+    field=editForm&&editForm.elements.latestDisbursementDate;
+    expected=target.dataset.expectedTallyLedger||'';
+  }
+  const normalize=function(value){return String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');};
+  const expectedLedgers=String(expected||'').split(/[·;\r\n]+/).map(function(value){return value.trim();}).filter(Boolean);
+  if(!field||!expectedLedgers.some(function(name){return normalize(name)===normalize(ledger);})){ 
+    const note=document.createElement('p');note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent='Date not applied: the selected loan has no exact matching mapped Tally ledger for “'+ledger+'”. Verify the loan-to-ledger mapping first.';button.insertAdjacentElement('afterend',note);return;
+  }
+  field.value=date;field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
+  button.textContent='Applied '+date;button.disabled=true;
+  const note=document.createElement('p');note.className='legacy-status-strip legacy-status-success';note.setAttribute('role','status');note.textContent='Loan date filled from the matching Pay Advance voucher. Review the date and save the loan details when ready.';button.insertAdjacentElement('afterend',note);
+  field.scrollIntoView({behavior:'smooth',block:'center'});field.focus();
+}
+
+function openLegacyLoanForTallyDate_(memberId,date,ledger){
+  const id=String(memberId||'').trim();
+  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))||!String(ledger||'').trim()){alert('The imported Tally summary is missing the member, date or ledger. Nothing was changed.');return;}
+  window.epfPendingLegacyTallyDateFill_={memberId:id,date:String(date),ledger:String(ledger).trim()};
+  showPage('admin-legacy-loans','Legacy loan account review');
+}
+
+function loadLegacyLoanTallyHistory_(memberId,applyFilters,historyScope,allBridgeView){
+  const root=historyScope||document;
+  const target=historyScope?root.querySelector('[data-history-result]'):document.getElementById('legacy-loan-tally-history-result');
+  const filterPanel=historyScope?root.querySelector('[data-history-filters]'):document.getElementById('legacy-loan-tally-history-filters');
+  if(!target||!filterPanel)return;
+  const filter=function(name){return filterPanel.querySelector('[data-history-filter="'+name+'"]');};
+  const id=String(memberId||'').trim();
+  const changedMember=target.dataset.memberId!==id;
+  if(changedMember){['from','to','group','voucherType','ledger'].forEach(function(name){const field=filter(name);if(field)field.value='';});const searchAll=filter('searchAll');if(searchAll)searchAll.checked=false;target.dataset.allBridgeView='0';}
+  target.dataset.memberId=id;
+  const showAllBridge=allBridgeView===true||(!changedMember&&target.dataset.allBridgeView==='1');
+  target.dataset.allBridgeView=showAllBridge?'1':'0';
+  if(!id&&!showAllBridge){target.innerHTML='<div class="legacy-status-strip" role="status">Choose a member or Tally loan record to load that member’s Tally history.</div>';return;}
+  const broadSearch=!!(applyFilters&&filter('searchAll').checked),from=applyFilters?filter('from').value:'',to=applyFilters?filter('to').value:'';
+  if(from&&to&&from>to){target.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">The From date must be on or before the To date. Correct the range and apply filters again.</div>';target.scrollIntoView({behavior:'smooth',block:'center'});return;}
+  const selectedGroup=applyFilters?filter('group').value:'',selectedVoucher=applyFilters?filter('voucherType').value:'',selectedLedger=applyFilters?filter('ledger').value:'';
+  target.dataset.searchAll=broadSearch?'1':'0';
+  target.innerHTML='<div class="legacy-status-strip" role="status">Loading '+(showAllBridge?'all Tally bridge records (read-only)':broadSearch?'imported Tally history':'this member’s mapped Tally rows')+'…</div>';
+  const request={from:from,to:to,group:selectedGroup,ledger:selectedLedger,voucherType:selectedVoucher};
+  if(showAllBridge){request.includeAllBridgeRecords=true;}
+  else if(!broadSearch){request.memberId=id;request.includeAllForMember=true;request.includeRelatedLoanVouchers=true;}
+  google.script.run.withSuccessHandler(function(response){
+    if(!target.isConnected||target.dataset.memberId!==id)return;
+    if(!response||!response.success){target.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">'+escapeHtml(response&&response.message||'Tally history could not be loaded.')+'</div>';target.scrollIntoView({behavior:'smooth',block:'center'});return;}
+    const allRows=response.rows||[],groupSelect=filter('group'),voucherSelect=filter('voucherType'),ledgerSelect=filter('ledger');
+    setLegacyLoanHistoryFilterOptions_(groupSelect,response.groups||allRows.map(legacyLoanTallyGroup_),'All groups',selectedGroup);
+    setLegacyLoanHistoryFilterOptions_(voucherSelect,response.voucherTypes||allRows.map(legacyLoanTallyVoucher_),'All voucher types',selectedVoucher);
+    setLegacyLoanHistoryFilterOptions_(ledgerSelect,allRows.map(legacyLoanTallyLedger_),'All ledgers',selectedLedger);
+    const loanPaymentButton=filterPanel.querySelector('[data-history-loan-payments]');
+    if(loanPaymentButton)loanPaymentButton.onclick=function(){
+      const loanGroup=Array.from(groupSelect.options).find(function(option){return /loans?\s*(?:&|and)\s*advances/i.test(option.value);}),payAdvanceType=Array.from(voucherSelect.options).find(function(option){return /pay\s*advance/i.test(option.value.trim());}),paymentType=payAdvanceType||Array.from(voucherSelect.options).find(function(option){return /^payment(?:\s|$)/i.test(option.value.trim());});
+      if(!loanGroup){target.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">The imported Tally data has no Loans &amp; Advances group. Check the imported group name or search all imported rows.</div>';target.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      groupSelect.value=loanGroup.value;voucherSelect.value=paymentType?paymentType.value:'';const ledgerField=filter('ledger');if(ledgerField)ledgerField.value='';const searchAll=filter('searchAll');if(searchAll)searchAll.checked=false;
+      loadLegacyLoanTallyHistory_(id,true,historyScope,showAllBridge);
+    };
+    const allBridgeButton=filterPanel.querySelector('[data-history-all-bridge]');
+    if(allBridgeButton)allBridgeButton.onclick=function(){
+      ['from','to','group','voucherType','ledger'].forEach(function(name){const field=filter(name);if(field)field.value='';});
+      const searchAll=filter('searchAll');if(searchAll)searchAll.checked=false;
+      loadLegacyLoanTallyHistory_(id,true,historyScope,true);
+    };
+    const rows=allRows.sort(function(a,b){return legacyLoanTallyHistoryDateOrder_(a)-legacyLoanTallyHistoryDateOrder_(b)||Number(a.sourceRow||0)-Number(b.sourceRow||0);});
+    const cell=function(value){return escapeHtml(value==null||value===''?'—':String(value));},pinnedSummary=legacyLoanTallyPinnedSummary_(response.memberLoanSummary,cell,showAllBridge);
+    const archiveNotice=!response.historicalArchiveAvailable?'<div class="legacy-status-strip legacy-status-warning" role="status">Historical Pay Advance archive is not connected. The current Tally Voucher Import range is shown only. Add older vouchers to the separate read-only “Portal Historical Loan Archive” tab; do not append them to the operational import.</div>':Number(response.historicalArchiveRecordCount||0)===0?'<div class="legacy-status-strip legacy-status-warning" role="status">The historical archive tab is connected but empty. Earlier loan dates cannot appear until prior-period Pay Advance vouchers are loaded.</div>':'';
+    if(!rows.length){
+      const message=broadSearch?'No imported Tally rows match these date, group, voucher and ledger filters. Widen the date range or reset a filter.':'No Tally rows are mapped to '+id+'. Search all imported Tally rows to locate an unmapped ledger or voucher.';
+      const action=broadSearch?'':'<div class="record-actions"><button type="button" class="secondary-action-button" data-history-search-all>Search all imported Tally rows</button></div>';
+      target.innerHTML=pinnedSummary+archiveNotice+'<div class="legacy-status-strip legacy-status-warning" role="status">'+escapeHtml(message)+'</div>'+action+(response.truncated?'<div class="legacy-status-strip legacy-status-warning" role="status">The search reached the 2,500-row limit. Narrow the date range or group.</div>':'');
+      target.querySelectorAll('[data-legacy-use-date]').forEach(function(button){button.onclick=function(){legacyLoanUseTallyDate_(button,target);};});
+      const searchButton=target.querySelector('[data-history-search-all]');if(searchButton)searchButton.onclick=function(){const all=filter('searchAll');if(all)all.checked=true;loadLegacyLoanTallyHistory_(id,true,historyScope);};
+      return;
+    }
+    const legacyTypes=JSON.parse(filterPanel.dataset.loanTypes||'[]'),eventOptions=['EMI_RECEIPT','PART_PAYMENT','FORECLOSURE','DISBURSEMENT','INTEREST_POSTED','EXCLUDE'];
+    const body=rows.map(function(row){
+      const date=tallyHistoryValue_(row,['Date','Opening Date','Balance As Of Date','Deposit / Purchase Date','Deposit Date']);
+      const group=legacyLoanTallyGroup_(row);
+      const ledger=tallyHistoryValue_(row,['Ledger Name','Tally Ledger Name']);
+      const voucher=[tallyHistoryValue_(row,['Voucher Type']),tallyHistoryValue_(row,['Invoice Number','Voucher Number'])].filter(Boolean).join(' · ');
+      let side=tallyHistoryValue_(row,['DrCr','Dr/Cr','Debit/Credit']);
+      let amount=tallyHistoryValue_(row,['Ledger Amt','Amount','Ledger Amount','Closing Balance as of 30-Sep-2026','Closing Balance']);
+      if(!amount){const debit=Number(row['Opening Dr']||0),credit=Number(row['Opening Cr']||0);if(debit||credit){side=debit?'DR':'CR';amount=debit||credit;}}
+      const narration=tallyHistoryValue_(row,['Narration','Reference','Review Notes']);
+      const canClassify=!showAllBridge&&!row.historyMatch&&row.sourceSheet==='Portal Voucher Import'&&/loan\s*(?:&|and)\s*advances/i.test(group),savedClass=String(row['Legacy Loan Event Class']||''),suggested=legacyLoanTallySuggestedEvent_(row),savedType=String(row['Legacy Loan Type']||''),association=showAllBridge?'':('<td>'+(row.historyMatch?'Same member-mapped loan ledger · read-only':'Member ID mapped')+'</td>');
+      const eventSelect=canClassify?'<select data-legacy-event><option value="">Auto: '+(suggested||'needs classification')+'</option>'+eventOptions.map(function(value){return '<option value="'+value+'"'+(savedClass===value?' selected':'')+'>'+value.replace(/_/g,' ')+'</option>';}).join('')+'</select>':'—';
+      const typeSelect=canClassify?'<select data-legacy-type><option value="">'+(savedType?'Select loan type…':'Auto only when one account')+'</option>'+legacyTypes.map(function(value){return '<option value="'+escapeHtml(value)+'"'+(savedType===value?' selected':'')+'>'+escapeHtml(value)+'</option>';}).join('')+'</select>':'—';
+      const save=canClassify?'<button type="button" class="secondary-action-button" data-legacy-row-save="'+Number(row.sourceRow)+'">Save mapping</button><small class="legacy-inline-result" data-legacy-row-status role="status"></small>':'—';
+      const memberIdCell=showAllBridge?'<td>'+cell(row['Member ID'])+'</td>':'',mapStatus=showAllBridge?'<td>'+cell(tallyHistoryValue_(row,['Mapping Status','Portal Loan Account ID','Portal Account Head','Member Ledger Role','Receipt / Payment Category']))+'</td>':'',editCells=showAllBridge?'':'<td>'+eventSelect+'</td><td>'+typeSelect+'</td><td>'+save+'</td>';
+      return '<tr'+(row.historyMatch?' class="legacy-history-related-row"':'')+'><td>'+cell(date)+'</td>'+memberIdCell+association+'<td>'+cell(group)+'</td><td>'+cell(ledger)+'</td><td>'+cell(voucher)+'</td><td>'+cell(side)+'</td><td>'+cell(amount)+'</td><td>'+cell(narration)+'</td>'+mapStatus+'<td>'+cell(row.sourceSheet)+' #'+cell(row.sourceRow)+'</td>'+editCells+'</tr>';
+    }).join('');
+    const datedRows=rows.filter(function(row){return legacyLoanTallyHistoryDateOrder_(row)!==Number.MAX_SAFE_INTEGER;}),firstDate=datedRows.length?tallyHistoryValue_(datedRows[0],['Date','Opening Date','Balance As Of Date','Deposit / Purchase Date','Deposit Date']):'',lastDate=datedRows.length?tallyHistoryValue_(datedRows[datedRows.length-1],['Date','Opening Date','Balance As Of Date','Deposit / Purchase Date','Deposit Date']):'';
+    const tableHead=showAllBridge?'<th>Date</th><th>Member ID</th><th>Tally group</th><th>Tally ledger</th><th>Voucher type / number</th><th>Dr / Cr</th><th>Amount / balance (₹)</th><th>Narration / reference</th><th>Bridge status / portal link</th><th>Source</th>':'<th>Date</th><th>Association</th><th>Tally group</th><th>Tally ledger</th><th>Voucher type / number</th><th>Dr / Cr</th><th>Amount (₹)</th><th>Narration / reference</th><th>Source</th><th>Legacy event</th><th>Legacy loan type</th><th>Action</th>';
+    const range=datedRows.length?escapeHtml(firstDate)+' to '+escapeHtml(lastDate):'dates not recorded';
+    const relatedCount=Number(response.relatedLoanLedgerRows||0),directCount=rows.length-relatedCount,scope=showAllBridge?'all Tally bridge records (read-only; includes unmapped rows)':broadSearch?'all imported Tally rows; mapping/search view':'member '+id+' history; '+directCount+' directly mapped row(s)'+(relatedCount?' plus '+relatedCount+' read-only row(s) from the member-mapped Loans & Advances ledger':'');
+    const note=showAllBridge?'<p class="record-check-note">Read-only bridge review. These rows are displayed for checking only; mapping and edit controls are disabled in this view.</p>':relatedCount?'<p class="record-check-note">Rows labeled “Same member-mapped loan ledger” are shown because their Tally ledger matches this member’s mapped Loans &amp; Advances ledger. They remain read-only until the ledger’s Member ID mapping is verified. Nothing is changed in the bridge spreadsheet by viewing them.</p>':'<p class="record-check-note">Mapped Loans &amp; Advances rows can be classified here. Saving changes classification metadata only; it does not post a transaction.</p>';
+    const mappingConflictCount=Number(response.loanLedgerMappingConflicts||0),ledgerMappingWarning=!showAllBridge&&!broadSearch&&mappingConflictCount?'<div class="legacy-status-strip legacy-status-warning" role="status">'+mappingConflictCount+' Loans &amp; Advances ledger mapping(s) are assigned to more than one Member ID, so their vouchers are excluded from member matching until reviewed. Search all imported rows to inspect them safely.<div class="record-actions"><button type="button" class="secondary-action-button" data-history-search-all>Search all imported Tally rows</button></div></div>':!showAllBridge&&!broadSearch&&!Number(response.mappedLoanLedgerCount)?'<div class="legacy-status-strip legacy-status-warning" role="status">No Loans &amp; Advances ledger is mapped to this member yet. Search the imported Tally rows to locate the correct ledger; the portal will not guess or change a mapping.<div class="record-actions"><button type="button" class="secondary-action-button" data-history-search-all>Search all imported Tally rows</button></div></div>':'';
+    target.innerHTML=(pinnedSummary||legacyLoanTallyLatestDisbursementSummary_(rows,cell,showAllBridge))+archiveNotice+'<div class="legacy-status-strip legacy-status-success" role="status">'+rows.length+' '+(showAllBridge?'Tally bridge row(s)':'Tally transaction row(s)')+' loaded · '+escapeHtml(scope)+' · '+range+(datedRows.length<rows.length?' · '+(rows.length-datedRows.length)+' row(s) have no date':'')+'. History remains in date order.</div>'+ledgerMappingWarning+(response.truncated?'<div class="legacy-status-strip legacy-status-warning" role="status">The search reached the 2,500-row limit. Narrow the date range, group, voucher type or ledger for a complete view.</div>':'')+note+'<div class="report-table-wrap legacy-tally-history-wrap"><table class="report-table"><caption>'+rows.length+' Tally row(s) · '+escapeHtml(scope)+'</caption><thead><tr>'+tableHead+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+    const loanSearchButton=target.querySelector('[data-history-search-all]');if(loanSearchButton)loanSearchButton.onclick=function(){const all=filter('searchAll');if(all)all.checked=true;loadLegacyLoanTallyHistory_(id,true,historyScope);};
+    target.querySelectorAll('[data-legacy-use-date]').forEach(function(button){button.onclick=function(){legacyLoanUseTallyDate_(button,target);};});
+    target.querySelectorAll('[data-legacy-row-save]').forEach(function(button){button.onclick=function(){const tr=button.closest('tr'),note=tr.querySelector('[data-legacy-row-status]'),eventValue=tr.querySelector('[data-legacy-event]').value,typeValue=tr.querySelector('[data-legacy-type]').value,rowNumber=Number(button.dataset.legacyRowSave);button.disabled=true;note.className='legacy-inline-result';note.textContent='Saving…';google.script.run.withSuccessHandler(function(){google.script.run.withSuccessHandler(function(){button.disabled=false;note.className='legacy-inline-result is-success';note.textContent='Saved';}).withFailureHandler(function(error){button.disabled=false;note.className='legacy-inline-result is-error';note.textContent=error&&error.message||'Loan type was not saved.';}).epfAdminUpdateTallyBridgeRow(adminSessionToken,{sheetName:'Portal Voucher Import',sourceRow:rowNumber,field:'Legacy Loan Type',value:typeValue,memberId:id});}).withFailureHandler(function(error){button.disabled=false;note.className='legacy-inline-result is-error';note.textContent=error&&error.message||'Event class was not saved.';}).epfAdminUpdateTallyBridgeRow(adminSessionToken,{sheetName:'Portal Voucher Import',sourceRow:rowNumber,field:'Legacy Loan Event Class',value:eventValue,memberId:id});};});
+  }).withFailureHandler(function(error){
+    if(target.isConnected&&target.dataset.memberId===id){target.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">'+escapeHtml(error&&error.message||'Tally history could not be loaded.')+'</div>';target.scrollIntoView({behavior:'smooth',block:'center'});}
+  }).epfAdminGetTallyHistory(adminSessionToken,request);
+}
+
+function prepareLegacyLoanProgressiveSteps_(form,historyPanel){
+  const candidate=form.elements.candidateIndex,memberSelect=form.querySelector('[data-legacy-member]'),sourceLabel=candidate&&candidate.closest('label'),memberLabel=memberSelect&&memberSelect.closest('label'),sourceSummary=form.querySelector('#legacy-loan-source-summary'),grid=Array.from(form.children).find(function(node){return node.classList&&node.classList.contains('form-grid');});
+  const reviewNote=Array.from(form.children).find(function(node){return node.classList&&node.classList.contains('record-check-note');});
+  const status=Array.from(form.children).find(function(node){return node.classList&&node.classList.contains('inline-message');});
+  const submit=form.querySelector('[data-legacy-loan-send]')||form.querySelector('button[type="submit"]');
+  if(!candidate||!sourceLabel||!memberLabel||!sourceSummary||!grid||!submit)return;
+  const definitions=[
+    {number:2,title:'Loan classification, type, purpose and disbursement',fields:['loanRequestType','loanType','loanPurpose','sanctionDate','sanctionedAmount','disbursedAmount','loanAvailedDate'],next:'Continue to repayment terms'},
+    {number:3,title:'Repayment terms and EMI',fields:['firstEmiDate','annualInterestRate','repaymentMonths','emiAmount'],next:'Continue to outstanding balance'},
+    {number:4,title:'Current outstanding balance, legacy interest and status',fields:['outstandingPrincipal','outstandingPenalty','outstandingAsOfDate','loanStatus','legacyInterestThroughDate'],next:'Review details'},
+    {number:5,title:'Review and submit for member confirmation',fields:[]}
+  ];
+  const sourceStep=document.createElement('details');sourceStep.className='data-record legacy-loan-step legacy-loan-source-step';sourceStep.open=true;
+  const sourceHeading=document.createElement('summary');sourceHeading.textContent='1. Choose the member / Tally source';sourceStep.appendChild(sourceHeading);
+  const sourceNext=document.createElement('button');sourceNext.type='button';sourceNext.className='action-button';sourceNext.textContent='Continue to loan details';sourceStep.appendChild(memberLabel);sourceStep.appendChild(sourceLabel);sourceStep.appendChild(sourceSummary);sourceStep.appendChild(sourceNext);
+  form.insertBefore(sourceStep,form.firstChild);
+  if(historyPanel)form.insertBefore(historyPanel,sourceStep.nextSibling);
+  const steps=[sourceStep],stepGrids={};
+  definitions.forEach(function(definition){
+    const section=document.createElement('details');section.className='data-record legacy-loan-step'+(definition.number===4?' legacy-loan-step-balances':'');section.dataset.step=String(definition.number);section.dataset.locked='true';
+    const heading=document.createElement('summary');heading.textContent=definition.number+'. '+definition.title+' (locked — complete the previous step)';heading.setAttribute('aria-disabled','true');heading.title='Complete the preceding step to unlock this section.';section.appendChild(heading);
+    if(definition.fields.length){const stepGrid=document.createElement('div');stepGrid.className='form-grid';definition.fields.forEach(function(name){const field=form.querySelector('[name="'+name+'"]'),label=field&&field.closest('label');if(label)stepGrid.appendChild(label);});section.appendChild(stepGrid);stepGrids[definition.number]=stepGrid;}
+    steps.push(section);form.insertBefore(section,grid);
+  });
+  grid.remove();
+  const finalStep=steps[steps.length-1],review=document.createElement('div');review.className='record-check-note';review.id='legacy-loan-review-summary';finalStep.appendChild(review);
+  const readiness=document.createElement('div');readiness.id='legacy-loan-pending-checklist';readiness.className='legacy-status-strip legacy-status-error legacy-pending-checklist';readiness.setAttribute('role','status');readiness.setAttribute('aria-live','polite');form.insertBefore(readiness,historyPanel||steps[1]);
+  const deliveryActions=form.querySelector('.record-actions'),previewOutput=form.querySelector('[data-legacy-loan-preview-output]');
+  if(reviewNote)finalStep.appendChild(reviewNote);if(status)finalStep.appendChild(status);if(deliveryActions)finalStep.appendChild(deliveryActions);if(previewOutput)finalStep.appendChild(previewOutput);
+  form.noValidate=true;
+  let highestUnlocked=1;
+  const scrollToStep=function(section){window.setTimeout(function(){section.scrollIntoView({behavior:'smooth',block:'start'});},50);};
+  const validate=function(section){const controls=Array.from(section.querySelectorAll('input,select,textarea')).filter(function(field){return field.required&&!field.disabled;});for(let i=0;i<controls.length;i++){if(!controls[i].checkValidity()){controls[i].reportValidity();return false;}}return true;};
+  const buildReview=function(){const value=function(name){const field=form.querySelector('[name="'+name+'"]');return field?String(field.value||'').trim():'—';};const selected=candidate.options[candidate.selectedIndex];review.innerHTML='<strong>Member / source:</strong> '+escapeHtml(selected&&selected.text||'—')+'<br><strong>Request type:</strong> '+escapeHtml(value('loanRequestType'))+'<br><strong>Loan:</strong> '+escapeHtml(value('loanType'))+' · '+escapeHtml(value('loanPurpose'))+'<br><strong>Sanctioned / disbursed:</strong> ₹'+escapeHtml(value('sanctionedAmount'))+' / ₹'+escapeHtml(value('disbursedAmount'))+'<br><strong>Latest disbursement:</strong> '+escapeHtml(value('loanAvailedDate'))+'<br><strong>EMI / term / rate:</strong> ₹'+escapeHtml(value('emiAmount'))+' · '+escapeHtml(value('repaymentMonths'))+' months · '+escapeHtml(value('annualInterestRate'))+'%<br><strong>Outstanding principal:</strong> ₹'+escapeHtml(value('outstandingPrincipal'))+' as of '+escapeHtml(value('outstandingAsOfDate'))+'<br><strong>Legacy interest:</strong> prior ₹'+escapeHtml(value('legacyInterestBaseAmount'))+' through '+escapeHtml(value('legacyInterestThroughDate'))+' + calculated ₹'+escapeHtml(value('legacyInterestCalculatedAddition'))+' = opening ₹'+escapeHtml(value('legacyInterestBalance'));};
+  const pendingRequirements=function(){
+    const pending=[],labelFor=function(field){const label=field.closest('label'),caption=label&&label.querySelector('span');return caption?caption.textContent.trim():String(field.name||'Required information').replace(/([A-Z])/g,' $1').trim();};if(!memberSelect.value){return [{field:memberSelect,label:'Select a member to load the mapped legacy record.',step:sourceStep}];}if(!candidate.value){return [{field:candidate,label:'Select this member’s loan type / Tally source.',step:sourceStep}];}
+    Array.from(form.querySelectorAll('input,select,textarea')).forEach(function(field){if(field.required&&!field.disabled&&!field.checkValidity())pending.push({field:field,label:labelFor(field),step:field.closest('.legacy-loan-step')});});
+    const read=function(name){return String(form.elements[name]&&form.elements[name].value||'').trim();},amount=Number(read('sanctionedAmount')),disbursed=Number(read('disbursedAmount')),emiDate=read('firstEmiDate'),sanctionDate=read('sanctionDate'),interestDate=read('legacyInterestThroughDate'),balanceDate=read('outstandingAsOfDate');
+    if(amount>0&&disbursed>amount)pending.push({field:form.elements.disbursedAmount,label:'Disbursed amount must not exceed sanctioned amount.',step:steps[1]});
+    if(emiDate&&sanctionDate&&emiDate<sanctionDate)pending.push({field:form.elements.firstEmiDate,label:'First EMI date must be on or after the sanction date.',step:steps[2]});
+    if(interestDate&&balanceDate&&interestDate>balanceDate)pending.push({field:form.elements.legacyInterestThroughDate,label:'Last interest-posted date must be on or before the balance as-of date.',step:steps[3]});
+    const calcResult=form.querySelector('#legacy-interest-calculation-result'),calcAddition=read('legacyInterestCalculatedAddition');
+    if(interestDate&&(!calcAddition||calcResult&&calcResult.classList.contains('is-error')))pending.push({field:form.elements.legacyInterestThroughDate,label:'Tally-based legacy interest calculation is pending or needs correction. Check the red calculation message in Step 4.',step:steps[3]});
+    form.querySelectorAll('input,select,textarea').forEach(function(field){field.classList.remove('legacy-field-pending');field.removeAttribute('aria-invalid');});
+    pending.forEach(function(item){if(item.field){item.field.classList.add('legacy-field-pending');item.field.setAttribute('aria-invalid','true');}});
+    return pending;
+  };
+  const updateReadiness=function(){
+    const pending=pendingRequirements(),output=form.querySelector('[data-legacy-loan-preview-output]');
+    if(!pending.length){readiness.className='legacy-status-strip legacy-status-success legacy-pending-checklist';readiness.innerHTML='<strong>Pending items: none.</strong> All required entries and the Tally-based legacy-interest calculation are complete. You can preview the letter and schedule.';}
+    else{const groups={};pending.forEach(function(item){const heading=item.step&&item.step.querySelector('summary'),group=heading?heading.textContent.replace(/ \(locked.*\)$/,''):'Loan details';(groups[group]||(groups[group]=[])).push(item);});readiness.className='legacy-status-strip legacy-status-error legacy-pending-checklist';readiness.innerHTML='<strong>'+pending.length+' item(s) pending before preview:</strong><ul>'+Object.keys(groups).map(function(group){return '<li><strong>'+escapeHtml(group)+'</strong><ul>'+groups[group].map(function(item){return '<li>'+escapeHtml(item.label)+'</li>';}).join('')+'</ul></li>';}).join('')+'</ul><p>Use “Preview draft letter and full EMI schedule” to open and focus the first incomplete field. Complete each section in order; this list refreshes as you enter data.</p>';}
+    if(output&&!output.dataset.previewRendered){
+      const stepLabel=function(item){const heading=item.step&&item.step.querySelector('summary');return heading?heading.textContent.replace(/ \(locked.*\)$/,''):'Loan details';};
+      const outputHtml=pending.length?'<div class="legacy-status-strip legacy-status-error" role="alert"><strong>Preview is not ready — '+pending.length+' required item(s) are pending.</strong></div><div class="report-table-wrap legacy-pending-fields-wrap"><table class="report-table legacy-pending-fields-table"><thead><tr><th>Step</th><th>Required field or correction</th><th>Status</th></tr></thead><tbody>'+pending.map(function(item){return '<tr><td>'+escapeHtml(stepLabel(item))+'</td><td>'+escapeHtml(item.label)+'</td><td><strong>Pending</strong></td></tr>';}).join('')+'</tbody></table></div><p class="record-check-note">Use Preview to open the first incomplete step. Completed sections stay available above; open one to review or edit its values.</p>':'<div class="legacy-status-strip legacy-status-success" role="status"><strong>All required fields and calculations are complete.</strong> Preview the draft letter and full EMI schedule before sending.</div>';
+      output.innerHTML=outputHtml;output.className='data-record '+(pending.length?'legacy-pending-output':'legacy-ready-output');
+    }
+    return pending;
+  };
+  submit.disabled=true;
+  const unlockThrough=function(lastIndex){for(let i=0;i<=lastIndex&&i<steps.length;i++){const section=steps[i];section.dataset.locked='false';const heading=section.querySelector('summary');if(heading){heading.textContent=heading.textContent.replace(' (locked — complete the previous step)','');heading.setAttribute('aria-disabled','false');heading.title='Open this completed step to review or edit it.';}}highestUnlocked=Math.max(highestUnlocked,lastIndex+1);};
+  const advance=function(currentIndex){const current=steps[currentIndex];if(!validate(current))return;const next=steps[currentIndex+1];if(!next)return;unlockThrough(currentIndex+1);current.open=false;next.open=true;if(next===finalStep){buildReview();submit.disabled=submit.hasAttribute('data-legacy-loan-send');}updateReadiness();scrollToStep(next);};
+  sourceNext.addEventListener('click',function(){if(!memberSelect.value){memberSelect.focus();memberSelect.reportValidity();return;}if(!candidate.value){candidate.focus();if(!candidate.disabled)candidate.reportValidity();return;}advance(0);});
+  definitions.slice(0,3).forEach(function(definition,index){const section=steps[index+1],button=document.createElement('button');button.type='button';button.className='action-button';button.textContent=definition.next;button.addEventListener('click',function(){advance(index+1);});section.appendChild(button);});
+  steps.forEach(function(section,index){section.querySelector('summary').addEventListener('click',function(event){if(index+1>highestUnlocked){event.preventDefault();return;}});});
+  candidate.addEventListener('change',function(){highestUnlocked=1;submit.disabled=true;steps.slice(1).forEach(function(section){section.open=false;section.dataset.locked='true';const heading=section.querySelector('summary'),definition=definitions.find(function(item){return item.number===Number(section.dataset.step);});if(heading&&definition){heading.textContent=definition.number+'. '+definition.title+' (locked — complete the previous step)';heading.setAttribute('aria-disabled','true');heading.title='Complete the preceding step to unlock this section.';}});sourceStep.open=true;updateReadiness();});
+  form.addEventListener('input',updateReadiness,true);form.addEventListener('change',updateReadiness,true);updateReadiness();
+  form.addEventListener('submit',function(event){const invalid=Array.from(form.querySelectorAll('input,select,textarea')).find(function(field){return field.required&&!field.disabled&&!field.checkValidity();});if(!invalid)return;event.preventDefault();event.stopImmediatePropagation();const section=invalid.closest('.legacy-loan-step');if(section){const index=steps.indexOf(section);if(index>=0)unlockThrough(index);else section.open=true;}invalid.focus();invalid.reportValidity();scrollToStep(section||sourceStep);},true);
+  return {pending:pendingRequirements,update:updateReadiness,openThrough:function(section){const index=steps.indexOf(section);if(index>=0)unlockThrough(index);}};
+}
+
+function renderLegacyLoanReferenceMapPanel_(target,maps){
+  const sets={
+    crosswalk:{label:'Loans Sheet Map',rows:maps&&maps.crosswalk||[],fields:['Tally loan ledger(s)','Tally balances by ledger (signed)','Tally balance total as exported (signed ₹)','Master principal (₹; formula)','Loan Account ID (existing retained / generated candidate)','Loan type','Proposed Member ID','Master member name','Last interest posted through (enter date)','Annual interest rate (% p.a.)','Master as-of date','Existing Master principal (₹)','Existing Master interest (₹)','Existing Master loan ID(s)','Existing Master as-of date','Match status','Required action','Latest Tally interest debit date(s)','Latest Tally interest debit amount(s)','Historical accrued interest from Tally calculator (₹)','Historical interest coverage']},
+    latestInterest:{label:'Latest Interest Debit Map',rows:maps&&maps.latestInterest||[],fields:['Tally loan ledger','Mobile alias','Member ID in Tally map','Proposed Member ID','Master member name','Proposed Loan Account ID','Loan type','Latest IOA debit date','Latest IOA debit amount (₹)','Latest voucher no.','Total IOA debits (₹)','Closing debit 30-Sep-2026 (₹)','Closing credit 30-Sep-2026 (₹)','Interest status','Identity map status']},
+    legacyInterest:{label:'Legacy Interest Calc',rows:maps&&maps.legacyInterest||[],fields:['Tally loan ledger','Mobile alias','Member ID in Tally map','Proposed Member ID','Master member name','Proposed Loan Account ID','Loan type','Latest IOA debit date','Accrual start date','Accrual days','Average daily balance (₹)','Closing balance 30-Sep-2026 (₹)','Accrued interest to 30-Sep-2026 (₹)','Total balance incl. interest (₹)','Accrual status / remarks','Identity map status']}
+  };
+  const panel=document.createElement('section');panel.className='data-record legacy-reference-map-panel';panel.innerHTML='<h3>Imported Tally loan and interest reference</h3><p>These are the imported mapping records for review. They do not create or activate loan accounts and do not post receipts, disbursements, interest, or penalties. Verify each candidate against the source before completing legacy account setup.</p><div class="form-grid"><label class="portal-field"><span>Imported worksheet</span><select data-legacy-map-kind><option value="crosswalk">Loans Sheet Map ('+sets.crosswalk.rows.length+')</option><option value="latestInterest">Latest Interest Debit Map ('+sets.latestInterest.rows.length+')</option><option value="legacyInterest">Legacy Interest Calc ('+sets.legacyInterest.rows.length+')</option></select></label><label class="portal-field"><span>Filter rows</span><input type="search" data-legacy-map-search placeholder="Member ID, ledger, loan ID, status…"></label></div><p class="inline-message" data-legacy-map-summary></p><div class="report-table-wrap" data-legacy-map-table></div>';
+  const kind=panel.querySelector('[data-legacy-map-kind]'),search=panel.querySelector('[data-legacy-map-search]'),summary=panel.querySelector('[data-legacy-map-summary]'),table=panel.querySelector('[data-legacy-map-table]');
+  function draw(){const set=sets[kind.value]||sets.crosswalk,needle=String(search.value||'').trim().toLowerCase(),rows=set.rows.filter(function(row){return !needle||Object.keys(row).some(function(key){return String(row[key]||'').toLowerCase().indexOf(needle)>=0;});});summary.textContent=rows.length+' of '+set.rows.length+' imported rows shown. Source values are read-only here.';if(!rows.length){table.innerHTML='<p class="empty-state">No imported rows match this filter.</p>';return;}table.innerHTML='<table class="report-table"><thead><tr>'+set.fields.map(function(field){return '<th>'+escapeHtml(field)+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){return '<tr>'+set.fields.map(function(field){return '<td>'+escapeHtml(row[field]||'—')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';}
+  kind.addEventListener('change',draw);search.addEventListener('input',draw);draw();target.insertBefore(panel,target.firstChild);
+}
+
+function renderLegacyLoanSelectedSource_(summary,item){
+  const mapped=item&&item.mappedReference,money=function(value){return value==null?'Not mapped':'₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  let html='<div class="legacy-selected-source"><strong>'+escapeHtml(item.memberName||'Member')+' · '+escapeHtml(item.memberId||'')+'</strong><p>'+escapeHtml(item.mappingMatchStatus||'Select a member to load the imported loan map.')+'</p>';
+  if(mapped){html+='<div class="report-table-wrap"><table class="report-table"><tbody><tr><th>Mapped Tally ledger(s)</th><td>'+escapeHtml(mapped.tallyLedger||'Not recorded')+'</td></tr><tr><th>Loan type</th><td>'+escapeHtml(mapped.loanType||item.loanType||'Needs verification')+'</td></tr><tr><th>Closing principal at '+escapeHtml(mapped.asOfDate||'cutoff')+'</th><td>'+escapeHtml(money(mapped.principalAvailable?mapped.principal:null))+'</td></tr><tr><th>Legacy interest at cutoff</th><td>'+escapeHtml(money(mapped.historicalInterestAvailable?mapped.historicalInterest:null))+'</td></tr><tr><th>Annual rate</th><td>'+escapeHtml(mapped.annualInterestRate?mapped.annualInterestRate+'%':'Needs verification')+'</td></tr><tr><th>Latest Tally interest debit</th><td>'+escapeHtml(mapped.latestInterestDebitDate||'Not found in imported interest map')+'</td></tr><tr><th>Mapping review</th><td>'+escapeHtml(mapped.matchStatus||mapped.requiredAction||'Exact member match')+'</td></tr></tbody></table></div><p>These imported values are already entered in the editable fields below. Confirm or correct against the source record; the map is not posted as a transaction.</p>';}else{html+='<p class="legacy-status-strip legacy-status-error" role="status">No safe exact match is available for this member and loan type. Check the Tally ledger and enter only the verified missing values below.</p>';}
+  html+='</div>';summary.innerHTML=html;
+}
+function loadLegacyLoanAdmin_(){
+  const content=document.getElementById('app-content');
+  content.innerHTML='<h2>Legacy loan account review</h2><p>Select a member, review the mapped Tally data, complete only verified missing details, then preview and submit the historical confirmation by email or WhatsApp. Existing account corrections are in a separate tab.</p><div id="legacy-loan-admin-status" class="inline-message" role="status">Loading member loan records…</div><div id="legacy-loan-admin-body"></div>';
+  google.script.run.withSuccessHandler(function(r){
+    const status=document.getElementById('legacy-loan-admin-status'),body=document.getElementById('legacy-loan-admin-body');if(!status||!body)return;
+    if(!r||!r.success){status.textContent=r&&r.message||'Historical loan records could not load.';status.classList.add('is-error');addCloseToHomeButton_('admin-legacy-loans');scrollDetailContentIntoView_('admin-legacy-loans');return;}
+    const opt=r.options||{},rows=r.candidates||[];
+    status.textContent=rows.length+' legacy account record(s) awaiting preparation. Select a member and loan type to review the available mapped values.';
+    if(Array.isArray(r.warnings)&&r.warnings.length){const warning=document.createElement('div');warning.className='legacy-status-strip legacy-status-warning';warning.setAttribute('role','status');warning.innerHTML='<strong>Some opening-balance links need review.</strong> '+r.warnings.map(function(item){return escapeHtml((item.memberName?item.memberName+' · ':'')+(item.memberId||'Member ID missing')+': '+(item.message||'Transferred account link not found.'));}).join(' ');status.insertAdjacentElement('afterend',warning);}
+    if(r.actionSummary){
+      const a=r.actionSummary,health=document.createElement('section');health.className='data-record';
+      health.innerHTML='<h3>Historical loan progress</h3><p>'+a.withMappedBalances+' of '+a.toPrepare+' preparation records have mapped principal and interest. Other required loan terms still need review.</p>'+
+        '<p>'+a.awaitingMember+' awaiting member confirmation · '+a.signed+' awaiting Society acceptance · '+a.corrections+' corrections · '+a.deliveryFailed+' email failures.</p>'+
+        '<h4>Mapping worksheets in the Master Database</h4><ul>'+(a.mapping||[]).map(function(m){return '<li>'+escapeHtml(m.sheet)+' · <strong>'+escapeHtml(m.status)+'</strong> · '+m.rows+' row(s)</li>';}).join('')+'</ul>'+
+        '<p>Mapped balances prefill the review. The pending count clears after the required confirmation and Society acceptance. Check missing worksheets or headers if mapped values are unavailable.</p>';
+      status.insertAdjacentElement('afterend',health);
+    }
+    const makeOptions=function(values,current){const list=(values||[]).map(String);if(current&&list.indexOf(String(current))<0)list.unshift(String(current));return '<option value="">Select…</option>'+list.map(function(value){return '<option value="'+escapeHtml(value)+'"'+(String(current)===value?' selected':'')+'>'+escapeHtml(value)+'</option>';}).join('');};
+    if(!rows.length){body.innerHTML='<p class="empty-state">No unconfirmed Tally loan row or untransferred member closing snapshot was found. Check the Members worksheet fields for Loan Outstanding Balance, Loan Outstanding As Of Date and Date of Latest Loan Availed, and the Loans worksheet for legacy rows.</p>';renderLegacyLoanAdminCases_(body,r.cases||[],opt);addCloseToHomeButton_('admin-legacy-loans');scrollDetailContentIntoView_('admin-legacy-loans');return;}
+    const memberLabels=Object.create(null);rows.forEach(function(item){const id=String(item.memberId||'').trim();if(id&&!memberLabels[id])memberLabels[id]=String(item.memberName||'Member');});const memberOptions=Object.keys(memberLabels).sort(function(a,b){return memberLabels[a].localeCompare(memberLabels[b])||a.localeCompare(b);}).map(function(id){return '<option value="'+escapeHtml(id)+'">'+escapeHtml(memberLabels[id])+' · '+escapeHtml(id)+'</option>';}).join('');
+    body.innerHTML='<section class="data-record"><form class="portal-form" id="legacy-loan-create-form"><label class="portal-field"><span>1. Select member</span><select data-legacy-member required><option value="">Choose a member…</option>'+memberOptions+'</select></label><label class="portal-field"><span>2. Select this member’s loan type / Tally source</span><select name="candidateIndex" required disabled><option value="">Choose a member first…</option></select><small>Only this member’s legacy account records are listed. Select the matching loan type/source when more than one exists.</small></label><div id="legacy-loan-source-summary" class="record-check-note">Choose a source row to see the linked Member ID, balance and dates.</div><div class="form-grid"><label class="portal-field"><span>Loan request type</span><select name="loanRequestType" required>'+makeOptions(['Fresh loan','Additional loan','Rebond / Refinance'],'')+'</select><small>Fresh: no earlier open balance · Additional: an earlier loan remains open · Rebond / Refinance: an earlier balance is refinanced or merged.</small></label><label class="portal-field"><span>Loan type</span><select name="loanType" required>'+makeOptions(opt.loanTypes,'')+'</select></label><label class="portal-field"><span>Loan purpose</span><select name="loanPurpose" required>'+makeOptions(opt.loanPurposes,'')+'</select></label><label class="portal-field"><span>Sanction date</span><input name="sanctionDate" type="date" required></label><label class="portal-field"><span>Sanctioned amount (₹)</span><input name="sanctionedAmount" type="number" min="1" step="0.01" required></label><label class="portal-field"><span>Disbursement amount on selected Tally row (₹)</span><input name="disbursedAmount" type="number" min="1" step="0.01" required></label><label class="portal-field"><span>Actual loan availed / latest disbursement date</span><input name="loanAvailedDate" type="date" required></label><label class="portal-field"><span>First EMI date</span><input name="firstEmiDate" type="date" required></label><label class="portal-field"><span>Annual interest rate</span><select name="annualInterestRate" required>'+makeOptions(opt.rates,'')+'</select></label><label class="portal-field"><span>Repayment period / number of EMIs (months)</span><select name="repaymentMonths" required>'+makeOptions(opt.terms,'')+'</select><small>Select the term recorded in Tally (1–120 months). If Tally does not show a term, verify it before continuing.</small></label><label class="portal-field"><span>Recorded monthly EMI amount (₹)</span><input name="emiAmount" type="number" min="0.01" step="0.01" placeholder="Enter or verify monthly EMI from Tally" required><small>Prefilled from this loan row when recorded, and editable. Verify the amount against Tally; the term in months is selected separately.</small></label><label class="portal-field"><span>Tally closing principal as of 30-Sep-2026 (opening balance from 1-Oct-2026)</span><input name="outstandingPrincipal" type="number" min="0" step="0.01" required></label><label class="portal-field"><span>Outstanding penalty (₹; enter 0 if none)</span><input name="outstandingPenalty" type="number" min="0" step="0.01" value="0" required></label><label class="portal-field"><span>Balance as-of date</span><input name="outstandingAsOfDate" type="date" required></label><label class="portal-field"><span>Loan account status</span><select name="loanStatus" required>'+makeOptions(['ACTIVE','CLOSED','SETTLED','RECOVERY / LEGAL REVIEW'],'ACTIVE')+'</select></label><label class="portal-field"><span>Last date interest was booked in Tally</span><input name="legacyInterestThroughDate" type="date" required><small>Enter this last, after the other loan and balance details are complete. The date may be backdated.</small></label></div><p class="record-check-note">The system generates a loan account number when you submit. Review mapped values, edit verified fields, preview the draft letter and full EMI schedule, then choose email or WhatsApp. Previewing does not create a loan account or send a message.</p><div class="record-actions"><button class="action-button" type="button" data-legacy-loan-preview>Preview draft letter and full EMI schedule</button><button class="secondary-action-button" type="button" data-legacy-loan-send disabled>Submit and email member</button><button class="secondary-action-button" type="button" data-legacy-loan-whatsapp disabled>Submit and prepare WhatsApp</button></div><section class="data-record" data-legacy-loan-preview-output aria-live="polite"><p>Choose one member and account type. Review mapped values, edit only verified or missing fields, preview the draft and schedule, then submit once by email or WhatsApp.</p></section></form></section>';
+    
+    const loanFormForHistory=document.getElementById('legacy-loan-create-form');
+    const historyPanel=document.createElement('section');
+    historyPanel.className='data-record legacy-tally-history-panel';historyPanel.hidden=true;
+     historyPanel.innerHTML='<h3>Selected member’s Tally history</h3><p>The full member ledger history stays expanded in date order. Use the quick filter to show Payment vouchers under Loans &amp; Advances and check the latest possible disbursement date; the date and voucher must be verified against Tally.</p><fieldset id="legacy-loan-tally-history-filters" class="legacy-tally-history-filters"><legend>History filters</legend><div class="form-grid"><label class="portal-field"><span>From date</span><input type="date" data-history-filter="from"></label><label class="portal-field"><span>To date</span><input type="date" data-history-filter="to"></label><label class="portal-field"><span>Tally group</span><select data-history-filter="group"><option value="">All groups</option></select></label><label class="portal-field"><span>Voucher type</span><select data-history-filter="voucherType"><option value="">All voucher types</option></select></label><label class="portal-field"><span>Tally ledger</span><select data-history-filter="ledger"><option value="">All ledgers</option></select></label></div><label class="declaration-checkbox"><input type="checkbox" data-history-filter="searchAll"><span>Search all imported Tally rows (use when member mapping may be missing)</span></label><div class="record-actions"><button type="button" class="secondary-action-button" data-history-all-bridge>View all Tally bridge records (read-only)</button><button type="button" class="action-button" data-history-loan-payments>Show Loans &amp; Advances payment vouchers</button><button type="button" class="action-button" id="legacy-loan-tally-history-apply">Apply filters</button><button type="button" class="secondary-action-button" id="legacy-loan-tally-history-refresh">Reset filters and reload member history</button></div></fieldset><div id="legacy-loan-tally-history-result"><p class="record-check-note">Choose a member or Tally loan record to load the history.</p></div>';
+     historyPanel.querySelector('#legacy-loan-tally-history-filters').dataset.loanTypes=JSON.stringify(opt.loanTypes||[]);
+    loanFormForHistory.insertBefore(historyPanel,loanFormForHistory.querySelector('.form-grid'));
+     historyPanel.querySelector('#legacy-loan-tally-history-refresh').addEventListener('click',function(){const result=historyPanel.querySelector('#legacy-loan-tally-history-result');if(result)result.dataset.allBridgeView='0';const item=(candidate.value!==''?rows[Number(candidate.value)]:null);['from','to','group','voucherType','ledger'].forEach(function(name){const field=historyPanel.querySelector('[data-history-filter="'+name+'"]');if(field)field.value='';});const searchAll=historyPanel.querySelector('[data-history-filter="searchAll"]');if(searchAll)searchAll.checked=false;loadLegacyLoanTallyHistory_(item&&item.memberId);});
+     historyPanel.querySelector('#legacy-loan-tally-history-apply').addEventListener('click',function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);loadLegacyLoanTallyHistory_(item&&item.memberId,true);});
+    renderLegacyLoanAdminCases_(body,r.cases||[],opt);
+    const form=document.getElementById('legacy-loan-create-form'),candidate=form.elements.candidateIndex,memberSelector=form.querySelector('[data-legacy-member]');
+    // Bind source selection before progressive-step and calculator setup.
+    let legacyLoanReadiness=null,loadedMemberId=null;
+    function refreshMemberSources(force){
+      const memberId=String(memberSelector.value||'').trim();
+      if(!force&&loadedMemberId===memberId)return;
+      loadedMemberId=memberId;
+      const available=rows.map(function(item,index){return {item:item,index:index};}).filter(function(entry){return memberId&&String(entry.item.memberId||'').trim()===memberId;});
+      candidate.innerHTML='<option value="">'+(memberId?'Choose a loan type / Tally source…':'Choose a member first…')+'</option>';
+      available.forEach(function(entry){
+        const item=entry.item,option=document.createElement('option');
+        option.value=String(entry.index);
+        option.textContent=(item.loanType||'Loan type needs review')+' · '+(item.sourceType==='MEMBER_SNAPSHOT'?'Members closing snapshot':'Tally loan row')+' · '+(Number(item.outstandingPrincipal)>0?'closing ₹'+Number(item.outstandingPrincipal).toLocaleString('en-IN'):'balance needs review');
+        candidate.appendChild(option);
+      });
+      candidate.disabled=!available.length;
+      form.querySelectorAll('input,select').forEach(function(field){
+        if(field===candidate||field===memberSelector)return;
+        if(field.name==='loanStatus')field.value='ACTIVE';
+        else if(field.name==='outstandingPenalty')field.value='0';
+        else if(field.type==='checkbox')field.checked=false;
+        else field.value='';
+      });
+      ['memberId','sourceType','sourceRowNumber','sourceKey'].forEach(function(key){form.dataset[key]='';});form.dataset.selectedTallyLedgers='';
+      const summary=form.querySelector('#legacy-loan-source-summary');
+      if(summary)summary.textContent=!memberId?'Choose a member to begin.':available.length?'Select a loan source to load the mapped values.':'No legacy loan source is linked to this member. Check the member ID in the Loans and Members worksheets.';
+      historyPanel.hidden=true;
+       const preview=form.querySelector('[data-legacy-loan-preview-output]');
+       if(preview){revokeLegacyLoanPdfPreview_(preview);preview.innerHTML='<p>Select a member and source record.</p>';delete preview.dataset.previewRendered;}
+      const send=form.querySelector('[data-legacy-loan-send]'),whatsapp=form.querySelector('[data-legacy-loan-whatsapp]');
+      if(send)send.disabled=true;if(whatsapp)whatsapp.disabled=true;
+      if(available.length===1){candidate.value=String(available[0].index);candidate.dispatchEvent(new Event('change',{bubbles:true}));}
+      if(legacyLoanReadiness)legacyLoanReadiness.update();
+    }
+    memberSelector.addEventListener('change',function(){refreshMemberSources(false);});
+    memberSelector.addEventListener('focus',function(){refreshMemberSources(false);});
+
+    form.addEventListener('submit',function(event){event.preventDefault();event.stopImmediatePropagation();},true);
+     legacyLoanReadiness=prepareLegacyLoanProgressiveSteps_(form,historyPanel);
+     const legacyInterestStep=form.querySelector('[data-step="4"]'),legacyInterestCalculator=document.createElement('section');
+     legacyInterestCalculator.className='record-check-note legacy-interest-preview';
+     legacyInterestCalculator.innerHTML='<strong>Legacy interest calculation</strong><p>Complete the loan and closing-balance details, then enter or change only the last date interest was booked in Tally. The preview reads the selected member’s mapped Loans &amp; Advances vouchers, applies the saved event and loan-type classifications, and calculates daily simple interest only for months with an EMI receipt. Months without EMI recovery are shown as no-interest months. Interest stays separate from principal and is never compounded.</p><input type="hidden" name="legacyInterestBaseAmount" value="0"><input type="hidden" name="legacyInterestCalculatedAddition" value=""><input type="hidden" name="legacyInterestBalance" value=""><p class="inline-message" id="legacy-interest-calculation-result" aria-live="polite">Complete the loan details, then enter the last interest-posted date to calculate from Tally history.</p>';
+     legacyInterestStep.insertBefore(legacyInterestCalculator,legacyInterestStep.querySelector('button'));
+  const runLegacyInterestPreview=wireLegacyInterestCalculator_(form,legacyInterestCalculator);
+     const initiallyMappedInterest=!!(rows.length&&(candidate.value!==''?rows[Number(candidate.value)]:null)&&(candidate.value!==''?rows[Number(candidate.value)]:null).mappedReference&&(candidate.value!==''?rows[Number(candidate.value)]:null).mappedReference.historicalInterestAvailable);
+     setLegacyInterestFieldLabel_(form.elements.legacyInterestThroughDate,initiallyMappedInterest?'Imported legacy interest calculated through':'Last date interest was booked in Tally — enter last',initiallyMappedInterest?'The mapped Legacy Interest Calc amount already covers the 30-Sep-2026 cutoff. The latest actual interest debit date is shown in the selected-member source summary.':'Enter the last Tally interest-posted date after checking the balance details; this date runs the calculation.',initiallyMappedInterest);
+     setLegacyInterestFieldLabel_(form.elements.legacyInterestBaseAmount,'Existing unpaid interest carried forward (₹)','Read from the selected portal loan record; no manual entry is required.',true);
+     form.elements.legacyInterestThroughDate.required=true;
+    const set=function(name,value){const field=form.elements[name];if(!field)return;const normalized=value==null?'':String(value);if(field.tagName==='SELECT'&&normalized&&!Array.from(field.options).some(function(option){return String(option.value)===normalized;})){const option=document.createElement('option');option.value=normalized;option.textContent=normalized;field.appendChild(option);}field.value=normalized;};
+     const fill=function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);if(!item)return;form.dataset.selectedTallyLedgers=item.mappedReference&&item.mappedReference.tallyLedger||'';form.dataset.sourceType=item.sourceType||'LOAN_ROW';form.dataset.sourceRowNumber=String(item.sourceRowNumber||0);form.dataset.memberId=item.memberId||'';form.dataset.sourceKey=item.sourceKey||'';set('sanctionDate',item.sanctionDate);set('sanctionedAmount',item.sanctionedAmount||'');set('disbursedAmount',item.disbursedAmount||item.sanctionedAmount||'');set('loanAvailedDate',item.loanAvailedDate||'');set('firstEmiDate',item.firstEmiDate||'');set('annualInterestRate',item.annualInterestRate||'');set('repaymentMonths',item.repaymentMonths||'');set('emiAmount',String(item.emiAmount||''));set('outstandingPrincipal',item.outstandingPrincipal==null?'':item.outstandingPrincipal);set('legacyInterestThroughDate',item.legacyInterestThroughDate||'');set('legacyInterestBaseAmount',item.legacyInterestBaseAmount||item.outstandingInterest||0);set('legacyInterestCalculatedAddition','');set('legacyInterestBalance','');set('outstandingPenalty',item.outstandingPenalty||0);const recordedAsOf=String(item.outstandingAsOfDate||'').trim();set('outstandingAsOfDate',/^\d{4}-\d{2}-\d{2}$/.test(recordedAsOf)?recordedAsOf:'2026-09-30');set('loanStatus',item.status||'ACTIVE');set('loanType',item.loanType||'');set('loanPurpose',item.loanPurpose||'');const summary=document.getElementById('legacy-loan-source-summary'),principalSummary=Number(item.outstandingPrincipal)>0?'Existing closing principal: ₹'+Number(item.outstandingPrincipal).toLocaleString('en-IN')+' · as of '+escapeHtml(item.outstandingAsOfDate||(item.sourceType==='MEMBER_SNAPSHOT'?'30-Sep-2026':'date missing')):'Closing principal is not stored against this loan row. Check the Tally history below and enter the verified 30-Sep-2026 balance here.';renderLegacyLoanSelectedSource_(summary,item);legacyLoanReadiness.update();};
+    candidate.addEventListener('change',fill);
+     let legacyMapRequestSequence=0;form.elements.loanType.addEventListener('change',function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);if(!item||!candidate.value||!form.elements.loanType.value)return;const sequence=++legacyMapRequestSequence,selectedType=form.elements.loanType.value,summary=document.getElementById('legacy-loan-source-summary');if(summary)summary.insertAdjacentHTML('beforeend','<p class="inline-message">Loading the selected loan type’s mapped Tally balances…</p>');google.script.run.withSuccessHandler(function(mapped){if(sequence!==legacyMapRequestSequence||!candidate.value||(candidate.value!==''?rows[Number(candidate.value)]:null)!==item)return;if(!mapped||!mapped.success){showPreviewStatus(mapped&&mapped.message||'The selected loan map could not be loaded.','error');return;}item.mappedReference=mapped.mappedReference||null;form.dataset.selectedTallyLedgers=item.mappedReference&&item.mappedReference.tallyLedger||'';item.mappingMatchStatus=mapped.mappingMatchStatus||'';item.loanType=selectedType;const original=item.sourceFields||{};if(mapped.mappedReference){if(mapped.mappedReference.principalAvailable)set('outstandingPrincipal',mapped.outstandingPrincipal);set('outstandingAsOfDate',mapped.outstandingAsOfDate||'2026-09-30');if(mapped.annualInterestRate)set('annualInterestRate',mapped.annualInterestRate);if(mapped.mappedReference.historicalInterestAvailable){set('legacyInterestBaseAmount',mapped.legacyInterestBaseAmount);set('legacyInterestThroughDate',mapped.legacyInterestThroughDate);}else{set('legacyInterestBaseAmount',0);set('legacyInterestThroughDate','');}set('loanType',mapped.loanType||selectedType);}else{set('outstandingPrincipal',original.outstandingPrincipal);set('outstandingAsOfDate',original.outstandingAsOfDate||'2026-09-30');set('annualInterestRate',original.annualInterestRate);set('legacyInterestBaseAmount',original.legacyInterestBaseAmount||original.outstandingInterest||0);set('legacyInterestThroughDate',original.legacyInterestThroughDate||'');set('loanType',selectedType);}set('legacyInterestCalculatedAddition','');set('legacyInterestBalance','');renderLegacyLoanSelectedSource_(summary,item);const principalKnown=!!(item.mappedReference&&item.mappedReference.principalAvailable)||Number(original.outstandingPrincipal)>0,hasMappedInterest=!!(item.mappedReference&&item.mappedReference.historicalInterestAvailable);setLegacyInterestFieldLabel_(form.elements.outstandingPrincipal,'Tally closing principal as of 30-Sep-2026',principalKnown?'Prefilled from the selected member and loan-type map; verify against the source.':'Enter the verified closing principal if the map does not include it.',principalKnown);setLegacyInterestFieldLabel_(form.elements.outstandingAsOfDate,'Closing balance date',item.mappedReference?'Prefilled from the imported map; verify the cutoff.':'Migration cutoff 30-Sep-2026 unless the source specifies another verified date.',true);setLegacyInterestFieldLabel_(form.elements.legacyInterestThroughDate,hasMappedInterest?'Imported legacy interest calculated through':'Last date interest was booked in Tally — enter last',hasMappedInterest?'The mapped Legacy Interest Calc amount already covers the 30-Sep-2026 cutoff. The latest actual interest debit date is shown above.':'Enter the last Tally interest-posted date; changing it recalculates from the selected loan history.',hasMappedInterest);const calc=document.getElementById('legacy-interest-calculation-result');if(calc){calc.classList.remove('is-error');calc.textContent=hasMappedInterest?'Imported legacy interest is already calculated through the cutoff; no earlier period will be added again.':'Loan type selected. Enter or confirm the last interest-posted date after checking the mapped balance.';}runLegacyInterestPreview();legacyLoanReadiness.update();}).withFailureHandler(function(error){if(sequence!==legacyMapRequestSequence)return;showPreviewStatus(error&&error.message||'The selected loan map could not be loaded.','error');}).epfGetLegacyLoanMappedReference(adminSessionToken,item.memberId,selectedType);});
+      candidate.addEventListener('change',function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);if(!item)return;const sourceBalanceDate=String(item.outstandingAsOfDate||'').trim(),balanceDateFromSource=/^\d{4}-\d{2}-\d{2}$/.test(sourceBalanceDate),hasMappedInterest=!!(item.mappedReference&&item.mappedReference.historicalInterestAvailable);if(!balanceDateFromSource)set('outstandingAsOfDate','2026-09-30');set('legacyInterestBaseAmount',item.legacyInterestBaseAmount||item.outstandingInterest||0);set('legacyInterestCalculatedAddition','');set('legacyInterestBalance','');const principalKnown=Number(item.outstandingPrincipal)>0;setLegacyInterestFieldLabel_(form.elements.outstandingPrincipal,'Tally closing principal (₹)',principalKnown?'Prefilled from the selected record and used as the calculation base.':'Enter the verified closing principal if no recorded amount is available.',principalKnown);setLegacyInterestFieldLabel_(form.elements.outstandingAsOfDate,'Closing balance date (from portal)',balanceDateFromSource?'Read-only date from the selected portal record.':'Fixed migration cutoff 30-Sep-2026; this is not an extra entry.',true);setLegacyInterestFieldLabel_(form.elements.legacyInterestThroughDate,hasMappedInterest?'Imported legacy interest calculated through':'Last date interest was booked in Tally — enter last',hasMappedInterest?'The imported Legacy Interest Calc amount already includes interest through this cutoff. The latest actual IOA debit date is shown in the source summary.':'Enter the last posted date after verifying the other loan fields; calculation runs from the following day.',hasMappedInterest);const calculationResult=document.getElementById('legacy-interest-calculation-result');if(calculationResult){calculationResult.classList.remove('is-error');calculationResult.textContent=hasMappedInterest?'Mapped legacy interest is carried forward through the cutoff; the latest actual Tally interest debit is shown separately.':'Loan record loaded. Complete the other balance details, then enter the last interest-posted date to calculate.';}runLegacyInterestPreview();});
+     candidate.addEventListener('change',function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);historyPanel.hidden=!item;if(item)loadLegacyLoanTallyHistory_(item.memberId);});
+     const previewButton=form.querySelector('[data-legacy-loan-preview]'),sendButton=form.querySelector('[data-legacy-loan-send]'),whatsappButton=form.querySelector('[data-legacy-loan-whatsapp]'),previewOutput=form.querySelector('[data-legacy-loan-preview-output]');
+     let previewFingerprint='';
+     const collectLegacyLoanReviewData=function(){const item=(candidate.value!==''?rows[Number(candidate.value)]:null);if(!item)return null;const data=Object.fromEntries(new FormData(form));data.sourceType=item.sourceType||'LOAN_ROW';data.sourceRowNumber=item.sourceRowNumber||0;data.sourceKey=item.sourceKey;data.memberId=item.memberId;data.emiAmount=Number(data.emiAmount);['sanctionedAmount','disbursedAmount','outstandingPrincipal','legacyInterestBaseAmount','legacyInterestCalculatedAddition','legacyInterestBalance','outstandingPenalty'].forEach(function(key){data[key]=Number(data[key]);});return data;};
+     const fingerprintLegacyLoanData=function(data){return JSON.stringify(data);};
+      const showPreviewStatus=function(message,kind){revokeLegacyLoanPdfPreview_(previewOutput);previewOutput.innerHTML='<div class="legacy-status-strip '+(kind==='error'?'legacy-status-error':kind==='success'?'legacy-status-success':'')+'" role="'+(kind==='error'?'alert':'status')+'">'+escapeHtml(message)+'</div>';previewOutput.scrollIntoView({behavior:'smooth',block:'start'});};
+     const previewMoney=function(value){return '₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+     const previewDate=function(value){if(!value)return 'Not recorded';const date=new Date(String(value).slice(0,10)+'T00:00:00');return isNaN(date.getTime())?String(value):date.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});};
+     previewButton.onclick=function(){
+       const pending=legacyLoanReadiness.pending();legacyLoanReadiness.update();
+       if(pending.length){
+         const first=pending[0].field,step=pending[0].step||(first&&first.closest('.legacy-loan-step')),
+           stepsForPending=Array.from(form.querySelectorAll('.legacy-loan-step')),
+           sections=pending.map(function(item){return item.step||(item.field&&item.field.closest('.legacy-loan-step'));}).filter(Boolean),
+           furthest=sections.reduce(function(a,b){return stepsForPending.indexOf(b)>stepsForPending.indexOf(a)?b:a;},step);
+         if(furthest)legacyLoanReadiness.openThrough(furthest);
+         const details=pending.map(function(item){const heading=item.step&&item.step.querySelector('summary');return (heading?heading.textContent.replace(/ \(locked.*\)$/,'')+': ':'')+item.label;}).join('; ');
+         showPreviewStatus('Preview is not ready. Missing or invalid: '+details+'. All affected steps are now expanded; complete the highlighted fields, then preview again.','error');
+         if(first){if(first.reportValidity)first.reportValidity();first.focus({preventScroll:true});first.scrollIntoView({behavior:'smooth',block:'center'});}return;
+       }
+       const data=collectLegacyLoanReviewData();if(!data){showPreviewStatus('Choose the member or Tally source record first.','error');return;}
+        previewButton.disabled=true;previewButton.textContent='Generating letter and EMI schedule…';sendButton.disabled=true;whatsappButton.disabled=true;previewFingerprint='';delete previewOutput.dataset.previewRendered;revokeLegacyLoanPdfPreview_(previewOutput);
+       showPreviewStatus('Generating the draft letter and full EMI schedule. This does not email the member or change any loan/accounting record.','');
+       let completed=false;
+       const timeout=window.setTimeout(function(){if(completed)return;completed=true;previewButton.disabled=false;previewButton.textContent='Retry preview';sendButton.disabled=true;showPreviewStatus('The preview request did not return within 60 seconds. Your loan data was not changed. Retry once; if it repeats, capture the red message for Society support.','error');},60000);
+       const finish=function(){if(completed)return false;completed=true;window.clearTimeout(timeout);return true;};
+       google.script.run.withSuccessHandler(function(result){if(!finish())return;previewButton.disabled=false;previewButton.textContent='Refresh letter and schedule preview';if(!result||!result.success){sendButton.disabled=true;whatsappButton.disabled=true;showPreviewStatus(result&&result.message||'The draft letter and schedule could not be generated.','error');return;}
+         previewFingerprint=fingerprintLegacyLoanData(data);previewOutput.dataset.previewRendered='1';
+         const letterRows=[['Member name',result.memberName||'Member'],['Member ID',data.memberId],['Member email',result.memberEmail||'Not recorded'],['Registered mobile for WhatsApp',result.memberMobile||'Not recorded'], ['Loan account ID',result.loanAccountId||'Generated after Society review'],['Request type',data.loanRequestType],['Loan type',result.loanType||data.loanType],['Purpose',data.loanPurpose],['Sanction date',previewDate(data.sanctionDate)],['Sanctioned amount',previewMoney(data.sanctionedAmount)],['Disbursed amount recorded in Tally',previewMoney(data.disbursedAmount)],['Latest disbursement date',previewDate(data.loanAvailedDate)],['Opening principal as of '+previewDate(data.outstandingAsOfDate),previewMoney(data.outstandingPrincipal)],['Legacy interest through',previewDate(data.legacyInterestThroughDate)],['Legacy interest carried forward',previewMoney(data.legacyInterestBaseAmount)],['Legacy interest calculated from Tally history',previewMoney(data.legacyInterestCalculatedAddition)],['Legacy interest total kept separate',previewMoney(data.legacyInterestBalance)],['Outstanding penalty kept separate',previewMoney(data.outstandingPenalty)],['First EMI date',previewDate(data.firstEmiDate)],['Annual interest rate',String(data.annualInterestRate||'Not recorded')+'% p.a.'],['Repayment term',String(data.repaymentMonths||'Not recorded')+' months'],['Recorded monthly EMI',previewMoney(data.emiAmount)]];
+         const details=letterRows.map(function(entry){return '<tr><th>'+escapeHtml(entry[0])+'</th><td>'+escapeHtml(entry[1])+'</td></tr>';}).join('');
+         const rowsHtml=(result.scheduleRows||[]).map(function(row){return '<tr><td>'+escapeHtml(row.number)+'</td><td>'+escapeHtml(row.dueDate)+'</td><td>'+previewMoney(row.opening)+'</td><td>'+previewMoney(row.interest)+'</td><td>'+previewMoney(row.principal)+'</td><td>'+previewMoney(row.emi)+'</td><td>'+previewMoney(row.closing)+'</td></tr>';}).join('');
+          const pdfReady=!!result.previewPdfBase64;
+          let html='<div class="legacy-status-strip '+(pdfReady?'legacy-status-success legacy-status-strip':'legacy-status-error legacy-status-strip')+'" role="'+(pdfReady?'status':'alert')+'">'+(pdfReady?'Preview ready. Review the attached-format draft PDF and complete EMI schedule below, then choose one delivery channel. Nothing has been sent or posted.':'The formatted PDF preview did not load. Email and WhatsApp submission remain disabled; retry Preview. The readable draft is shown below.')+'</div>'+(pdfReady?legacyLoanPdfPreviewMarkup_('Historical Loan Confirmation — PDF preview'):'')+'<article class="legacy-letter-preview"><p class="legacy-letter-society">THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED<br><span>Navanagar, Hubballi – 580025</span></p><h4>HISTORICAL LOAN ACCOUNT CONFIRMATION — DRAFT</h4><p>Dear '+escapeHtml(result.memberName||'Member')+', this draft records the historical loan details selected for reconciliation. It is not a new sanction or disbursement.</p><div class="report-table-wrap"><table class="report-table legacy-letter-particulars"><thead><tr><th>Particular</th><th>Record for review</th></tr></thead><tbody>'+details+'</tbody></table></div><p>Interest and penalty are shown separately from principal. Please review these historical values; the account is created or updated only after member confirmation and Society review.</p><p><strong>For the Society</strong><br>Authorised Signatory</p></article>';
+         html+='<div class="legacy-status-strip legacy-status-success" role="status">The draft letter is shown inline below. Preview stays in this portal page; nothing has been emailed.</div>';
+         if(result.scheduleRows&&result.scheduleRows.length)html+='<h4>Full future EMI schedule — '+result.scheduleRows.length+' instalments</h4><p class="record-check-note">Schedule starts 05-Jan-2027. The first monthly interest period begins '+escapeHtml(result.firstInterestFromDate||'05-Dec-2026')+' (or the later balance-as-of date); later periods use actual days between due dates. Earlier interest and penalty remain separate and must be verified against Tally.</p><div class="report-table-wrap legacy-schedule-wrap"><table class="report-table legacy-schedule-table"><thead><tr><th>No.</th><th>Due date</th><th>Opening principal</th><th>Interest</th><th>Principal paid</th><th>EMI</th><th>Closing principal</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';
+         else html+='<div class="record-check-note">No monthly EMI schedule applies to this loan type.</div>';
+         const festival=/festival/i.test(String(data.loanType||'')),scheduleReady=festival||!!(result.scheduleRows&&result.scheduleRows.length&&!result.scheduleMessage);
+         if(result.scheduleMessage)html+='<div class="legacy-status-strip legacy-status-error" role="alert">Schedule not generated: '+escapeHtml(result.scheduleMessage)+'</div>';
+         else if(!festival&&!(result.scheduleRows&&result.scheduleRows.length))html+='<div class="legacy-status-strip legacy-status-error" role="alert">The letter draft was prepared, but the regular-loan EMI schedule returned no instalments. Verify the principal, EMI, rate and as-of date before trying again.</div>';
+         let deliveryPreview='<details class="legacy-delivery-preview"><summary>Review email and WhatsApp message previews</summary>';
+         if(result.memberEmail)deliveryPreview+='<section><h4>Email</h4><p><strong>To:</strong> '+escapeHtml(result.memberEmail)+'<br><strong>Subject:</strong> '+escapeHtml(result.emailSubject||'Historical loan record for review')+'<br><strong>Attachment:</strong> Draft historical-loan letter and EMI schedule</p><pre>'+escapeHtml(result.emailBody||'Please sign in to the Member Portal and review your historical loan details.')+'</pre></section>';
+         if(result.memberMobile)deliveryPreview+='<section><h4>WhatsApp</h4><p><strong>To:</strong> +'+escapeHtml(result.memberMobile)+'</p><pre>'+escapeHtml(result.whatsappBody||'Please sign in to the Member Portal to review your historical loan details.')+'</pre><p class="record-check-note">On final submission the placeholder loan account ID is replaced with the generated ID. WhatsApp will open a draft for manual review and sending.</p></section>';
+         if(!result.memberEmail&&!result.memberMobile)deliveryPreview+='<p class="legacy-status-strip legacy-status-error" role="alert">No registered email or valid mobile is available. Update member contact details before sending a notice.</p>';
+         deliveryPreview+='</details>';html+=deliveryPreview;
+          previewOutput.innerHTML=html;const pdfMounted=pdfReady&&mountLegacyLoanPdfPreview_(previewOutput,result.previewPdfBase64);sendButton.disabled=!scheduleReady||!result.memberEmail||!pdfMounted;whatsappButton.disabled=!scheduleReady||!result.memberMobile||!pdfMounted;if(!pdfMounted)previewOutput.insertAdjacentHTML('afterbegin','<div class="legacy-status-strip legacy-status-error" role="alert">PDF preview unavailable. You can review the readable draft below, but sending is disabled until the PDF preview loads.</div>');previewOutput.scrollIntoView({behavior:'smooth',block:'start'});previewOutput.setAttribute('tabindex','-1');previewOutput.focus({preventScroll:true});
+       }).withFailureHandler(function(error){if(!finish())return;previewButton.disabled=false;previewButton.textContent='Retry preview';sendButton.disabled=true;whatsappButton.disabled=true;showPreviewStatus(error&&error.message||'The draft letter and schedule could not be generated.','error');}).epfAdminPreviewLegacyLoanReview(adminSessionToken,data);
+     };
+     ['input','change'].forEach(function(eventName){form.addEventListener(eventName,function(event){if(!event.target||!event.target.matches('input,select,textarea'))return;if(previewFingerprint){previewFingerprint='';sendButton.disabled=true;whatsappButton.disabled=true;delete previewOutput.dataset.previewRendered;legacyLoanReadiness.update();previewOutput.insertAdjacentHTML('afterbegin','<p class="inline-message">Details changed. Generate the preview again before submitting.</p>');}},true);});
+     const submitLegacyLoanReview=function(channel,button){const data=collectLegacyLoanReviewData();if(!data){showPreviewStatus('Choose the member or Tally source record first.','error');return;}if(!previewFingerprint||previewFingerprint!==fingerprintLegacyLoanData(data)){sendButton.disabled=true;whatsappButton.disabled=true;showPreviewStatus('The form changed. Generate a fresh preview before submitting.','error');return;}if(!window.confirm('Create one historical loan review case and submit it by '+(channel==='EMAIL'?'email':'WhatsApp')+' for '+data.memberId+'?'))return;data.deliveryChannel=channel;sendButton.disabled=true;whatsappButton.disabled=true;button.textContent=channel==='EMAIL'?'Submitting and emailing…':'Preparing WhatsApp draft…';previewOutput.insertAdjacentHTML('afterbegin','<div class="legacy-status-strip" role="status">Creating one member review case. No loan disbursement or accounting transaction will be posted.</div>');google.script.run.withSuccessHandler(function(result){if(!result||!result.success){showPreviewStatus(result&&result.message||'The member review could not be submitted. Reload the review list before retrying to avoid duplicate cases.','error');return;}let success='<div class="legacy-status-strip legacy-status-success" role="status">'+escapeHtml(result.message)+' Case ID: '+escapeHtml(result.caseId)+' · System loan account ID: '+escapeHtml(result.loanAccountId)+'</div>';if(channel==='WHATSAPP'&&result.whatsappUrl)success+='<p><a class="action-button" target="_blank" rel="noopener" href="'+escapeHtml(result.whatsappUrl)+'">Open WhatsApp message draft</a></p><p class="record-check-note">WhatsApp opens a draft addressed to the member. Review it and press Send in the WhatsApp account currently logged in. The portal does not send or confirm delivery automatically.</p>';if(channel==='EMAIL'&&result.draftPdfUrl)success+='<p><a target="_blank" rel="noopener" href="'+escapeHtml(result.draftPdfUrl)+'">Open the emailed member draft PDF</a></p>';previewOutput.insertAdjacentHTML('afterbegin',success);sendButton.disabled=true;whatsappButton.disabled=true;button.textContent=channel==='EMAIL'?'Email submitted':'WhatsApp draft prepared';}).withFailureHandler(function(error){showPreviewStatus((error&&error.message||'The member review could not be submitted.')+' Reload the review list before retrying, because the case may already have been created.','error');}).epfCreateLegacyLoanReview(adminSessionToken,data);};
+sendButton.onclick=function(){submitLegacyLoanReview('EMAIL',sendButton);};
+whatsappButton.onclick=function(){submitLegacyLoanReview('WHATSAPP',whatsappButton);};    window.setTimeout(function(){try{legacyLoanReadiness.update();}catch(error){const output=form.querySelector('[data-legacy-loan-preview-output]');if(output){output.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">The pending fields could not be displayed: '+escapeHtml(error&&error.message||String(error))+'</div>';output.classList.add('legacy-pending-output');}}},0);
+    // Handle restored select values as well as explicit user changes.
+    refreshMemberSources(false);
+    const pendingTallyDate=window.epfPendingLegacyTallyDateFill_;
+    if(pendingTallyDate){
+      delete window.epfPendingLegacyTallyDateFill_;
+      memberSelector.value=String(pendingTallyDate.memberId||'');
+      refreshMemberSources(true);
+      const expectedLedger=String(pendingTallyDate.ledger||'').trim(),normalizeLedger=function(value){return String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');};
+      const matches=rows.map(function(item,index){return {item:item,index:index};}).filter(function(entry){return String(entry.item.memberId||'').trim()===String(pendingTallyDate.memberId||'').trim()&&(entry.item.mappedReference&&String(entry.item.mappedReference.tallyLedger||'').split(/[·;\r\n]+/).some(function(name){return normalizeLedger(name)===normalizeLedger(expectedLedger);}));});
+      const sourceSummary=form.querySelector('#legacy-loan-source-summary');
+      if(matches.length===1){candidate.value=String(matches[0].index);candidate.dispatchEvent(new Event('change',{bubbles:true}));const dateField=form.elements.loanAvailedDate;dateField.value=String(pendingTallyDate.date||'');dateField.dispatchEvent(new Event('input',{bubbles:true}));dateField.dispatchEvent(new Event('change',{bubbles:true}));if(sourceSummary)sourceSummary.insertAdjacentHTML('beforeend','<p class="legacy-status-strip legacy-status-success" role="status">Date filled from the matching imported Pay Advance voucher. Verify the source details before previewing or saving.</p>');dateField.scrollIntoView({behavior:'smooth',block:'center'});}
+      else if(sourceSummary){sourceSummary.insertAdjacentHTML('beforeend','<p class="legacy-status-strip legacy-status-error" role="alert">'+(matches.length?'More than one loan source maps to this Tally ledger. Select the correct source before applying the date.':'No exact loan-type mapping was found for this Tally ledger. Review the member’s source mapping; the date was not applied.')+'</p>');}
+    }
+    window.setTimeout(function(){if(form.isConnected)refreshMemberSources(false);},250);
+    addCloseToHomeButton_('admin-legacy-loans');
+    scrollDetailContentIntoView_('admin-legacy-loans');
+  }).withFailureHandler(function(error){const status=document.getElementById('legacy-loan-admin-status');if(status){status.textContent=error&&error.message||'Historical loan records failed to load.';status.classList.add('is-error');addCloseToHomeButton_('admin-legacy-loans');scrollDetailContentIntoView_('admin-legacy-loans');}}).epfGetLegacyLoanAdminData(adminSessionToken);
+}
+
+function organizeLegacyLoanWorkflowTabs_(){const body=document.getElementById('legacy-loan-admin-body');if(!body||body.querySelector('.legacy-loan-workflow-tabs'))return;const refresh=body.querySelector('#legacy-loan-refresh-panel'),form=body.querySelector('#legacy-loan-create-form'),legacyCard=form&&form.closest('section.data-record');if(!refresh||!legacyCard)return;const shell=document.createElement('section');shell.className='legacy-loan-workflow-tabs';shell.innerHTML='<div class="legacy-loan-workflow-tablist" role="tablist" aria-label="Legacy loan workflows"><button type="button" role="tab" aria-selected="false" data-workflow-tab="existing">Existing account corrections</button><button type="button" role="tab" aria-selected="true" data-workflow-tab="legacy">Member legacy review</button></div><div role="tabpanel" data-legacy-existing-pane hidden></div><div role="tabpanel" data-legacy-setup-pane></div>';const existingPane=shell.querySelector('[data-legacy-existing-pane]'),legacyPane=shell.querySelector('[data-legacy-setup-pane]');body.insertBefore(shell,body.firstChild);existingPane.appendChild(refresh);legacyPane.appendChild(legacyCard);Array.from(body.children).forEach(function(node){if(node!==shell)legacyPane.appendChild(node);});const buttons=Array.from(shell.querySelectorAll('[data-workflow-tab]'));const activate=function(name){buttons.forEach(function(button){const active=button.dataset.workflowTab===name;button.setAttribute('aria-selected',active?'true':'false');});existingPane.hidden=name!=='existing';legacyPane.hidden=name!=='legacy';};buttons.forEach(function(button){button.onclick=function(){activate(button.dataset.workflowTab);};});activate('legacy');}
+
+function renderLegacyLoanAdminCases_(target,cases){
+  const rows=(cases||[]).filter(function(c){return ['PENDING_MEMBER_REVIEW','SIGNED_PENDING_ADMIN_REVIEW','CORRECTION_REQUESTED','EMAIL_FAILED'].indexOf(String(c['Case Status']||''))>=0;});
+  if(!rows.length)return;
+  let html='<section class="data-record"><h3>Loan confirmations awaiting action</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member / account</th><th>Tally sanction</th><th>Selected terms and balance</th><th>Status / channel</th><th>Action</th></tr></thead><tbody>';
+  rows.forEach(function(c){
+    const status=String(c['Case Status']||''),id=String(c['Case ID']||''),channel=String(c['Notification Channel']||'EMAIL').toUpperCase(),channelStatus=String(c['Notification Status']||''),
+      resend=channel==='WHATSAPP'&&c['WhatsApp Draft URL']?'<a class="action-button" target="_blank" rel="noopener" href="'+escapeHtml(c['WhatsApp Draft URL'])+'">Open WhatsApp draft</a><small>Review and press Send in WhatsApp.</small>':'<button class="secondary-action-button" type="button" data-ll-resend="'+escapeHtml(id)+'">Resend email</button>';
+    html+='<tr><td>'+escapeHtml(c['Member Name']||'')+'<br>'+escapeHtml(c['Member ID']||'')+'<br>'+escapeHtml(c['Proposed Loan Account ID']||'')+'</td><td>'+escapeHtml(c['Tally Sanction Date']||'')+'<br>₹'+Number(c['Tally Sanctioned Amount']||0).toLocaleString('en-IN')+'</td><td>'+escapeHtml(c['Loan Request Type']||'')+'<br>'+escapeHtml(c['Loan Type']||'')+' · '+escapeHtml(c['Loan Purpose']||'')+'<br>EMI ₹'+Number(c['EMI Amount']||0).toLocaleString('en-IN')+' · Opening principal ₹'+Number(c['Outstanding Principal']||0).toLocaleString('en-IN')+' · Legacy interest at opening ₹'+Number(c['Legacy Interest Balance at Opening']||c['Outstanding Interest']||0).toLocaleString('en-IN')+'</td><td>'+escapeHtml(status)+'<br>'+escapeHtml(channel)+' · '+escapeHtml(channelStatus||'not recorded')+(c['Member Review Comment']?'<br><strong>Member comment:</strong> '+escapeHtml(c['Member Review Comment']):'')+'</td><td>'+(status==='SIGNED_PENDING_ADMIN_REVIEW'?'<a target="_blank" rel="noopener" href="'+escapeHtml(c['Signed Confirmation PDF URL']||'#')+'">Signed PDF</a><br><button class="action-button" type="button" data-ll-accept="'+escapeHtml(id)+'">Accept</button> <button class="secondary-action-button" type="button" data-ll-return="'+escapeHtml(id)+'">Request edit</button>':resend)+'<small data-ll-note="'+escapeHtml(id)+'"></small></td></tr>';
+  });
+  html+='</tbody></table></div></section>';target.insertAdjacentHTML('beforeend',html);
+  target.querySelectorAll('[data-ll-resend]').forEach(function(button){button.onclick=function(){button.disabled=true;google.script.run.withSuccessHandler(function(result){const note=button.parentElement.querySelector('small');note.textContent=result&&result.message||'Email resent.';if(!result||!result.success)button.disabled=false;}).withFailureHandler(function(error){button.disabled=false;const note=button.parentElement.querySelector('small');note.textContent=error&&error.message||'Email could not be resent.';}).epfResendLegacyLoanReview(adminSessionToken,button.dataset.llResend);};});
+  target.querySelectorAll('[data-ll-accept]').forEach(function(button){button.onclick=function(){if(!confirm('Accept signed details and update the existing Tally loan row? No new transaction will be created.'))return;button.disabled=true;google.script.run.withSuccessHandler(function(result){alert(result&&result.message||'Decision recorded.');loadLegacyLoanAdmin_();}).withFailureHandler(function(error){button.disabled=false;alert(error&&error.message||'Could not accept.');}).epfReviewLegacyLoanCase(adminSessionToken,button.dataset.llAccept,'ACCEPT','Accepted after review of member signed PDF.');};});
+  target.querySelectorAll('[data-ll-return]').forEach(function(button){button.onclick=function(){const note=prompt('Enter the specific correction required.');if(!note)return;button.disabled=true;google.script.run.withSuccessHandler(function(result){alert(result&&result.message||'Correction requested.');loadLegacyLoanAdmin_();}).withFailureHandler(function(error){button.disabled=false;alert(error&&error.message||'Could not request correction.');}).epfReviewLegacyLoanCase(adminSessionToken,button.dataset.llReturn,'RETURN_FOR_CORRECTION',note);};});
+}function loadLegacyLoanMember_(caseId){
+  const requestedCaseId=String(caseId||'').trim(),content=document.getElementById('app-content');
+  content.innerHTML='<h2>Confirm Historical Loan Details</h2><p>Review the Society-prepared historical loan statement below. If any detail differs from your records, write a note in the box and still submit your confirmation. The Society will review your signature and comments before final acceptance.</p><div id="legacy-loan-member-list"><p>Loading your loan statement…</p></div>';
+  google.script.run.withSuccessHandler(function(r){
+    const list=document.getElementById('legacy-loan-member-list');if(!list)return;
+    if(!r||!r.success){list.innerHTML='<p class="inline-message is-error">'+escapeHtml(r&&r.message||'Could not load your historical loan statement.')+'</p>';return;}
+    const allCases=r.cases||[],cases=requestedCaseId?allCases.filter(function(item){return String(item.caseId||'').trim()===requestedCaseId}):allCases;
+    if(!cases.length){
+      const other=(r.otherCases||[]).filter(function(item){return !requestedCaseId||String(item.caseId||'').trim()===requestedCaseId});
+      if(other.length){
+        list.innerHTML=other.map(function(item){
+          const accepted=['ACCEPTED','SOCIETY_ACCEPTED','COMPLETED'].indexOf(item.status)>=0;
+          const signed=['SIGNED_PENDING_ADMIN_REVIEW','PENDING_ADMIN_REVIEW'].indexOf(item.status)>=0;
+          const message=accepted?'The Society has accepted the historical loan record for account '+escapeHtml(item.loanAccountId||'')+'.':signed?'Your confirmation for account '+escapeHtml(item.loanAccountId||'')+' was received and is awaiting Society review.':'Account '+escapeHtml(item.loanAccountId||'')+' currently has status '+escapeHtml(item.status||'under Society review')+'.';
+          return '<section class="data-record"><h3>Historical loan confirmation status</h3><p>'+message+'</p></section>';
+        }).join('');
+      }else{
+        list.innerHTML='<p class="empty-state">'+(requestedCaseId?'This confirmation link is no longer awaiting action. If you have not signed it, please ask the Society to resend the historical loan confirmation.':'No historical loan confirmation has been prepared and sent to your member account yet. The Society must complete and send the loan statement before you can review it here.')+'</p>';
+      }
+      return;
+    }
+    const money=function(v){return '₹'+(Number(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+    const show=function(v){const text=String(v==null?'':v).trim();return text?escapeHtml(text):'Not recorded';};
+    const line=function(label,value){return '<div class="profile-row"><strong>'+escapeHtml(label)+'</strong><span>'+value+'</span></div>';};
+    list.innerHTML=cases.map(function(c){
+      const interest=Number(c.interest)||Number(c.legacyInterestBalance)||0;
+      const rows=[
+        line('Member',show(c.memberName||'')),
+        line('Member ID',show(c.memberId||'')),
+        line('Loan account ID',show(c.loanAccountId)),
+        c.existingLoanAccountId?line('Previous account / merged record',show(c.existingLoanAccountId)):'',
+        line('Request type',show(c.loanRequestType)),
+        line('Loan type',show(c.loanType)),
+        line('Purpose',show(c.purpose)),
+        line('Sanction date',show(c.sanctionDate)),
+        line('Sanctioned amount',money(c.amount)),
+        line('Total amount disbursed in the historical record',money(c.disbursedAmount)),
+        line('Latest loan availed / disbursement date',show(c.loanAvailedDate)),
+        line('First EMI date',show(c.firstEmiDate)),
+        line('Annual interest rate',show(c.rate)+'% p.a.'),
+        line('Repayment term',show(c.months)+' months'),
+        line('Recorded monthly EMI',money(c.emi)),
+        line('Closing principal as of '+(String(c.asOf||'').trim()||'the recorded balance date'),money(c.principal)),
+        line('Legacy interest booked through',show(c.legacyInterestThroughDate)),
+        line('Legacy interest carried separately',money(c.legacyInterestBalance)),
+        line('Additional legacy interest calculated',money(c.legacyInterestCalculatedAddition)),
+        line('Total separate interest balance',money(interest)),
+        line('Outstanding penalty',money(c.penalty)),
+        line('Balance date',show(c.asOf)),
+        line('Opening balance effective date',show(c.openingDate))
+      ].filter(Boolean).join('');
+      return '<section class="data-record legacy-loan-member-case" data-case="'+escapeHtml(c.caseId)+'"><h3>Historical loan statement · '+escapeHtml(c.loanAccountId||'Account ID pending')+'</h3><p>Check each amount and date before submitting. Principal, legacy interest, other interest, and penalty are listed separately.</p><div class="profile-details member-record-details">'+rows+'</div>'+
+        (c.remarks?'<div class="legacy-status-strip">'+escapeHtml(c.remarks)+'</div>':'')+
+        (c.draftPdfUrl?'<p><a target="_blank" rel="noopener" href="'+escapeHtml(c.draftPdfUrl)+'">Open the draft letter and EMI schedule PDF</a></p>':'')+
+        '<label class="portal-field"><span>Discrepancy or comment (optional)</span><textarea class="ll-correction" rows="4" maxlength="1000" placeholder="If a date, amount, or other detail differs from your records, describe it here. You can still submit your confirmation for Society review.">'+escapeHtml(c.memberComment||'')+'</textarea></label>'+
+        '<label class="portal-field"><span>Member signature</span><small>Sign with your finger, stylus, or mouse to submit this confirmation.</small><canvas width="640" height="180" aria-label="Draw member signature" style="display:block;width:100%;max-width:640px;height:160px;background:#fff;border:2px solid #9bb4ce;border-radius:10px;touch-action:none"></canvas></label>'+
+        '<label class="declaration-checkbox"><input type="checkbox" class="ll-confirm"><span>I reviewed the displayed historical loan statement. Any comment above is part of my submission for Society review. This does not authorize a new loan disbursement.</span></label>'+
+        '<div class="record-actions"><button type="button" class="action-button ll-sign">Confirm and submit to Society</button></div><p class="inline-message" role="status" aria-live="polite"></p></section>';
+    }).join('');
+    list.querySelectorAll('.legacy-loan-member-case').forEach(function(card){
+      const canvas=card.querySelector('canvas'),ctx=canvas.getContext('2d');let drawing=false,drawn=false;
+      function point(e){const rect=canvas.getBoundingClientRect();return{x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height};}
+      canvas.onpointerdown=function(e){drawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y);};
+      canvas.onpointermove=function(e){if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.strokeStyle='#102d56';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();drawn=true;};
+      ['pointerup','pointercancel','lostpointercapture'].forEach(function(name){canvas.addEventListener(name,function(){drawing=false;});});
+      card.querySelector('.ll-sign').onclick=function(){
+        const button=this,msg=card.querySelector('[role=status]');
+        if(!drawn){msg.textContent='Please draw your signature before submitting.';msg.classList.add('is-error');return;}
+        if(!card.querySelector('.ll-confirm').checked){msg.textContent='Please confirm that you reviewed the displayed statement.';msg.classList.add('is-error');return;}
+        button.disabled=true;msg.classList.remove('is-error');msg.textContent='Submitting your confirmation and comment…';
+        google.script.run.withSuccessHandler(function(result){
+          msg.textContent=result&&result.message||'Your confirmation was submitted to the Society.';
+          if(!result||!result.success){msg.classList.add('is-error');button.disabled=false;return;}
+          card.querySelectorAll('button,textarea,canvas,input').forEach(function(field){field.disabled=true;});
+        }).withFailureHandler(function(error){
+          msg.textContent=error&&error.message||'Your confirmation could not be submitted.';
+          msg.classList.add('is-error');button.disabled=false;
+        }).epfSubmitLegacyLoanConfirmation(memberSessionToken,card.dataset.case,'true',canvas.toDataURL('image/png'),card.querySelector('.ll-correction').value.trim());
+      };
+    });
+  }).withFailureHandler(function(error){
+    const list=document.getElementById('legacy-loan-member-list');
+    if(list)list.innerHTML='<p class="inline-message is-error">'+escapeHtml(error&&error.message||'Historical loan details could not be loaded. Please retry.')+'</p>';
+  }).epfGetMyLegacyLoanReviews(memberSessionToken);
+}
+function setLegacyInterestFieldLabel_(field,title,help,readOnly){
+  if(!field)return;
+  const label=field.closest('label'),caption=label&&label.querySelector('span');
+  if(caption)caption.textContent=title;
+  if(help&&label){let note=label.querySelector('small');if(!note){note=document.createElement('small');label.appendChild(note);}note.textContent=help;}
+  field.readOnly=!!readOnly;if(readOnly)field.setAttribute('aria-readonly','true');else field.removeAttribute('aria-readonly');
+}
+
+function wireLegacyInterestCalculator_(form,panel){
+  const fields=form.elements,result=panel.querySelector('#legacy-interest-calculation-result');let requestSequence=0;
+  let visibleTotal=panel.querySelector('[data-legacy-interest-total]');
+  if(!visibleTotal){const label=document.createElement('label');label.className='portal-field legacy-interest-total-field';label.innerHTML='<span>Legacy interest outstanding as of closing date (₹)</span><input type="text" data-legacy-interest-total readonly aria-readonly="true" placeholder="Calculated automatically after the date is entered">';panel.insertBefore(label,result);visibleTotal=label.querySelector('[data-legacy-interest-total]');}
+  if(!fields.legacyInterestCalculatedAddition){const hidden=document.createElement('input');hidden.type='hidden';hidden.name='legacyInterestCalculatedAddition';hidden.value='0';form.appendChild(hidden);}
+  const money=function(value){return value.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  const update=function(){
+    const postedThrough=String(fields.legacyInterestThroughDate.value||'').trim(),cutoff=String(fields.outstandingAsOfDate.value||'').trim(),
+      principalText=String(fields.outstandingPrincipal.value||'').trim(),rateText=String(fields.annualInterestRate.value||'').trim(),
+      principal=Number(principalText),rate=Number(rateText),memberId=String(form.dataset.memberId||''),loanType=String(fields.loanType&&fields.loanType.value||'');
+    const missing=[];if(!postedThrough)missing.push('last interest-posted date');if(!cutoff)missing.push('recorded closing date');if(!principalText||!Number.isFinite(principal)||principal<=0)missing.push('closing principal');if(!rateText||!Number.isFinite(rate)||rate<=0)missing.push('annual interest rate');if(!memberId)missing.push('member');if(!loanType)missing.push('loan type');
+    const remaining=Array.from(form.querySelectorAll('input[required],select[required],textarea[required]')).filter(function(field){return field.name!=='legacyInterestThroughDate'&&!field.disabled&&!field.checkValidity();});
+    if(remaining.length)missing.push('all other required loan entries ('+remaining.map(function(field){const label=field.closest('label'),caption=label&&label.querySelector('span');return caption?caption.textContent.trim():field.name;}).slice(0,5).join(', ')+(remaining.length>5?', and '+(remaining.length-5)+' more':'' )+')');
+    if(missing.length){
+      requestSequence++;fields.legacyInterestCalculatedAddition.value='';fields.legacyInterestBalance.value='';if(visibleTotal)visibleTotal.value='';
+      result.classList.remove('is-error');result.textContent=!postedThrough?'Complete all required loan entries first, then enter or change the last interest-posted date. The preview will read the selected member’s Tally vouchers.':'Waiting for '+missing.join(', ')+'. The entered interest date is retained; calculation will run when every required loan entry is complete.';return;
+    }
+    const sequence=++requestSequence;fields.legacyInterestCalculatedAddition.value='';fields.legacyInterestBalance.value='';if(visibleTotal)visibleTotal.value='';result.classList.remove('is-error');result.textContent='Calculating from this member’s mapped Tally loan vouchers…';
+    google.script.run.withSuccessHandler(function(response){if(sequence!==requestSequence)return;if(!response||!response.success){fields.legacyInterestCalculatedAddition.value='';fields.legacyInterestBalance.value='';if(visibleTotal)visibleTotal.value='';result.textContent=response&&response.message||'Tally-based legacy interest preview failed.';result.classList.add('is-error');return;}const c=response.calculation||{};fields.legacyInterestCalculatedAddition.value=Number(c.addition||0).toFixed(2);fields.legacyInterestBalance.value=Number(c.total||0).toFixed(2);if(visibleTotal)visibleTotal.value='₹'+money(Number(c.total||0));result.classList.remove('is-error');result.textContent='Legacy interest outstanding as of '+cutoff+': ₹'+money(Number(c.total||0))+'; calculated from the day after interest was last posted on '+postedThrough+' (carried forward ₹'+money(Number(c.carried||0))+' + calculated addition ₹'+money(Number(c.addition||0))+'). Tally vouchers reviewed: '+Number(c.voucherCount||0)+'; EMI-recovery months: '+Number(c.appliedMonths||0)+'; months without EMI recovery (no interest charged): '+Number(c.skippedMonths||0)+'. No compounding; interest remains separate from principal.';fields.legacyInterestCalculatedAddition.dispatchEvent(new Event('change',{bubbles:true}));}).withFailureHandler(function(error){if(sequence!==requestSequence)return;fields.legacyInterestCalculatedAddition.value='';fields.legacyInterestBalance.value='';if(visibleTotal)visibleTotal.value='';result.textContent=error&&error.message||'Tally-based legacy interest preview failed.';result.classList.add('is-error');fields.legacyInterestCalculatedAddition.dispatchEvent(new Event('change',{bubbles:true}));}).epfAdminPreviewLegacyLoanInterest(adminSessionToken,{memberId:memberId,loanType:loanType,sourceType:form.dataset.sourceType||'',sourceRowNumber:Number(form.dataset.sourceRowNumber)||0,legacyInterestThroughDate:postedThrough,outstandingAsOfDate:cutoff,outstandingPrincipal:principal,annualInterestRate:rate,legacyInterestBaseAmount:Number(fields.legacyInterestBaseAmount.value)||0});
+  };
+  form.querySelectorAll('input,select,textarea').forEach(function(field){if(['legacyInterestCalculatedAddition','legacyInterestBalance'].indexOf(field.name)>=0)return;['input','change'].forEach(function(eventName){field.addEventListener(eventName,update);});});
+  update();
+  return update;
+}
+function loadLegacyLoanRefreshNoticePanel_() {
+  const target=document.getElementById('legacy-loan-admin-body');
+  if(!target||target.dataset.refreshNoticePanel==='loaded')return;
+  if(!document.getElementById('legacy-loan-create-form')&&!target.querySelector('.empty-state'))return;
+  target.dataset.refreshNoticePanel='loaded';
+  const panel=document.createElement('section');panel.className='data-record';panel.id='legacy-loan-refresh-panel';
+  panel.innerHTML='<h3>One-time refreshed notices for existing disbursed loans</h3><p>Review active accounts and current portal balances. Rows remain selectable even when details are missing. Use <strong>Complete missing data</strong> to correct the verified loan-register fields; preview and email remain unavailable until the selected account is complete. This notice does not create a payment or disbursement.</p><p class="inline-message" data-refresh-status>Loading existing accounts…</p><div data-refresh-list></div><div data-refresh-edit-box></div><div data-refresh-preview-box></div>';
+  const existingWorkflowPane=target.querySelector('[data-legacy-existing-pane]');if(existingWorkflowPane)existingWorkflowPane.appendChild(panel);else target.insertBefore(panel,target.firstChild);
+  organizeLegacyLoanWorkflowTabs_();
+  google.script.run.withSuccessHandler(function(r){
+    const status=panel.querySelector('[data-refresh-status]'),list=panel.querySelector('[data-refresh-list]');
+    if(!r||!r.success){status.textContent=r&&r.message||'Existing accounts could not load.';status.classList.add('is-error');return;}
+    const items=r.items||[],options=r.options||{};status.textContent='Ready to preview: '+items.filter(function(x){return x.ready;}).length+' · Needs correction: '+items.filter(function(x){return !x.ready;}).length+'. Select an account to preview. If it is incomplete, choose “Complete missing data” in that row; its missing fields will be listed here.';if(!items.length)return;
+    let html='<div class="record-actions"><button type="button" class="secondary-action-button" data-refresh-select-all>Select all ready accounts</button> <button type="button" class="action-button" data-refresh-preview>Preview selected notices</button></div><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Select</th><th>Member / account</th><th>Loan type</th><th>Latest disbursement</th><th>Outstanding as of</th><th>Principal</th><th>Interest</th><th>Penalty</th><th>Recorded EMI</th><th>Status</th></tr></thead><tbody>';
+    items.forEach(function(x){html+='<tr><td><input type="checkbox" data-refresh-account="'+escapeHtml(x.loanAccountId)+'" aria-label="Select '+escapeHtml(x.memberName)+' '+escapeHtml(x.loanAccountId)+'"></td><td>'+escapeHtml(x.memberName)+' · '+escapeHtml(x.memberId)+'<br>'+escapeHtml(x.loanAccountId)+' · '+escapeHtml(x.memberEmail||'Email missing')+'</td><td>'+escapeHtml(x.loanType)+'</td><td>'+escapeHtml(x.latestDisbursementDate||'Missing')+'</td><td>'+escapeHtml(x.outstandingAsOfDate||'Missing')+'</td><td>₹'+Number(x.outstandingPrincipal||0).toLocaleString('en-IN')+'</td><td>'+(x.outstandingInterestRecorded?'₹'+Number(x.outstandingInterest||0).toLocaleString('en-IN'):'Missing')+'</td><td>'+(x.outstandingPenaltyRecorded?'₹'+Number(x.outstandingPenalty||0).toLocaleString('en-IN'):'Missing')+'</td><td>₹'+Number(x.emiAmount||0).toLocaleString('en-IN')+'</td><td>'+(x.ready?'<strong class="legacy-status-success-text">Ready for preview</strong>':'<span class="inline-message is-error">Pending: '+escapeHtml((x.missing||[]).join(', '))+'</span><br><button type="button" class="secondary-action-button" data-refresh-edit="'+escapeHtml(x.loanAccountId)+'">Complete missing data</button>')+'</td></tr>';});
+    html+='</tbody></table></div>';list.innerHTML=html;
+    panel.querySelector('[data-refresh-select-all]').onclick=function(){panel.querySelectorAll('[data-refresh-account]').forEach(function(c){const item=items.find(function(x){return x.loanAccountId===c.dataset.refreshAccount;});if(item&&item.ready)c.checked=true;});};
+    const editBox=panel.querySelector('[data-refresh-edit-box]');
+    const selectOptions=function(values,current){const all=(values||[]).map(String);if(current&&all.indexOf(String(current))<0)all.unshift(String(current));return '<option value="">Select…</option>'+all.map(function(value){return '<option value="'+escapeHtml(value)+'"'+(String(current)===value?' selected':'')+'>'+escapeHtml(value)+'</option>';}).join('');};
+    const openRefreshEditor=function(accountId){
+      const x=items.find(function(item){return item.loanAccountId===accountId;});if(!x)return;
+      const rateOptions=options.rates||[],termOptions=options.terms||[];
+      const blockers=(x.missing||[]).filter(function(value){return /member record|valid member email/i.test(value);});
+      let formHtml='<section class="data-record legacy-refresh-editor"><h4>Complete verified data — '+escapeHtml(x.memberName)+' · '+escapeHtml(x.loanAccountId)+'</h4><p>Enter only values verified against the Society register or Tally. Saving updates the existing loan-register row and records your verification note; it does not post a payment, disbursement, interest, penalty, or email.</p>';
+      if(blockers.length)formHtml+='<div class="legacy-status-strip legacy-status-error" role="alert">This account also has a member-data issue: '+escapeHtml(blockers.join(', '))+'. Correct the member record in the Members worksheet, then reload this list.</div>';
+      formHtml+='<form data-refresh-edit-form><div class="form-grid"><label class="portal-field"><span>Latest loan disbursement date</span><input name="latestDisbursementDate" type="date" value="'+escapeHtml(x.latestDisbursementDateInput||'')+'" required></label><label class="portal-field"><span>Outstanding principal (₹)</span><input name="outstandingPrincipal" type="number" min="0.01" step="0.01" value="'+(Number(x.outstandingPrincipal)>0?Number(x.outstandingPrincipal):'')+'" required></label><label class="portal-field"><span>Balance as-of date</span><input name="outstandingAsOfDate" type="date" value="'+escapeHtml(x.outstandingAsOfDateInput||'')+'" required></label><label class="portal-field"><span>'+(x.isFestival?'Recorded one-time repayment (₹)':'Recorded monthly EMI (₹)')+'</span><input name="emiAmount" type="number" min="0.01" step="0.01" value="'+(Number(x.emiAmount)>0?Number(x.emiAmount):'')+'" required></label>';
+      if(!x.isFestival)formHtml+='<label class="portal-field"><span>Annual interest rate</span><select name="annualInterestRate" required>'+selectOptions(rateOptions,x.annualInterestRate||'')+'</select></label><label class="portal-field"><span>Repayment term (months)</span><select name="repaymentMonths" required>'+selectOptions(termOptions,x.repaymentMonths||'')+'</select></label>';
+      formHtml+='<label class="portal-field"><span>Outstanding interest (separate from principal, ₹)</span><input name="outstandingInterest" type="number" min="0" step="0.01" value="'+(x.outstandingInterestRecorded?Number(x.outstandingInterest):'')+'" required><small>'+(x.outstandingInterestRecorded?'Current register value is prefilled. Verify it against Tally; change only to the verified amount.':'Enter the last interest-posted date below to calculate, or enter the verified amount / 0 if none.')+'</small></label><label class="portal-field"><span>Outstanding penalty (separate from principal, ₹)</span><input name="outstandingPenalty" type="number" min="0" step="0.01" value="'+(x.outstandingPenaltyRecorded?Number(x.outstandingPenalty):'')+'" required><small>'+(x.outstandingPenaltyRecorded?'Current register value is prefilled. Verify it against the penalty record.':'No separate penalty balance is recorded. Enter the verified amount, or enter 0 if none.')+'</small></label>';
+      if(!x.isFestival)formHtml+='<label class="portal-field"><span>Last date interest was booked in Tally</span><input name="legacyInterestThroughDate" type="date" value="'+escapeHtml(x.legacyInterestThroughDateInput||'')+'"><small>Enter or confirm this date after checking the balance fields. The calculated separate interest will fill the field above.</small></label>';
+      formHtml+='</div><input type="hidden" name="legacyInterestBaseAmount" value="'+Number(x.legacyInterestBaseAmount||0)+'"><input type="hidden" name="legacyInterestCalculatedAddition" value=""><section class="record-check-note legacy-interest-preview" data-refresh-interest-calculator'+(x.isFestival?' hidden':'')+'><strong>Legacy interest calculation</strong><label class="portal-field"><span>Legacy interest outstanding as of the balance date (₹)</span><input type="text" data-refresh-interest-total readonly aria-readonly="true" placeholder="Calculated when the last interest-posted date is entered"></label><p class="legacy-status-strip" data-refresh-interest-status role="status" aria-live="polite">Enter the last interest-posted date to calculate from this member’s mapped Tally loan history.</p></section><label class="portal-field"><span>Administrator verification note (source checked)</span><textarea name="updateNote" maxlength="500" required placeholder="Example: Compared balance, interest, penalty and EMI with Tally voucher history on 13-Dec-2026."></textarea></label><div class="record-actions"><button type="submit" class="action-button">Save verified loan details</button><button type="button" class="secondary-action-button" data-refresh-edit-cancel>Cancel</button></div><p class="legacy-status-strip" data-refresh-edit-status role="status" aria-live="polite"></p></form><section class="legacy-tally-history-panel legacy-refresh-tally-panel" data-refresh-tally-history><h4>Tally history for '+escapeHtml(x.memberName)+' · '+escapeHtml(x.memberId)+'</h4><p>History is loaded for this member in date order. Use the quick filter to show Loans &amp; Advances Payment vouchers and identify the latest possible disbursement date.</p><fieldset class="legacy-tally-history-filters" data-history-filters><legend>Transaction filters</legend><div class="form-grid"><label class="portal-field"><span>From date</span><input type="date" data-history-filter="from"></label><label class="portal-field"><span>To date</span><input type="date" data-history-filter="to"></label><label class="portal-field"><span>Tally group</span><select data-history-filter="group"><option value="">All groups</option></select></label><label class="portal-field"><span>Voucher type</span><select data-history-filter="voucherType"><option value="">All voucher types</option></select></label><label class="portal-field"><span>Tally ledger</span><select data-history-filter="ledger"><option value="">All ledgers</option></select></label></div><label class="declaration-checkbox"><input type="checkbox" data-history-filter="searchAll"><span>Search all imported Tally rows if this member’s mapping is missing</span></label><div class="record-actions"><button type="button" class="secondary-action-button" data-history-all-bridge>View all Tally bridge records (read-only)</button><button type="button" class="action-button" data-history-loan-payments>Show Loans &amp; Advances payment vouchers</button><button type="button" class="action-button" data-history-apply>Apply filters</button><button type="button" class="secondary-action-button" data-history-reset>Reset and reload member history</button></div></fieldset><div data-history-result><div class="legacy-status-strip" role="status">Loading this member’s Tally rows…</div></div></section></section>';
+      editBox.innerHTML=formHtml;editBox.scrollIntoView({behavior:'smooth',block:'center'});
+      const historyPanel=editBox.querySelector('[data-refresh-tally-history]');historyPanel.dataset.loanTypes=JSON.stringify(options.loanTypes||[]);historyPanel.dataset.expectedTallyLedger=String(x.tallyLedger||'');
+      historyPanel.querySelector('[data-history-apply]').onclick=function(){loadLegacyLoanTallyHistory_(x.memberId,true,historyPanel);};
+      historyPanel.querySelector('[data-history-reset]').onclick=function(){const result=historyPanel.querySelector('[data-history-result]');if(result)result.dataset.allBridgeView='0';['from','to','group','voucherType','ledger'].forEach(function(name){const field=historyPanel.querySelector('[data-history-filter="'+name+'"]');if(field)field.value='';});const all=historyPanel.querySelector('[data-history-filter="searchAll"]');if(all)all.checked=false;loadLegacyLoanTallyHistory_(x.memberId,false,historyPanel);};
+      loadLegacyLoanTallyHistory_(x.memberId,false,historyPanel);
+      const form=editBox.querySelector('[data-refresh-edit-form]');
+      form.dataset.memberId=x.memberId||'';form.dataset.loanType=x.loanType||'';form.dataset.sourceRowNumber=String(x.sourceRowNumber||0);
+      const interestDate=form.elements.legacyInterestThroughDate,interestInput=form.elements.outstandingInterest,interestBase=form.elements.legacyInterestBaseAmount,interestAddition=form.elements.legacyInterestCalculatedAddition,interestStatus=form.querySelector('[data-refresh-interest-status]'),interestOutput=form.querySelector('[data-refresh-interest-total]');
+      if(interestDate&&interestStatus&&interestOutput){let interestSequence=0;const originalInterest=String(interestInput.value||'');const money=function(value){return Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};const calculateRefreshLegacyInterest=function(){const through=String(interestDate.value||''),asOf=String(form.elements.outstandingAsOfDate.value||''),principalText=String(form.elements.outstandingPrincipal.value||''),rateText=String(form.elements.annualInterestRate&&form.elements.annualInterestRate.value||''),principal=Number(principalText),rate=Number(rateText);if(!through){interestSequence++;interestOutput.value='';interestAddition.value='';interestInput.value=originalInterest;interestStatus.className='legacy-status-strip';interestStatus.textContent='Enter the last interest-posted date to calculate from this member’s mapped Tally loan history.';return;}const missing=[];if(!asOf)missing.push('balance as-of date');if(!principalText||!Number.isFinite(principal)||principal<=0)missing.push('outstanding principal');if(!rateText||!Number.isFinite(rate)||rate<=0)missing.push('annual interest rate');if(!x.loanType||x.loanType==='Not recorded')missing.push('recorded loan type');if(missing.length){interestSequence++;interestOutput.value='';interestAddition.value='';interestStatus.className='legacy-status-strip legacy-status-error';interestStatus.textContent='Complete the '+missing.join(', ')+' first. The date is retained; calculation will run when those details are ready.';return;}const sequence=++interestSequence;interestOutput.value='';interestStatus.className='legacy-status-strip';interestStatus.textContent='Calculating from the member’s mapped Loans & Advances vouchers…';google.script.run.withSuccessHandler(function(response){if(sequence!==interestSequence)return;if(!response||!response.success){interestOutput.value='';interestAddition.value='';interestStatus.className='legacy-status-strip legacy-status-error';interestStatus.setAttribute('role','alert');interestStatus.textContent=response&&response.message||'Tally-based legacy interest calculation failed.';return;}const calc=response.calculation||{},total=Number(calc.total||0);interestInput.value=total.toFixed(2);interestAddition.value=Number(calc.addition||0).toFixed(2);interestOutput.value='₹'+money(total);interestStatus.className='legacy-status-strip legacy-status-success';interestStatus.setAttribute('role','status');interestStatus.textContent='Calculated through '+asOf+': carried forward ₹'+money(Number(calc.carried||0))+' + new interest ₹'+money(Number(calc.addition||0))+' = ₹'+money(total)+'. Reviewed '+Number(calc.voucherCount||0)+' Tally vouchers; '+Number(calc.appliedMonths||0)+' EMI-recovery month(s), '+Number(calc.skippedMonths||0)+' month(s) without EMI recovery. Kept separate from principal; no compounding.';}).withFailureHandler(function(error){if(sequence!==interestSequence)return;interestOutput.value='';interestAddition.value='';interestStatus.className='legacy-status-strip legacy-status-error';interestStatus.setAttribute('role','alert');interestStatus.textContent=error&&error.message||'Tally-based legacy interest calculation failed.';}).epfAdminPreviewLegacyLoanInterest(adminSessionToken,{memberId:x.memberId,loanType:x.loanType,sourceType:'LOAN_ROW',sourceRowNumber:Number(x.sourceRowNumber)||0,legacyInterestThroughDate:through,outstandingAsOfDate:asOf,outstandingPrincipal:principal,annualInterestRate:rate,legacyInterestBaseAmount:Number(interestBase.value)||0});};interestDate.addEventListener('input',calculateRefreshLegacyInterest);interestDate.addEventListener('change',calculateRefreshLegacyInterest);['outstandingPrincipal','outstandingAsOfDate','annualInterestRate'].forEach(function(name){const field=form.elements[name];if(field){field.addEventListener('input',function(){if(interestDate.value)calculateRefreshLegacyInterest();});field.addEventListener('change',function(){if(interestDate.value)calculateRefreshLegacyInterest();});}});if(interestDate.value)calculateRefreshLegacyInterest();}
+      form.onsubmit=function(event){event.preventDefault();const payload=Object.fromEntries(new FormData(form));payload.loanAccountId=x.loanAccountId;const save=form.querySelector('button[type="submit"]'),editStatus=form.querySelector('[data-refresh-edit-status]');save.disabled=true;editStatus.className='legacy-status-strip';editStatus.textContent='Saving verified fields to the existing Loans worksheet row…';google.script.run.withSuccessHandler(function(result){if(!result||!result.success){editStatus.className='legacy-status-strip legacy-status-error';editStatus.setAttribute('role','alert');editStatus.textContent=result&&result.message||'The verified loan details were not saved.';save.disabled=false;return;}editStatus.className='legacy-status-strip legacy-status-success';editStatus.textContent=result.message||'Saved. Reloading the account list…';window.setTimeout(function(){target.dataset.refreshNoticePanel='';panel.remove();loadLegacyLoanRefreshNoticePanel_();},700);}).withFailureHandler(function(error){editStatus.className='legacy-status-strip legacy-status-error';editStatus.setAttribute('role','alert');editStatus.textContent=error&&error.message||'The verified loan details were not saved.';save.disabled=false;}).epfAdminUpdateLegacyLoanRefreshDetails(adminSessionToken,payload);};
+      editBox.querySelector('[data-refresh-edit-cancel]').onclick=function(){editBox.innerHTML='';};
+    };
+    panel.querySelectorAll('[data-refresh-edit]').forEach(function(button){button.onclick=function(){openRefreshEditor(button.dataset.refreshEdit);};});
+    const selectionPreviewButton=panel.querySelector('[data-refresh-preview]');
+    selectionPreviewButton.onclick=function(){
+      const ids=Array.from(panel.querySelectorAll('[data-refresh-account]:checked')).map(function(c){return c.dataset.refreshAccount;});
+      const selected=items.filter(function(x){return ids.indexOf(x.loanAccountId)>=0;}),blocked=selected.filter(function(x){return !x.ready;}),chosen=selected.filter(function(x){return x.ready;});
+      const box=panel.querySelector('[data-refresh-preview-box]');
+      if(!selected.length){status.textContent='Select at least one account using the checkbox in the first column.';status.className='legacy-status-strip legacy-status-error is-error';status.setAttribute('role','alert');status.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      if(blocked.length){status.textContent='Preview is paused. Complete the missing fields for the selected account(s) listed below, save, then select them again.';status.className='legacy-status-strip legacy-status-error is-error';status.setAttribute('role','alert');box.innerHTML='<section class="data-record legacy-status-strip legacy-status-error" role="alert"><strong>These selected accounts are not ready for a letter or EMI schedule:</strong><ul>'+blocked.map(function(x){return '<li><strong>'+escapeHtml(x.memberName)+' · '+escapeHtml(x.loanAccountId)+'</strong>: '+escapeHtml((x.missing||[]).join(', ')||'required loan data missing')+'</li>';}).join('')+'</ul><p>Use “Complete missing data” in the matching table row. Accounts will not be silently skipped or partially previewed.</p>'+blocked.map(function(x){return '<button type="button" class="secondary-action-button" data-refresh-fix-selected="'+escapeHtml(x.loanAccountId)+'">Complete '+escapeHtml(x.loanAccountId)+'</button> ';}).join('')+'</section>';box.querySelectorAll('[data-refresh-fix-selected]').forEach(function(button){button.onclick=function(){openRefreshEditor(button.dataset.refreshFixSelected);};});box.scrollIntoView({behavior:'smooth',block:'center'});return;}
+      status.classList.remove('is-error','legacy-status-strip','legacy-status-error','legacy-status-success');
+      const money=function(value){return '₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+      selectionPreviewButton.disabled=true;selectionPreviewButton.textContent='Preparing selected letters and schedules…';
+      let previewHtml='<section class="data-record legacy-refresh-preview"><h4 tabindex="-1" data-refresh-preview-heading>Renewed loan intimation and EMI schedule preview ('+chosen.length+' account(s))</h4><div class="legacy-status-strip" data-refresh-preview-progress role="status" aria-live="polite">Preparing the selected letter and full EMI schedule. This may take a short time; no email will be sent.</div><p>Each selected member’s letter and full schedule will appear below in this page. Nothing is emailed until you use the separate send button.</p>';
+      chosen.forEach(function(x){
+        const row=function(label,value){return '<tr><th>'+escapeHtml(label)+'</th><td>'+escapeHtml(value==null||value===''?'Not recorded':String(value))+'</td></tr>';};
+        const particulars=[
+          ['Member ID',x.memberId],['Member name',x.memberName],['Loan account ID',x.loanAccountId],
+          ['Loan type',x.loanType],['Loan purpose',x.loanPurpose||'Not recorded'],
+          ['Original sanction date',x.sanctionDate||'Not recorded'],['Sanctioned amount',money(x.sanctionedAmount)],
+          ['Total disbursed amount recorded',money(x.disbursedAmount)],['Latest disbursement date',x.latestDisbursementDate||'Not recorded'],
+          ['Outstanding principal as of '+(x.outstandingAsOfDate||'date not recorded'),money(x.outstandingPrincipal)],
+          ['Outstanding interest (kept separate)',money(x.outstandingInterest)],['Outstanding penalty (kept separate)',money(x.outstandingPenalty)],
+          [x.isFestival?'One-time repayment currently recorded':'Monthly EMI currently recorded',money(x.emiAmount)],
+          ['Annual interest rate',x.isFestival?'As per recorded Festival Advance terms':Number(x.annualInterestRate||0)+'% p.a.'],
+          ['Repayment term',x.isFestival?'Existing Festival Advance terms':Number(x.repaymentMonths||0)+' months']
+        ];
+        previewHtml+='<details open data-refresh-account-preview="'+escapeHtml(x.loanAccountId)+'"><summary>'+escapeHtml(x.memberName)+' · '+escapeHtml(x.loanAccountId)+' · '+escapeHtml(x.loanType)+'</summary><p><strong>Email recipient:</strong> '+escapeHtml(x.memberEmail)+'<br><strong>Email subject:</strong> Updated loan account and repayment details – '+escapeHtml(x.loanAccountId)+'</p><article class="legacy-letter-preview"><p class="legacy-letter-society">THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED<br><span>Navanagar, Hubballi – 580025</span></p><h5 style="text-align:center">UPDATED LOAN ACCOUNT AND REPAYMENT NOTICE</h5><p><strong>Notice date:</strong> <span data-refresh-notice-date>Preparing preview…</span> · <strong>Member ID:</strong> '+escapeHtml(x.memberId)+'</p><p>Dear '+escapeHtml(x.memberName)+',</p><p>This notice refreshes the Society’s recorded particulars for your already-disbursed loan account. It is not a new sanction or disbursement and does not itself change the recorded loan terms.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Particular</th><th>Society record</th></tr></thead><tbody>'+particulars.map(function(entry){return row(entry[0],entry[1]);}).join('')+'</tbody></table></div><p>Outstanding interest and penalty are shown separately from principal. No processing fee, new loan checklist documents, nominee consent or surety consent are requested for this refreshed notice. Please quote loan account ID <strong>'+escapeHtml(x.loanAccountId)+'</strong> in future payment intimations. Contact the Society if any displayed record needs correction.</p><p><strong>For the Society</strong><br><span data-refresh-signatory>Authorised Signatory</span></p></article><div class="record-actions"><button type="button" class="secondary-action-button" data-refresh-pdf-preview="'+escapeHtml(x.loanAccountId)+'">Generate full EMI schedule preview</button></div><div class="legacy-status-strip" data-refresh-pdf-status role="status" aria-live="polite">The letter is shown above. Generate its full EMI schedule below.</div><div data-refresh-pdf-content><p>Full EMI schedule will appear here after preview is generated.</p></div></details>';
+      });
+      previewHtml+='<label class="declaration-checkbox"><input type="checkbox" data-refresh-movements-confirm><span>I reconciled this account’s cash and bank loan payments and disbursements through the balance date shown above, or confirmed that no later movements remain.</span></label><label class="portal-field"><span>Administrator review note</span><textarea data-refresh-admin-note maxlength="500" placeholder="I reviewed the current outstanding balance, EMI and latest disbursement date." required></textarea></label><button type="button" class="action-button" data-refresh-send disabled>Generate refreshed PDFs and send selected emails</button><div class="legacy-status-strip" data-refresh-send-status role="status" aria-live="polite">Sending remains unavailable until each selected preview and schedule is ready.</div></section>';
+      box.innerHTML=previewHtml;
+      const previewHeading=box.querySelector('[data-refresh-preview-heading]'),previewProgress=box.querySelector('[data-refresh-preview-progress]'),sendButton=box.querySelector('[data-refresh-send]'),previewTotal=chosen.length;
+      const showPreviewBox=function(){if(box.scrollIntoView)box.scrollIntoView({behavior:'smooth',block:'start'});if(previewHeading){previewHeading.setAttribute('tabindex','-1');window.setTimeout(function(){previewHeading.focus({preventScroll:true});},100);}};
+      showPreviewBox();
+      let previewQueue=[],previewBusy=false,previewFailed=0,previewFinished=0;
+      const runNextPdfPreview=function(){
+        if(previewBusy)return;
+        if(!previewQueue.length){
+          selectionPreviewButton.disabled=false;selectionPreviewButton.textContent=previewFailed?'Retry failed previews':'Preview complete — select again to refresh';
+          const ready=box.querySelectorAll('[data-refresh-pdf-preview][data-preview-ready="1"]').length;
+          sendButton.disabled=ready!==previewTotal||previewFailed>0;
+          if(previewFailed){previewProgress.className='legacy-status-strip legacy-status-error';previewProgress.setAttribute('role','alert');previewProgress.textContent=previewFailed+' of '+previewTotal+' preview(s) failed. Read each red message and retry before sending.';}
+          else if(ready===previewTotal&&previewFinished===previewTotal){previewProgress.className='legacy-status-strip legacy-status-success';previewProgress.textContent='All '+previewTotal+' letter and schedule preview(s) are ready below. Review the recipient and each table before continuing.';}
+          else{previewProgress.className='legacy-status-strip legacy-status-error';previewProgress.setAttribute('role','alert');previewProgress.textContent='Preview queue stopped: '+ready+' of '+previewTotal+' account previews completed. Retry the missing preview(s); sending remains disabled.';}
+          showPreviewBox();return;
+        }
+        const button=previewQueue.shift();if(!button)return;previewBusy=true;previewProgress.textContent='Preparing preview '+(previewFinished+1)+' of '+previewTotal+'…';button.click();
+      };
+      box.querySelectorAll('[data-refresh-pdf-preview]').forEach(function(previewButton){
+        previewButton.onclick=function(){
+          if(previewButton.dataset.previewReady==='1'){previewBusy=false;runNextPdfPreview();return;}
+          const card=previewButton.closest('details'),note=card.querySelector('[data-refresh-pdf-status]'),content=card.querySelector('[data-refresh-pdf-content]'),accountId=previewButton.dataset.refreshPdfPreview;
+          previewButton.disabled=true;note.className='legacy-status-strip';let requestFinished=false;const requestTimeout=window.setTimeout(function(){if(requestFinished)return;requestFinished=true;previewBusy=false;if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;previewButton.disabled=false;previewButton.textContent='Retry schedule preview';note.classList.add('legacy-status-error');note.setAttribute('role','alert');note.textContent='PDF and schedule preview timed out after 60 seconds. No email was sent. Retry this account; if it repeats, copy this red message for Society support.';runNextPdfPreview();},60000);const finishRequest=function(){if(requestFinished)return false;requestFinished=true;window.clearTimeout(requestTimeout);return true;};note.textContent='Preparing the formatted PDF and full EMI schedule. Nothing is emailed…';
+          google.script.run.withSuccessHandler(function(result){
+            if(!finishRequest())return;previewBusy=false;previewButton.disabled=false;
+            if(!result||!result.success){if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;note.textContent=result&&result.message||'The refreshed letter and schedule could not be generated.';note.classList.add('legacy-status-error');note.setAttribute('role','alert');previewButton.textContent='Retry schedule preview';runNextPdfPreview();return;}
+            if(previewButton.dataset.previewFailed==='1'){previewFailed=Math.max(0,previewFailed-1);delete previewButton.dataset.previewFailed;}
+            const dateNode=card.querySelector('[data-refresh-notice-date]');if(dateNode)dateNode.textContent=result.noticeDate||'Not recorded';
+            const signatoryNode=card.querySelector('[data-refresh-signatory]');if(signatoryNode)signatoryNode.textContent=(result.signatoryName||'Authorised Signatory')+(result.signatoryDesignation?' · '+result.signatoryDesignation:'');
+            if(result.isFestival){content.innerHTML=legacyLoanPdfPreviewMarkup_('Updated Loan Account Notice — PDF preview')+'<div class="record-check-note">Festival Advance follows its recorded one-time repayment terms; no monthly EMI schedule is generated.</div>';if(!mountLegacyLoanPdfPreview_(content,result.previewPdfBase64)){if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent='The formatted PDF preview did not load. Sending remains disabled; retry this preview.';previewButton.textContent='Retry schedule preview';runNextPdfPreview();return;}previewButton.dataset.previewReady='1';previewButton.disabled=true;previewButton.textContent='Preview ready';note.classList.add('legacy-status-success');note.textContent='Refreshed letter PDF preview is ready above. Festival Advance uses its existing one-time repayment terms; no monthly EMI schedule applies.';previewFinished++;runNextPdfPreview();return;}
+            const format=function(value){return Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+            const rows=(result.scheduleRows||[]).map(function(scheduleRow){return '<tr><td>'+escapeHtml(scheduleRow.number)+'</td><td>'+escapeHtml(scheduleRow.dueDate)+'</td><td>₹'+format(scheduleRow.opening)+'</td><td>₹'+format(scheduleRow.interest)+'</td><td>₹'+format(scheduleRow.principal)+'</td><td>₹'+format(scheduleRow.emi)+'</td><td>₹'+format(scheduleRow.closing)+'</td></tr>';}).join('');
+            if(!rows){if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent='The letter was prepared, but the EMI schedule contains no instalments. Verify the recorded principal, EMI, rate and balance date; sending is disabled.';content.innerHTML='<div class="legacy-status-strip legacy-status-error" role="alert">EMI schedule unavailable. Please correct the loan terms or balance and retry.</div>';previewButton.textContent='Retry schedule preview';runNextPdfPreview();return;}
+            content.innerHTML=legacyLoanPdfPreviewMarkup_('Updated Loan Account Notice — PDF preview')+'<h5>Full EMI schedule — '+(result.scheduleRows||[]).length+' instalments</h5><p>Schedule starts 05 Jan 2027. The first monthly interest period begins '+escapeHtml(result.firstInterestFromDate||'05 Dec 2026')+' (or the later balance-as-of date), followed by actual-day periods to each monthly due date. Interest and penalty already recorded remain separate from principal.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>No.</th><th>Due date</th><th>Opening principal</th><th>Interest</th><th>Principal paid</th><th>EMI</th><th>Closing principal</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+            if(!mountLegacyLoanPdfPreview_(content,result.previewPdfBase64)){if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent='The formatted PDF preview did not load. Sending remains disabled; retry this preview.';previewButton.textContent='Retry schedule preview';runNextPdfPreview();return;}
+            previewButton.dataset.previewReady='1';previewButton.disabled=true;previewButton.textContent='Preview ready';note.className='legacy-status-strip legacy-status-success';note.setAttribute('role','status');note.textContent='Refreshed letter PDF preview is above; the complete EMI schedule is shown below.';previewFinished++;
+            runNextPdfPreview();
+          }).withFailureHandler(function(error){if(!finishRequest())return;previewBusy=false;if(previewButton.dataset.previewFailed!=='1'){previewFailed++;previewButton.dataset.previewFailed='1';}previewFinished++;note.className='legacy-status-strip legacy-status-error';note.setAttribute('role','alert');note.textContent=error&&error.message||'The refreshed letter and schedule could not be generated.';previewButton.textContent='Retry schedule preview';runNextPdfPreview();}).epfAdminPreviewLegacyLoanRefreshNotice(adminSessionToken,accountId);
+        };
+      });
+      previewQueue=Array.from(box.querySelectorAll('[data-refresh-pdf-preview]'));runNextPdfPreview();
+      box.querySelector('[data-refresh-send]').onclick=function(){
+        const button=this,note=box.querySelector('[data-refresh-admin-note]').value.trim(),reconciled=box.querySelector('[data-refresh-movements-confirm]').checked,sendStatus=box.querySelector('[data-refresh-send-status]');
+        if(!reconciled){sendStatus.textContent='Confirm that all post-opening cash/bank loan movements were reconciled, or that none remain.';sendStatus.classList.add('is-error');return;}
+        if(note.length<10){sendStatus.textContent='Confirm that the current balance, EMI and dates were reviewed.';sendStatus.classList.add('is-error');return;}
+        if(!window.confirm('Generate and email refreshed notices to '+chosen.length+' selected member account(s)?'))return;
+        button.disabled=true;sendStatus.textContent='Generating PDFs and sending selected emails…';
+        google.script.run.withSuccessHandler(function(result){
+          sendStatus.textContent=result&&result.message||'Email results returned.';
+          if(!result||!result.success){sendStatus.classList.add('is-error');button.disabled=false;return;}
+          if(result.failed)sendStatus.classList.add('is-error');
+          window.alert((result.results||[]).map(function(x){return x.loanAccountId+': '+x.message;}).join('\n'));
+          loadLegacyLoanAdmin_();
+        }).withFailureHandler(function(error){button.disabled=false;sendStatus.textContent=error&&error.message||'The refreshed notices could not be sent.';sendStatus.classList.add('is-error');}).epfAdminSendLegacyLoanRefreshNotices(adminSessionToken,ids,note,reconciled);
+      };
+    };
+  }).withFailureHandler(function(error){const status=panel.querySelector('[data-refresh-status]');if(status){status.textContent=error&&error.message||'Existing accounts could not load.';status.classList.add('is-error');}}).epfAdminGetLegacyLoanRefreshCandidates(adminSessionToken);
+}
+
+const legacyLoanRefreshPanelObserver_=new MutationObserver(function(){if(currentPortal==='ADMIN')loadLegacyLoanRefreshNoticePanel_();});
+legacyLoanRefreshPanelObserver_.observe(document.body,{subtree:true,childList:true});
+</script>

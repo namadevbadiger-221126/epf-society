@@ -213,10 +213,12 @@ function cbRenderBank_() {
   const r = cbData_, body = document.getElementById('cb-body');
   const rows = r.statement;
   const sugCount = rows.filter(cbHasSuggestion_).length;
-  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['SUG', 'Suggested (' + sugCount + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
+  const diffCount = rows.filter(cbAmountDiffers_).length;
+  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['DIFF', 'Amount differs from portal (' + diffCount + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['SUG', 'Suggested (' + sugCount + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
   const shown = rows.filter(function (s) {
     if (cbFilter_ === 'TODO') return s.status === 'PENDING';
     if (cbFilter_ === 'SUG') return cbHasSuggestion_(s);
+    if (cbFilter_ === 'DIFF') return cbAmountDiffers_(s);
     if (cbFilter_ === 'MATCH') return s.status === 'PENDING' && s.match;
     if (cbFilter_ === 'MISSING') return s.status === 'PENDING' && !s.match;
     if (cbFilter_ === 'DONE') return s.status !== 'PENDING';
@@ -250,8 +252,9 @@ function cbRenderBank_() {
       escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
       linkBtn + ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not in portal – record…</button>';
     else {
-      const ref = (s.links || []).filter(function (l) { return l.refHit; })[0];
-      status = (ref ? '<span class="cb-tag warn">Same reference already in the portal</span><br>' + escapeHtml(ref.category + ' · ' + (ref.sourceId || ref.id) + (ref.name ? ' · ' + ref.name : '') + ' · ' + ref.date + ' · ') + cbMoney_(ref.amount) + '<br>'
+      const ref = (s.links || []).filter(function (l) { return l.refHit || (l.samePayer && !l.sameAmount); })[0];
+      status = (ref ? '<span class="cb-tag warn">' + (ref.sameAmount ? 'Same reference already in the portal' : 'Portal accepted ' + cbMoney_(ref.amount) + ' · bank ' + cbMoney_(s.amount) + ' · difference ' + cbMoney_(Math.round((s.amount - ref.amount) * 100) / 100)) + '</span><br>' +
+        escapeHtml(ref.category + ' · ' + (ref.sourceId || ref.id) + (ref.name ? ' · ' + ref.name : '') + ' · ' + ref.date + ' · ') + cbMoney_(ref.amount) + (ref.refHit ? ' · same reference' : ' · same payer') + '<br>'
         : '<span class="cb-tag bad">Not in portal</span>') + cbSuggestionHtml_(s, i) + linkBtn +
         ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
         (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>' : '');
@@ -266,6 +269,7 @@ function cbRenderBank_() {
   const open = shown.filter(function (s) { return s.status === 'PENDING'; }), done = shown.filter(function (s) { return s.status !== 'PENDING'; });
   const groups = [
     ['Same amount already in the portal – tick and confirm', function (s) { return !!s.match; }],
+    ['Amount differs from the payment the portal accepted – re-verify: link it and record the difference', cbAmountDiffers_],
     ['Same bank reference already in the portal – link it (nothing is posted again)', function (s) { return !s.match && (s.links || []).some(function (l) { return l.refHit; }); }],
     ['Suggested from the narration – check and record', function (s) { return !s.match && cbHasSuggestion_(s); }],
     ['Not in the portal – record, split or link', function () { return true; }]];
@@ -346,6 +350,12 @@ function cbRenderBank_() {
 /* ------------------------- Bank line suggestions ---------------------- */
 const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'LOAN_PAID', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST'];
 const CB_OWN_ACCOUNTS_ = ['PNB FD Account', 'KCC Bank Account'];
+
+// The payer or the bank reference is already in the portal, but for a
+// different amount (e.g. bank ₹14,525, payment intimation accepted ₹14,000).
+function cbAmountDiffers_(s) {
+  return !!(s && s.status === 'PENDING' && !s.match && (s.links || []).some(function (l) { return !l.sameAmount && (l.refHit || l.samePayer); }));
+}
 
 function cbHasSuggestion_(s) { return !!(s && s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind); }
 function cbBulkable_(s) { return cbHasSuggestion_(s) && CB_BULK_KINDS_.indexOf(s.suggestion.kind) >= 0; }
@@ -672,13 +682,16 @@ function cbWireUpload_(form) {
 function cbLinkForm_(cell, s) {
   const links = s.links || [];
   cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (s.direction === 'CREDIT' ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
-    '<p class="cb-wide cb-note">Tick the entry already recorded in the portal for this money (a member\'s payment, an office receipt…). The amount is <strong>not</strong> posted again; the bank line is only marked as reconciled. Ticked entries must add up to ' + cbMoney_(s.amount) + '.</p>' +
+    '<p class="cb-wide cb-note">Tick the entry already recorded in the portal for this money (a member\'s payment, an office receipt…). The amount is <strong>not</strong> posted again; the bank line is only marked as reconciled. If the member paid more than the portal accepted, record the difference below.</p>' +
     (links.length ? '<div class="cb-wide cb-links">' + links.map(function (l, k) {
-      return '<label class="cb-link"><input type="checkbox" data-l="' + k + '"' + (k === 0 && l.sameAmount && (l.refHit || links.length === 1) ? ' checked' : '') + '> <span><strong>' + cbMoney_(l.amount) + '</strong> · ' + escapeHtml(l.date) + ' · ' + escapeHtml(l.category) +
+      return '<label class="cb-link"><input type="checkbox" data-l="' + k + '"' + (k === 0 && (l.sameAmount ? (l.refHit || links.length === 1) : (l.refHit || l.samePayer)) ? ' checked' : '') + '> <span><strong>' + cbMoney_(l.amount) + '</strong> · ' + escapeHtml(l.date) + ' · ' + escapeHtml(l.category) +
         ' · ' + escapeHtml(l.sourceId || l.id) + (l.name || l.memberId ? ' · ' + escapeHtml(l.name || l.memberId) : '') + (l.reference ? ' · ref ' + escapeHtml(l.reference) : '') +
-        (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : '') + (l.sameAmount ? '' : ' <span class="cb-tag warn">different amount</span>') + '</span></label>';
+        (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : l.samePayer ? ' <span class="cb-tag ok">same payer</span>' : '') + (l.sameAmount ? '' : ' <span class="cb-tag warn">' + (l.amount < s.amount ? 'bank has ' + cbMoney_(Math.round((s.amount - l.amount) * 100) / 100) + ' more' : 'different amount') + '</span>') + '</span></label>';
     }).join('') + '</div>' : '<p class="cb-wide cb-note">No portal entry with the same reference, or the same amount within 45 days, is free to link. Type its number below.</p>') +
     '<label class="portal-field cb-wide"><span>Or type the receipt / payment / journal number(s), separated by commas</span><input name="ids" autocomplete="off" placeholder="e.g. RCP-… or PI-…"></label>' +
+    '<div class="cb-wide cb-diff" data-diff hidden><p><strong data-diff-title></strong><br><span class="cb-note">The ticked payment stays as it is (not posted again). Record here what the extra money is for, e.g. shares ₹525 or the next EMI.</span></p>' +
+    (document.getElementById('cb-mem-all') ? '' : '<datalist id="cb-mem-all">' + cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('') + '</datalist>') +
+    '<div data-q-lines></div><p><button type="button" class="secondary-action-button" data-diff-add>+ Add a line</button> <span data-q-left></span></p></div>' +
     '<label class="portal-field cb-wide"><span>Note (optional)</span><input name="note" maxlength="300"></label>' +
     '<p class="cb-wide" data-sum></p><p class="cb-wide"><button class="action-button" type="submit">Link (nothing new is posted)</button> <button type="button" class="secondary-action-button" data-cancel>Cancel</button></p></form>';
   const form = cell.querySelector('form'), sum = form.querySelector('[data-sum]');
@@ -686,18 +699,42 @@ function cbLinkForm_(cell, s) {
     const ids = Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).map(function (c) { const l = links[Number(c.getAttribute('data-l'))]; return l.id; });
     return ids.concat(String(form.ids.value || '').split(/[,\s]+/).filter(Boolean));
   };
+  const diffBox = form.querySelector('[data-diff]');
+  let diffS = null;
+  const ticked = function () { return Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).map(function (c) { return links[Number(c.getAttribute('data-l'))]; }); };
   const update = function () {
-    const total = Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).reduce(function (t, c) { return t + links[Number(c.getAttribute('data-l'))].amount; }, 0);
-    const typed = String(form.ids.value || '').trim();
-    sum.textContent = typed ? 'Ticked ' + cbMoney_(total) + ' + the typed number(s); the server checks the total.' : (Math.abs(total - s.amount) < 0.01 ? 'Adds up to the bank amount ✓' : 'Ticked ' + cbMoney_(total) + ' of ' + cbMoney_(s.amount));
+    const list = ticked(), total = Math.round(list.reduce(function (t, l) { return t + l.amount; }, 0) * 100) / 100;
+    const typed = String(form.ids.value || '').trim(), diff = Math.round((s.amount - total) * 100) / 100;
+    const showDiff = !typed && list.length && diff > 0.01;
+    diffBox.hidden = !showDiff;
+    if (showDiff && (!diffS || diffS.amount !== diff)) {
+      diffS = Object.assign({}, s, { amount: diff });
+      diffBox.querySelector('[data-diff-title]').textContent = 'Difference to record: ' + cbMoney_(diff) + ' (bank ' + cbMoney_(s.amount) + ' − portal ' + cbMoney_(total) + ')';
+      diffBox.querySelector('[data-q-lines]').innerHTML = '';
+      const who = (list.find(function (l) { return l.memberId; }) || {}).memberId || s.payer || '';
+      cbQuickAddLine_(diffBox, diffS, { type: 'MEMBER', memberId: who, purpose: Math.abs(diff % 105) < 0.01 ? 'SHARES' : '', amount: diff });
+    }
+    if (!showDiff) diffS = null;
+    form.querySelector('button[type=submit]').textContent = showDiff ? 'Link and record the difference' : 'Link (nothing new is posted)';
+    sum.textContent = typed ? 'Ticked ' + cbMoney_(total) + ' + the typed number(s); the server checks the total.' :
+      (Math.abs(diff) < 0.01 ? 'Adds up to the bank amount ✓' : diff > 0 ? (list.length ? 'Portal ' + cbMoney_(total) + ' + difference ' + cbMoney_(diff) + ' = bank ' + cbMoney_(s.amount) : 'Tick the payment already in the portal.') : 'Ticked ' + cbMoney_(total) + ' is more than the bank amount.');
   };
-  form.addEventListener('input', update); update();
+  form.querySelectorAll('[data-l], [name="ids"]').forEach(function (x) { x.addEventListener('input', update); x.addEventListener('change', update); });
+  diffBox.querySelector('[data-diff-add]').onclick = function () { if (diffS) cbQuickAddLine_(diffBox, diffS, { type: 'MEMBER', memberId: (ticked()[0] || {}).memberId || '' }); };
+  update();
   form.querySelector('[data-cancel]').onclick = function () { cell.parentNode.hidden = true; };
   form.onsubmit = function (e) {
     e.preventDefault();
     const ids = picked();
     if (!ids.length) { sum.textContent = 'Tick an entry or type its number.'; return; }
-    cbAction_({ action: 'BANK_POST', kind: 'LINK_EXISTING', bankRowId: s.id, linkIds: ids, note: form.note.value }, function (res) { cbMarkDone_(s, res); }, form.querySelector('button[type=submit]'));
+    const input = { action: 'BANK_POST', kind: 'LINK_EXISTING', bankRowId: s.id, linkIds: ids, note: form.note.value };
+    if (diffS && !diffBox.hidden) {
+      const st = cbQuickRead_(diffBox, diffS);
+      if (!st.ok) { sum.textContent = 'Difference: ' + st.problems[0] + '.'; return; }
+      input.restLines = st.lines;
+      if (!window.confirm('Link ' + cbMoney_(s.amount - diffS.amount) + ' already in the portal (not posted again) and record the difference of ' + cbMoney_(diffS.amount) + '?')) return;
+    }
+    cbAction_(input, function (res) { cbMarkDone_(s, res); }, form.querySelector('button[type=submit]'));
   };
 }
 

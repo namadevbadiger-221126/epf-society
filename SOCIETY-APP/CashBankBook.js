@@ -227,8 +227,12 @@ function epfCbLinkCandidates_(s, entries, pendingIntimations, usedIds) {
     if (usedIds[c.id] || c.direction !== s.direction || !c.date) return;
     const ref = epfCbDigits_(c.reference), refHit = ref.length >= 6 && sRef.indexOf(ref) >= 0;
     const days = Math.abs(c.date - s.date) / 86400000, same = Math.abs(c.amount - s.amount) < 0.01;
-    if (!refHit && !(same && days <= 45)) return;
-    out.push(Object.assign(c, { refHit: refHit, sameAmount: same, days: Math.round(days), score: (refHit ? 0 : 200) + (same ? 0 : 100) + days }));
+    // The same payer paid more than the payment the portal accepted (e.g. bank
+    // ₹14,525, intimation ₹14,000): offer it so the difference can be recorded.
+    const samePayer = !!(s.payer && c.memberId && String(c.memberId).toUpperCase() === String(s.payer).toUpperCase());
+    const less = c.amount < s.amount - 0.01;
+    if (!refHit && !(same && days <= 45) && !(samePayer && less && days <= 45)) return;
+    out.push(Object.assign(c, { refHit: refHit, sameAmount: same, samePayer: samePayer, days: Math.round(days), score: (refHit ? 0 : 200) + (same ? 0 : 100) + (samePayer ? 0 : 50) + days }));
   };
   entries.forEach(function (e) {
     if (Math.abs(e.move.PNB) < 0.005) return;
@@ -364,7 +368,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null,
         links: s.status === 'PENDING' ? epfCbLinkCandidates_(s, entries, pendingPi, used).map(function (c) {
           return { kind: c.kind, id: c.id, sourceId: c.sourceId, date: fmt(c.date), amount: c.amount, reference: c.reference, memberId: c.memberId,
-            name: nameOf(c.memberId), category: c.category, refHit: c.refHit, sameAmount: c.sameAmount, days: c.days };
+            name: nameOf(c.memberId), category: c.category, refHit: c.refHit, sameAmount: c.sameAmount, samePayer: c.samePayer, days: c.days };
         }) : [],
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
@@ -519,13 +523,31 @@ function epfCbLinkExisting_(token, admin, req) {
     throw new Error(raw + ' was not found among the portal entries that touch the Punjab National Bank account (a cancelled or reversed entry cannot be linked).');
   });
   const total = epfCbRound_(chosen.reduce(function (t, c) { return t + c.amount; }, 0));
-  if (Math.abs(total - s.amount) > 0.01) throw new Error('The chosen entries add up to ₹' + total.toLocaleString('en-IN') + ' but the bank line is ₹' + s.amount.toLocaleString('en-IN') + '. Choose entries that add up to the bank amount, or use Record… for the difference.');
-  if (req.preview) return { success: true, preview: true, message: 'Ready to link to ' + chosen.map(function (c) { return c.label; }).join(', ') + '. Nothing new will be posted.' };
+  const diff = epfCbRound_(s.amount - total);
+  const rest = Array.isArray(req.restLines) ? req.restLines : [];
+  if (diff < -0.01) throw new Error('The chosen entries add up to ₹' + total.toLocaleString('en-IN') + ', more than the bank line of ₹' + s.amount.toLocaleString('en-IN') + '. Untick one, or void the payment that was accepted for too much in Payment Verification.');
+  if (diff > 0.01 && !rest.length) throw new Error('The chosen entries add up to ₹' + total.toLocaleString('en-IN') + '; the bank line is ₹' + s.amount.toLocaleString('en-IN') + '. Say what the difference of ₹' + diff.toLocaleString('en-IN') + ' is for (shares, loan, fee or a ledger).');
+  if (diff <= 0.01 && rest.length) throw new Error('The chosen entries already add up to the bank amount; remove the difference lines.');
+  const labels = chosen.map(function (c) { return c.label; }).join(', ');
+  const restOpts = { alreadyTotal: total, alreadyIds: chosen.map(function (c) { return c.id; }), alreadyText: labels };
+  if (req.preview) {
+    if (diff > 0.01) {
+      const pv = epfCbPostLines_(token, admin, found, rest, note, true, null, restOpts);
+      return Object.assign(pv, { message: 'Link ' + labels + ' (₹' + total.toLocaleString('en-IN') + ', not posted again) and record the difference of ₹' + diff.toLocaleString('en-IN') + '.' });
+    }
+    return { success: true, preview: true, message: 'Ready to link to ' + labels + '. Nothing new will be posted.' };
+  }
+  if (diff > 0.01) epfCbPostLines_(token, admin, found, rest, note, true, null, restOpts); // check the difference lines before anything is changed
   chosen.forEach(function (c) {
     if (c.kind !== 'INTIMATION') return;
     const r = epfReviewPaymentIntimation(token, c.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (linked by ' + admin.userId + ').', 'INTIMATION');
     if (!r || !r.success) throw new Error('Payment ' + c.id + ' could not be verified: ' + (r && r.message || 'unknown error'));
   });
+  if (diff > 0.01) {
+    const res = epfCbPostLines_(token, admin, found, rest, note, false, null, restOpts);
+    epfCbWriteLog_(admin.userId, { 'Action': 'BANK_LINK', 'Bank Row ID': s.id, 'Journal Entry ID': restOpts.alreadyIds.join(', '), 'Amount': total, 'Note': 'Linked ₹' + total + ' already in the portal; difference ₹' + diff + ' recorded: ' + res.linked });
+    return Object.assign(res, { decision: 'POSTED_FROM_BANK', message: 'Linked ' + labels + ' (₹' + total.toLocaleString('en-IN') + ', not posted again) and recorded the difference of ₹' + diff.toLocaleString('en-IN') + '. ' + res.message });
+  }
   const linked = chosen.map(function (c) { return c.id; }).join(', ');
   const members = chosen.map(function (c) { return c.memberId; }).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
   const notes = 'Linked to the entry already in the portal: ' + chosen.map(function (c) { return c.label; }).join(', ') + '. Nothing new posted.' + (note ? ' ' + note : '');

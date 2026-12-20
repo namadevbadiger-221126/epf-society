@@ -415,6 +415,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   and reconciled lines are folded into "Reconciled lines (n)"; confirming some
   matches marks only those on screen (no reload; server returns `doneIds`).
   Not yet tested in Apps Script.
+- 20-12-2026: **member paid more than the payment the portal accepted**
+  (owner: bank ₹14,525, intimation accepted for ₹14,000; such cases to be
+  re-verified). Link candidates now also include the same payer's entries for
+  a smaller amount within 45 days (`samePayer`). PNB Statement has a filter
+  and a group **"Amount differs from the payment the portal accepted –
+  re-verify"** showing portal / bank / difference. In "Already in the portal –
+  link…" ticking the smaller payment opens **Difference to record** (Quick-entry
+  lines: member for shares / loan / fee / Tally loan, or a ledger), prefilled
+  with the payer and shares when the difference is a multiple of ₹105. Server:
+  `epfCbLinkExisting_` accepts `restLines`; `epfCbPostLines_(…, opts)` records
+  only the difference (`alreadyTotal`, `alreadyIds`) and marks the bank line
+  with the linked IDs plus the new ones. The accepted payment itself is not
+  changed or posted again. Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

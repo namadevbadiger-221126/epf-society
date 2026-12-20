@@ -322,7 +322,11 @@ function epfCbSplitLeftover_(plan) {
 //   Money in:  member LOAN (portal loan, EMI rules) / SHARES / FEE /
 //              TALLY_LOAN (loan kept only in Tally, into PLAN), or a ledger.
 //   Money out: member LOAN_PAID (loan paid out, into PLAN), or a ledger.
-function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn) {
+// opts (optional): { alreadyTotal, alreadyIds, alreadyText } when part of the
+// bank line is money already in the portal (linked, not posted again) and
+// these lines record only the difference.
+function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn, opts) {
+  const already = opts && Number(opts.alreadyTotal) > 0 ? epfCbRound_(opts.alreadyTotal) : 0;
   const row = found.row, tables = found.tables;
   const bankRowId = String(epfReadCell_(row, 'Reconciliation ID') || '').trim();
   if (epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('This statement line is already reconciled.');
@@ -354,7 +358,10 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     }
   });
   const total = epfCbRound_(lines.reduce(function (t, x) { return t + x.amount; }, 0));
-  if (Math.abs(total - amount) > 0.01) throw new Error('The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
+  const toRecord = epfCbRound_(amount - already);
+  if (Math.abs(total - toRecord) > 0.01) throw new Error(already
+    ? 'The difference lines add up to ₹' + total.toLocaleString('en-IN') + '; the difference to record is ₹' + toRecord.toLocaleString('en-IN') + ' (bank ₹' + amount.toLocaleString('en-IN') + ' less ₹' + already.toLocaleString('en-IN') + ' already in the portal).'
+    : 'The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
 
   // Members, grouped in the order entered.
   const groups = [];
@@ -436,7 +443,9 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   } catch (error) {
     throw new Error('Stopped part-way: ' + (error && error.message || error) + (posted.length ? ' Already recorded: ' + posted.join('; ') + '. The bank line is still open: void those before trying again.' : ''));
   }
-  const summary = groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).concat(ledgerLines.map(function (x) { return x.ledger + ' ₹' + x.amount.toLocaleString('en-IN'); })).join(' + ');
+  const summary = (already ? 'Already in the portal ₹' + already.toLocaleString('en-IN') + (opts.alreadyText ? ' (' + opts.alreadyText + ')' : '') + ' + recorded now: ' : '') +
+    groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).concat(ledgerLines.map(function (x) { return x.ledger + ' ₹' + x.amount.toLocaleString('en-IN'); })).join(' + ');
+  if (already) (opts.alreadyIds || []).slice().reverse().forEach(function (id) { linked.unshift(id); });
   const memberIds = groups.map(function (g) { return g.memberId; }).join(', ');
   epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', linked.join(', '), summary + (note ? ' · ' + note : ''),
     Object.assign({ 'Receipt / Payment': credit ? 'Receipt' : 'Payment' }, memberIds ? { 'Member ID': memberIds } : {}, ledgerLines.length && !groups.length ? { 'Counterparty Ledger Name': ledgerLines.map(function (x) { return x.ledger; }).join(' + ') } : {}));

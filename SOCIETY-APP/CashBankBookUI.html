@@ -116,6 +116,59 @@ function cbAction_(input, done, button) {
   }).epfAdminCashBankAction(adminSessionToken, input);
 }
 
+// Portal entries that are not in the PNB statement (owner, 20-12-2026: the
+// bank record is final). Grouped so the likely duplicates come first.
+function cbNotInBankHtml_(pnbRows) {
+  const list = (pnbRows || []).map(function (x, i) { return Object.assign({ index: i }, x); }).filter(function (x) { return !x.inBank; });
+  if (!list.length) return '';
+  const twins = list.filter(function (x) { return x.receipt && x.twin && !x.afterStatement; });
+  const missing = list.filter(function (x) { return x.receipt && !x.twin && !x.afterStatement; });
+  const later = list.filter(function (x) { return x.afterStatement; });
+  const out = list.filter(function (x) { return x.payment && !x.afterStatement; });
+  const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>Portal entry</th><th>Reference</th><th class="num">Amount</th><th>Why / action</th></tr></thead><tbody>';
+  const row = function (x, why) {
+    return '<tr><td class="date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.name || x.memberId || '–') + (x.name && x.memberId ? '<br><small>' + escapeHtml(x.memberId) + '</small>' : '') + '</td><td>' +
+      escapeHtml(x.category) + '<br><small>' + escapeHtml(x.sourceId || x.journalId) + '</small></td><td>' + escapeHtml(x.reference || '–') + '</td><td class="num ' + (x.receipt ? 'cb-in' : 'cb-out') + '">' + cbMoney_(x.receipt || x.payment) + '</td><td>' + why +
+      (x.canRemove ? '<br><button type="button" class="' + (x.twin ? 'action-button' : 'secondary-action-button') + '" data-nib-remove="' + x.index + '">' + (x.twin ? 'Remove this duplicate' : 'Remove (not received)…') + '</button>' : '') +
+      '</td></tr><tr hidden data-nib-form="' + x.index + '"><td colspan="6"></td></tr>';
+  };
+  let html = '<h4 class="cb-group">In the portal but NOT in the bank statement <span class="cb-count">' + (twins.length + missing.length + out.length) + '</span></h4>' +
+    '<p class="cb-note">The bank statement is final. Each entry below was accepted in the portal, but no statement line was found for it.</p>';
+  if (twins.length) html += '<h4 class="cb-group">1. Same member, same amount is in the bank on another date – probably submitted twice <span class="cb-count">' + twins.length + '</span></h4>' + head +
+    twins.map(function (x) { return row(x, 'The same amount from this member is in the bank as <strong>' + escapeHtml(x.twin.sourceId || x.twin.journalId) + '</strong> (' + escapeHtml(x.twin.date) + (x.twin.reference ? ', ref ' + escapeHtml(x.twin.reference) : '') + '). This one is not.'); }).join('') + '</tbody></table></div>';
+  if (missing.length) html += '<h4 class="cb-group">2. Not found in the bank at all <span class="cb-count">' + missing.length + '</span></h4>' + head +
+    missing.map(function (x) { return row(x, 'No statement line for this amount' + (x.reference ? ' or reference' : '') + '. Check with the member before removing.'); }).join('') + '</tbody></table></div>';
+  if (out.length) html += '<h4 class="cb-group">3. Payments out not in the bank <span class="cb-count">' + out.length + '</span></h4>' + head +
+    out.map(function (x) { return row(x, 'Not in the statement. Correct it where it was entered.'); }).join('') + '</tbody></table></div>';
+  if (later.length) html += '<details class="cb-done"><summary>After the last uploaded statement date – cannot be checked yet (' + later.length + ')</summary>' + head +
+    later.map(function (x) { return row(Object.assign({}, x, { canRemove: false }), 'Upload a later statement to check.'); }).join('') + '</tbody></table></div></details>';
+  return html;
+}
+
+function cbWireNotInBank_(body, pnbRows) {
+  body.querySelectorAll('[data-nib-remove]').forEach(function (b) {
+    b.onclick = function () {
+      const i = Number(b.getAttribute('data-nib-remove')), x = pnbRows[i], holder = body.querySelector('[data-nib-form="' + i + '"]');
+      holder.hidden = false;
+      const reason = x.twin ? 'Same money already received in the bank as ' + (x.twin.sourceId || x.twin.journalId) + ' on ' + x.twin.date + '; this intimation (wrong date) is not in the bank statement.'
+        : 'Not received in the PNB bank statement; accepted in the portal by mistake.';
+      holder.firstChild.innerHTML = '<form class="cb-form" style="display:block"><p><strong>Remove ' + escapeHtml(x.sourceId || x.journalId) + ' (' + cbMoney_(x.receipt) + ')</strong>. Its entries are reversed and the member is told; the record stays in history as removed.</p>' +
+        '<label class="portal-field"><span>Reason (at least 10 characters)</span><textarea name="reason" rows="2" maxlength="500" style="width:100%">' + escapeHtml(reason) + '</textarea></label>' +
+        '<p><button class="action-button" type="submit">Remove now</button> <button type="button" class="secondary-action-button" data-cancel>Cancel</button></p></form>';
+      const form = holder.querySelector('form');
+      form.querySelector('[data-cancel]').onclick = function () { holder.hidden = true; };
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        cbAction_({ action: 'BOOK_REMOVE', journalId: x.journalId, reason: form.reason.value }, function (res) {
+          holder.firstChild.innerHTML = '<p class="success-note">' + escapeHtml(res.message || 'Removed.') + '</p>';
+          b.disabled = true; b.textContent = 'Removed'; cbStale_ = true;
+        }, form.querySelector('button[type="submit"]'));
+      };
+      form.reason.focus();
+    };
+  });
+}
+
 function cbRender_() {
   const r = cbData_;
   const tabs = [['BAL', 'Balances'], ['CASH', 'Cash Book' + (r.counts.cashToReview ? ' (' + r.counts.cashToReview + ' to review)' : '')], ['BANK', 'PNB Statement' + (r.counts.pending ? ' (' + r.counts.pending + ' open)' : '')]];
@@ -243,8 +296,9 @@ function cbRenderBank_() {
   const rows = r.statement;
   const sugCount = rows.filter(cbHasSuggestion_).length;
   const diffCount = rows.filter(cbAmountDiffers_).length;
-  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['DIFF', 'Amount differs from portal (' + diffCount + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['SUG', 'Suggested (' + sugCount + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
+  const filters = [['TODO', 'To do (' + r.counts.pending + ')'], ['DIFF', 'Amount differs from portal (' + diffCount + ')'], ['MATCH', 'Same amount in portal (' + r.counts.matched + ')'], ['SUG', 'Suggested (' + sugCount + ')'], ['MISSING', 'Not in portal (' + (r.counts.pending - r.counts.matched) + ')'], ['NIB', 'In portal, not in bank (' + (r.pnb.rows || []).filter(function (x) { return !x.inBank && !x.afterStatement; }).length + ')'], ['DONE', 'Reconciled'], ['ALL', 'All']];
   const shown = rows.filter(function (s) {
+    if (cbFilter_ === 'NIB') return false;
     if (cbFilter_ === 'TODO') return s.status === 'PENDING';
     if (cbFilter_ === 'SUG') return cbHasSuggestion_(s);
     if (cbFilter_ === 'DIFF') return cbAmountDiffers_(s);
@@ -307,17 +361,13 @@ function cbRenderBank_() {
     const list = open.filter(function (s) { if (placed[s.id] || !g[1](s)) return false; placed[s.id] = true; return true; });
     if (list.length) html += '<h4 class="cb-group">' + escapeHtml(g[0]) + ' <span class="cb-count">' + list.length + '</span></h4>' + head + list.map(rowHtml).join('') + '</tbody></table></div>';
   });
-  if (!open.length && cbFilter_ !== 'DONE') html += '<p class="success-note">No open statement lines here.</p>';
+  if (!open.length && cbFilter_ !== 'DONE' && cbFilter_ !== 'NIB') html += '<p class="success-note">No open statement lines here.</p>';
   if (done.length) html += '<details class="cb-done"' + (cbFilter_ === 'DONE' ? ' open' : '') + '><summary>Reconciled lines (' + done.length + ')</summary>' + head + done.map(rowHtml).join('') + '</tbody></table></div></details>';
-  const notInBank = r.pnb.rows.filter(function (x) { return !x.inBank; });
-  if (notInBank.length) {
-    html += '<details><summary>Portal entries not yet seen in the statement (' + notInBank.length + ')</summary><div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>For</th><th>Reference</th><th class="num">In</th><th class="num">Out</th></tr></thead><tbody>' +
-      notInBank.map(function (x) { return '<tr><td class="date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.name || x.memberId || '–') + '</td><td>' + escapeHtml(x.category) + '</td><td>' + escapeHtml(x.reference) + '</td><td class="num cb-in">' + (x.receipt ? cbMoney_(x.receipt) : '') + '</td><td class="num cb-out">' + (x.payment ? cbMoney_(x.payment) : '') + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="cb-note">These are in the portal but no statement line of the same amount was found within 7 days. If one is not in the bank at all, void it in Payment Verification.</p></details>';
-  }
+  html += cbNotInBankHtml_(r.pnb.rows);
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
   cbWireBankCommon_(body, rows);
+  cbWireNotInBank_(body, r.pnb.rows);
   const all = document.getElementById('cb-confirm-all');
   if (all) all.onclick = function () {
     const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });

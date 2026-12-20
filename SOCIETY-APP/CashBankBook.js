@@ -368,6 +368,13 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   const balanceOf = epfCbBalanceBook_(dir);
   const proposed = epfCbMatch_(pendingRows, entries, pendingPi, used, dir);
   const inBank = function (id) { return !!(used[id] || proposed[id]); };
+  // A statement line may be linked by journal ID, payment ID (PI-…, also its
+  // -S01 parts) or receipt number; any of them means the entry is in the bank.
+  const inBankEntry = function (e) {
+    const base = String(e.sourceId || '').replace(/-S\d+$/, '');
+    return inBank(e.id) || !!(e.sourceId && (used[e.sourceId] || used[base]));
+  };
+  const lastStatementDate = statement.reduce(function (m, x) { return x.date && (!m || x.date > m) ? x.date : m; }, null);
 
   // Account books.
   const books = {};
@@ -383,7 +390,22 @@ function epfCbBook_(admin, fromValue, toValue, step) {
       if (m > 0) receipts += m; else payments -= m;
       const row = { journalId: e.id, date: fmt(e.date), iso: Utilities.formatDate(e.date, tz, 'yyyy-MM-dd'), sourceType: e.sourceType, sourceId: e.sourceId,
         memberId: e.memberId || (nameOf(e.sourceId) ? e.sourceId : ''), name: nameOf(e.memberId) || nameOf(e.sourceId), category: epfCbCategory_(e), reference: e.reference,
-        receipt: m > 0 ? m : 0, payment: m < 0 ? -m : 0, balance: bal, inBank: inBank(e.id) };
+        receipt: m > 0 ? m : 0, payment: m < 0 ? -m : 0, balance: bal, inBank: inBankEntry(e) };
+      if (acc.key === 'PNB' && !row.inBank) {
+        // Bank record is final (owner, 20-12-2026): a portal receipt not in the
+        // statement can be removed; when the same member's same amount IS in
+        // the bank under another date, it is most likely the same money
+        // submitted twice by the member.
+        row.afterStatement = !lastStatementDate || e.date > lastStatementDate;
+        row.canRemove = m > 0 && (e.sourceType === 'PAYMENT_INTIMATION' || e.sourceType === 'ADMIN_RECEIPT' || /^CASHBANK_/i.test(e.sourceType));
+        if (m > 0 && e.memberId) {
+          const twin = entries.find(function (o) {
+            return o.id !== e.id && o.memberId === e.memberId && Math.abs(epfCbRound_(o.move.PNB) - m) < 0.01 &&
+              Math.abs(o.date - e.date) <= 62 * 86400000 && inBankEntry(o);
+          });
+          if (twin) row.twin = { journalId: twin.id, sourceId: twin.sourceId, date: fmt(twin.date), reference: twin.reference };
+        }
+      }
       if (acc.key === 'CASH') {
         const r = reviewed[e.id];
         row.confirmed = !!r; row.receivedFrom = r ? r.from : ''; row.reviewNote = r ? r.note : '';
@@ -494,7 +516,7 @@ function epfAdminCashBankAction(token, input) {
   if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
   if (action === 'BANK_BATCH') return epfCbBatchPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
-  if (action === 'CASH_REMOVE') return epfCbCashRemove_(token, admin, req);
+  if (action === 'CASH_REMOVE' || action === 'BOOK_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
@@ -768,14 +790,22 @@ function epfCbCashConfirm_(admin, req) {
 function epfCbCashRemove_(token, admin, req) {
   const journalId = epfRequired_(req.journalId, 'Journal entry');
   const reason = epfLimit_(epfRequired_(req.reason, 'Reason'), 500, 'Reason');
-  if (reason.length < 10) throw new Error('Enter at least 10 characters explaining why this cash entry is removed.');
+  if (reason.length < 10) throw new Error('Enter at least 10 characters explaining why this entry is removed.');
   const entry = epfCbJournalEntries_().find(function (e) { return e.id === journalId; });
-  if (!entry || !entry.move.CASH) throw new Error('This cash entry was not found or is already removed. Reload the screen.');
+  if (!entry || !(entry.move.CASH || entry.move.PNB)) throw new Error('This entry was not found or is already removed. Reload the screen.');
+  const accountName = entry.move.CASH ? 'Cash in Hand' : 'Punjab National Bank';
+  const where = entry.move.CASH ? 'the cash book' : 'the bank book (not in the PNB statement)';
+  if (entry.sourceType === 'ADMIN_RECEIPT') {
+    const rr = epfVoidStandaloneReceipt(token, entry.sourceId, 'Removed from ' + where + ': ' + reason);
+    if (!rr || !rr.success) throw new Error(rr && rr.message || 'The receipt could not be removed.');
+    epfCbWriteLog_(admin.userId, { 'Action': 'BOOK_REMOVE', 'Journal Entry ID': journalId, 'Account': accountName, 'Amount': epfCbRound_(entry.move.CASH || entry.move.PNB), 'Note': reason });
+    return { success: true, message: rr.message || 'Receipt ' + entry.sourceId + ' removed.' };
+  }
   if (entry.sourceType === 'PAYMENT_INTIMATION') {
     const piId = entry.sourceId.replace(/-S\d+$/, '');
-    const r = epfVoidVerifiedPaymentRecord(token, piId, 'INTIMATION', 'Removed from the cash book: ' + reason);
+    const r = epfVoidVerifiedPaymentRecord(token, piId, 'INTIMATION', 'Removed from ' + where + ': ' + reason);
     if (!r || !r.success) throw new Error(r && r.message || 'The payment could not be voided.');
-    epfCbWriteLog_(admin.userId, { 'Action': 'CASH_REMOVE', 'Journal Entry ID': journalId, 'Account': 'Cash in Hand', 'Amount': epfCbRound_(entry.move.CASH), 'Note': reason, 'Result Journal ID': r.reversalJournalId || '', 'Result Intimation IDs': piId });
+    epfCbWriteLog_(admin.userId, { 'Action': entry.move.CASH ? 'CASH_REMOVE' : 'BOOK_REMOVE', 'Journal Entry ID': journalId, 'Account': accountName, 'Amount': epfCbRound_(entry.move.CASH || entry.move.PNB), 'Note': reason, 'Result Journal ID': r.reversalJournalId || '', 'Result Intimation IDs': piId });
     return { success: true, message: 'Payment ' + piId + ' voided and its entries reversed.' };
   }
   if (!/^LOAN_FUND_|^CASHBANK_/i.test(entry.sourceType)) throw new Error('This entry comes from ' + entry.sourceType + '. Remove it from its own screen.');
@@ -784,7 +814,7 @@ function epfCbCashRemove_(token, admin, req) {
     const journal = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);
     const rows = journal.records.filter(function (r) { return String(epfReadCell_(r, 'Journal Entry ID') || '').trim() === journalId; });
     if (rows.some(function (r) { return String(epfReadCell_(r, 'Reversal Entry ID') || '').trim(); })) throw new Error('This entry is already reversed.');
-    const reversalId = epfJournalPost_({ sourceType: 'CASHBANK_REVERSAL', sourceId: journalId, date: entry.date, description: 'Removed from the cash book · ' + reason, preparedBy: admin.userId,
+    const reversalId = epfJournalPost_({ sourceType: 'CASHBANK_REVERSAL', sourceId: journalId, date: entry.date, description: 'Removed from ' + where + ' · ' + reason, preparedBy: admin.userId,
       lines: rows.map(function (r) { return { accountName: String(epfReadCell_(r, 'Account Name') || '').trim(), debit: Number(epfReadCell_(r, 'Credit')) || 0, credit: Number(epfReadCell_(r, 'Debit')) || 0, description: 'Reversal of ' + journalId }; }) }, true);
     rows.forEach(function (r) { epfSetRecordFields_(journal, r, { 'Reversal Entry ID': reversalId }); });
     if (/^LOAN_FUND_/i.test(entry.sourceType)) {
@@ -798,7 +828,7 @@ function epfCbCashRemove_(token, admin, req) {
           'Particulars': 'Reversal of ' + entry.sourceId + ' removed from the cash book', 'Recorded By': admin.userId, 'Remarks': reason, 'Accounting Status': 'POSTED', 'Accounting Reference': reversalId });
       }
     }
-    epfCbWriteLog_(admin.userId, { 'Action': 'CASH_REMOVE', 'Journal Entry ID': journalId, 'Account': 'Cash in Hand', 'Amount': epfCbRound_(entry.move.CASH), 'Note': reason, 'Result Journal ID': reversalId });
+    epfCbWriteLog_(admin.userId, { 'Action': entry.move.CASH ? 'CASH_REMOVE' : 'BOOK_REMOVE', 'Journal Entry ID': journalId, 'Account': accountName, 'Amount': epfCbRound_(entry.move.CASH || entry.move.PNB), 'Note': reason, 'Result Journal ID': reversalId });
     return { success: true, message: 'Entry ' + journalId + ' reversed (' + reversalId + ').' };
   } finally { lock.releaseLock(); }
 }
@@ -880,4 +910,40 @@ function epfCheckSpreadsheetAccess() {
       if (/SPREADSHEET_ID$|_SHEET_ID$/i.test(name) && value) check('Setting ' + name, value);
     });
   } catch (error) { Logger.log('Settings sheet: ' + (error && error.message || error)); }
+}
+
+// Payment Verification asks: are these member payments in the PNB statement?
+// The bank record is final (owner, 20-12-2026). A payment is "in the bank"
+// when a statement line is already linked to it, or when a money-in line has
+// the same reference digits; otherwise a same-amount line within 5 days of
+// its date is reported as "possible".
+function epfAdminPaymentBankCheck(token, ids) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    const want = (Array.isArray(ids) ? ids : [ids]).map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 10);
+    const tables = epfFinanceBankQueueTables_(admin.userId, false);
+    const statement = epfCbStatementRows_(tables).filter(function (s) { return s.direction === 'CREDIT'; });
+    if (!statement.length) return { success: true, noStatement: true, results: {} };
+    const last = statement.reduce(function (m, s) { return s.date && (!m || s.date > m) ? s.date : m; }, null);
+    const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+    const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+    const pis = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records;
+    const digits = function (v) { return String(v || '').replace(/\D/g, ''); };
+    const results = {};
+    want.forEach(function (id) {
+      const pi = pis.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === id; });
+      if (!pi) { results[id] = { found: false }; return; }
+      const amount = Number(epfReadCell_(pi, 'Total Amount')) || 0, date = epfCbDate_(epfReadCell_(pi, 'Payment Date'));
+      const ref = digits(epfReadCell_(pi, 'UPI Transaction ID / UTR'));
+      const line = function (s) { return fmt(s.date) + ' · ₹' + Number(s.amount).toLocaleString('en-IN') + ' · ' + String(s.narration || '').slice(0, 70); };
+      const linked = statement.find(function (s) { return s.linked && s.linked.split(/[,\s]+/).some(function (x) { return x === id || x.replace(/-S\d+$/, '') === id; }); });
+      const byRef = ref.length >= 6 ? statement.find(function (s) { return (digits(s.reference) + ' ' + digits(s.narration)).indexOf(ref) >= 0; }) : null;
+      const near = date ? statement.find(function (s) { return Math.abs(s.amount - amount) < 0.01 && Math.abs(s.date - date) <= 5 * 86400000; }) : null;
+      const hit = linked || byRef;
+      results[id] = { found: true, amount: amount, date: fmt(date), reference: String(epfReadCell_(pi, 'UPI Transaction ID / UTR') || ''),
+        status: String(epfReadCell_(pi, 'Verification Status') || ''), inBank: !!hit, how: linked ? 'linked to statement line' : byRef ? 'same reference in the statement' : '',
+        line: hit ? line(hit) : '', possible: !hit && near ? line(near) : '', afterStatement: !!(date && last && date > last), statementTo: fmt(last) };
+    });
+    return { success: true, results: results };
+  } catch (error) { return { success: false, message: error.message || 'The bank statement could not be checked.' }; }
 }

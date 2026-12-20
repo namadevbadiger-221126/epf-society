@@ -515,6 +515,30 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   ID) and says when one of them is a later loan payout / top-up whose carried
   balance left this payment out. How to handle such old payments after a
   top-up is for the owner to decide.
+- 20-12-2026 (owner's rule: **the bank record is final**; a member may submit
+  the same money twice with different dates, one matched to the bank and one
+  not; accepted payments not in the bank are to be listed separately and
+  removed; errors must give the exact reason and the options):
+  - Cash & Bank → PNB Statement: filter **"In portal, not in bank"** and a
+    section at the end of the tab (`cbNotInBankHtml_`): 1. same member, same
+    amount is in the bank on another date – probably submitted twice
+    (**Remove this duplicate**); 2. not found in the bank at all (Remove –
+    not received…); 3. payments out not in the bank (info); entries after the
+    last uploaded statement date are folded (cannot be checked yet). Server:
+    PNB rows get `afterStatement`, `canRemove`, `twin`; "in the bank" also
+    counts a statement line linked by payment ID or receipt number
+    (`inBankEntry`). Remove uses action `BOOK_REMOVE` (=`epfCbCashRemove_`,
+    now for Cash and PNB; member payments are voided, office receipts go
+    through `epfVoidStandaloneReceipt`, Cash & Bank entries are reversed).
+  - Payment Verification → Review payment allocation: when a later loan entry
+    blocks the payment, a **What to do** box checks the PNB statement for this
+    payment and each later payment named in the error
+    (`epfAdminPaymentBankCheck` in `CashBankBook.js`: linked line or same
+    reference = in the bank; a same-amount line within 5 days is shown as
+    "possible"), gives the advice (keep the one in the bank) and buttons:
+    Reject this payment, Remove the later payment, Open Cash & Bank (in
+    portal, not in bank). Tested in the browser with made-up data; not yet
+    tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

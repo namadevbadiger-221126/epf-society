@@ -62,7 +62,45 @@ function openPaymentAllocationReview_(id,source) {
     ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only']]],
     ['Shares and fees',[['SHARE','Share contribution and fee'],['PROCESSING_FEE','Loan processing fee']]]];
   const EXTRA_KINDS=['FORECLOSURE','LOAN_BALANCE','CUSTOM'];
-  const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.classList.remove('gw-loading');n.classList.add('pa-err');n.scrollIntoView({block:'nearest'});}};
+  const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.classList.remove('gw-loading');n.classList.add('pa-err');
+    const old=dialog.querySelector('[data-order-help]');if(old)old.remove();
+    if(/dated after this payment/.test(String(m)))orderHelp(n,String(m));
+    n.scrollIntoView({block:'center',behavior:'smooth'});}};
+  // A later loan entry blocks this payment. The bank statement is final: show
+  // which of the payments is really in the bank and offer the right action.
+  const orderHelp=(n,m)=>{
+    const others=[];(m.match(/payment (PI-[A-Za-z0-9-]+)/g)||[]).forEach(t=>{const p=t.slice(8).replace(/-S\d+$/,'');if(p!==id&&others.indexOf(p)<0)others.push(p);});
+    const box=document.createElement('div');box.setAttribute('data-order-help','');box.className='pa-sec';
+    box.innerHTML='<h3>What to do</h3><p class="pa-note">Checking the bank statement… please wait</p>';n.insertAdjacentElement('afterend',box);
+    const reject=()=>{dialog.close();reviewPayment(id,source,'REJECTED');};
+    const removeOther=o=>{dialog.close();voidAcceptedMemberPayment_(o,'INTIMATION',null,'Same money submitted twice with a different date; '+o+' is not in the PNB statement, '+id+' is kept.');};
+    const toBank=()=>{dialog.close();cbTab_='BANK';cbFilter_='NIB';showPage('admin-cash-bank-book','Cash & Bank Book');};
+    const draw=res=>{
+      const r=res&&res.results||{},me=r[id]||{};
+      const state=x=>!x||!x.found?'<b>not found</b>':x.inBank?'<b class="pa-ok">✓ In the bank statement</b> ('+esc(x.how)+': '+esc(x.line)+')':
+        x.afterStatement?'<b>Not checked</b> – its date is after the last uploaded statement ('+esc(x.statementTo)+')':
+        '<b class="pa-bad">✗ Not in the bank statement</b>'+(x.possible?' – a line with the same amount: '+esc(x.possible)+' (check it)':'');
+      const desc=(p,x,label)=>'<li><strong>'+esc(p)+'</strong> '+esc(label)+(x&&x.found?' · '+esc(money(x.amount))+' · '+esc(x.date)+(x.reference?' · ref '+esc(x.reference):''):'')+'<br>'+state(x)+'</li>';
+      let advice='',btns='';
+      const otherIn=others.filter(o=>r[o]&&r[o].inBank),otherOut=others.filter(o=>r[o]&&r[o].found&&!r[o].inBank&&!r[o].afterStatement);
+      if(res&&res.noStatement)advice='No bank statement is uploaded, so it cannot be checked. Upload the PNB statement in Cash & Bank first.';
+      else if(!others.length)advice='The later entry is not a member payment (for example a loan payout or top-up). Ask how this payment should be placed before recording it; you can still reject it if it is not in the bank.';
+      else if(!me.inBank&&otherIn.length)advice='The bank record is final: '+otherIn.join(', ')+' is in the bank and this one is not. This intimation is most likely the same money submitted again with another date – reject it.';
+      else if(me.inBank&&otherOut.length)advice='The bank record is final: this payment is in the bank, '+otherOut.join(', ')+' is not. Remove '+otherOut.join(', ')+', then verify this one.';
+      else if(me.inBank&&otherIn.length)advice='Both are in the bank, so they are two real payments. Record this one with a payment date on or after the later entry\'s date (change the date above), or ask the Society how to place it.';
+      else advice='Neither payment could be confirmed in the bank. Check the statement (Cash & Bank → "In portal, not in bank") before deciding.';
+      btns+='<button type="button" class="'+(!me.inBank&&otherIn.length?'action-button':'secondary-action-button')+'" data-oh-reject>Reject this payment ('+esc(id)+')</button> ';
+      others.forEach(o=>{btns+='<button type="button" class="'+(me.inBank&&otherOut.indexOf(o)>=0?'action-button':'secondary-action-button')+'" data-oh-remove="'+esc(o)+'">Remove '+esc(o)+(r[o]&&r[o].inBank?' (it is in the bank – only if wrong)':' (accepted, not in the bank)')+'</button> ';});
+      btns+='<button type="button" class="secondary-action-button" data-oh-bank>Open Cash & Bank: in portal, not in bank</button>';
+      box.innerHTML='<h3>What to do</h3><ul class="pa-note">'+desc(id,me,'(this payment)')+others.map(o=>desc(o,r[o],'(already accepted, dated later)')).join('')+'</ul><p class="pa-note"><strong>'+esc(advice)+'</strong></p><div class="pa-actions">'+btns+'</div>';
+      box.querySelector('[data-oh-reject]').onclick=reject;
+      box.querySelectorAll('[data-oh-remove]').forEach(b=>b.onclick=()=>removeOther(b.getAttribute('data-oh-remove')));
+      box.querySelector('[data-oh-bank]').onclick=toBank;
+      box.scrollIntoView({block:'nearest',behavior:'smooth'});
+    };
+    google.script.run.withSuccessHandler(res=>{if(res&&!res.success){draw({results:{}});box.insertAdjacentHTML('afterbegin','<p class="pa-note">'+esc(res.message)+'</p>');}else draw(res);})
+      .withFailureHandler(e=>{draw({results:{}});}).epfAdminPaymentBankCheck(adminSessionToken,[id].concat(others));
+  };
   const head=(title,sub)=>'<div class="pa-head"><div><h2>'+esc(title)+'</h2>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><button type="button" class="pa-x" data-x aria-label="Close">✕ Close</button></div>';
   const sec=(n,title,html)=>'<section class="pa-sec"><h3><span class="pa-num">'+n+'</span>'+esc(title)+'</h3>'+html+'</section>';
   const kv=pairs=>'<div class="pa-kv">'+pairs.filter(p=>p[1]!=null&&p[1]!=='').map(p=>'<div><span>'+esc(p[0])+'</span><b>'+esc(p[1])+'</b></div>').join('')+'</div>';

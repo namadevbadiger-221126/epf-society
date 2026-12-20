@@ -5712,6 +5712,9 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     waiverAvailableAmount:Math.round(waiverAvailableAmount * 100) / 100, waiverBasis:waiverBasis,
     penalty:totalPenaltyPending, totalPenaltyPending:totalPenaltyPending, waiverEligible:totalPenaltyPending > 500,
     totalDue:Math.round((principal + currentInterestEstimate + futureInterest + recordedPenalty + futurePenalty) * 100) / 100,
+    // Owner's rule 20-12-2026: late penalty is never taken from a payment
+    // automatically, so the amount that closes the loan leaves it out.
+    payableWithoutPenalty:Math.round((principal + currentInterestEstimate + futureInterest) * 100) / 100,
     emi:emi,
     lastEmiPaidDate:lastEmi ? dueDate(lastEmi.date) : '', lastEmiPaidAmount:lastEmi ? Math.round(lastEmi.amount * 100) / 100 : 0,
     source:snapshotCanBeUsed ? (loanSnapshotCanBeUsed ? 'Loan account closing snapshot plus verified Loan Transactions' : 'Members closing snapshot plus verified Loan Transactions') : (historyFound ? 'Verified loan voucher history' : 'Saved loan register'),
@@ -6069,7 +6072,11 @@ function epfLoanPaymentAllocation_(memberId, details) {
   }
   let interestPaid = Math.min(amount, interestDue);
   let remainder = Math.max(0, amount - interestPaid);
-  let penaltyPaid = details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?0:Math.min(remainder, penaltyDue);
+  // Owner's rule (20-12-2026): late penalty is assessed and stays outstanding,
+  // but is NEVER taken from a payment automatically. It is collected only when
+  // an administrator enters it in an "Administrator split" (CUSTOM) allocation,
+  // or it is waived through the penalty-waiver requests.
+  let penaltyPaid = 0;
   remainder = Math.max(0, remainder - penaltyPaid);
   let principalPaid = details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?0:Math.min(remainder, currentPrincipal);
   if(details.reviewAllocationMode==='CUSTOM'){
@@ -6119,9 +6126,9 @@ function epfLoanPaymentAllocation_(memberId, details) {
     estimatedWaiverApplied:Math.round(estimatedWaiverApplications.reduce(function (sum, item) { return sum + item.amount; }, 0) * 100) / 100
   };
   const unappliedAmount = amount - allocation.interestPaid - allocation.penaltyPaid - allocation.principalPaid;
-  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Extra interest" on this loan component (Foreclosure, Part payment or Administrator allocation).' : '. Submit a foreclosure request for the exact current amount due.'));
-  if (details.paymentType === 'Foreclosure of Loan Account' && (allocation.outstandingPrincipal > 0 || allocation.outstandingInterest > 0 || allocation.outstandingPenalty > 0)) {
-    throw new Error('Foreclosure amount is short. Remaining due after allocation: ₹' + (allocation.outstandingPrincipal + allocation.outstandingInterest + allocation.outstandingPenalty).toLocaleString('en-IN') + '.');
+  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Extra interest" on this loan component (Foreclosure, Part payment or Administrator allocation).' + (penaltyDue > 0.01 ? ' If it is the late penalty (₹' + (Math.round(penaltyDue * 100) / 100).toLocaleString('en-IN') + ' pending) and the Society has decided to collect it, choose "Administrator split" and enter it as penalty; penalty is never taken automatically.' : '') : '. Submit a foreclosure request for the exact current amount due.'));
+  if (details.paymentType === 'Foreclosure of Loan Account' && (allocation.outstandingPrincipal > 0 || allocation.outstandingInterest > 0)) {
+    throw new Error('Foreclosure amount is short. Principal and interest remaining after allocation: ₹' + (allocation.outstandingPrincipal + allocation.outstandingInterest).toLocaleString('en-IN') + (allocation.outstandingPenalty > 0 ? ' (late penalty ₹' + allocation.outstandingPenalty.toLocaleString('en-IN') + ' is kept separately and is not needed to close the loan).' : '.'));
   }
   return allocation;
 }
@@ -6241,11 +6248,10 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
 
     if (epfNormalize_(details.paymentType) === 'foreclosureofloanaccount' &&
         Number(allocation.outstandingPrincipal || 0) <= 0.01 &&
-        Number(allocation.outstandingInterest || 0) <= 0.01 &&
-        Number(allocation.outstandingPenalty || 0) <= 0.01) {
+        Number(allocation.outstandingInterest || 0) <= 0.01) {
       const closedOn=epfParseLoanDate_(details.paymentDate)||new Date();
       const transactionId=String(allocation.transactionId||epfReadCell_(transaction,'Transaction ID')||'').trim();
-      epfSetRecordFields_(loanTable,loan,{'Loan Status':'CLOSED','Loan Closure Date':closedOn,'Loan Closure Transaction ID':transactionId,'Loan Closure Reason':'Foreclosure payment verified; principal, interest and penalty settled.','Loan Closed By':String(verifiedBy||'')});
+      epfSetRecordFields_(loanTable,loan,{'Loan Status':'CLOSED','Loan Closure Date':closedOn,'Loan Closure Transaction ID':transactionId,'Loan Closure Reason':Number(allocation.outstandingPenalty||0)>0.01?'Foreclosure payment verified; principal and interest settled. Late penalty ₹'+Number(allocation.outstandingPenalty).toLocaleString('en-IN')+' kept pending for the Society to decide (collect or waive).':'Foreclosure payment verified; principal, interest and penalty settled.','Loan Closed By':String(verifiedBy||'')});
       allocation.loanClosed=true;
       allocation.loanClosureDate=Utilities.formatDate(closedOn,Session.getScriptTimeZone()||'Asia/Kolkata','dd MMM yyyy');
     }

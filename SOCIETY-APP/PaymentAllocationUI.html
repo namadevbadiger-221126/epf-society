@@ -171,10 +171,11 @@ function openPaymentAllocationReview_(id,source) {
   }
   function drawDue(host,l){
     const d=l.due,g=d.legacy||{};
-    const total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0)+(Number(d.penalty)||0))*100)/100;
+    const total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0))*100)/100;
     const cell=(k,v)=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
     host.innerHTML='<p class="pa-note" style="margin-top:10px"><b>Loan dues in the portal on the payment date</b></p><div class="pa-dues">'+
-      cell('Principal',money(d.principal))+cell('Interest',money(d.interest))+cell('Penalty',money(d.penalty))+cell('Total due',money(total))+'</div>'+
+      cell('Principal',money(d.principal))+cell('Interest',money(d.interest))+cell('Principal + interest due',money(total))+cell('Late penalty (pending, not taken automatically)',money(d.penalty))+'</div>'+
+      (Number(d.penalty)>0?'<p class="pa-note">Late penalty is collected only if you choose "Administrator split" and enter it, or it is waived. It is not needed to close the loan.</p>':'')+
       '<p class="pa-note">Legacy interest remaining '+esc(money(g.remaining))+' · Last booked through '+esc(g.bookedThrough||'Not recorded')+
       ' · Interest worked out '+esc(g.calculationFrom||'?')+' to '+esc(g.calculationThrough||'?')+'</p><div data-extra></div>';
     drawExtra(host,l);
@@ -199,14 +200,14 @@ function openPaymentAllocationReview_(id,source) {
   function drawExtra(host,l){
     const x=host.querySelector('[data-extra]');if(!x)return;
     if(EXTRA_KINDS.indexOf(l.kind)<0){x.replaceChildren();return;}
-    const d=l.due||{},total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0)+(Number(d.penalty)||0))*100)/100;
+    const d=l.due||{},total=Math.round(((Number(d.principal)||0)+(Number(d.interest)||0))*100)/100;
     const excess=Math.round(((Number(l.amount)||0)-total)*100)/100;
     x.className='pa-extra';
     if(!l.extraInterestFrom)l.extraInterestFrom='2026-04-01';
     x.innerHTML='<div class="pa-grid">'+field('Extra interest – for a period not charged earlier (₹)','<input data-extra-in type="number" min="0" step=".01" value="'+esc(l.extraInterest||0)+'">')+
       field('Interest period from','<input data-extra-from type="date" value="'+esc(l.extraInterestFrom||'')+'">')+
       field('Interest period to','<input data-extra-to type="date" value="'+esc(l.extraInterestTo||'')+'">')+'</div>'+
-      (l.kind==='FORECLOSURE'&&excess>0.005?'<p class="pa-note">This amount is '+esc(money(excess))+' more than the total due. If that is interest the member worked out, '+
+      (l.kind==='FORECLOSURE'&&excess>0.005?'<p class="pa-note">This amount is '+esc(money(excess))+' more than the principal and interest due. If that is interest the member worked out, '+
         '<button type="button" class="secondary-action-button" data-use-excess>Take '+esc(money(excess))+' as extra interest</button></p>':'')+
       '<p class="pa-note">Posted as interest on the loan (interest income), never as principal. The period (e.g. 01-04-2026 to 31-07-2026) is written on the receipt, loan transaction and Journal.</p>';
     const inp=x.querySelector('[data-extra-in]');inp.oninput=()=>{l.extraInterest=Number(inp.value)||0;invalidate();};

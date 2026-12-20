@@ -193,7 +193,8 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
     return {
       ref: ref, label: String(epfReadCell_(loan, 'Loan Type') || 'Loan'), festival: epfIsFestivalLoan_(loan),
       emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
-      payoff: due ? due.totalDue : epfLoanOutstandingAmount_(loan),
+      payoff: due ? (due.payableWithoutPenalty != null ? due.payableWithoutPenalty : due.totalDue) : epfLoanOutstandingAmount_(loan),
+      penaltyPending: due ? Number(due.penalty) || 0 : 0,
       principal: due ? due.principal : 0,
       ecs: !!linkedApp && epfNormalize_(epfReadCell_(linkedApp, 'Member Repayment Mode')) === 'ecsautodebit',
       months: months.map(function (item) {
@@ -216,7 +217,7 @@ function epfPlanLoanPayment_(loan, amount) {
   const amt = Math.round(Number(amount) * 100) / 100;
   if (!(amt > 0)) throw new Error('Enter the amount paid towards the loan.');
   if (loan.festival) return { paymentType: 'Advance EMI', emiMonths: [], text: 'Festival Advance repayment of ₹' + amt.toLocaleString('en-IN') + '.' };
-  if (loan.payoff > 0 && amt >= loan.payoff - 1) return { paymentType: 'Foreclosure of Loan Account', emiMonths: [], text: 'Full closure of this loan (payable now: ₹' + Math.round(loan.payoff).toLocaleString('en-IN') + ').' };
+  if (loan.payoff > 0 && amt >= loan.payoff - 1) return { paymentType: 'Foreclosure of Loan Account', emiMonths: [], text: 'Full closure of this loan (principal and interest payable now: ₹' + Math.round(loan.payoff).toLocaleString('en-IN') + ')' + (loan.penaltyPending > 0.5 ? '. Late penalty of ₹' + Math.round(loan.penaltyPending).toLocaleString('en-IN') + ' is not included; the Society decides it separately.' : '.') };
   if (loan.ecs) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Your EMIs are collected by ECS, so this is recorded as an extra payment towards the loan balance.' };
   // EMIs are counted by the EMI amount, oldest first. Late penalty for those
   // months stays due and is shown to the member; the office applies any
@@ -238,10 +239,10 @@ function epfPlanLoanPayment_(loan, amount) {
   if (!covered.length) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Recorded as a part payment towards the loan' + (due.length ? ' (it is less than one full EMI of ₹' + due[0].amount.toLocaleString('en-IN') + ').' : '.') };
   const names = covered.map(function (m) { return m.month; }).join(', ');
   const penalty = Math.round(covered.reduce(function (s, m) { return s + (m.penalty || 0); }, 0) * 100) / 100;
-  const penaltyPaid = Math.min(left, penalty);
-  left = Math.round((left - penaltyPaid) * 100) / 100;
+  // Owner's rule (20-12-2026): the late penalty is never taken from the
+  // payment. It stays pending until the Society decides (collect or waive).
   let text = 'EMI for ' + names + '.';
-  if (penalty > 0.5) text += penaltyPaid >= penalty - 0.5 ? ' Includes the late penalty of ₹' + penalty.toLocaleString('en-IN') + '.' : ' Late penalty of ₹' + Math.round(penalty - penaltyPaid).toLocaleString('en-IN') + ' for these months is still due.';
+  if (penalty > 0.5) text += ' Late penalty of ₹' + penalty.toLocaleString('en-IN') + ' for these months is not taken from this payment; it stays pending until the Society decides (collect or waive).';
   if (left > 0.5) text += ' ₹' + left.toLocaleString('en-IN') + ' more will be noted for the Society office to apply to the loan.';
   return { paymentType: paymentType, emiMonths: covered.map(function (m) { return m.monthKey; }), leftover: left, text: text };
 }

@@ -473,6 +473,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   only the difference (`alreadyTotal`, `alreadyIds`) and marks the bank line
   with the linked IDs plus the new ones. The accepted payment itself is not
   changed or posted again. Not yet tested in Apps Script.
+- 20-12-2026: **late penalty is never taken from a payment automatically**
+  (owner: the penalty is not yet decided by the Society meeting; the waiver
+  option exists for that). `epfLoanPaymentAllocation_` assesses the penalty
+  (it stays in Outstanding Penalty) but pays interest then principal only;
+  penalty is collected only when an administrator enters it in an
+  "Administrator split" (CUSTOM) allocation, or it is waived. Foreclosure
+  needs principal + interest only and closes the loan with the penalty kept
+  pending (noted in the Loan Closure Reason). The smart payment plan and Cash
+  & Bank suggestions no longer deduct penalty (`payoff` =
+  `payableWithoutPenalty` from `epfLoanDueSnapshot_`), and member/admin texts
+  say the penalty stays pending until the Society decides. Payments already
+  posted are unchanged.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

@@ -373,7 +373,7 @@ function renderSmartPaymentDetails_() {
   const loanSummary = function (l) {
     const due = l.months.filter(function (m) { return m.isDue; });
     if (l.festival) return 'Festival Advance · to close ' + hubMoney_(l.payoff);
-    if (due.length) return due.length + ' EMI due (' + due.map(function (m) { return m.month; }).join(', ') + ') · ' + hubMoney_(due.reduce(function (s, m) { return s + m.amount + m.penalty; }, 0)) + ' with penalty';
+    if (due.length) return due.length + ' EMI due (' + due.map(function (m) { return m.month; }).join(', ') + ') · ' + hubMoney_(due.reduce(function (s, m) { return s + m.amount; }, 0)) + (due.some(function (m) { return m.penalty > 0; }) ? ' (late penalty ' + hubMoney_(due.reduce(function (s, m) { return s + m.penalty; }, 0)) + ' pending, Society to decide)' : '');
     const next = l.months[0];
     return next ? 'Next EMI ' + next.month + ' · ' + hubMoney_(next.amount) : 'Nothing due now · to close ' + hubMoney_(l.payoff);
   };

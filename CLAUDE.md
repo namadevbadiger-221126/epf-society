@@ -34,6 +34,7 @@ finished, update the relevant section in the same commit.
 | Path | What it is |
 |---|---|
 | `index.html`, `manifest.webmanifest`, `sw.js`, `icons/` | Phone launcher, served by GitHub Pages. Opens the live portal. |
+| `society/` | **Society app icon** for phones and PCs (GitHub Pages `…/epf-society/society/`): install page, manifest (standalone), icons in Society colours. See `society/HOW-TO-INSTALL.md`. |
 | `SOCIETY-APP/` | Google Apps Script portal code (V8, timezone Asia/Kolkata). |
 | `SOCIETY-APP/Config.js` | App settings, sheet names, Tally bridge spreadsheet ID. |
 | `SOCIETY-APP/launcher/` | Source copy of the launcher, with `HOW-TO-PUBLISH.md`. |
@@ -886,6 +887,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   highlight and a pulsing halo, no bulbs), and the big wheel shows in the
   **middle of the screen whenever anything loads** (`#sxVeil`, after 0.2 s,
   at least 0.5 s, never blocks clicks, gone after 25 s at most).
+- 20-12-2026 (owner: "Create App icon for mobile and pc"): **Society app
+  icon** in `society/` (GitHub Pages): the emblem on the Society gradient
+  with a gold rim (`icon-192/512/1024`, maskable 192/512, apple-touch 180,
+  `favicon.ico` + 16/32/48, Windows `epf-society-pc.ico` 16–256). The
+  Society app's first page has **Get the app · phone / PC** (under App
+  Preview; `getApp()` in SocietyExtras) opening `society/?app=<own /exec>`
+  (`ScriptApp.getService().getUrl()` → `appInstallJson` in `doGet`,
+  `window.EPF_APP_INSTALL` in Index). The page keeps the address in
+  localStorage (only `script.google.com/…/exec` accepted), offers Install
+  (Chrome/Edge, Android and PC, `display: standalone`) and steps for
+  iPhone; opened from the icon (`?launch=1` or app window) it goes straight
+  to the app. No Society address is in the repo. Tab icon of the Society app
+  = `APP_TAB_ICON_URL` (Config). Help topic added. The personal portal's
+  launcher (repo root) is unchanged. First page still fits one screen.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -8,6 +8,9 @@ const APP_CONFIG = {
   TALLY_BRIDGE_SPREADSHEET_ID: '1-j6D4v9sTdrFMZ5mxPVjft8wtPfd0593sZcrMYAJMeQ',
   /* Version 60 branding: preserve the supplied crystal handshake logo and guide links. */
   APP_ICON_URL: 'https://lh3.googleusercontent.com/d/17owHEZamS6DBqOMW--QUGG8ZCniWJxWI=w192',
+  /* Society app icon (browser tab, phone and PC icon), served by GitHub Pages from society/icons. */
+  APP_TAB_ICON_URL: 'https://namadevbadiger-221126.github.io/epf-society/society/icons/favicon-48.png',
+  APP_INSTALL_PAGE_URL: 'https://namadevbadiger-221126.github.io/epf-society/society/',
   SOCIETY_LOGO_URL: 'https://lh3.googleusercontent.com/d/17owHEZamS6DBqOMW--QUGG8ZCniWJxWI=w192',
   SOCIETY_PORTAL_TITLE_IMAGE_URL: '',
   GUIDE_PDF_URL: 'https://drive.google.com/file/d/1Uvs9tOsuSnTGyNnmQ4f9xai27nys05MU/view?usp=sharing',

@@ -21,12 +21,19 @@ function doGet(e) {
     Object.keys(e.parameter).forEach(function (key) { urlParameters[key] = String(e.parameter[key]); });
   }
   indexTemplate.urlParametersJson = JSON.stringify(urlParameters).replace(/</g, '\\u003c');
+  // Own web-app address for the "Get the app" button (app icon install page).
+  var ownUrl = '';
+  try { ownUrl = String(ScriptApp.getService().getUrl() || ''); } catch (ignore) {}
+  indexTemplate.appInstallJson = JSON.stringify({ page: APP_CONFIG.APP_INSTALL_PAGE_URL || '', app: /\/exec$/.test(ownUrl) ? ownUrl : '' }).replace(/</g, '\\u003c');
   const output = indexTemplate
     .evaluate()
     .setTitle(APP_CONFIG.APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  if (APP_CONFIG.APP_ICON_URL) {
-    try { output.setFaviconUrl(APP_CONFIG.APP_ICON_URL); } catch (ignore) {}
+  var tabIcon = APP_CONFIG.APP_TAB_ICON_URL || APP_CONFIG.APP_ICON_URL;
+  if (tabIcon) {
+    try { output.setFaviconUrl(tabIcon); } catch (ignore) {
+      try { if (APP_CONFIG.APP_ICON_URL) output.setFaviconUrl(APP_CONFIG.APP_ICON_URL); } catch (ignore2) {}
+    }
   }
   return output;
 }

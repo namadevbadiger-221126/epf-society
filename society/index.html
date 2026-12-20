@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Society app icon for phones and PCs (the accounts@ Society app).
+       The Society app opens this page with ?app=<its own /exec address>
+       ("Get the app" button). The address is kept on the device, and the
+       page also carries it in its own address, so the home-screen / desktop
+       icon knows where to go. Opened from the installed icon (?launch=1 or
+       an app window), it goes straight to the Society app. No Society
+       address is written in this file. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EPF Society</title>
+  <meta name="description" content="Society app of The EPF Employees' Co-operative Credit Society Limited (R), Navanagar, Hubballi.">
+  <meta name="theme-color" content="#383b45">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EPF Society">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    var KEY = 'epfSocietyAppUrl';
+    // Only a Google Apps Script web-app address is accepted, so this page
+    // can never be used to send someone elsewhere.
+    function okUrl(u) {
+      return /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(String(u || ''));
+    }
+    var params = new URLSearchParams(location.search);
+    var APP_URL = '';
+    (function () {
+      var given = params.get('app');
+      if (okUrl(given)) {
+        APP_URL = given;
+        try { localStorage.setItem(KEY, given); } catch (e) {}
+      } else {
+        try { var kept = localStorage.getItem(KEY); if (okUrl(kept)) APP_URL = kept; } catch (e) {}
+      }
+      var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+      if (APP_URL && (params.get('launch') === '1' || standalone) && navigator.onLine !== false) {
+        location.replace(APP_URL);
+      }
+    })();
+  </script>
+  <style>
+    html,body{margin:0;min-height:100%;}
+    body{
+      font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+      color:#fff8ea;display:flex;align-items:center;justify-content:center;
+      min-height:100vh;min-height:100dvh;box-sizing:border-box;
+      padding:max(22px,env(safe-area-inset-top)) 18px max(22px,env(safe-area-inset-bottom));
+      background:linear-gradient(125deg,#383b45 0%,#744d59 48%,#b96632 100%) fixed;
+    }
+    main{width:100%;max-width:420px;text-align:center;}
+    .badge{width:124px;height:124px;border-radius:24%;filter:drop-shadow(0 0 24px rgba(241,207,119,.55));}
+    h1{margin:14px 0 4px;font-size:17px;font-weight:800;letter-spacing:.05em;line-height:1.45;color:#f6d98e;}
+    .place{margin:0 0 20px;font-size:14px;color:#f1dcc6;}
+    .btn{
+      display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:15px 20px;border:0;border-radius:999px;cursor:pointer;
+      background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);color:#2b2023;
+      font-family:inherit;font-weight:800;font-size:17px;line-height:1.2;text-decoration:none;
+      box-shadow:0 5px 0 #7a3f20,0 10px 18px rgba(0,0,0,.35);
+    }
+    .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #7a3f20,0 3px 6px rgba(0,0,0,.35);}
+    .btn:focus-visible{outline:3px solid #fff3c8;outline-offset:4px;}
+    .btn[hidden]{display:none;}
+    .note{margin:0 0 14px;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.25);color:#ffe7b0;font-size:15px;line-height:1.5;}
+    .note[hidden]{display:none;}
+    .steps{
+      margin:18px 0 0;padding:14px 16px;border-radius:18px;text-align:left;
+      background:rgba(255,248,234,.96);color:#303741;border:2px solid #d7b96e;
+      font-size:15px;line-height:1.55;
+    }
+    .steps h2{margin:0 0 6px;font-size:17px;color:#744d59;}
+    .steps p{margin:7px 0;}
+    .steps b{color:#3d3b43;}
+    .kn{display:block;font-size:13px;color:#6a5a52;}
+  </style>
+</head>
+<body>
+  <main>
+    <img class="badge" src="icons/icon-512.png" alt="Society app icon" width="124" height="124">
+    <h1>THE EPF EMPLOYEES'<br>CO&#8209;OPERATIVE CREDIT<br>SOCIETY LIMITED (R)</h1>
+    <p class="place">Navanagar, Hubballi – 580025</p>
+    <p class="note" id="offline" hidden>You are offline. Connect to the internet, then open the app.</p>
+    <p class="note" id="nolink" hidden>Open the Society app once and press <b>Get the app</b> on its first page. This page then knows the app's address and the icon can be added.</p>
+    <button class="btn" id="install" type="button" hidden>Install the app on this device</button>
+    <a class="btn" id="openApp" href="#" hidden>Open the Society app</a>
+    <section class="steps" aria-labelledby="stepsTitle">
+      <h2 id="stepsTitle">Put the app icon on your phone or PC</h2>
+      <p><b>Android (Chrome):</b> tap <b>⋮</b> (top right) → <b>Install app</b> or <b>Add to Home screen</b> → <b>Install</b>.
+        <span class="kn">ಮೇಲಿನ ⋮ ಒತ್ತಿ → Install app / Add to Home screen</span></p>
+      <p><b>iPhone / iPad (Safari):</b> tap <b>Share</b> (square with arrow) → <b>Add to Home Screen</b> → <b>Add</b>.</p>
+      <p><b>PC (Chrome or Edge):</b> click the <b>install icon</b> at the right end of the address bar (a screen with an arrow), or menu <b>⋮</b> → <b>Cast, save and share</b> → <b>Install page as app</b> (Edge: <b>⋯</b> → <b>Apps</b> → <b>Install this site as an app</b>). The app gets its own window, a desktop icon and a place in the Start menu / taskbar.</p>
+      <p>The Society emblem is then the app icon, named <b>EPF Society</b>. It always opens the Society app.</p>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var open = document.getElementById('openApp');
+      if (APP_URL) {
+        open.href = APP_URL; open.hidden = false;
+        // iPhone uses the address on screen when "Add to Home Screen" is
+        // tapped: keep the app address in it, marked to launch.
+        // (Only on iPhone / iPad: elsewhere the manifest's start_url does this,
+        // and a reload of this page should not jump into the app.)
+        var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (ios) { try { history.replaceState(null, '', location.pathname + '?launch=1&app=' + encodeURIComponent(APP_URL)); } catch (e) {} }
+      } else {
+        document.getElementById('nolink').hidden = false;
+      }
+      if (navigator.onLine === false) {
+        document.getElementById('offline').hidden = false;
+        window.addEventListener('online', function () { location.reload(); });
+      }
+      // Chrome / Edge (Android and PC): offer a one-tap Install button.
+      var deferred = null, btn = document.getElementById('install');
+      window.addEventListener('beforeinstallprompt', function (ev) {
+        ev.preventDefault(); deferred = ev; if (APP_URL) btn.hidden = false;
+      });
+      btn.addEventListener('click', function () {
+        if (!deferred) return;
+        deferred.prompt();
+        deferred.userChoice.then(function () { deferred = null; btn.hidden = true; });
+      });
+      window.addEventListener('appinstalled', function () { btn.hidden = true; });
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    })();
+  </script>
+</body>
+</html>

@@ -574,6 +574,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     found, session expired). Every red error (`.is-error`, `.pa-err`) gets a
     **"? What to do"** button under it that shows the matching answer right
     there, also inside pop-up dialogs (`epfHelpWatchErrors_`).
+  - A copied error message can be pasted into the Help box: error topics are
+    matched first (the box says "Type your doubt, or paste the error message").
+- 20-12-2026 (owner: show the member's current balance and recent receipts
+  against a bank line): every open PNB line whose member is known (suggested,
+  payer in the narration, matched or linked entry) shows a member box: name,
+  "Now: Shares … · Loan … principal (+ interest / penalty)" and the last 5
+  receipts (date, amount, head, PI/RCP number, reference, in bank / not in
+  bank yet / cash). Server: `x.member` on statement rows and
+  `epfCbRecentReceipts_` in `CashBankBook.js`; the Record… member form also
+  lists the recent receipts (`recent` from `epfAdminCashBankMemberOptions`).
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

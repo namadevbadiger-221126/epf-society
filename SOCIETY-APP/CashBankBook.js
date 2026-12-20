@@ -284,6 +284,19 @@ function epfCbBalanceBook_(dir) {
   };
 }
 
+// The member's latest money received (cash or PNB), newest first, and whether
+// each is seen in the bank statement.
+function epfCbRecentReceipts_(entries, memberId, inBankFn, count) {
+  const key = String(memberId || '').toUpperCase();
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  return (entries || []).filter(function (e) {
+    return String(e.memberId || '').toUpperCase() === key && (epfCbRound_(e.move.PNB) + epfCbRound_(e.move.CASH)) > 0.005;
+  }).sort(function (a, b) { return b.date - a.date; }).slice(0, count || 5).map(function (e) {
+    return { date: e.date ? Utilities.formatDate(e.date, tz, 'dd-MM-yyyy') : '', what: epfCbCategory_(e), amount: epfCbRound_(epfCbRound_(e.move.PNB) + epfCbRound_(e.move.CASH)),
+      id: e.sourceId || e.id, reference: e.reference || '', cash: e.move.CASH > 0.005, inBank: inBankFn ? !!inBankFn(e) : null };
+  });
+}
+
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
     return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB';
@@ -365,7 +378,6 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   const pendingPi = epfCbPendingIntimations_();
   let dir = null;
   try { dir = epfCbDirectory_(); } catch (ignore) {}
-  const balanceOf = epfCbBalanceBook_(dir);
   const proposed = epfCbMatch_(pendingRows, entries, pendingPi, used, dir);
   const inBank = function (id) { return !!(used[id] || proposed[id]); };
   // A statement line may be linked by journal ID, payment ID (PI-…, also its
@@ -373,6 +385,15 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   const inBankEntry = function (e) {
     const base = String(e.sourceId || '').replace(/-S\d+$/, '');
     return inBank(e.id) || !!(e.sourceId && (used[e.sourceId] || used[base]));
+  };
+  const balanceOf = epfCbBalanceBook_(dir);
+  // The member a bank line belongs to (suggested, payer from the narration,
+  // matched or linked entry), with current balances and recent receipts.
+  const memberBlock = function (memberId) {
+    if (!memberId) return null;
+    return epfSafeCall_(function () {
+      return { id: memberId, name: nameOf(memberId), balances: balanceOf(memberId), recent: epfCbRecentReceipts_(entries, memberId, inBankEntry, 5) };
+    }, null);
   };
   const lastStatementDate = statement.reduce(function (m, x) { return x.date && (!m || x.date > m) ? x.date : m; }, null);
 
@@ -434,6 +455,11 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         }) : [],
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
+  stmt.forEach(function (x) {
+    if (x.status !== 'PENDING') return;
+    const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
+    x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
+  });
   // Bank reconciliation statement, as on the date of the last statement
   // balance: bank balance, adjusted for items on one side only, must equal
   // the book balance on that same date.
@@ -492,7 +518,8 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   const date = epfCbDate_(dateValue) || new Date();
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
   return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival }; }),
-    fees: options.fees, shares: options.shares };
+    fees: options.fees, shares: options.shares,
+    recent: epfSafeCall_(function () { return epfCbRecentReceipts_(epfCbJournalEntries_(), id, null, 5); }, []) };
 }
 
 /* ------------------------------------------------------------------ */

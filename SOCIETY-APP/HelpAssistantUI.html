@@ -333,7 +333,7 @@ function epfHelpWatchErrors_() {
     box.id = 'epfHelp'; box.className = 'epf-help'; box.hidden = true;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ask for help');
     box.innerHTML = '<div class="eh-head"><h2>Ask for help · ಸಹಾಯ</h2><button type="button" class="eh-x">✕ Close</button></div>' +
-      '<div class="eh-ask"><label for="epfHelpQ">Type your doubt</label><input id="epfHelpQ" type="search" autocomplete="off" placeholder="e.g. how to pay EMI, payment shown twice, penalty"><small>You get the screen to open and the steps to follow.</small></div><div class="eh-out" aria-live="polite"></div>';
+      '<div class="eh-ask"><label for="epfHelpQ">Type your doubt, or paste the error message</label><input id="epfHelpQ" type="search" autocomplete="off" placeholder="e.g. how to pay EMI · or paste a red error here"><small>You get the screen to open and the steps to follow. To copy an error: select the red text, press Ctrl+C, then click here and press Ctrl+V.</small></div><div class="eh-out" aria-live="polite"></div>';
     document.body.appendChild(box); document.body.appendChild(btn);
     epfHelpBox_ = box;
     btn.onclick = function () { epfHelpToggle_(); };

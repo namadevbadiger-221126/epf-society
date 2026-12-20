@@ -345,7 +345,7 @@ function cbRenderBank_() {
     const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
       : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
     return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
-      '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
+      '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + (s.status === 'PENDING' ? cbMemberHtml_(s.member) : '') + '</td></tr>' +
       '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
   };
   // Open lines by what needs doing; reconciled lines folded away below.
@@ -450,6 +450,22 @@ function cbBalanceText_(b) {
   return 'Now: ' + bits.join(' · ');
 }
 
+// The member of a bank line: current balances and recent receipts (owner's
+// request), so the administrator sees where the money should go.
+function cbRecentHtml_(list) {
+  if (!list || !list.length) return '<small class="cb-bal">No receipts from this member in the portal yet.</small>';
+  return '<small class="cb-bal"><strong>Recent receipts:</strong></small><ul class="cb-recent">' + list.map(function (r) {
+    return '<li>' + escapeHtml(r.date) + ' · <strong>' + cbMoney_(r.amount) + '</strong> · ' + escapeHtml(r.what) + ' · ' + escapeHtml(r.id) + (r.reference ? ' · ref ' + escapeHtml(r.reference) : '') +
+      (r.cash ? ' · cash' : r.inBank === true ? ' · <span class="cb-tag ok">in bank</span>' : r.inBank === false ? ' · <span class="cb-tag warn">not in bank yet</span>' : '') + '</li>';
+  }).join('') + '</ul>';
+}
+
+function cbMemberHtml_(m) {
+  if (!m) return '';
+  return '<div class="cb-member"><strong>' + escapeHtml((m.name ? m.name + ' · ' : '') + m.id) + '</strong>' +
+    (m.balances ? '<br><small class="cb-bal">' + escapeHtml(cbBalanceText_(m.balances)) + '</small>' : '') + '<br>' + cbRecentHtml_(m.recent) + '</div>';
+}
+
 function cbSuggestionHtml_(s, i) {
   const g = s.suggestion;
   if (!g) return '';
@@ -460,7 +476,7 @@ function cbSuggestionHtml_(s, i) {
   }
   return '<div style="margin-top:4px"><span class="cb-tag ' + level[0] + '">Suggested · ' + level[1] + '</span> <strong>' + escapeHtml(g.text) + '</strong>' +
     (g.memberName ? '<br>' + escapeHtml(g.memberName + ' · ' + g.memberId) : '') +
-    (g.balances ? '<br><small class="cb-bal">' + escapeHtml(cbBalanceText_(g.balances)) + '</small>' : '') +
+    (g.balances && !s.member ? '<br><small class="cb-bal">' + escapeHtml(cbBalanceText_(g.balances)) + '</small>' : '') +
     (g.reason ? '<br><small>Why: ' + escapeHtml(g.reason) + '</small>' : '') +
     (g.kind === 'OWN_ACCOUNT' ? '<br><label class="portal-field"><span>Other Society account</span><select data-own>' + CB_OWN_ACCOUNTS_.map(function (a) { return '<option' + (a === g.account ? ' selected' : '') + '>' + escapeHtml(a) + '</option>'; }).join('') + '</select></label>' : '') +
     '<br><button type="button" class="secondary-action-button" data-use="' + i + '">Record as suggested</button></div>';
@@ -882,7 +898,8 @@ function cbPostForm_(cell, s, startKind) {
         if (opt) memberInput.value = opt.value;
         google.script.run.withSuccessHandler(function (o) { memberOpts = o; part.querySelector('[data-p1]').innerHTML = purposeSelect('p1', false); part.querySelector('[data-p2]').innerHTML = purposeSelect('p2', true);
           const bal = part.querySelector('[data-bal]'); if (bal) bal.textContent = 'Now: Shares ' + ((o.shares && o.shares.current) || 0) + ' (' + cbMoney_(((o.shares && o.shares.current) || 0) * 100) + ')' +
-            ((o.loans || []).map(function (l) { return ' · Loan ' + l.ref + ' ' + cbMoney_(l.principal || 0) + ' principal, payable now ' + cbMoney_(l.payoff || 0); }).join('') || ' · No loan in the portal'); })
+            ((o.loans || []).map(function (l) { return ' · Loan ' + l.ref + ' ' + cbMoney_(l.principal || 0) + ' principal, payable now ' + cbMoney_(l.payoff || 0); }).join('') || ' · No loan in the portal');
+          if (bal) { const rec = bal.nextElementSibling && bal.nextElementSibling.hasAttribute('data-recent') ? bal.nextElementSibling : document.createElement('div'); rec.setAttribute('data-recent', ''); rec.innerHTML = cbRecentHtml_(o.recent); if (!rec.parentNode) bal.insertAdjacentElement('afterend', rec); } })
           .withFailureHandler(function (e) { preview.textContent = (e && e.message) || 'Member not found.'; })
           .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);
       };

@@ -656,6 +656,35 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   line whose copy from another upload is already recorded/linked, with the
   way out (set the copy aside); called in `epfCbFindStatementRow_` and in the
   bulk and batch loops, so every recording route checks the same way.
+- 20-12-2026 (owner: recording and verifying a shares receipt still slow; and
+  "Remove this duplicate" refused with "A later or same-day verified movement
+  exists on this loan account"):
+  - **Speed.** A test with an in-memory sheet stub showed one Cash & Bank member
+    receipt doing 40–86 full sheet reads. Now each sheet is read once per
+    server call until something is written (`EPF_READ_CACHE_` in
+    `epfReadTable_`, records copied on return; meeting sheets not cached). To
+    be safe whatever code writes, `epfGetSpreadsheet_` returns the Master
+    Database wrapped by `epfWatchWrites_` (Proxy): any set…/clear…/delete…/
+    insert…/append… call on it, its sheets or ranges empties the cache first;
+    the helper writers and `epfJournalPost_` empty it too. Cash & Bank
+    Journal entries are also worked out once per call
+    (`EPF_CB_JOURNAL_CACHE_`). Same stub run with and without the cache gave
+    identical sheets; reads fell 86→55, 79→41. Each Cash & Bank action now
+    returns `timing` (sheet reads, Journal postings, emails, slowest steps;
+    `epfProfileStart_`/`epfProfileSummary_`), shown after "Done in N s".
+  - **Duplicate in the middle of a loan.** `epfVoidVerifiedPaymentRecord`
+    refuses to void a loan payment with a later/same-day verified movement.
+    Cash & Bank BOOK_REMOVE now checks on the server that the same member's
+    same amount is in the bank under another payment (`epfCbBankTwin_`: linked
+    to a statement line, within 62 days, split parts added up) and then sets
+    `EPF_VOID_DUPLICATE_SHIFT_`: the copy is voided, the Loans row gets back
+    the principal/interest it took off (As Of date unchanged, closed loan
+    reopened if needed), and every later Loan Transactions row's New
+    Outstanding Principal/Interest is raised by the same amounts with a note.
+    The message gives the interest not charged meanwhile (principal × rate ×
+    days / 365) to take as Extra interest if the Society wants. Ordinary voids
+    keep the old rule. Help topic for the error added. Tested with made-up
+    data in the stub; not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

@@ -113,7 +113,11 @@ function cbAction_(input, done, button) {
     if (done) done(r); else cbLoad_(r.message);
     // Show how long the server took, so slow steps can be reported.
     const secs = Math.round((Date.now() - started) / 100) / 10;
-    if (local && local.isConnected && !local.textContent && !(input && input.preview)) { local.className = 'inline-message'; local.textContent = 'Done in ' + secs + ' s.'; }
+    const took = 'Done in ' + secs + ' s' + (r.timing ? ' (' + r.timing + ')' : '') + '.';
+    if (!(input && input.preview)) {
+      if (local && local.isConnected && !local.textContent) { local.className = 'inline-message'; local.textContent = took; }
+      if (note.textContent.indexOf('Done in ') < 0) note.textContent = (note.textContent ? note.textContent + ' ' : '') + took;
+    }
   }).withFailureHandler(function (e) {
     restore();
     show((e && e.message) || 'Not saved.', true);

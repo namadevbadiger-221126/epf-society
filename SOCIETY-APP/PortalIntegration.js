@@ -38,8 +38,38 @@ const EPF_SECOND_SPELL_WAIT_DAYS_ = 30;
 // the live spreadsheet, so writes made during the call are seen as usual.
 let EPF_SPREADSHEET_CACHE_ = null;
 function epfGetSpreadsheet_() {
-  if (!EPF_SPREADSHEET_CACHE_) EPF_SPREADSHEET_CACHE_ = SpreadsheetApp.openById('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q');
+  if (!EPF_SPREADSHEET_CACHE_) EPF_SPREADSHEET_CACHE_ = epfWatchWrites_(SpreadsheetApp.openById('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q'));
   return EPF_SPREADSHEET_CACHE_;
+}
+
+// Speed (20-12-2026): within one server call a sheet is read in full only
+// once until something is written. To make that safe whichever code writes,
+// the Master Database object is wrapped: any change made through it or
+// through a sheet or range taken from it (set…, clear…, delete…, insert…,
+// append…) first empties the read cache. Values are never kept between calls.
+const EPF_WATCH_TARGET_ = typeof WeakMap === 'function' ? new WeakMap() : null;
+const EPF_WRITE_METHOD_ = /^(set|clear|delete|insert|append|copy|move|sort|remove|merge|auto|hide|show|activate|protect|trim|create|randomi[sz]e|shift|check|uncheck|break|add|duplicate|group|ungroup|collapse|expand|flush)/;
+function epfWatchWrites_(target) {
+  if (!target || typeof target !== 'object' || typeof Proxy !== 'function' || !EPF_WATCH_TARGET_) return target;
+  const wrap = function (value) {
+    if (Array.isArray(value)) return value.length && value[0] && typeof value[0] === 'object' && typeof value[0].getRange === 'function' ? value.map(epfWatchWrites_) : value;
+    if (value && typeof value === 'object' && (typeof value.getRange === 'function' || typeof value.setValue === 'function' || typeof value.getSheetByName === 'function')) return epfWatchWrites_(value);
+    return value;
+  };
+  const unwrap = function (value) { return value && typeof value === 'object' && EPF_WATCH_TARGET_.has(value) ? EPF_WATCH_TARGET_.get(value) : value; };
+  const proxy = new Proxy(target, {
+    get: function (t, prop) {
+      const v = t[prop];
+      if (typeof v !== 'function') return v;
+      return function () {
+        if (EPF_WRITE_METHOD_.test(String(prop))) epfCacheDirty_();
+        const args = Array.prototype.map.call(arguments, unwrap);
+        return wrap(v.apply(t, args));
+      };
+    }
+  });
+  EPF_WATCH_TARGET_.set(proxy, target);
+  return proxy;
 }
 /* V60 parity: epfAnnouncementRecords_ */
 function epfAnnouncementRecords_(includeInactive) {
@@ -289,7 +319,46 @@ function epfFindSheet_(name) {
   return ss.getSheets().find(function (sheet) { return epfNormalize_(sheet.getName()) === wanted; }) || null;
 }
 
+// Timing of one server call (20-12-2026, owner: recording is slow): how many
+// sheet reads, Journal postings and emails it made and how long they took,
+// shown under the button as "Done in N s · …" so the slow step can be found.
+let EPF_PROFILE_ = null;
+// Journal entries worked out once per server call (Cash & Bank checks read
+// them several times); cleared by every write helper below.
+let EPF_CB_JOURNAL_CACHE_ = null;
+let EPF_READ_CACHE_ = Object.create(null);
+function epfProfileStart_() { EPF_PROFILE_ = { t0: Date.now(), items: {} }; }
+function epfProfileAdd_(kind, name, ms) {
+  if (!EPF_PROFILE_) return;
+  const k = kind + ':' + name, it = EPF_PROFILE_.items[k] = EPF_PROFILE_.items[k] || { kind: kind, name: name, n: 0, ms: 0 };
+  it.n++; it.ms += ms;
+}
+function epfProfileSummary_() {
+  if (!EPF_PROFILE_) return null;
+  const items = Object.keys(EPF_PROFILE_.items).map(function (k) { return EPF_PROFILE_.items[k]; }).sort(function (a, b) { return b.ms - a.ms; });
+  const sec = function (ms) { return (Math.round(ms / 100) / 10) + ' s'; };
+  const reads = items.filter(function (x) { return x.kind === 'read'; });
+  const readMs = reads.reduce(function (t, x) { return t + x.ms; }, 0), readN = reads.reduce(function (t, x) { return t + x.n; }, 0);
+  return { totalMs: Date.now() - EPF_PROFILE_.t0, readMs: readMs, readN: readN,
+    text: 'Server ' + sec(Date.now() - EPF_PROFILE_.t0) + ' · sheet reads ' + readN + ' (' + sec(readMs) + ')' +
+      (items.length ? ' · slowest: ' + items.slice(0, 5).map(function (x) { return (x.kind === 'read' ? x.name : x.kind + (x.name ? ' ' + x.name : '')) + ' ' + x.n + '× ' + sec(x.ms); }).join(', ') : '') };
+}
+function epfCacheDirty_() { EPF_CB_JOURNAL_CACHE_ = null; EPF_READ_CACHE_ = Object.create(null); }
+
 function epfReadTable_(name, required) {
+  const key = String(name);
+  const meeting = typeof EPF_MEETING_SHEETS_ !== 'undefined' && Object.values(EPF_MEETING_SHEETS_).indexOf(name) >= 0;
+  const copy = function (t) { return { sheet: t.sheet, headers: t.headers.slice(), records: t.records.map(function (r) { return Object.assign({}, r); }) }; };
+  if (!meeting && EPF_READ_CACHE_[key]) { epfProfileAdd_('cached', '', 0); return copy(EPF_READ_CACHE_[key]); }
+  const started = Date.now();
+  try {
+    const table = epfReadTableUntimed_(name, required);
+    if (!meeting && table.sheet) EPF_READ_CACHE_[key] = copy(table);
+    return table;
+  } finally { epfProfileAdd_('read', key, Date.now() - started); }
+}
+
+function epfReadTableUntimed_(name, required) {
   const sheet = epfFindSheet_(name);
   if (!sheet) {
     if (required) throw new Error('The existing spreadsheet is missing the "' + name + '" tab. No tab was created.');
@@ -316,6 +385,7 @@ function epfColumn_(headers, name) {
 }
 
 function epfAppendRecordUnlocked_(name, values) {
+  epfCacheDirty_();
   // Only the header row is needed to place the values (speed: reading the
   // whole sheet before every new row made saving slow on large sheets).
   const sheet = epfFindSheet_(name);
@@ -567,6 +637,13 @@ function epfJournalCashAccount_(paymentMode) {
 }
 
 function epfJournalPost_(entry, scriptLockAlreadyHeld) {
+  epfCacheDirty_();
+  const started = Date.now();
+  try { return epfJournalPostUntimed_(entry, scriptLockAlreadyHeld); }
+  finally { epfCacheDirty_(); epfProfileAdd_('journal', '', Date.now() - started); }
+}
+
+function epfJournalPostUntimed_(entry, scriptLockAlreadyHeld) {
   const lines = entry && Array.isArray(entry.lines) ? entry.lines : [];
   const sourceType = String(entry && entry.sourceType || '').trim();
   const sourceId = String(entry && entry.sourceId || '').trim();
@@ -838,6 +915,7 @@ function epfWriteLoanAccountLedgerEntry_(entry, lockAlreadyHeld) {
 }
 
 function epfSetRecordFields_(table, record, updates) {
+  epfCacheDirty_();
   Object.keys(updates).forEach(function (field) {
     const column = epfColumn_(table.headers, field);
     if (column >= 0) table.sheet.getRange(record._rowNumber, column + 1).setValue(updates[field]);
@@ -5008,6 +5086,12 @@ function epfEnsureShareTransaction_(intimationId, memberId, details, receiptNumb
 }
 
 function epfSendPaymentConfirmationEmail_(memberId, receiptNumber, details, previewOnly) {
+  const started = Date.now();
+  try { return epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly); }
+  finally { if (!previewOnly) epfProfileAdd_('email', '', Date.now() - started); }
+}
+
+function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly) {
   const member = epfGetMemberRecord_(memberId);
   const email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
   if (!email || email.indexOf('@') < 1) return { sent: false, message: previewOnly?'No valid member email is on file.':'The payment was recorded, but no valid member email is on file.' };
@@ -6947,7 +7031,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     const loanTxTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID','Loan Account ID','Member ID','Transaction Date','Transaction Type','Principal Amount','Interest Amount','Legacy Interest Paid','Penalty Amount','Penalty Due','Total Amount','Verification Status','Verified By','Remarks','Accounting Status','New Outstanding Principal','New Outstanding Interest','New Outstanding Penalty','Void Reason','Voided By','Voided At']);
     const loanTx = loanTxTable.records.filter(function (row) { return String(epfReadCell_(row,'Remarks') || '').indexOf('Payment Intimation: ' + id) >= 0 && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
     const loanCategory = epfIsLoanRepaymentPaymentType_(category);
-    let loanTable = null, loan = null, targetLoanTx = null, restoredLoanBalances = null;
+    let loanTable = null, loan = null, targetLoanTx = null, restoredLoanBalances = null, laterMovements = [], laterShift = null;
     if (loanCategory) {
       if (loanTx.length !== 1) throw new Error('The linked loan transaction is missing or ambiguous. Reconcile Loan Transactions before voiding this payment.');
       targetLoanTx = loanTx[0];
@@ -6965,7 +7049,14 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
         const date = epfParseLoanDate_(epfReadCell_(row,'Transaction Date'));
         return date && date.getTime() >= txDate.getTime();
       });
-      if (otherMovements.length) throw new Error('A later or same-day verified movement exists on this loan account. Reverse/reconcile later loan movements in date order before voiding this earlier payment.');
+      // Duplicate-safe remove (owner, 20-12-2026: a member's same money was
+      // accepted twice, once with a wrong date; the bank record is final). Only
+      // when Cash & Bank has confirmed the same member's same amount is in the
+      // bank as another payment: later entries keep their order and their
+      // running balances are moved up by what this copy had taken off.
+      const shiftLater = typeof EPF_VOID_DUPLICATE_SHIFT_ !== 'undefined' && EPF_VOID_DUPLICATE_SHIFT_ === id;
+      if (otherMovements.length && !shiftLater) throw new Error('A later or same-day verified movement exists on this loan account. Reverse/reconcile later loan movements in date order before voiding this earlier payment. If this payment is a duplicate of money that is in the bank, remove it from Cash & Bank → PNB Statement → "In portal, not in bank" → Remove this duplicate.');
+      laterMovements = shiftLater ? otherMovements : [];
       loanTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID','Member ID','Outstanding Principal','Outstanding Interest','Outstanding Penalty','Outstanding As Of Date','Loan Status','Loan Closure Date','Loan Closure Transaction ID','Loan Closure Reason','Loan Closed By']);
       loan = loanTable.records.find(function (row) { return epfLoanAccountIdMatches_(epfReadCell_(row,'Loan Account ID'),loanId) && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
       if (!loan) throw new Error('The linked loan account is not in the Loans register.');
@@ -6975,12 +7066,23 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       const currentPrincipal = Number(epfReadCell_(loan,'Outstanding Principal')) || 0;
       const currentInterest = Number(epfReadCell_(loan,'Outstanding Interest')) || 0;
       const currentPenalty = Number(epfReadCell_(loan,'Outstanding Penalty')) || 0;
-      if (![afterPrincipal,afterInterest,afterPenalty].every(function (n) { return isFinite(n); }) || Math.abs(currentPrincipal-afterPrincipal)>0.02 || Math.abs(currentInterest-afterInterest)>0.02 || Math.abs(currentPenalty-afterPenalty)>0.02) throw new Error('The saved loan balance no longer equals this payment’s closing snapshot. Reconcile the loan movements before voiding so a later balance is not overwritten.');
+      const txPrincipal = Number(epfReadCell_(targetLoanTx,'Principal Amount')) || 0, txInterest = (Number(epfReadCell_(targetLoanTx,'Interest Amount')) || 0) + (Number(epfReadCell_(targetLoanTx,'Legacy Interest Paid')) || 0);
+      if (laterMovements.length) {
+        // Duplicate removed from the middle: the loan now owes what this copy took off.
+        const rate = Number(epfReadCell_(loan,'Annual Interest Rate')) || 0;
+        const asOf = epfParseLoanDate_(epfReadCell_(loan,'Outstanding As Of Date')) || new Date();
+        const days = Math.max(0, Math.round((asOf.getTime() - txDate.getTime()) / 86400000));
+        laterShift = { principal: Math.round(txPrincipal*100)/100, interest: Math.round(txInterest*100)/100, days: days,
+          extraInterest: Math.round(txPrincipal * rate / 100 * days / 365 * 100) / 100, rate: rate };
+        restoredLoanBalances = { principal: Math.round((currentPrincipal + txPrincipal)*100)/100, interest: Math.round((currentInterest + txInterest)*100)/100, penalty: currentPenalty };
+      }
+      if (laterMovements.length) { /* balances worked out above */ }
+      else if (![afterPrincipal,afterInterest,afterPenalty].every(function (n) { return isFinite(n); }) || Math.abs(currentPrincipal-afterPrincipal)>0.02 || Math.abs(currentInterest-afterInterest)>0.02 || Math.abs(currentPenalty-afterPenalty)>0.02) throw new Error('The saved loan balance no longer equals this payment’s closing snapshot. Reconcile the loan movements before voiding so a later balance is not overwritten.');
       const restoredPrincipal = Math.round((afterPrincipal + (Number(epfReadCell_(targetLoanTx,'Principal Amount')) || 0))*100)/100;
       const restoredInterest = Math.round((afterInterest + (Number(epfReadCell_(targetLoanTx,'Interest Amount')) || 0) + (Number(epfReadCell_(targetLoanTx,'Legacy Interest Paid')) || 0))*100)/100;
       const restoredPenalty = Math.max(0,Math.round((afterPenalty + (Number(epfReadCell_(targetLoanTx,'Penalty Amount')) || 0) - (Number(epfReadCell_(targetLoanTx,'Penalty Due')) || 0))*100)/100);
       if (restoredPrincipal < 0 || restoredInterest < 0) throw new Error('The reversed loan balance would be invalid. Ask the Society to reconcile this account manually.');
-      restoredLoanBalances = {principal:restoredPrincipal,interest:restoredInterest,penalty:restoredPenalty};
+      if (!laterShift) restoredLoanBalances = {principal:restoredPrincipal,interest:restoredInterest,penalty:restoredPenalty};
     }
 
     const shareTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, ['Transaction ID','Member ID','Transaction Date','Transaction Type','Number of Shares','Verification Status','Remarks','Void Reason','Voided By','Voided At']);
@@ -7070,8 +7172,22 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     if (restoredLoanBalances && loan && targetLoanTx) {
       epfSetRecordFields_(loanTable,loan,{
         'Outstanding Principal':restoredLoanBalances.principal,'Outstanding Interest':restoredLoanBalances.interest,
-        'Outstanding Penalty':restoredLoanBalances.penalty,'Outstanding As Of Date':epfReadCell_(targetLoanTx,'Transaction Date')
+        'Outstanding Penalty':restoredLoanBalances.penalty,'Outstanding As Of Date':laterShift ? epfReadCell_(loan,'Outstanding As Of Date') : epfReadCell_(targetLoanTx,'Transaction Date')
       });
+      if (laterShift) {
+        // Later entries: their "balance after" figures rise by what the duplicate took off.
+        const note = ' · Balance after +₹' + laterShift.principal + ' principal' + (laterShift.interest ? ' +₹' + laterShift.interest + ' interest' : '') + ': duplicate ' + id + ' voided ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy');
+        laterMovements.forEach(function (row) {
+          const up = { 'Remarks': String(epfReadCell_(row,'Remarks') || '') + note };
+          const np = Number(epfReadCell_(row,'New Outstanding Principal')), ni = Number(epfReadCell_(row,'New Outstanding Interest'));
+          if (isFinite(np) && String(epfReadCell_(row,'New Outstanding Principal')) !== '') up['New Outstanding Principal'] = Math.round((np + laterShift.principal)*100)/100;
+          if (isFinite(ni) && String(epfReadCell_(row,'New Outstanding Interest')) !== '') up['New Outstanding Interest'] = Math.round((ni + laterShift.interest)*100)/100;
+          epfSetRecordFields_(loanTxTable,row,up);
+        });
+        if (/closed/i.test(String(epfReadCell_(loan,'Loan Status') || '')) && restoredLoanBalances.principal > 0.01) {
+          epfSetRecordFields_(loanTable,loan,{'Loan Status':'ACTIVE','Loan Closure Date':'','Loan Closure Transaction ID':'','Loan Closure Reason':'','Loan Closed By':''});
+        }
+      }
       if (String(epfReadCell_(loan,'Loan Closure Transaction ID') || '').trim() === String(epfReadCell_(targetLoanTx,'Transaction ID') || '').trim()) {
         epfSetRecordFields_(loanTable,loan,{'Loan Status':'ACTIVE','Loan Closure Date':'','Loan Closure Transaction ID':'','Loan Closure Reason':'','Loan Closed By':''});
       }
@@ -7152,7 +7268,9 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     }
     const savedLog = epfReadTable_('Payment Reverification Log',true).records.find(function (row) { return String(epfReadCell_(row,'Log ID') || '') === logId; });
     if (savedLog) epfSetRecordFields_(epfEnsurePaymentReverificationLog_(),savedLog,{'Notice Email Status':emailStatus,'Notice Email Error':emailError});
-    const restoredText = restoredLoanBalances ? ' Loan balance restored to principal ₹' + restoredLoanBalances.principal.toLocaleString('en-IN') + ', interest ₹' + restoredLoanBalances.interest.toLocaleString('en-IN') + ', penalty ₹' + restoredLoanBalances.penalty.toLocaleString('en-IN') + '.' : '';
+    const shiftText = laterShift ? ' ' + laterMovements.length + ' later loan entr' + (laterMovements.length === 1 ? 'y keeps its place; its balance was' : 'ies keep their place; their balances were') + ' raised by ₹' + laterShift.principal.toLocaleString('en-IN') + ' principal' + (laterShift.interest ? ' + ₹' + laterShift.interest.toLocaleString('en-IN') + ' interest' : '') + '.' +
+      (laterShift.extraInterest > 0.5 ? ' Interest on that ₹' + laterShift.principal.toLocaleString('en-IN') + ' for ' + laterShift.days + ' day(s) at ' + laterShift.rate + '% (about ₹' + laterShift.extraInterest.toLocaleString('en-IN') + ') was not charged because the duplicate had reduced the principal: take it as "Extra interest" on the member\'s next payment if the Society wants it.' : '') : '';
+    const restoredText = shiftText + (restoredLoanBalances ? ' Loan balance restored to principal ₹' + restoredLoanBalances.principal.toLocaleString('en-IN') + ', interest ₹' + restoredLoanBalances.interest.toLocaleString('en-IN') + ', penalty ₹' + restoredLoanBalances.penalty.toLocaleString('en-IN') + '.' : '');
     return {success:true,logId:logId,reversalJournalId:reversalJournalId,message:'The accepted payment was voided from active member balances. Its original receipt and source rows remain visible for audit; the reversal and administrator reason were recorded.' + noJournalNote + restoredText + (reopenedBankRows ? ' ' + reopenedBankRows + ' linked bank row(s) were reopened for reconciliation.' : '') + bankWarning + (emailStatus === 'SENT' ? ' A member email notice was sent.' : emailStatus === 'FAILED' ? ' Email failed; the in-app member notice remains available.' : ' No registered member email was available; the in-app member notice remains available.')};
   } catch (error) {
     if (lockHeld && lock) { try { lock.releaseLock(); } catch (ignoreLockError) {} }

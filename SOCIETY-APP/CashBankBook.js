@@ -81,6 +81,11 @@ function epfCbTallyClosing_() {
 // One entry per journal, with its cash/bank movement. Reversed journals and
 // their reversals are left out, so a voided payment simply disappears.
 function epfCbJournalEntries_() {
+  if (EPF_CB_JOURNAL_CACHE_) return EPF_CB_JOURNAL_CACHE_;
+  return (EPF_CB_JOURNAL_CACHE_ = epfCbJournalEntriesUntimed_());
+}
+
+function epfCbJournalEntriesUntimed_() {
   const table = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false);
   const reversed = Object.create(null), reversalIds = Object.create(null);
   table.records.forEach(function (row) {
@@ -592,6 +597,14 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
 /* ------------------------------------------------------------------ */
 
 function epfAdminCashBankAction(token, input) {
+  epfProfileStart_();
+  const res = epfAdminCashBankActionInner_(token, input);
+  const timing = epfProfileSummary_();
+  if (res && typeof res === 'object' && timing) res.timing = timing.text;
+  return res;
+}
+
+function epfAdminCashBankActionInner_(token, input) {
   const admin = epfRequireAdmin_(token);
   const req = input && typeof input === 'object' ? input : {};
   const action = String(req.action || '').trim().toUpperCase();
@@ -624,6 +637,37 @@ function epfCbFindStatementRow_(admin, id) {
   const copy = epfCbOtherCopyProblem_(tables, row);
   if (copy) throw new Error(copy);
   return { tables: tables, row: row };
+}
+
+// For a portal receipt not in the bank: the same member's same amount that IS
+// in the bank (a statement line is linked to it) within 62 days, else null.
+let EPF_VOID_DUPLICATE_SHIFT_ = null;
+function epfCbBankTwin_(admin, entry) {
+  const amount = epfCbRound_(entry.move.PNB), member = String(entry.memberId || '').toUpperCase();
+  if (!member || !(amount > 0)) return null;
+  const base = function (x) { return String(x || '').replace(/-S\d+$/, ''); };
+  const linked = Object.create(null);
+  epfSafeCall_(function () {
+    epfFinanceBankQueueTables_(admin.userId, false).records.forEach(function (r) {
+      const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
+      if (st === 'PENDING' || st === 'DUPLICATE') return;
+      String(epfReadCell_(r, 'Matched Portal Intimation ID') || '').split(/[,\s]+/).forEach(function (id) { if (id) linked[id] = true; });
+    });
+  }, null);
+  // A payment split across heads has one entry per part: compare whole payments.
+  const totals = Object.create(null);
+  epfCbJournalEntries_().forEach(function (e) {
+    if (String(e.memberId || '').toUpperCase() !== member || !(e.move.PNB > 0)) return;
+    const k = base(e.sourceId) || e.id;
+    const t = totals[k] = totals[k] || { id: e.id, sourceId: base(e.sourceId), date: e.date, amount: 0, inBank: false };
+    t.amount = epfCbRound_(t.amount + e.move.PNB);
+    if (linked[e.id] || linked[e.sourceId] || linked[base(e.sourceId)]) t.inBank = true;
+  });
+  const mine = totals[base(entry.sourceId) || entry.id];
+  const want = mine ? mine.amount : amount;
+  return Object.keys(totals).map(function (k) { return totals[k]; }).find(function (t) {
+    return t.sourceId !== base(entry.sourceId) && t.inBank && Math.abs(t.amount - want) < 0.01 && Math.abs(t.date - entry.date) <= 62 * 86400000;
+  }) || null;
 }
 
 // The same bank line from another upload (two statement files with
@@ -957,10 +1001,17 @@ function epfCbCashRemove_(token, admin, req) {
   }
   if (entry.sourceType === 'PAYMENT_INTIMATION') {
     const piId = entry.sourceId.replace(/-S\d+$/, '');
-    const r = epfVoidVerifiedPaymentRecord(token, piId, 'INTIMATION', 'Removed from ' + where + ': ' + reason);
+    // Same member, same amount, already in the bank under another payment:
+    // this one is the duplicate, so it may be taken out from between later
+    // loan entries (their balances are moved up; see epfVoidVerifiedPaymentRecord).
+    const twin = entry.move.PNB > 0 ? epfCbBankTwin_(admin, entry) : null;
+    let r;
+    EPF_VOID_DUPLICATE_SHIFT_ = twin ? piId : null;
+    try { r = epfVoidVerifiedPaymentRecord(token, piId, 'INTIMATION', 'Removed from ' + where + ': ' + reason + (twin ? ' (same money is in the bank as ' + (twin.sourceId || twin.id) + ')' : '')); }
+    finally { EPF_VOID_DUPLICATE_SHIFT_ = null; }
     if (!r || !r.success) throw new Error(r && r.message || 'The payment could not be voided.');
     epfCbWriteLog_(admin.userId, { 'Action': entry.move.CASH ? 'CASH_REMOVE' : 'BOOK_REMOVE', 'Journal Entry ID': journalId, 'Account': accountName, 'Amount': epfCbRound_(entry.move.CASH || entry.move.PNB), 'Note': reason, 'Result Journal ID': r.reversalJournalId || '', 'Result Intimation IDs': piId });
-    return { success: true, message: 'Payment ' + piId + ' voided and its entries reversed.' };
+    return { success: true, message: 'Payment ' + piId + ' voided and its entries reversed.' + (r.message ? ' ' + r.message : '') };
   }
   if (!/^LOAN_FUND_|^CASHBANK_/i.test(entry.sourceType)) throw new Error('This entry comes from ' + entry.sourceType + '. Remove it from its own screen.');
   const lock = LockService.getScriptLock(); lock.waitLock(15000);

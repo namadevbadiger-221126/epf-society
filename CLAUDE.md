@@ -378,6 +378,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   A loan payment beyond whole EMIs is no longer refused: whole EMIs stay
   EMI and the rest is a part payment on the same loan
   (`epfCbSplitLeftover_`). Not yet tested in Apps Script.
+- 20-12-2026: **Payment Verification → Review payment allocation** (owner:
+  a foreclosure paid with interest the member worked out was refused as
+  "exceeds the remaining loan balance"). A Foreclosure, Part payment or
+  Administrator split component now has **Extra interest – worked out outside
+  the portal, not yet charged**; on a foreclosure above the total due a button
+  takes the excess as extra interest. It is added to the interest due for that
+  payment only, paid as interest (never principal), shown in the preview and
+  written in the loan transaction remarks with the admin ID
+  (`reviewExtraInterest` in `PaymentAllocationReview.js` and
+  `epfLoanPaymentAllocation_` in `PortalIntegration.js`; only the admin review
+  can set it). The dialog is laid out in numbered sections (What the member
+  sent, Payment as verified, Where the money goes with dues as small boxes,
+  Reason and confirm, Check and accept), payment heads grouped (Loan
+  repayment, Loan special cases, Shares and fees), readable in both modes.
+  Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

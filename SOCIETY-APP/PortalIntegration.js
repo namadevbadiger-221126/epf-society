@@ -5972,7 +5972,13 @@ function epfLoanPaymentAllocation_(memberId, details) {
   }
   const sheetPrincipal = Number(epfReadCell_(loan, 'Outstanding Principal')) || 0;
   const currentPrincipal = Math.max(0, openingSnapshotDate ? principalFromLedger : (sheetPrincipal > 0 ? sheetPrincipal : principalFromLedger));
-  const interestDue = Math.max(Math.round((unpaidInterestFromLedger + accruedSincePayment) * 100) / 100, Number(epfReadCell_(loan, 'Outstanding Interest')) || 0);
+  const interestDueBase = Math.max(Math.round((unpaidInterestFromLedger + accruedSincePayment) * 100) / 100, Number(epfReadCell_(loan, 'Outstanding Interest')) || 0);
+  // Interest the member worked out and paid that the portal never charged
+  // (e.g. interest not yet booked). Only an administrator's payment review
+  // can add it; it is paid as interest, never as principal.
+  const extraInterest = (['FORECLOSURE','LOAN_BALANCE','CUSTOM'].indexOf(details.reviewAllocationMode) >= 0 && details.reviewExtraInterestBy &&
+    Number(details.reviewExtraInterest) > 0) ? Math.round(Number(details.reviewExtraInterest) * 100) / 100 : 0;
+  const interestDue = Math.round((interestDueBase + extraInterest) * 100) / 100;
   const amount = Number(details.amount) || 0;
   const oldPenalty = Number(epfReadCell_(loan, 'Outstanding Penalty')) || 0;
   let penaltyAdded = 0;
@@ -6042,7 +6048,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
   }
   const penaltyDue = oldPenalty + penaltyAdded;
   if(details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'){
-    const available=epfReviewLegacyInterest_(memberId,loan,paymentDate,{interest:interestDue});
+    const available=epfReviewLegacyInterest_(memberId,loan,paymentDate,{interest:interestDueBase});
     if(available===null)throw new Error('The dated legacy interest balance could not be verified. Reconcile the opening interest before accepting.');
     if(amount>available+0.01)throw new Error('The amount exceeds the verified remaining legacy interest of ₹'+available.toLocaleString('en-IN')+'. Review the allocation.');
   }
@@ -6062,7 +6068,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
     if((principalPaid>0||penaltyPaid>0)&&interestPaid+0.005<interestDue&&c.override!==true)
       throw new Error('Clear all interest before principal, or explicitly authorize an administrator exception.');
   }
-  const legacyAvailable=epfReviewLegacyInterest_(memberId,loan,paymentDate,{interest:interestDue});
+  const legacyAvailable=epfReviewLegacyInterest_(memberId,loan,paymentDate,{interest:interestDueBase});
   const legacyInterestPaid=legacyAvailable===null?null:Math.round(Math.min(interestPaid,legacyAvailable)*100)/100;
   const emiMonthAllocations = {};
   if (selectedEmiMonths.length) {
@@ -6083,6 +6089,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
   }
   const allocation = {
     alreadyPosted: false, interestPaid: Math.round(interestPaid * 100) / 100, loanType:loanProductType,
+    extraInterest: extraInterest,
     legacyInterestPaid:legacyInterestPaid,
     principalPaid: Math.round(principalPaid * 100) / 100,
     penaltyAdded: penaltyAdded, penaltyPaid: Math.round(penaltyPaid * 100) / 100,
@@ -6097,7 +6104,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
     estimatedWaiverApplied:Math.round(estimatedWaiverApplications.reduce(function (sum, item) { return sum + item.amount; }, 0) * 100) / 100
   };
   const unappliedAmount = amount - allocation.interestPaid - allocation.penaltyPaid - allocation.principalPaid;
-  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + '. Submit a foreclosure request for the exact current amount due.');
+  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Extra interest" on this loan component (Foreclosure, Part payment or Administrator allocation).' : '. Submit a foreclosure request for the exact current amount due.'));
   if (details.paymentType === 'Foreclosure of Loan Account' && (allocation.outstandingPrincipal > 0 || allocation.outstandingInterest > 0 || allocation.outstandingPenalty > 0)) {
     throw new Error('Foreclosure amount is short. Remaining due after allocation: ₹' + (allocation.outstandingPrincipal + allocation.outstandingInterest + allocation.outstandingPenalty).toLocaleString('en-IN') + '.');
   }
@@ -6204,7 +6211,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
         'Verification Status': 'PENDING', 'Verified By': verifiedBy,
         'Accounting Status': 'POSTING', 'New Outstanding Principal': allocation.outstandingPrincipal,
         'New Outstanding Interest': allocation.outstandingInterest, 'New Outstanding Penalty': allocation.outstandingPenalty,
-        'Remarks': marker + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
+        'Remarks': marker + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Extra interest (worked out outside the portal) ₹' + allocation.extraInterest + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
       });
       allocation.transactionId = transactionId;
       transaction = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Transaction ID')) === transactionId; });

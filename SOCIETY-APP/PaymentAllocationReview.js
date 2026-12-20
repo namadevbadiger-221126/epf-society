@@ -117,10 +117,17 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
         d.reviewCustomAllocation={interest:interest,penalty:penalty,principal:principal,
           override:line.override===true,reason:reason,authorizedBy:adminId};
       }
+      const extra=epfAllocationMoney_(line.extraInterest||0,'extra interest',true);
+      if(extra>0){
+        if(['FORECLOSURE','LOAN_BALANCE','CUSTOM'].indexOf(kind)<0)throw new Error('Extra interest can be added only to a Foreclosure, Part payment or Administrator allocation line.');
+        if(extra>amount+0.005)throw new Error('Extra interest cannot be more than the loan line amount.');
+        d.reviewExtraInterest=extra;d.reviewExtraInterestBy=adminId;
+      }
       const a=epfLoanPaymentAllocation_(rec.memberId,d);
       delete d.reviewPreview;
       d.previewBreakdown={interest:a.interestPaid,legacyInterest:a.legacyInterestPaid,penalty:a.penaltyPaid,
         principal:a.principalPaid,penaltyAdded:a.penaltyAdded};
+      if(extra>0)d.previewExtraInterest=extra;
       if(kind==='EMI'&&Object.keys(a.emiMonthAllocations||{}).length===0)throw new Error('The payment leaves no amount for the selected EMI after interest and penalty. Choose legacy interest or a part payment.');
     }else if(kind==='SHARE'){
       if(seen.share)throw new Error('Use one share contribution line.');seen.share=true;

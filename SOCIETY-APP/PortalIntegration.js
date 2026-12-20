@@ -3132,10 +3132,10 @@ function epfAdminAction_(admin, action, payload) {
     const latestReverification={},latestCheck={};
     reviewLogs.forEach(function(log){
       const key=String(epfReadCell_(log,'Record Source')||'').toUpperCase()+'|'+String(epfReadCell_(log,'Record ID')||'');
-      if(!latestReverification[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>epfDateNumber_(epfReadCell_(latestReverification[key],'Reviewed At')))latestReverification[key]=log;
+      if(!latestReverification[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>=epfDateNumber_(epfReadCell_(latestReverification[key],'Reviewed At')))latestReverification[key]=log;
       // The latest "checked" or "problem" decision decides how the row is shown.
       if(['MATCHED','DISCREPANCY FLAGGED'].indexOf(String(epfReadCell_(log,'Reverification Decision')||'').toUpperCase())>=0&&
-        (!latestCheck[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>epfDateNumber_(epfReadCell_(latestCheck[key],'Reviewed At'))))latestCheck[key]=log;
+        (!latestCheck[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>=epfDateNumber_(epfReadCell_(latestCheck[key],'Reviewed At'))))latestCheck[key]=log;
     });
     const reviewWhen=function(log){const v=epfReadCell_(log,'Reviewed At');const d=v instanceof Date?v:new Date(v);
       return isNaN(d.getTime())?String(v||''):Utilities.formatDate(d,Session.getScriptTimeZone()||'Asia/Kolkata','dd-MM-yyyy HH:mm');};

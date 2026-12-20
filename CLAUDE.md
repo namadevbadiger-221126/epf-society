@@ -782,6 +782,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   removed** from the Society edition (help = ? Help box + option search):
   no "User_Guide…" label, the logo is not a link, `UserGuide.html` deleted,
   and `?guide=1` in old links simply opens the portal.
+- 20-12-2026 (owner, after the first test: "the login page is in the old
+  style"): this portal's **login gateway** is now in the Society edition
+  too (`SOCIETY-LIVE/GatewayUI.html`, made from `SOCIETY-APP/GatewayUI.html`
+  by `gw_society.py`-style edits): name plate, photo banner, "Serve / Secure
+  Digitally" lamp sign, welcome lines with Kannada, Log in / App Preview,
+  member-or-office question, mobile → method → code/password steps, new
+  member welcome, and the short opening scene when an option opens. Society
+  colours: page #f6efe2 → #eef0f3, cards in the header gradient (charcoal →
+  plum → copper) with gold rim, gold-copper metal buttons, white step
+  panels with Caveat headings, DM Sans text; no light/dark button; the
+  Society header keeps its own name and logo inside the portal (the
+  gateway's header name board, ribbon menus and loading parts are left
+  out; loading comes from SocietyExtras). Help button sits at the bottom
+  on the login page. Preview with made-up data: no page errors.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution
@@ -800,9 +814,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   penalty move, extra interest, duplicate checks, Help box with error
   answers, email sender, speed work) plus member options **My Loan
   Account** (My Loans) and **Upload a Payment** (Payment Intimations).
-  Not brought: this portal's login gateway, header tabs, member home tiles
-  / greeting (`GatewayUI`, `MemberHomeUI`, `ModernTheme`, `FormDraftsUI`):
-  they are its design, not features.
+  Not brought: header tabs, member home tiles / greeting (`MemberHomeUI`),
+  `ModernTheme` and `FormDraftsUI` (the Society app has its own drafts).
 - Both closure columns are read everywhere (Member Notice Status =
   CLOSED_BY_MEMBER from this portal, Member Correction Closure Status from
   the Society app): member payment list, loan reminders, Mismatch Review.

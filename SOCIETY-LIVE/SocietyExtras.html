@@ -90,6 +90,17 @@
   html body :is(#epfHelp,.eh-inline) .eh-open{background:var(--sx-dark)!important}
   /* Keep the Help button clear of the Society's bottom menu bar on phones */
   html body #epfHelpBtn.epf-help-btn{bottom:104px}html.gw-login body #epfHelpBtn.epf-help-btn{bottom:14px}html.gw-login body #epfHelp.epf-help{bottom:66px}html.gw-login #login-screen{padding-bottom:76px!important}html body #epfHelp.epf-help{bottom:156px}#sxBusy{bottom:160px}
+  /* Login check box (mobile not found / no email / waiting), in the Society login card's colours */
+  .sx-login-check{margin:10px 0 4px;padding:12px 14px;border:1px solid #d7b96e;border-radius:14px;background:#fffaf0;color:#303741;font:500 15px/1.45 "DM Sans",Arial,sans-serif;text-align:left}
+  .sx-login-check b{color:#3d3b43}
+  .sx-login-check input{width:100%;box-sizing:border-box;min-height:44px;margin:8px 0;padding:8px 12px;border:1.5px solid #d7b96e;border-radius:12px;font:500 16px "DM Sans",Arial,sans-serif}
+  .sx-login-check button{min-height:42px;padding:8px 16px;border:1px solid #8e4e32;border-radius:12px;background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);color:#302c2a;font:800 15px "DM Sans",Arial,sans-serif;cursor:pointer}
+  .sx-login-check .sx-err{color:#9b1c2c;font-weight:700}
+  html:has(#login-screen.is-active) #sxSearch{display:none}
+  #siteHeader .sx-search{width:min(560px,calc(100% - 28px));margin:10px auto 4px}
+  #siteHeader .sx-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  #siteHeader .sx-search input{border-color:#f4dda0;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+  html:has(#login-screen.is-active) body #epfHelpBtn.epf-help-btn{bottom:14px}
 </style>
 <script>
 (function () {
@@ -201,14 +212,17 @@
     box.querySelectorAll('.sx-search-option').forEach(function (b, i) { b.classList.toggle('is-active', i === active); if (i === active) b.scrollIntoView({ block: 'nearest' }); });
   }
   function install() {
+    var pill = document.getElementById('portalPill');
     var tiles = document.getElementById('dashboard-tiles');
-    if (!tiles || document.getElementById('sxSearch')) return;
+    if ((!pill && !tiles) || document.getElementById('sxSearch')) return;
     var wrap = document.createElement('div');
     wrap.className = 'sx-search'; wrap.id = 'sxSearch';
     wrap.innerHTML = '<label for="sxSearchInput">Search the portal’s options</label>' +
-      '<input id="sxSearchInput" type="search" autocomplete="off" placeholder="For example: payment, loan, shares, Cash & Bank" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sxSearchResults">' +
+      '<input id="sxSearchInput" type="search" autocomplete="off" placeholder="Search options: payment, loan, shares…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sxSearchResults">' +
       '<div class="sx-search-results" id="sxSearchResults" role="listbox" aria-label="Matching options" hidden></div>';
-    tiles.parentNode.insertBefore(wrap, tiles);
+    // In the header, under the portal name, so it is on every page after sign-in
+    // (hidden on the login page together with the portal name).
+    if (pill) pill.parentNode.insertBefore(wrap, pill.nextSibling); else tiles.parentNode.insertBefore(wrap, tiles);
     var input = wrap.querySelector('input');
     input.addEventListener('input', render);
     input.addEventListener('focus', function () { if (input.value.trim()) render(); });
@@ -221,5 +235,70 @@
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
+})();
+
+/* ---- Login check before a code is sent (from this portal's login, in the Society login page) ----
+   The member's mobile number is first checked against the Members list:
+   found with an email → the code is sent as before; no email → the member can
+   send an email address for the Society to approve; not found / waiting /
+   contact office → a clear message. Nothing here signs anyone in. */
+(function () {
+  if (typeof window.sendLoginOTP !== 'function') return;
+  var baseSend = window.sendLoginOTP, checked = '';
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function box(html) {
+    var old = document.getElementById('sxLoginCheck'); if (old) old.remove();
+    if (!html) return null;
+    var anchor = document.getElementById('loginMessage') || document.getElementById('loginButton');
+    if (!anchor) return null;
+    var b = document.createElement('div');
+    b.id = 'sxLoginCheck'; b.className = 'sx-login-check'; b.setAttribute('role', 'status');
+    b.innerHTML = html;
+    anchor.parentNode.insertBefore(b, anchor.nextSibling);
+    b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return b;
+  }
+  function tenDigits(v) {
+    var d = String(v || '').replace(/[\s()+-]/g, '');
+    if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2); else if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+    return /^\d{10}$/.test(d) ? d : '';
+  }
+  window.sendLoginOTP = function () {
+    var self = this, args = arguments;
+    if (typeof currentPortal === 'undefined' || currentPortal !== 'MEMBER' || !window.google || !google.script || !google.script.run) return baseSend.apply(self, args);
+    var num = tenDigits((document.getElementById('loginId') || {}).value);
+    if (!num || checked === num) return baseSend.apply(self, args);
+    box('');
+    if (typeof setLoginBusy === 'function') setLoginBusy(true);
+    google.script.run.withSuccessHandler(function (reply) {
+      if (typeof setLoginBusy === 'function') setLoginBusy(false);
+      var status = reply && reply.status;
+      if (status === 'ready' || status === 'invalid' || !status) { checked = num; return baseSend.apply(self, args); }
+      if (status === 'noemail') {
+        var b = box('<b>No email is registered for ' + esc(num) + '.</b><br>Your login codes come by email. Enter your email address; the Society checks it is yours and then opens login.' +
+          '<input type="email" id="sxLoginEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address"><button type="button" id="sxLoginEmailSend">Send to the Society</button><p class="sx-err" id="sxLoginEmailErr" hidden></p>');
+        if (!b) return;
+        b.querySelector('#sxLoginEmailSend').onclick = function () {
+          var email = b.querySelector('#sxLoginEmail').value.trim(), err = b.querySelector('#sxLoginEmailErr');
+          if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Enter a full email address, like name@example.com.'; err.hidden = false; return; }
+          this.disabled = true; this.textContent = 'Sending… please wait';
+          var btn = this;
+          google.script.run.withSuccessHandler(function () {
+            box('<b>Your email is with the Society.</b><br>For your safety the Society checks that this email is yours before login opens. You will be told when it is ready.');
+          }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = 'Send to the Society'; err.textContent = e && e.message || 'Could not send. Please try again.'; err.hidden = false; })
+            .intakeSubmitEmailRequest(num, email);
+        };
+        return;
+      }
+      if (status === 'unknown') {
+        box('<b>' + esc(num) + ' is not in the members list.</b><br>Check the number. If the Society has accepted your new membership application, use <b>Accepted new member?</b> below. To join, ask a present member to refer you.');
+        return;
+      }
+      box('<b>' + (status === 'waiting' ? 'Already with the Society' : 'Please contact the Society') + '</b><br>' + esc(reply.message || 'Please contact the Society office.'));
+    }).withFailureHandler(function () {
+      if (typeof setLoginBusy === 'function') setLoginBusy(false);
+      checked = num; baseSend.apply(self, args);
+    }).epfGatewayCheckMobile(num);
+  };
 })();
 </script>

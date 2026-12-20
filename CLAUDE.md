@@ -802,6 +802,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   gateway's header name board, ribbon menus and loading parts are left
   out; loading comes from SocietyExtras). Help button sits at the bottom
   on the login page. Preview with made-up data: no page errors.
+- Same day, owner: "Don't change the colour theme of the login, only the
+  options and features". So the Society app's **original login page is
+  back** (its colours, Member Login / Administrator Login plate, Serve /
+  Secure Digitally, Email OTP / Password, Register my email, Accepted new
+  member, App Preview). In `SOCIETY-LIVE/GatewayUI.html` the gateway is
+  built but not shown (`KEEP_SOCIETY_LOGIN = true`); what stays from it: the
+  opening scene when an option opens, the emblem wheel while logging in.
+  Added to the Society login (`SocietyExtras.html`): the **mobile check**
+  before a code is sent (`epfGatewayCheckMobile`: found → code sent; no
+  email → box to send an email address (`intakeSubmitEmailRequest`); not in
+  members list / waiting / contact office → a clear message). The **option
+  search** now sits in the header under the portal name on every page after
+  sign-in (hidden on the login page).
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -211,7 +211,7 @@ function sxPendingState_() {
   const state = { count: 0, loading: false, failed: false, first: null };
   SX_PENDING_IDS_.forEach(function (id) {
     const node = document.getElementById(id);
-    if (!node || node.hidden || !node.getClientRects().length) return;
+    if (!node || node.hidden || (!node.classList.contains('sx-folded') && !node.getClientRects().length)) return;
     const text = node.textContent.trim();
     if (!text || node.querySelector('[data-waiting-only]')) return;
     if (/^(Checking|Loading)\b/i.test(text)) { state.loading = true; return; }
@@ -224,7 +224,15 @@ function sxPendingState_() {
   });
   return state;
 }
+/* Members: the pending-actions boxes stay folded on Home until "Show me" (owner, 20-12-2026). */
+let sxPendingOpen_ = false;
+function sxFoldable_() {
+  if (currentPortal !== 'MEMBER') return [];
+  return ['member-action-alert', 'member-pending-alert'].map(function (id) { return document.getElementById(id); }).filter(Boolean);
+}
+function sxFold_() { sxFoldable_().forEach(function (n) { n.classList.toggle('sx-folded', !sxPendingOpen_); }); }
 function sxUpdatePending_() {
+  sxFold_();
   const line = document.getElementById('greetingPending');
   if (!line) return;
   if (isPreviewMode) { line.textContent = 'Preview mode. No live Society data is shown.'; line.className = 'greeting-pending'; return; }
@@ -235,8 +243,15 @@ function sxUpdatePending_() {
   line.className = 'greeting-pending is-waiting';
   line.replaceChildren(document.createTextNode(message));
   const show = document.createElement('button');
-  show.type = 'button'; show.className = 'greeting-pending-link'; show.textContent = 'Show me';
+  const folded = sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
+  show.type = 'button'; show.className = 'greeting-pending-link'; show.textContent = folded ? 'Show me' : 'Hide';
+  show.setAttribute('aria-expanded', String(!folded));
   show.addEventListener('click', function () {
+    const open = sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
+    sxFoldable_().forEach(function (n) { n.classList.toggle('sx-folded', !open); });
+    sxPendingOpen_ = open;
+    show.textContent = open ? 'Hide' : 'Show me'; show.setAttribute('aria-expanded', String(open));
+    if (!open) return;
     const target = sxPendingState_().first;
     if (!target) return;
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
@@ -296,7 +311,7 @@ function sxRenderQuick_() {
   }).join('') + '</div>';
   box.querySelectorAll('[data-sx-quick]').forEach(function (b) { b.onclick = function () { const it = items[Number(b.dataset.sxQuick)]; if (it) showPage(it.action, it.title); }; });
 }
-function sxRenderHome_() { try { sxRenderGreeting_(); sxRenderQuick_(); epfUpdatePortalSidebar_(); } catch (e) { if (window.console) console.warn('Society home:', e); } }
+function sxRenderHome_() { try { if (currentPortal !== 'MEMBER') ['member-action-alert', 'member-pending-alert'].forEach(function (id) { const n = document.getElementById(id); if (n) n.classList.remove('sx-folded'); }); sxRenderGreeting_(); sxRenderQuick_(); epfUpdatePortalSidebar_(); } catch (e) { if (window.console) console.warn('Society home:', e); } }
 (function () {
   const welcome = document.querySelector('#portal-screen .welcome-card'), grid = document.getElementById('dashboard-tiles');
   if (!welcome || !grid) return;
@@ -317,12 +332,13 @@ function sxRenderHome_() { try { sxRenderGreeting_(); sxRenderQuick_(); epfUpdat
   const baseLoad = window.loadPortalDashboard;
   if (typeof baseLoad === 'function') window.loadPortalDashboard = function () { const r = baseLoad.apply(this, arguments); sxRenderHome_(); return r; };
   const baseOut = window.logout;
-  if (typeof baseOut === 'function') window.logout = function () { portalDisplayName = ''; epfAccountSnapshot_ = null; epfAccountSnapshotToken_ = ''; epfProfilePeekToken_ = ''; return baseOut.apply(this, arguments); };
+  if (typeof baseOut === 'function') window.logout = function () { sxPendingOpen_ = false; portalDisplayName = ''; epfAccountSnapshot_ = null; epfAccountSnapshotToken_ = ''; epfProfilePeekToken_ = ''; return baseOut.apply(this, arguments); };
   const screen = document.getElementById('portal-screen');
   new MutationObserver(function () { if (screen.classList.contains('is-active')) sxRenderHome_(); }).observe(screen, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
 <style>
+#portal-screen .sx-folded{display:none!important}
 /* Society colours: cream card with gold rim, Caveat headings in plum, DM Sans, gold-copper metal buttons */
 #portal-screen .sx-greeting{margin:14px 0;padding:16px 18px;border:1px solid #d7b96e;border-radius:20px;background:linear-gradient(180deg,#fffdf7 0%,#fbf3e1 100%);box-shadow:0 8px 20px rgba(56,37,28,.12);color:#303741;font-family:"DM Sans",Arial,sans-serif}
 .sx-greeting[hidden]{display:none!important}

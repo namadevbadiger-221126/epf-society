@@ -873,6 +873,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   one screen without scrolling (checked 360x640, 390x664, 412x760, 931x760,
   1366x640): banner height by screen height, tighter spacing on short
   screens, and the page no longer jumps past the Society header on opening.
+  Same day (owner's screenshot and requests): (1) the member's pending-
+  actions boxes on Home stay **folded until "Show me"** (button then reads
+  "Hide"; `sxFoldable_` / `.sx-folded` in SocietyHomeUI; administrators
+  unchanged); (2) login first page: **Kannada welcome large above Log in,
+  English "Hearty welcome…" large below it**, the page fills the screen
+  under the header (`--sx-head`), still no scrolling at 360x640–1366x640;
+  the Help button sits in the header's corner on the login page (round "?"
+  on phones) so it never covers App Preview; (3) **loading**: owner chose
+  the shining ring around the logo without the dotted lights, so `.sx-wheel`
+  is now a glowing gold arc turning round the emblem (plus a counter-turning
+  highlight and a pulsing halo, no bulbs), and the big wheel shows in the
+  **middle of the screen whenever anything loads** (`#sxVeil`, after 0.2 s,
+  at least 0.5 s, never blocks clicks, gone after 25 s at most).
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -591,7 +591,19 @@ function epfCbConfirmMatches_(token, admin, req) {
 // Posts a statement line that has no portal entry.
 // Records one member's share of a bank line through payment intimations
 // (verified at once), so loan EMIs, shares and fees follow the usual rules.
-function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label) {
+// The same member's money with the same bank reference is already in the
+// books: recording it again from the bank line would count it twice.
+function epfCbAlreadyRecorded_(memberId, ref) {
+  const digits = epfCbDigits_(ref);
+  if (digits.length < 6 || !memberId) return null;
+  return epfCbJournalEntries_().find(function (e) {
+    return e.move.PNB > 0.005 && String(e.memberId || '').toUpperCase() === String(memberId).toUpperCase() && epfCbDigits_(e.reference) === digits;
+  }) || null;
+}
+
+function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label, skipTwinCheck) {
+  const twin = skipTwinCheck ? null : epfCbAlreadyRecorded_(memberId, ref);
+  if (twin) throw new Error('This money is already in the portal for ' + memberId + ' with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   const created = [];
   plan.parts.forEach(function (part, index) {
     const piId = epfNewId_('PI');

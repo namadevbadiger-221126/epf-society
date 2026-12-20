@@ -436,6 +436,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   submit". Removed / rejected rows show a grey label. Server adds
   `Review State` / `Review Note` (latest MATCHED or DISCREPANCY FLAGGED log;
   dates as dd-MM-yyyy HH:mm).
+  Follow-up (owner: the row kept coming back after "Checked: correct"): two
+  member payments with the same reference, one made by the office from a PNB
+  line (`From Bank Line` = the PI's Upload Reference when its Member Note
+  says it came from the statement). That one now shows **Remove this
+  duplicate payment** (void with a prefilled reason; the void already reopens
+  the linked bank line), the member's own payment shows Verify and submit.
+  Two real-looking payments get Verify + Void side by side. Cash & Bank now
+  refuses to record a member payment from a bank line when the same member's
+  money with the same bank reference is already in the Journal
+  (`epfCbAlreadyRecorded_`, checked before posting; not in the "record the
+  difference" route) and says to use "Already in the portal – link…".
 - 20-12-2026: **member paid more than the payment the portal accepted**
   (owner: bank ₹14,525, intimation accepted for ₹14,000; such cases to be
   re-verified). Link candidates now also include the same payer's entries for

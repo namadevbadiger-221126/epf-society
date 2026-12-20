@@ -3166,7 +3166,7 @@ function epfAdminAction_(admin, action, payload) {
     });},null);
     result.recentTransactions=allTransactions.slice(0,100).map(function(row){
       const rkey=String(row.source||'').toUpperCase()+'|'+String(row.id||''),latest=latestReverification[rkey],check=latestCheck[rkey];
-      return {'Record ID':row.id,'Record Source':row.source,'Member ID':row.memberId,'Payment Date':row.date,'Payment Purpose':row.category,'Amount':row.amount,'Payment Mode':row.mode,'Reference':row.reference,'Status':row.status,'Receipt Number(s)':row.receiptNumber,'Extra Interest':extraInterest[String(row.id||'')]||'','Latest Re-verification':reviewText(latest),
+      return {'Record ID':row.id,'Record Source':row.source,'Member ID':row.memberId,'Payment Date':row.date,'Payment Purpose':row.category,'Amount':row.amount,'Payment Mode':row.mode,'Reference':row.reference,'Status':row.status,'Receipt Number(s)':row.receiptNumber,'Extra Interest':extraInterest[String(row.id||'')]||'','From Bank Line':row.bankLine||'','Latest Re-verification':reviewText(latest),
         'Review State':check?(String(epfReadCell_(check,'Reverification Decision')).toUpperCase()==='MATCHED'?'CHECKED':'PROBLEM'):'',
         'Review Note':check?reviewWhen(check)+' · '+String(epfReadCell_(check,'Reviewed By')||'')+' · '+String(epfReadCell_(check,'Administrator Remarks')||''):''};
     });
@@ -6782,7 +6782,9 @@ function epfPaymentTransactionHistory_(memberId) {
       receiptNumber: String(row['Receipt Number'] || receiptNumbersByPayment[String(epfReadCell_(row, 'Member ID') || '') + '|' + id] || ''), proofUrl: String(row['Payment Proof URL'] || ''),
       proofConsent: String(row['Payer Proof Consent'] || ''), proofConsentAt: epfToClientValue_(row['Payer Proof Consent At']),
       loanAccountId: String(row['Loan Account ID'] || ''), loanApplicationId: String(row['Loan Application ID'] || ''),
-      emiMonths:String(row['EMI Months'] || row['EMI Month'] || '')
+      emiMonths:String(row['EMI Months'] || row['EMI Month'] || ''),
+      // Made by the office from a PNB statement line (Cash & Bank), not sent by the member.
+      bankLine:String(row['Upload Reference'] || '').trim() && /Punjab National Bank statement line/i.test(String(row['Member Note'] || '')) ? String(row['Upload Reference']).trim() : ''
     });
   });
   const receiptGroups = {};

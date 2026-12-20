@@ -7268,19 +7268,20 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     }).epfReverifyPaymentRecord(adminSessionToken, recordId, source, decision, remarks);
   }
 
-  function voidAcceptedMemberPayment_(recordId, source, button) {
-    const reason = window.prompt('Explain why this already accepted payment is incorrect. The reason is retained and sent to the member:');
+  function voidAcceptedMemberPayment_(recordId, source, button, defaultReason) {
+    const reason = window.prompt('Explain why this already accepted payment is incorrect. The reason is retained and sent to the member:', defaultReason || '');
     if (reason == null) return;
     if (String(reason).trim().length < 10) { window.alert('Enter at least 10 characters explaining the correction.'); return; }
-    if (!window.confirm('Void this accepted payment from active balances? The portal will retain the original record, post a reversal where applicable, and notify the member.')) return;
-    if (button) button.disabled = true;
+    if (!window.confirm('Void ' + recordId + '? Its receipts are reversed, it stays in history as VOIDED, the member is told, and a bank statement line linked to it goes back to the to-do list so you can link it to the payment that stays.')) return;
+    const label = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = 'Removing… please wait'; }
     google.script.run.withSuccessHandler(function (response) {
       window.alert(response && response.message || 'The payment could not be voided.');
       if (response && response.success) loadPortalAction('admin-payment-verification', 'Payment Verification', {});
-      else if (button) button.disabled = false;
+      else if (button) { button.disabled = false; button.textContent = label; }
     }).withFailureHandler(function (error) {
       window.alert(error && error.message || 'The payment could not be voided.');
-      if (button) button.disabled = false;
+      if (button) { button.disabled = false; button.textContent = label; }
     }).epfVoidVerifiedPaymentRecord(adminSessionToken, recordId, source, reason);
   }
 
@@ -7342,6 +7343,12 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       const canVoid = canReverify && ['INTIMATION','REQUEST'].indexOf(source) >= 0;
       const canRemoveReceipt = canReverify && source === 'RECEIPT';
       const others = (twinOf[index] || []).map(function (j) { return list[j]; });
+      // Which of two same-reference entries is the extra one: an office receipt,
+      // or a payment the office made from a bank line while the member's own exists.
+      const fromBank = String(row['From Bank Line'] || '');
+      const isExtra = others.length && (source === 'RECEIPT' ||
+        (source === 'INTIMATION' && fromBank && others.some(function (o) { return o['Record Source'] !== 'RECEIPT' && !o['From Bank Line']; })));
+      const twinIsExtra = others.some(function (o) { return o['Record Source'] === 'RECEIPT' || (o['From Bank Line'] && !fromBank); });
       const otherLabel = others.map(label).join(', ');
       const btn = function (text, onclick, primary) { return '<button type="button" class="' + (primary ? 'action-button' : 'secondary-action-button') + '" onclick="' + onclick + '">' + text + '</button>'; };
       // One clear next step per row:
@@ -7359,20 +7366,27 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
         : reviewState === 'PROBLEM' ? '<span class="payment-state bad">⚠ Problem noted</span><small class="payment-state-note">' + escapeHtml(row['Review Note'] || '') + '</small>' : '';
       let actions;
       if (canReverify) {
-        if (others.length && canRemoveReceipt) {
+        if (isExtra && canRemoveReceipt) {
           actions = btn('Remove this duplicate receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(otherLabel.replace(/'/g, '')) + '\',this)', true) +
             more(verifyBtn('Not a duplicate – verify and submit') + periodBtn);
+        } else if (isExtra && canVoid) {
+          actions = btn('Remove this duplicate payment', 'voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this,\'' + escapeHtml(('Duplicate: made from bank statement line ' + fromBank + '; the same money is already recorded as ' + otherLabel + '.').replace(/'/g, '')) + '\')', true) +
+            '<small class="payment-state-note">Made by the office from bank line ' + escapeHtml(fromBank) + '. The member\'s own payment stays.</small>' +
+            more(verifyBtn('Not a duplicate – verify and submit') + periodBtn);
+        } else if (others.length && !twinIsExtra) {
+          actions = '<small class="payment-state-note">Both entries look like real payments. Void the wrong one; verify the one that stays.</small>' +
+            verifyBtn('Verify and submit', true) + voidBtn + more(periodBtn + problemBtn);
         } else if (reviewState === 'CHECKED') {
           actions = checkedBadge + more(periodBtn + problemBtn + voidBtn + removeBtn);
         } else {
           actions = (checkedBadge ? checkedBadge : '') + verifyBtn(reviewState === 'PROBLEM' ? 'Problem solved – verify and submit' : 'Verify and submit', true) +
-            (others.length ? '<small class="payment-state-note">The office receipt with the same reference is removed on its own row.</small>' : '') +
+            (others.length ? '<small class="payment-state-note">The duplicate with the same reference is removed on its own row.</small>' : '') +
             periodBtn + more((reviewState === 'PROBLEM' ? '' : problemBtn) + voidBtn + removeBtn);
         }
       } else if (/VOID|REVERSED/.test(status)) actions = '<span class="payment-state off">Removed – kept in history only</span>';
       else actions = /REJECT/.test(status) ? '<span class="payment-state off">Rejected – nothing to do</span>' : '<span>Nothing to do until the payment is recorded.</span>';
       const twinNote = others.length ? '<div role="status" class="payment-twin-note"><strong>⚠ Same bank reference as ' + escapeHtml(otherLabel) + '.</strong> The same money may be recorded twice. Keep one and remove the other' + (canRemoveReceipt ? ' (this office receipt can be removed here).' : '.') + '</div>' : '';
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '<br><small>' + escapeHtml(source === 'RECEIPT' ? 'Office receipt' : source === 'REQUEST' ? 'Member request' : 'Member payment') + '</small></td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] && !row['Review State'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Extra Interest'] ? '<br><small>Extra interest: ' + escapeHtml(row['Extra Interest']) + '</small>' : '') + twinNote + '</td><td><div class="record-actions compact-actions">' + actions + '</div></td></tr>';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '<br><small>' + escapeHtml(source === 'RECEIPT' ? 'Office receipt' : source === 'REQUEST' ? 'Member request' : fromBank ? 'Made from bank line ' + fromBank : 'Member payment') + '</small></td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] && !row['Review State'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Extra Interest'] ? '<br><small>Extra interest: ' + escapeHtml(row['Extra Interest']) + '</small>' : '') + twinNote + '</td><td><div class="record-actions compact-actions">' + actions + '</div></td></tr>';
     }).join('');
     return '<section class="data-record"><h3>Recent member payment records</h3>' +
       '<ol class="payment-help"><li><strong>Verify and submit</strong> after checking a payment against the bank statement; the row then shows <strong>✓ Checked correct</strong>. Nothing in the accounts changes.</li>' +

@@ -396,6 +396,12 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       g.texts = g.plan.parts.map(function (p) { return '₹' + Number(p.amount).toLocaleString('en-IN') + ' ' + p.text; });
     }
   });
+  // Checked here, before anything is posted, so a split stops cleanly. When part of
+  // the line is linked to an entry already in the portal (opts), that entry is meant.
+  if (credit && !already) groups.forEach(function (g) {
+    const twin = epfCbAlreadyRecorded_(g.memberId, ref);
+    if (twin) throw new Error(g.name + ': this money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
+  });
   const ledgerLines = lines.filter(function (x) { return x.type === 'LEDGER'; });
   const ledgerTotal = epfCbRound_(ledgerLines.reduce(function (t, x) { return t + x.amount; }, 0));
   if (preview) {
@@ -408,7 +414,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     groups.forEach(function (g, gi) {
       const suffix = '-M' + (gi + 1), label = (lines.length > 1 ? 'part of this bank line' : '');
       if (g.route === 'PORTAL') {
-        const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label);
+        const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, true);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
         return;
       }

@@ -105,11 +105,15 @@ function cbAction_(input, done, button) {
   const restore = function () { if (button) { button.disabled = false; button.textContent = label; } };
   if (button) { button.disabled = true; button.textContent = input && input.preview ? 'Checking… please wait' : 'Recording… please wait'; }
   if (local) { local.className = 'inline-message'; local.textContent = input && input.preview ? 'Checking… please wait' : 'Recording… please wait'; }
+  const started = Date.now();
   google.script.run.withSuccessHandler(function (r) {
     restore();
     if (!r || !r.success) { show((r && r.message) || 'Not saved.', true); return; }
     if (local && local.isConnected) local.textContent = '';
     if (done) done(r); else cbLoad_(r.message);
+    // Show how long the server took, so slow steps can be reported.
+    const secs = Math.round((Date.now() - started) / 100) / 10;
+    if (local && local.isConnected && !local.textContent && !(input && input.preview)) { local.className = 'inline-message'; local.textContent = 'Done in ' + secs + ' s.'; }
   }).withFailureHandler(function (e) {
     restore();
     show((e && e.message) || 'Not saved.', true);

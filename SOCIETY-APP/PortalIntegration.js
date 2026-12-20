@@ -33,8 +33,13 @@ const EPF_PORTAL_SHEETS = {
 const EPF_REGULAR_DISBURSEMENT_CAP_ = 500000;
 const EPF_SECOND_SPELL_WAIT_DAYS_ = 30;
 
+// Opened once per server call and reused (20-12-2026, speed): opening the file
+// again for every sheet read cost noticeable time on each save. The object is
+// the live spreadsheet, so writes made during the call are seen as usual.
+let EPF_SPREADSHEET_CACHE_ = null;
 function epfGetSpreadsheet_() {
-  return SpreadsheetApp.openById('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q');
+  if (!EPF_SPREADSHEET_CACHE_) EPF_SPREADSHEET_CACHE_ = SpreadsheetApp.openById('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q');
+  return EPF_SPREADSHEET_CACHE_;
 }
 /* V60 parity: epfAnnouncementRecords_ */
 function epfAnnouncementRecords_(includeInactive) {
@@ -311,7 +316,12 @@ function epfColumn_(headers, name) {
 }
 
 function epfAppendRecordUnlocked_(name, values) {
-  const table = epfReadTable_(name, true);
+  // Only the header row is needed to place the values (speed: reading the
+  // whole sheet before every new row made saving slow on large sheets).
+  const sheet = epfFindSheet_(name);
+  if (!sheet) throw new Error('The existing spreadsheet is missing the "' + name + '" tab. No tab was created.');
+  const lastColumn = sheet.getLastColumn();
+  const table = { sheet: sheet, headers: lastColumn ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(function (h) { return String(h == null ? '' : h).trim(); }) : [] };
   if (!table.headers.length) throw new Error('The "' + name + '" tab has no header row.');
   const row = table.headers.map(function (header) {
     const key = Object.keys(values).find(function (candidate) { return epfNormalize_(candidate) === epfNormalize_(header); });

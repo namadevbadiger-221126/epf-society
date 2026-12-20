@@ -595,6 +595,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   bank yet / cash). Server: `x.member` on statement rows and
   `epfCbRecentReceipts_` in `CashBankBook.js`; the Record… member form also
   lists the recent receipts (`recent` from `epfAdminCashBankMemberOptions`).
+- 20-12-2026 (owner: recording takes too much time): **speed**. The Master
+  Database is opened once per server call (`EPF_SPREADSHEET_CACHE_` in
+  `epfGetSpreadsheet_`), not once per sheet read; adding a row reads only the
+  header row (`epfAppendRecordUnlocked_`), not the whole sheet; the bank
+  statement archive is opened and its sheets checked once per call
+  (`EPF_FINANCE_ARCHIVE_CACHE_`; its queue rows are still read fresh). Cash &
+  Bank shows "Done in N s." under the button after a save. Still slow by
+  nature: the member email on verification and full reads of large sheets.
+  Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

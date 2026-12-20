@@ -55,13 +55,19 @@ function epfFinanceEnsureExternalSheet_(spreadsheet, name, headers) {
   return sheet;
 }
 
+let EPF_FINANCE_ARCHIVE_CACHE_ = null;
 function epfFinanceExistingBankArchive_() {
   const setting = epfSettingRecord_([EPF_FINANCE_BANK_ARCHIVE_SETTING_]);
   const id = String(setting && setting.value || '').trim();
   if (!id) return null;
-  const spreadsheet = SpreadsheetApp.openById(id);
-  epfFinanceEnsureExternalSheet_(spreadsheet, 'Reconciliation Queue', EPF_FINANCE_BANK_RECON_HEADERS_);
-  epfFinanceEnsureExternalSheet_(spreadsheet, 'Statement Upload Log', EPF_FINANCE_BANK_UPLOAD_LOG_HEADERS_);
+  // Speed: open the archive and check its sheets once per server call; the queue rows are still read fresh.
+  let spreadsheet = EPF_FINANCE_ARCHIVE_CACHE_ && EPF_FINANCE_ARCHIVE_CACHE_.id === id ? EPF_FINANCE_ARCHIVE_CACHE_.spreadsheet : null;
+  if (!spreadsheet) {
+    spreadsheet = SpreadsheetApp.openById(id);
+    epfFinanceEnsureExternalSheet_(spreadsheet, 'Reconciliation Queue', EPF_FINANCE_BANK_RECON_HEADERS_);
+    epfFinanceEnsureExternalSheet_(spreadsheet, 'Statement Upload Log', EPF_FINANCE_BANK_UPLOAD_LOG_HEADERS_);
+    EPF_FINANCE_ARCHIVE_CACHE_ = { id:id, spreadsheet:spreadsheet };
+  }
   return { id:id, url:spreadsheet.getUrl(), name:spreadsheet.getName(), spreadsheet:spreadsheet,
     queue:{sheet:spreadsheet.getSheetByName('Reconciliation Queue'),headers:EPF_FINANCE_BANK_RECON_HEADERS_,records:epfFinanceReadExternalTable_(spreadsheet.getSheetByName('Reconciliation Queue')).records} };
 }

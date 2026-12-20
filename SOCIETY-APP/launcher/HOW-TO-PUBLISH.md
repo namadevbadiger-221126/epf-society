@@ -55,7 +55,7 @@ Share the GitHub Pages address, not the script.google.com address.
 - **iPhone (Safari):** open the link, tap **Share**, then
   **Add to Home Screen**.
 
-The Society logo appears as the app icon, named "EPF Society".
+The Society logo appears as the app icon, named "ಸಹಕಾರಿ" (Sahakari).
 
 Members who added the icon before this version should remove it and add it
 again once, so the phone stores the new start address (`?launch=1`).

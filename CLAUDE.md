@@ -919,6 +919,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   sites frame the portal). Links with `target="_top"` (e.g. Register my
   email) leave the frame and open the portal page itself. Members must
   remove the old icon and add it again once.
+  Same day (owner): the **app name is ಸಹಕಾರಿ (Sahakari)**: `short_name`
+  and the start of `name` in all three manifests, the page title, the
+  iPhone home-screen title and the frame title of both launchers.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

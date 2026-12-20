@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "EPF Employees' Co-operative Credit Society",
-  "short_name": "EPF Society",
+  "name": "ಸಹಕಾರಿ – EPF Employees' Co-operative Credit Society",
+  "short_name": "ಸಹಕಾರಿ",
   "description": "Member portal of the EPF Employees' Co-operative Credit Society Limited (R), Navanagar, Hubballi.",
   "start_url": "./?launch=1",
   "scope": "./",

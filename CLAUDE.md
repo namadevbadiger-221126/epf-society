@@ -539,6 +539,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Reject this payment, Remove the later payment, Open Cash & Bank (in
     portal, not in bank). Tested in the browser with made-up data; not yet
     tested in Apps Script.
+- 20-12-2026: **Ask for help box** (owner: a member or administrator types a
+  doubt and gets an instant "go to this option and do this" answer).
+  `SOCIETY-APP/HelpAssistantUI.html` (included in `Index.html`): a gold-rimmed
+  "? Help" button at the bottom right of every screen (login page too) opens
+  a panel; answers come from the built-in guide `EPF_HELP_TOPICS_` (topic:
+  who = member / admin / all / login, path, steps, note, the screen's action
+  and title, extra search words). Word matching, top 3 answers, "Common
+  questions" chips, and an **Open …** button that opens the screen (only when
+  that screen is in the user's menu; `setup` picks the Cash & Bank tab /
+  "In portal, not in bank" filter). No internet service, no cost. **When a
+  screen or rule changes, update its help topic in the same commit.**
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

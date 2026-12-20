@@ -1,0 +1,264 @@
+<!--
+  "Ask for help" box (owner's request, 20-12-2026): a member or administrator
+  types a doubt and gets an instant answer — which screen to open and what to
+  do there — with a button that opens that screen. Answers come from the
+  built-in guide below (EPF_HELP_TOPICS_), so no internet service is used.
+  When a screen or rule changes, update its topic here in the same commit.
+-->
+<style>
+  html body #epfHelpBtn.epf-help-btn{position:fixed;right:18px;bottom:18px;z-index:2147481000;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:2px solid #D9B262!important;background:#141012!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;font:700 15px/1.1 Poppins,system-ui,sans-serif;box-shadow:0 10px 24px rgba(0,0,0,.35);cursor:pointer}
+  html body #epfHelpBtn.epf-help-btn:focus-visible{outline:3px solid #F6D98E;outline-offset:3px}
+  html body #epfHelpBtn .epf-help-q{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#D9B262;color:#141012;-webkit-text-fill-color:#141012;font-weight:800}
+  html body #epfHelp.epf-help{position:fixed;right:18px;bottom:76px;z-index:2147481001;width:min(440px,calc(100vw - 24px));max-height:min(78vh,680px);display:flex;flex-direction:column;border-radius:18px;background:#FFFDF8!important;color:#1E1A16!important;border:2px solid #D9B262;box-shadow:0 24px 60px rgba(0,0,0,.4);font:400 15px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
+  html body #epfHelp[hidden]{display:none}
+  html body #epfHelp *{color:#1E1A16!important;-webkit-text-fill-color:#1E1A16!important;text-shadow:none!important}
+  html body #epfHelp .eh-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#141012!important}
+  html body #epfHelp .eh-head *,html body #epfHelp .eh-head h2{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:0;font:700 17px/1.2 Poppins,system-ui,sans-serif}
+  html body #epfHelp .eh-x{background:transparent!important;border:1px solid #D9B262!important;border-radius:999px;padding:4px 12px;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
+  html body #epfHelp .eh-ask{padding:12px 14px 6px}
+  html body #epfHelp .eh-ask label{display:block;font-weight:600;margin-bottom:6px}
+  html body #epfHelp .eh-ask input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1.5px solid #8C7A55!important;background:#FFFFFF!important;font:500 15px Poppins,system-ui,sans-serif}
+  html body #epfHelp .eh-ask small{display:block;margin-top:4px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
+  html body #epfHelp .eh-out{padding:6px 14px 14px;overflow:auto}
+  html body #epfHelp .eh-card{border:1px solid #E2D3B0;border-radius:14px;padding:10px 12px;margin:8px 0;background:#FFFFFF!important}
+  html body #epfHelp .eh-card h3{margin:0 0 4px;font:700 15px/1.35 Poppins,system-ui,sans-serif}
+  html body #epfHelp .eh-path{display:inline-block;margin:2px 0 6px;padding:2px 8px;border-radius:8px;background:#F3E7C8!important;font-weight:600;font-size:13.5px}
+  html body #epfHelp .eh-card ol{margin:4px 0 6px;padding-left:20px}
+  html body #epfHelp .eh-card li{margin:2px 0}
+  html body #epfHelp .eh-note{font-size:13.5px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
+  html body #epfHelp .eh-open{margin-top:6px;padding:7px 14px;border-radius:999px;border:0;background:#141012!important;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
+  html body #epfHelp .eh-open,html body #epfHelp .eh-open *{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
+  html body #epfHelp .eh-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  html body #epfHelp .eh-chip{padding:5px 10px;border-radius:999px;border:1px solid #B8A57A!important;background:#FFF8E6!important;cursor:pointer;font:500 13.5px Poppins,system-ui,sans-serif;text-align:left}
+  @media (max-width:560px){html body #epfHelp.epf-help{right:12px;left:12px;width:auto;bottom:70px}html body #epfHelpBtn.epf-help-btn{right:12px;bottom:12px}}
+</style>
+<script>
+/* who: member | admin | all | login. path: where to go. steps: what to do.
+   action/title: the screen the "Open" button shows. k: extra words people
+   may type (synonyms, spellings, Kannada words). */
+const EPF_HELP_TOPICS_ = [
+  // ---------- Signing in ----------
+  { who: 'login', q: 'How do I log in?', path: 'Home screen → Log in (ಲಾಗಿನ್)',
+    steps: ['Press the gold "Log in" button.', 'Members: enter your registered mobile number or email and follow the code / password step.', 'Administrators: choose the administrator sign-in and use the email or mobile listed in Users & Access.'],
+    note: 'Never share a login code with anyone, including Society staff.', k: 'login sign in signin password otp code ಲಾಗಿನ್ enter open portal' },
+  { who: 'all', q: 'Administrator sign-in says it is unavailable', path: 'Administrator → Governance and Settings → Users & Access',
+    steps: ['The email or mobile you typed is not an active administrator in Users & Access.', 'Ask an existing administrator to add or reactivate it there (mobile numbers match on the last 10 digits).'],
+    action: 'admin-access', title: 'Users & Access', k: 'admin login unavailable not working password sign access user add administrator' },
+
+  // ---------- Members ----------
+  { who: 'member', q: 'How do I tell the Society about a payment I made (EMI, shares, part payment)?', path: 'Payments → Upload a Payment',
+    steps: ['Open Upload a Payment.', 'Enter the date, the amount you actually paid and the UPI / bank reference (UTR) exactly as in your bank message.', 'Choose what it is for; the portal works out the EMI months by itself. Anything above whole EMIs is noted as a part payment.', 'Attach the proof and submit. It becomes a receipt only after the Society verifies it against the bank statement.'],
+    note: 'Submit each payment only once. If you made a mistake, do not submit again — contact the Society.', action: 'upload-payment', title: 'Upload a Payment',
+    k: 'pay payment paid emi instalment installment remit transfer upi utr reference intimation shares share part payment submit upload proof receipt' },
+  { who: 'member', q: 'I submitted the same payment twice / with the wrong date', path: 'Payments → Upload a Payment (do not submit again)',
+    steps: ['Do not submit it a third time.', 'The bank statement is final: the Society keeps the entry that matches the bank and removes the other one.', 'If one was rejected or voided you will see a notice; acknowledge it.'],
+    k: 'twice duplicate double wrong date mistake again same payment two times' },
+  { who: 'member', q: 'How much do I owe on my loan? What is my balance?', path: 'My Loans → My Loan Account',
+    steps: ['Open My Loan Account.', 'It shows principal, interest, any late penalty pending, the EMI and the months due.', 'For the full history with a graph, open My Profile → My Portfolio.'],
+    action: 'my-loan', title: 'My Loan Account', k: 'loan balance outstanding due dues owe principal interest emi amount statement remaining close closure how much' },
+  { who: 'member', q: 'Why is a late penalty shown? Do I have to pay it now?', path: 'My Loans → My Loan Account',
+    steps: ['A late penalty is worked out when an EMI is paid after the due date (5th plus 3 days grace).', 'It is NOT taken from your payments: it stays pending until the Society decides to collect or waive it.', 'If it is more than ₹500 you can request a waiver from the loan due panel in Upload a Payment (loan EMI).'],
+    action: 'my-loan', title: 'My Loan Account', k: 'penalty late fine charge waiver waive waive-off ದಂಡ delay' },
+  { who: 'member', q: 'How do I close (foreclose) my loan?', path: 'Payments → Upload a Payment',
+    steps: ['Check the amount to close in My Loans → My Loan Account (principal + interest; any late penalty is decided separately).', 'Pay that amount and submit it in Upload a Payment as a foreclosure.', 'Follow it in Enquiry / Grievance → Status of Loan Foreclosure.'],
+    action: 'upload-payment', title: 'Upload a Payment', k: 'foreclose foreclosure close closure loan full payment settle payoff' },
+  { who: 'member', q: 'How do I apply for a loan?', path: 'My Loans → Apply for New Loan',
+    steps: ['Open Apply for New Loan and press "Refresh latest Society data".', 'Choose the loan, amount and term; the eligibility is shown.', 'Attach last month\'s salary slip and submit. Follow it in Track Loan Application.'],
+    action: 'apply', title: 'Apply for New Loan', k: 'apply new loan application borrow eligibility eligible salary slip surety' },
+  { who: 'member', q: 'Where is my loan application now?', path: 'My Loans → Track Loan Application',
+    steps: ['Open Track Loan Application to see the stage.', 'If it says incomplete details, you can edit it there and resubmit.'], action: 'tracking', title: 'Track Loan Application',
+    k: 'track status application loan stage pending incomplete edit sanction' },
+  { who: 'member', q: 'Where is my sanction letter?', path: 'My Loans → Loan Sanction Letters', steps: ['Open Loan Sanction Letters and download the letter.'], action: 'sanction', title: 'Loan Sanction Letters', k: 'sanction letter download pdf' },
+  { who: 'member', q: 'How many shares do I have?', path: 'My Profile → Shares Details', steps: ['Open Shares Details for shares and receipts; My Portfolio shows all accounts together.'], action: 'shares', title: 'Shares Details', k: 'share shares capital span how many value buy more' },
+  { who: 'member', q: 'How do I buy more shares?', path: 'Payments → Upload a Payment',
+    steps: ['Shares are ₹100 each plus 5% share fee, in groups of 5 (₹525 for 5 shares).', 'Pay the amount and submit it in Upload a Payment as shares.'], action: 'upload-payment', title: 'Upload a Payment', k: 'buy shares purchase more shares top up 525 105' },
+  { who: 'member', q: 'How do I see my full account (shares, loan, FD)?', path: 'My Profile → My Portfolio', steps: ['Open My Portfolio, choose From / To dates and see each account with its entries and balance.'], action: 'member-portfolio', title: 'My Portfolio', k: 'portfolio account statement passbook history ledger fd fixed deposit plan span fixd' },
+  { who: 'member', q: 'How do I change my address, bank or other details?', path: 'My Profile → Update My Details', steps: ['Open Update My Details, change only what is wrong and submit. The Society approves it.'], action: 'member-details-update', title: 'Update My Details', k: 'update change address phone mobile email bank account ifsc details correct profile' },
+  { who: 'member', q: 'How do I add or change my nominee?', path: 'My Profile → Nominee Details', steps: ['Open Nominee Details and update. Guardian details are asked only for a nominee under 18.', 'To withdraw a nominee use Enquiry / Grievance → Withdrawal of Nominee.'], action: 'nominee', title: 'Nominee Details', k: 'nominee nomination change add guardian' },
+  { who: 'member', q: 'How do I refer a new member?', path: 'Membership → Refer New Member', steps: ['Open Refer New Member and fill in their details; follow it in Track New Membership.'], action: 'referral', title: 'Refer New Member', k: 'refer new member join membership friend colleague' },
+  { who: 'member', q: 'How do I withdraw my membership?', path: 'Membership → Request Membership Withdrawal', steps: ['Open Request Membership Withdrawal and submit; follow it in Enquiry / Grievance → Status of Membership Withdrawal.'], action: 'withdrawal', title: 'Request Membership Withdrawal', k: 'withdraw withdrawal resign leave exit membership close account' },
+  { who: 'member', q: 'My old (Tally) loan details look wrong', path: 'My Loans → Confirm Historical Loan Details', steps: ['Open Confirm Historical Loan Details, check each figure and confirm or tell the Society what is wrong.'], action: 'member-legacy-loans', title: 'Confirm Historical Loan Details', k: 'old loan tally historical wrong mismatch confirm previous' },
+  { who: 'member', q: 'Meetings and Society rules', path: 'Society Governance → Meetings & Society Rules', steps: ['Open Meetings & Society Rules for notices, minutes and rules.'], action: 'member-meetings', title: 'Meetings & Society Rules', k: 'meeting agm rules bye law bylaws notice minutes vote' },
+
+  // ---------- Administrators: payments ----------
+  { who: 'admin', q: 'How do I verify a member\'s payment?', path: 'Administrator → Pending Society Actions → Payment Verification',
+    steps: ['Check the payment against the PNB statement first (the bank record is final).', 'Press "Verify and create receipt", or "Review payment allocation" to split it across heads (EMI, part payment, shares, fee).', 'Reject it with a reason if it is not in the bank.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'verify payment intimation accept approve receipt pending check member payment' },
+  { who: 'admin', q: 'One payment covers several things (EMI + shares + part payment)', path: 'Payment Verification → Review payment allocation',
+    steps: ['Open the payment and press Review payment allocation.', 'Use "+ Add component" for each head; the components must add up to the amount received.', 'Preview, check the member email, then accept.'], action: 'admin-payment-verification', title: 'Payment Verification', k: 'split allocate allocation several heads component shares emi part payment combined multiple' },
+  { who: 'admin', q: 'Error: "already has a verified entry dated after this payment"', path: 'Payment Verification → Review payment allocation',
+    steps: ['A loan payment cannot go in before a later entry on the same loan.', 'The "What to do" box under the error checks the PNB statement for both payments.', 'Keep the one in the bank: Reject this payment, or Remove the later one. If both are in the bank, use a payment date on or after the later entry.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'error dated after later entry verified transaction date order reconcile loan payments' },
+  { who: 'admin', q: 'Same money recorded twice / duplicate payment or receipt', path: 'Payment Verification → Recent member payment records',
+    steps: ['Rows of the same member with the same bank reference are marked ⚠.', 'Office receipt duplicate → "Remove this duplicate receipt". Payment made from a bank line → "Remove this duplicate payment".', 'For entries not in the bank at all use Cash & Bank → PNB Statement → "In portal, not in bank".'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'duplicate twice double same money same reference remove void two entries' },
+  { who: 'admin', q: 'Accepted payments that are not in the bank statement', path: 'Cash & Bank Book → PNB Statement → In portal, not in bank',
+    steps: ['Upload the latest PNB statement first.', 'Group 1 lists entries whose same member and amount is in the bank on another date (submitted twice) → Remove this duplicate.', 'Group 2 lists entries not in the bank at all → check with the member, then Remove.'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'NIB', k: 'not in bank missing statement accepted wrong date bank final remove not received' },
+  { who: 'admin', q: 'Remove (void) a payment that was accepted by mistake', path: 'Payment Verification → Recent member payment records → Void',
+    steps: ['Find the payment and press Void (or "Remove this duplicate payment").', 'Give the reason (sent to the member). Its receipts are reversed and it stays in history as VOIDED; a linked bank line goes back to the to-do list.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'void reverse cancel undo remove accepted payment mistake wrong' },
+  { who: 'admin', q: 'Member paid interest for months not charged (extra interest)', path: 'Payment Verification → Review payment allocation',
+    steps: ['Choose Foreclosure, Part payment or Administrator split.', 'Enter the amount in "Extra interest" with the From / To period (or press "Take … as extra interest" on a foreclosure).', 'For a payment already accepted, use "Interest period…" on its row to record the period.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'extra interest excess foreclosure more than due april july period not charged' },
+
+  // ---------- Administrators: penalty ----------
+  { who: 'admin', q: 'Late penalty: collect, waive or leave pending', path: 'Payment Verification',
+    steps: ['The penalty is never taken from a payment automatically; it stays pending.', 'To collect it: Review payment allocation → "Administrator split (interest / penalty / principal)" and enter the penalty.', 'To waive it: approve the member\'s penalty-waiver request from the Administrator Home alert "payment / penalty-waiver actions".'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'penalty late fine collect waive waiver waive-off pending decide meeting' },
+  { who: 'admin', q: 'Move an amount taken as penalty back to the member\'s loan EMI', path: 'Payment Verification → Late penalty taken from payments',
+    steps: ['Press "Show payments where penalty was taken".', 'On the member\'s row press "Move to loan EMI…", enter the amount (part is allowed) and reason.', 'Check the preview and confirm. The penalty shows as pending again.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'move penalty divert transfer penalty to emi loan principal reverse penalty' },
+
+  // ---------- Administrators: Cash & Bank ----------
+  { who: 'admin', q: 'Upload the PNB bank statement', path: 'Finance and Registers → Cash & Bank Book → PNB Statement',
+    steps: ['Open the PNB Statement tab and expand "Upload a statement".', 'Choose the downloaded file and upload. Lines already uploaded are not added twice.'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'upload bank statement pnb excel file import statement' },
+  { who: 'admin', q: 'Record a bank line that is not in the portal', path: 'Cash & Bank Book → PNB Statement',
+    steps: ['Use "Record as suggested" when the suggestion is right, or tick several and "Record ticked suggestions".', 'Otherwise press "Something else…" / "Record…", choose what it is (member payment, ledger, transfer…) and Record.', 'For many lines use "Quick entry".'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'record bank line entry suggestion suggested not in portal quick entry post' },
+  { who: 'admin', q: 'A bank line is already in the portal — link it without posting again', path: 'Cash & Bank Book → PNB Statement → Already in the portal – link…',
+    steps: ['Press "Already in the portal – link…" on the line.', 'Tick the portal entries offered (or type the receipt / payment number only, e.g. PI-…).', 'If the bank amount is more, record the difference in the box that opens.'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'link already in portal match reconcile existing without posting difference more amount' },
+  { who: 'admin', q: 'One bank line is for two or more members', path: 'Cash & Bank Book → PNB Statement → Split between members…',
+    steps: ['Press "Split between members…" on the line.', 'Add one line per member and purpose; they must add up to the bank amount.', 'Preview and "Record for all".'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'split two members several members one line shared payment' },
+  { who: 'admin', q: 'Cash received / cash deposited into the bank', path: 'Cash & Bank Book → Cash Book',
+    steps: ['Confirm each cash receipt (received from whom) or Remove a wrong one.', 'Use "Record cash deposited into PNB" for a deposit.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'CASH', k: 'cash book cash in hand deposit received confirm' },
+  { who: 'admin', q: 'Bank balance does not agree with the book', path: 'Cash & Bank Book → Balances',
+    steps: ['The Balances tab shows the statement against the book on the last statement date, with items on one side only.', 'Clear the PNB Statement to-do list and "In portal, not in bank" first.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'balance brs reconciliation difference mismatch bank book agree' },
+
+  // ---------- Administrators: members and loans ----------
+  { who: 'admin', q: 'See a member\'s accounts and balances', path: 'Member Records → Member Portfolio',
+    steps: ['Search by Member ID or name; "Full portfolio" opens all accounts with dates and balances.', 'To see exactly what the member sees use Member Records → View Member Portal.'], action: 'admin-member-portfolio', title: 'Member Portfolio', k: 'member balance account portfolio ledger statement shares loan fd find search' },
+  { who: 'admin', q: 'See the portal as a member sees it', path: 'Member Records → View Member Portal', steps: ['Pick the member; the screens switch to view-only. Press "Back to administrator" when done.'], action: 'admin-view-member', title: 'View Member Portal', k: 'view as member member view portal see what member sees' },
+  { who: 'admin', q: 'Add a new member / fix missing member details', path: 'Member Records → Add Member / Update Missing Member Details',
+    steps: ['Add Member for a new member; Membership Applications for applications sent from the portal.', 'Update Missing Member Details for blanks in the register.'], action: 'admin-add-member', title: 'Add Member', k: 'add member new member register missing details update member record' },
+  { who: 'admin', q: 'Process a loan application (verify, sanction, disburse)', path: 'Pending Society Actions → Verify Loan Applications, then Loans → Process Loan Applications',
+    steps: ['Verify the application.', 'In Process Loan Applications open "Sanction letter & checklist", record the processing fee, then disburse.'], action: 'admin-process-loans', title: 'Process Loan Applications', k: 'loan application verify sanction disburse disbursement process fee payout' },
+  { who: 'admin', q: 'Member accounts SPAN / PLAN / FIXD / FLAN', path: 'Member Records → Member Accounts (SPAN, PLAN, FIXD, FLAN)', steps: ['Press "Preview from Tally", check, then "Apply".'], action: 'admin-account-numbers', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', k: 'span plan fixd flan account number alias tally setup' },
+  { who: 'admin', q: 'Mismatches and duplicates against Tally', path: 'Finance and Registers → Mismatch & Duplicate Review', steps: ['Each case offers Edit, Transfer, Remove, Link or Keep; decisions are logged.'], action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'mismatch duplicate tally difference wrong balance review' },
+  { who: 'admin', q: 'Send entries to Tally', path: 'Finance and Registers → Tally Download (date range)', steps: ['Choose From / To, download the XML (or CSV) and import it in Tally (Gateway → Import → Transactions).', 'Then press "Mark as sent to Tally".'], action: 'admin-tally-export', title: 'Tally Download (date range)', k: 'tally export download xml import vouchers send' },
+  { who: 'admin', q: 'Reports and dashboard', path: 'Dashboard → Dashboard Overview / Member Report & Loan Report', steps: ['Open the report and download if needed.'], action: 'admin-reports', title: 'Member Report & Loan Report', k: 'report reports dashboard summary loan report member report' },
+  { who: 'admin', q: 'Announcements to members', path: 'Governance and Settings → Announcements', steps: ['Add the announcement; members see it on their home screen.'], action: 'admin-announcements', title: 'Announcements', k: 'announcement notice message members circular' },
+  { who: 'admin', q: 'Update the live portal after a change', path: 'Your PC: PowerShell, then Apps Script',
+    steps: ['PowerShell, paste the whole line: cd $HOME; irm https://raw.githubusercontent.com/namadevbadiger-221126/epf-society/main/update-portal.ps1 | iex', 'Apps Script editor → Deploy → Manage deployments → Edit → New version → Deploy.', 'In the portal press Ctrl+F5.'],
+    k: 'update portal deploy new version powershell clasp live latest changes not showing old version' }
+];
+
+let epfHelpBox_ = null;
+
+function epfHelpRole_() {
+  const admin = typeof adminSessionToken !== 'undefined' && adminSessionToken;
+  const member = typeof memberSessionToken !== 'undefined' && memberSessionToken;
+  if (admin && (typeof currentPortal === 'undefined' || currentPortal !== 'MEMBER')) return 'admin';
+  if (member) return 'member';
+  return 'login';
+}
+
+function epfHelpWords_(text) {
+  const stop = { the: 1, a: 1, an: 1, to: 1, of: 1, in: 1, on: 1, is: 1, it: 1, i: 1, my: 1, me: 1, how: 1, do: 1, what: 1, where: 1, why: 1, can: 1, for: 1, and: 1, or: 1, this: 1, that: 1, with: 1, be: 1, are: 1, was: 1, not: 0, please: 1, should: 1, will: 1, which: 1, when: 1, from: 1, at: 1, by: 1, have: 1, has: 1, am: 1 };
+  return String(text || '').toLowerCase().replace(/[^a-z0-9\u0C80-\u0CFF₹]+/g, ' ').split(' ').filter(function (w) { return w && !stop[w]; })
+    .map(function (w) { return w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w; });
+}
+
+function epfHelpFind_(query, role) {
+  const words = epfHelpWords_(query);
+  const topics = EPF_HELP_TOPICS_.filter(function (t) { return t.who === 'all' || t.who === role || (role === 'login' && t.who === 'login'); });
+  if (!words.length) return [];
+  return topics.map(function (t) {
+    const bag = epfHelpWords_(t.q + ' ' + t.k + ' ' + t.path), title = epfHelpWords_(t.q);
+    let score = 0;
+    words.forEach(function (w) {
+      if (bag.indexOf(w) >= 0) score += title.indexOf(w) >= 0 ? 3 : 2;
+      else if (w.length >= 4 && bag.some(function (b) { return b.length >= 4 && (b.indexOf(w) === 0 || w.indexOf(b) === 0); })) score += 1;
+    });
+    return { t: t, score: score };
+  }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3).map(function (x) { return x.t; });
+}
+
+function epfHelpHasScreen_(action) {
+  try {
+    let found = false;
+    const walk = function (list) { (list || []).forEach(function (t) { if (t.action === action) found = true; walk(t.children); }); };
+    walk(getCurrentTiles());
+    return found;
+  } catch (ignore) { return false; }
+}
+
+function epfHelpCard_(t) {
+  const canOpen = t.action && epfHelpRole_() !== 'login' && epfHelpHasScreen_(t.action);
+  return '<div class="eh-card"><h3>' + escapeHtml(t.q) + '</h3><span class="eh-path">' + escapeHtml(t.path) + '</span><ol>' +
+    t.steps.map(function (s) { return '<li>' + escapeHtml(s) + '</li>'; }).join('') + '</ol>' + (t.note ? '<p class="eh-note">' + escapeHtml(t.note) + '</p>' : '') +
+    (canOpen ? '<button type="button" class="eh-open" data-eh-open="' + EPF_HELP_TOPICS_.indexOf(t) + '">Open ' + escapeHtml(t.title) + '</button>' : '') + '</div>';
+}
+
+function epfHelpRender_(query) {
+  const out = epfHelpBox_.querySelector('.eh-out'), role = epfHelpRole_();
+  const q = String(query || '').trim();
+  let html = '';
+  if (q) {
+    const hits = epfHelpFind_(q, role);
+    html = hits.length ? hits.map(epfHelpCard_).join('') :
+      '<p>No ready answer for that. Try simpler words, for example <em>payment</em>, <em>loan balance</em>, <em>penalty</em>, <em>duplicate</em>, <em>bank statement</em>.</p>' +
+      (role === 'member' ? '<p class="eh-note">You can also ask the Society through Enquiry / Grievance.</p>' : '');
+  }
+  const common = EPF_HELP_TOPICS_.filter(function (t) { return t.who === role || t.who === 'all'; }).slice(0, role === 'admin' ? 10 : 8);
+  html += '<p class="eh-note" style="margin-top:10px"><strong>Common questions</strong></p><div class="eh-chips">' +
+    common.map(function (t) { return '<button type="button" class="eh-chip" data-eh-chip="' + EPF_HELP_TOPICS_.indexOf(t) + '">' + escapeHtml(t.q) + '</button>'; }).join('') + '</div>';
+  out.innerHTML = html;
+  out.querySelectorAll('[data-eh-chip]').forEach(function (b) {
+    b.onclick = function () { const t = EPF_HELP_TOPICS_[Number(b.getAttribute('data-eh-chip'))]; epfHelpBox_.querySelector('input').value = t.q; out.innerHTML = epfHelpCard_(t); epfHelpWireOpen_(out); out.scrollTop = 0; };
+  });
+  epfHelpWireOpen_(out);
+}
+
+function epfHelpWireOpen_(out) {
+  out.querySelectorAll('[data-eh-open]').forEach(function (b) {
+    b.onclick = function () {
+      const t = EPF_HELP_TOPICS_[Number(b.getAttribute('data-eh-open'))];
+      epfHelpToggle_(false);
+      try {
+        if (t.setup && typeof cbTab_ !== 'undefined') {
+          if (t.setup === 'NIB') { cbTab_ = 'BANK'; cbFilter_ = 'NIB'; } else cbTab_ = t.setup;
+        }
+      } catch (ignore) {}
+      showPage(t.action, t.title);
+    };
+  });
+}
+
+function epfHelpToggle_(open) {
+  if (!epfHelpBox_) return;
+  const show = open == null ? epfHelpBox_.hidden : open;
+  epfHelpBox_.hidden = !show;
+  document.getElementById('epfHelpBtn').setAttribute('aria-expanded', String(show));
+  if (show) {
+    const input = epfHelpBox_.querySelector('input');
+    epfHelpRender_(input.value);
+    input.focus();
+  }
+}
+
+(function epfHelpInit_() {
+  const start = function () {
+    if (document.getElementById('epfHelpBtn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'epfHelpBtn'; btn.type = 'button'; btn.className = 'epf-help-btn';
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'epfHelp');
+    btn.innerHTML = '<span class="epf-help-q" aria-hidden="true">?</span><span>Help</span>';
+    const box = document.createElement('section');
+    box.id = 'epfHelp'; box.className = 'epf-help'; box.hidden = true;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ask for help');
+    box.innerHTML = '<div class="eh-head"><h2>Ask for help · ಸಹಾಯ</h2><button type="button" class="eh-x">✕ Close</button></div>' +
+      '<div class="eh-ask"><label for="epfHelpQ">Type your doubt</label><input id="epfHelpQ" type="search" autocomplete="off" placeholder="e.g. how to pay EMI, payment shown twice, penalty"><small>You get the screen to open and the steps to follow.</small></div><div class="eh-out" aria-live="polite"></div>';
+    document.body.appendChild(box); document.body.appendChild(btn);
+    epfHelpBox_ = box;
+    btn.onclick = function () { epfHelpToggle_(); };
+    box.querySelector('.eh-x').onclick = function () { epfHelpToggle_(false); btn.focus(); };
+    let timer = null;
+    box.querySelector('input').addEventListener('input', function (e) { clearTimeout(timer); const v = e.target.value; timer = setTimeout(function () { epfHelpRender_(v); }, 150); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) { epfHelpToggle_(false); btn.focus(); } });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>

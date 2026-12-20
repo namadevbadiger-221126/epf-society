@@ -482,8 +482,11 @@ function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {
 // linked to another statement line cannot be used again.
 function epfCbLinkExisting_(token, admin, req) {
   const found = epfCbFindStatementRow_(admin, req.bankRowId), tables = found.tables;
+  // Only receipt / payment / journal numbers count (words, names and dates
+  // pasted along with them are ignored), each once.
   const ids = (Array.isArray(req.linkIds) ? req.linkIds : String(req.linkIds || '').split(/[,\s]+/))
-    .map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 6);
+    .map(function (x) { return String(x || '').trim().replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''); })
+    .filter(function (x, i, a) { return /^[A-Za-z]+[A-Za-z0-9]*-[A-Za-z0-9-]*\d/.test(x) && !/^\d{2}-\d{2}-\d{4}$/.test(x) && a.indexOf(x) === i; }).slice(0, 6);
   if (!ids.length) throw new Error('Choose the portal entry this bank line is, or type its receipt / payment / journal number.');
   const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
   const statement = epfCbStatementRows_(tables);

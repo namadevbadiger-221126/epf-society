@@ -688,7 +688,7 @@ function cbLinkForm_(cell, s) {
         ' · ' + escapeHtml(l.sourceId || l.id) + (l.name || l.memberId ? ' · ' + escapeHtml(l.name || l.memberId) : '') + (l.reference ? ' · ref ' + escapeHtml(l.reference) : '') +
         (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : l.samePayer ? ' <span class="cb-tag ok">same payer</span>' : '') + (l.sameAmount ? '' : ' <span class="cb-tag warn">' + (l.amount < s.amount ? 'bank has ' + cbMoney_(Math.round((s.amount - l.amount) * 100) / 100) + ' more' : 'different amount') + '</span>') + '</span></label>';
     }).join('') + '</div>' : '<p class="cb-wide cb-note">No portal entry with the same reference, or the same amount within 45 days, is free to link. Type its number below.</p>') +
-    '<label class="portal-field cb-wide"><span>Or type the receipt / payment / journal number(s), separated by commas</span><input name="ids" autocomplete="off" placeholder="e.g. RCP-… or PI-…"></label>' +
+    '<label class="portal-field cb-wide"><span>Only if the entry is not in the list above: type its receipt / payment number (e.g. RCP-… or PI-…). Leave empty when you ticked it above.</span><input name="ids" autocomplete="off" placeholder="e.g. RCP-… or PI-…"></label>' +
     '<div class="cb-wide cb-diff" data-diff hidden><p><strong data-diff-title></strong><br><span class="cb-note">The ticked payment stays as it is (not posted again). Record here what the extra money is for, e.g. shares ₹525 or the next EMI.</span></p>' +
     (document.getElementById('cb-mem-all') ? '' : '<datalist id="cb-mem-all">' + cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('') + '</datalist>') +
     '<div data-q-lines></div><p><button type="button" class="secondary-action-button" data-diff-add>+ Add a line</button> <span data-q-left></span></p></div>' +
@@ -697,7 +697,11 @@ function cbLinkForm_(cell, s) {
   const form = cell.querySelector('form'), sum = form.querySelector('[data-sum]');
   const picked = function () {
     const ids = Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).map(function (c) { const l = links[Number(c.getAttribute('data-l'))]; return l.id; });
-    return ids.concat(String(form.ids.value || '').split(/[,\s]+/).filter(Boolean));
+    // Only numbers like RCP-…, PI-…, JE-… are taken from the box; names and dates are ignored.
+    const typed = String(form.ids.value || '').split(/[,\s]+/).map(function (x) { return x.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''); })
+      .filter(function (x) { return /^[A-Za-z]+[A-Za-z0-9]*-[A-Za-z0-9-]*\d/.test(x); });
+    const tickedSources = links.filter(function (l, k) { const c = form.querySelector('[data-l="' + k + '"]'); return c && c.checked; }).map(function (l) { return String(l.sourceId || '').toUpperCase(); });
+    return ids.concat(typed.filter(function (x) { return tickedSources.indexOf(x.toUpperCase()) < 0 && ids.indexOf(x) < 0; }));
   };
   const diffBox = form.querySelector('[data-diff]');
   let diffS = null;
@@ -734,7 +738,15 @@ function cbLinkForm_(cell, s) {
       input.restLines = st.lines;
       if (!window.confirm('Link ' + cbMoney_(s.amount - diffS.amount) + ' already in the portal (not posted again) and record the difference of ' + cbMoney_(diffS.amount) + '?')) return;
     }
-    cbAction_(input, function (res) { cbMarkDone_(s, res); }, form.querySelector('button[type=submit]'));
+    const submit = form.querySelector('button[type=submit]');
+    submit.disabled = true; sum.className = 'cb-wide'; sum.textContent = 'Linking… please wait';
+    google.script.run.withSuccessHandler(function (r) {
+      submit.disabled = false;
+      if (!r || !r.success) { sum.className = 'cb-wide inline-message is-error'; sum.textContent = (r && r.message) || 'Not linked.'; return; }
+      cbMarkDone_(s, r);
+    }).withFailureHandler(function (e) {
+      submit.disabled = false; sum.className = 'cb-wide inline-message is-error'; sum.textContent = (e && e.message) || 'Not linked.';
+    }).epfAdminCashBankAction(adminSessionToken, input);
   };
 }
 

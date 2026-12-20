@@ -447,6 +447,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   money with the same bank reference is already in the Journal
   (`epfCbAlreadyRecorded_`, checked before posting; not in the "record the
   difference" route) and says to use "Already in the portal – link…".
+  Fix (owner: Link did nothing, the line stayed): the typed-number box had
+  the whole entry text pasted in ("Entry PI-… · name · date"), so the server
+  refused "Entry" as not found and the error showed only at the top of the
+  page. Now only number-like tokens (RCP-…, PI-…, JE-…) are taken, each once,
+  numbers already ticked are dropped, and errors / "Linking… please wait"
+  show inside the link form.
 - 20-12-2026: **member paid more than the payment the portal accepted**
   (owner: bank ₹14,525, intimation accepted for ₹14,000; such cases to be
   re-verified). Link candidates now also include the same payer's entries for

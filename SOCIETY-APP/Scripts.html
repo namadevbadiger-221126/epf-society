@@ -7294,13 +7294,28 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     if (String(reason).trim().length < 10) { window.alert('Enter at least 10 characters explaining why the receipt is removed.'); return; }
     const label = button ? button.textContent : '';
     if (button) { button.disabled = true; button.textContent = 'Removing… please wait'; }
+    // The result stays on the row (not only in a pop-up), so a refusal and its
+    // reason are visible next to the button.
+    const note = function (text, bad) {
+      if (!button || !button.parentNode) return;
+      let n = button.parentNode.querySelector('[data-row-note]');
+      if (!n) { n = document.createElement('p'); n.setAttribute('data-row-note', ''); n.setAttribute('role', 'status'); button.insertAdjacentElement('afterend', n); }
+      n.className = 'inline-message' + (bad ? ' is-error' : ' success-note'); n.textContent = text;
+      n.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
     google.script.run.withSuccessHandler(function (response) {
-      window.alert(response && response.message || 'The receipt could not be removed.');
-      if (response && response.success) loadPortalAction('admin-payment-verification', 'Payment Verification', {});
-      else if (button) { button.disabled = false; button.textContent = label; }
+      if (response && response.success) {
+        if (button) button.textContent = 'Removed ✓';
+        note(response.message || 'Removed.', false);
+        window.alert(response.message || 'Removed.');
+        loadPortalAction('admin-payment-verification', 'Payment Verification', {});
+      } else {
+        if (button) { button.disabled = false; button.textContent = label; }
+        note('Not removed: ' + (response && response.message || 'the receipt could not be removed.'), true);
+      }
     }).withFailureHandler(function (error) {
-      window.alert(error && error.message || 'The receipt could not be removed.');
       if (button) { button.disabled = false; button.textContent = label; }
+      note('Not removed: ' + (error && error.message || 'the receipt could not be removed.'), true);
     }).epfVoidStandaloneReceipt(adminSessionToken, receiptNo, reason);
   }
 

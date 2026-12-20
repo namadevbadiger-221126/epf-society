@@ -550,6 +550,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   that screen is in the user's menu; `setup` picks the Cash & Bank tab /
   "In portal, not in bank" filter). No internet service, no cost. **When a
   screen or rule changes, update its help topic in the same commit.**
+- 20-12-2026 (owner: "Remove this duplicate receipt" kept coming back after
+  2–3 clicks): `epfVoidStandaloneReceipt` refused every retry once an earlier
+  attempt had posted its RECEIPT_REVERSAL but stopped before marking the
+  receipt ("made by another routine (ADMIN_RECEIPT, RECEIPT_REVERSAL)").
+  Its own reversal is now ignored when checking, and the retry finishes
+  (the existing reversal is reused, nothing is reversed twice). The button
+  now shows the result or the refusal reason on the row itself, not only in
+  a pop-up.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

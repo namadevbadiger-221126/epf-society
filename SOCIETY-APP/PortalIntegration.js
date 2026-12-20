@@ -7228,7 +7228,11 @@ function epfVoidStandaloneReceipt(token, receiptNumber, reason) {
       if (rows.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Verification Status')) === 'voided'; }))
         return { success: true, message: 'Receipt ' + id + ' was already removed.' };
       const journalTable = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);
-      const jrows = journalTable.records.filter(function (row) { return String(epfReadCell_(row, 'Source ID') || '').trim() === id; });
+      // A RECEIPT_REVERSAL left by an earlier attempt that stopped half-way is
+      // this routine's own entry: it is not reversed again, and posting the
+      // reversal again returns that same entry (epfJournalPost_ is idempotent).
+      const jrows = journalTable.records.filter(function (row) { return String(epfReadCell_(row, 'Source ID') || '').trim() === id &&
+        String(epfReadCell_(row, 'Source Type') || '').trim() !== 'RECEIPT_REVERSAL'; });
       const types = jrows.map(function (row) { return String(epfReadCell_(row, 'Source Type') || '').trim(); }).filter(function (t, i, a) { return a.indexOf(t) === i; });
       if (types.some(function (t) { return t !== 'ADMIN_RECEIPT'; }))
         throw new Error('Receipt ' + id + ' was made by another routine (' + types.join(', ') + '). Correct it where it was entered.');

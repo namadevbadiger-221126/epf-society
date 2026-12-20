@@ -129,19 +129,26 @@ function cbAction_(input, done, button) {
 function cbNotInBankHtml_(pnbRows) {
   const list = (pnbRows || []).map(function (x, i) { return Object.assign({ index: i }, x); }).filter(function (x) { return !x.inBank; });
   if (!list.length) return '';
-  const twins = list.filter(function (x) { return x.receipt && x.twin && !x.afterStatement; });
-  const missing = list.filter(function (x) { return x.receipt && !x.twin && !x.afterStatement; });
+  const parts = list.filter(function (x) { return x.receipt && x.partOf; });
+  const twins = list.filter(function (x) { return x.receipt && x.twin && !x.partOf && !x.afterStatement; });
+  const missing = list.filter(function (x) { return x.receipt && !x.twin && !x.partOf && !x.afterStatement; });
   const later = list.filter(function (x) { return x.afterStatement; });
   const out = list.filter(function (x) { return x.payment && !x.afterStatement; });
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>Portal entry</th><th>Reference</th><th class="num">Amount</th><th>Why / action</th></tr></thead><tbody>';
   const row = function (x, why) {
     return '<tr><td class="date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.name || x.memberId || '–') + (x.name && x.memberId ? '<br><small>' + escapeHtml(x.memberId) + '</small>' : '') + '</td><td>' +
       escapeHtml(x.category) + '<br><small>' + escapeHtml(x.sourceId || x.journalId) + '</small></td><td>' + escapeHtml(x.reference || '–') + '</td><td class="num ' + (x.receipt ? 'cb-in' : 'cb-out') + '">' + cbMoney_(x.receipt || x.payment) + '</td><td>' + why +
+      (x.partOf ? '<br><button type="button" class="action-button" data-nib-link="' + escapeHtml(x.partOf.lineId) + '">Link to the bank line…</button>' : '') +
       (x.canRemove ? '<br><button type="button" class="' + (x.twin ? 'action-button' : 'secondary-action-button') + '" data-nib-remove="' + x.index + '">' + (x.twin ? 'Remove this duplicate' : 'Remove (not received)…') + '</button>' : '') +
       '</td></tr><tr hidden data-nib-form="' + x.index + '"><td colspan="6"></td></tr>';
   };
-  let html = '<h4 class="cb-group">In the portal but NOT in the bank statement <span class="cb-count">' + (twins.length + missing.length + out.length) + '</span></h4>' +
+  let html = '<h4 class="cb-group">In the portal but NOT in the bank statement <span class="cb-count">' + (parts.length + twins.length + missing.length + out.length) + '</span></h4>' +
     '<p class="cb-note">The bank statement is final. Each entry below was accepted in the portal, but no statement line was found for it.</p>';
+  if (parts.length) html += '<h4 class="cb-group">Received in ONE bank amount, recorded here in parts – link, do not remove <span class="cb-count">' + parts.length + '</span></h4>' + head +
+    parts.map(function (x) {
+      return row(x, 'Part of the bank line <strong>' + cbMoney_(x.partOf.amount) + '</strong> of ' + escapeHtml(x.partOf.date) + ' (' + escapeHtml(String(x.partOf.narration || '').slice(0, 60)) + '), together with ' +
+        x.partOf.others.map(function (o) { return escapeHtml(o.category + ' ' + (o.sourceId || o.id)) + ' ' + cbMoney_(o.amount); }).join(', ') + '. The money was received: link the parts to that line.');
+    }).join('') + '</tbody></table></div>';
   if (twins.length) html += '<h4 class="cb-group">1. Same member, same amount is in the bank on another date – probably submitted twice <span class="cb-count">' + twins.length + '</span></h4>' + head +
     twins.map(function (x) { return row(x, 'The same amount from this member is in the bank as <strong>' + escapeHtml(x.twin.sourceId || x.twin.journalId) + '</strong> (' + escapeHtml(x.twin.date) + (x.twin.reference ? ', ref ' + escapeHtml(x.twin.reference) : '') + '). This one is not.'); }).join('') + '</tbody></table></div>';
   if (missing.length) html += '<h4 class="cb-group">2. Not found in the bank at all <span class="cb-count">' + missing.length + '</span></h4>' + head +
@@ -154,6 +161,16 @@ function cbNotInBankHtml_(pnbRows) {
 }
 
 function cbWireNotInBank_(body, pnbRows) {
+  // A part of one bank amount: open that bank line's link form with the parts ticked.
+  body.querySelectorAll('[data-nib-link]').forEach(function (b) {
+    b.onclick = function () {
+      const lineId = b.getAttribute('data-nib-link');
+      cbFilter_ = 'TODO'; cbRenderBank_();
+      const rows = cbData_.statement, i = rows.findIndex(function (x) { return x.id === lineId; });
+      const btn = i >= 0 ? document.querySelector('[data-link="' + i + '"]') : null;
+      if (btn) btn.click(); else window.alert('That bank line is no longer open. Reload Cash & Bank.');
+    };
+  });
   body.querySelectorAll('[data-nib-remove]').forEach(function (b) {
     b.onclick = function () {
       const i = Number(b.getAttribute('data-nib-remove')), x = pnbRows[i], holder = body.querySelector('[data-nib-form="' + i + '"]');
@@ -445,6 +462,7 @@ function cbRenderBank_() {
     }
     const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
       : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
+    if (s.status === 'PENDING' && s.parts && s.parts.length) status = '<span class="cb-tag ok">In the portal in ' + s.parts.length + ' parts: ' + s.parts.map(function (p) { return escapeHtml(p.category + ' ' + (p.sourceId || p.id)) + ' ' + cbMoney_(p.amount); }).join(' + ') + ' – use "Already in the portal – link…" (parts ticked)</span><br>' + status;
     if (s.repeatOf) status = '<span class="cb-tag bad">Uploaded twice – same as ' + escapeHtml(s.repeatOf) + '; set aside above</span><br>' + status;
     return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
       '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + (s.status === 'PENDING' ? cbMemberHtml_(s.member) : '') + '</td></tr>' +
@@ -900,9 +918,9 @@ function cbLinkForm_(cell, s) {
   cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (s.direction === 'CREDIT' ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
     '<p class="cb-wide cb-note">Tick the entry already recorded in the portal for this money (a member\'s payment, an office receipt…). The amount is <strong>not</strong> posted again; the bank line is only marked as reconciled. If the member paid more than the portal accepted, record the difference below.</p>' +
     (links.length ? '<div class="cb-wide cb-links">' + links.map(function (l, k) {
-      return '<label class="cb-link"><input type="checkbox" data-l="' + k + '"' + (k === 0 && (l.sameAmount ? (l.refHit || links.length === 1) : (l.refHit || l.samePayer)) ? ' checked' : '') + '> <span><strong>' + cbMoney_(l.amount) + '</strong> · ' + escapeHtml(l.date) + ' · ' + escapeHtml(l.category) +
+      return '<label class="cb-link"><input type="checkbox" data-l="' + k + '"' + ((l.part || (!(s.parts && s.parts.length) && k === 0 && (l.sameAmount ? (l.refHit || links.length === 1) : (l.refHit || l.samePayer)))) ? ' checked' : '') + '> <span><strong>' + cbMoney_(l.amount) + '</strong> · ' + escapeHtml(l.date) + ' · ' + escapeHtml(l.category) +
         ' · ' + escapeHtml(l.sourceId || l.id) + (l.name || l.memberId ? ' · ' + escapeHtml(l.name || l.memberId) : '') + (l.reference ? ' · ref ' + escapeHtml(l.reference) : '') +
-        (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : l.samePayer ? ' <span class="cb-tag ok">same payer</span>' : '') + (l.sameAmount ? '' : ' <span class="cb-tag warn">' + (l.amount < s.amount ? 'bank has ' + cbMoney_(Math.round((s.amount - l.amount) * 100) / 100) + ' more' : 'different amount') + '</span>') + '</span></label>';
+        (l.part ? ' <span class="cb-tag ok">part of this amount</span>' : '') + (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : l.samePayer && !l.part ? ' <span class="cb-tag ok">same payer</span>' : '') + (l.sameAmount || l.part ? '' : ' <span class="cb-tag warn">' + (l.amount < s.amount ? 'bank has ' + cbMoney_(Math.round((s.amount - l.amount) * 100) / 100) + ' more' : 'different amount') + '</span>') + '</span></label>';
     }).join('') + '</div>' : '<p class="cb-wide cb-note">No portal entry with the same reference, or the same amount within 45 days, is free to link. Type its number below.</p>') +
     '<label class="portal-field cb-wide"><span>Only if the entry is not in the list above: type its receipt / payment number (e.g. RCP-… or PI-…). Leave empty when you ticked it above.</span><input name="ids" autocomplete="off" placeholder="e.g. RCP-… or PI-…"></label>' +
     '<div class="cb-wide cb-diff" data-diff hidden><p><strong data-diff-title></strong><br><span class="cb-note">The ticked payment stays as it is (not posted again). Record here what the extra money is for, e.g. shares ₹525 or the next EMI.</span></p>' +

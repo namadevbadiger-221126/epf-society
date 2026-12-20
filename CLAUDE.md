@@ -685,6 +685,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     days / 365) to take as Extra interest if the Society wants. Ordinary voids
     keep the old rule. Help topic for the error added. Tested with made-up
     data in the stub; not yet tested in Apps Script.
+- 20-12-2026 (owner: a payment split into shares and loan EMI showed as "not
+  in bank" and could not be removed): one bank amount recorded in the portal
+  as two or more payments. `epfCbBook_` now looks, for each open money-in line
+  without a same-amount match, for the member's (payer / suggested / same
+  reference) unmatched receipts within 7 days whose total equals the line
+  (up to 10 entries, smallest set): the line gets `parts` and those entries
+  are offered in its link list pre-ticked (`part`); the PNB rows get `partOf`
+  and no Remove. "In portal, not in bank" shows them first as "Received in ONE
+  bank amount, recorded here in parts – link, do not remove" with **Link to
+  the bank line…** (opens that line's link form with the parts ticked).
+  Tested with made-up data in the stub; not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

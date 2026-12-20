@@ -530,6 +530,46 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
     x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
   });
+  // One bank amount recorded in the portal as two or more payments (owner,
+  // 20-12-2026: shares + loan EMI as separate payments; neither part equals
+  // the bank line, so they showed as "not in bank" with Remove). Find the
+  // member's unmatched receipts within 7 days whose total equals the line.
+  const partOf = Object.create(null);
+  const lineDate = function (x) { return epfCbDate_(x.iso); };
+  stmt.forEach(function (x) {
+    if (x.status !== 'PENDING' || x.match || x.direction !== 'CREDIT') return;
+    if ((x.links || []).some(function (l) { return l.sameAmount; })) return;
+    const d = lineDate(x); if (!d) return;
+    const lineRef = epfCbDigits_(x.reference) + ' ' + epfCbDigits_(x.narration);
+    const who = String((x.member && x.member.id) || x.payer || '').toUpperCase();
+    const pool = entries.filter(function (e) {
+      if (!(e.move.PNB > 0.005) || inBankEntry(e) || partOf[e.id] || Math.abs(e.date - d) > 7 * 86400000) return false;
+      const ref = epfCbDigits_(e.reference);
+      return (ref.length >= 6 && lineRef.indexOf(ref) >= 0) || (who && String(e.memberId || '').toUpperCase() === who);
+    }).slice(0, 10);
+    if (pool.length < 2) return;
+    let best = null;
+    for (let mask = 1; mask < (1 << pool.length); mask++) {
+      const pick = pool.filter(function (e, i) { return mask & (1 << i); });
+      if (pick.length < 2) continue;
+      const members = pick.map(function (e) { return String(e.memberId || '').toUpperCase(); });
+      if (members.some(function (m) { return m !== members[0]; })) continue;
+      const total = epfCbRound_(pick.reduce(function (t, e) { return t + e.move.PNB; }, 0));
+      if (Math.abs(total - x.amount) < 0.01 && (!best || pick.length < best.length)) best = pick;
+    }
+    if (!best) return;
+    x.parts = best.map(function (e) { return { id: e.id, sourceId: e.sourceId, date: fmt(e.date), amount: epfCbRound_(e.move.PNB), category: epfCbCategory_(e), reference: e.reference }; });
+    best.forEach(function (e) {
+      partOf[e.id] = { lineId: x.id, date: x.date, amount: x.amount, narration: x.narration, others: x.parts.filter(function (p) { return p.id !== e.id; }) };
+      if (!(x.links || []).some(function (l) { return l.id === e.id; })) (x.links = x.links || []).unshift({ kind: 'JOURNAL', id: e.id, sourceId: e.sourceId, date: fmt(e.date), amount: epfCbRound_(e.move.PNB),
+        reference: e.reference, memberId: e.memberId, name: nameOf(e.memberId), category: epfCbCategory_(e), refHit: false, sameAmount: false, samePayer: true, days: Math.round(Math.abs(e.date - d) / 86400000), part: true });
+      else (x.links || []).forEach(function (l) { if (l.id === e.id) l.part = true; });
+    });
+  });
+  books.PNB.rows.forEach(function (row) {
+    const p = partOf[row.journalId];
+    if (p) { row.partOf = p; row.canRemove = false; row.twin = null; }
+  });
   // Bank reconciliation statement, as on the date of the last statement
   // balance: bank balance, adjusted for items on one side only, must equal
   // the book balance on that same date.

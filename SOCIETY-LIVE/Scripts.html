@@ -2788,6 +2788,10 @@
       return;
     }
     let html = '<h2>' + escapeHtml(title) + '</h2>';
+    if (action === 'shares' && currentPortal === 'MEMBER' && typeof epfShowSharesLifeline_ === 'function') {
+      html += '<div id="sharesLifeline" aria-live="polite"></div>';
+      window.setTimeout(epfShowSharesLifeline_, 0);
+    }
     if (response.clientNotice) html += '<p class="success-note" role="status">' + escapeHtml(response.clientNotice) + '</p>';
     const isReport = action === 'admin-reports' || action === 'admin-withdrawal-report';
     if (isReport) html += reportFilterHtml(action, title, response.filters);

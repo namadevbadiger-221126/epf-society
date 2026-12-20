@@ -829,6 +829,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `?recovery=1` and `?newMember=1` still work, logout returns to step 1.
   The card's own method radio boxes are hidden (the step buttons replace
   them). Help topic "How do I log in?" updated. Preview: no page errors.
+- 20-12-2026 (owner: "all other functionality and view … with the existing
+  colour, font style and theme"): the personal portal's **Home** is now in
+  the Society edition (`SOCIETY-LIVE/SocietyHomeUI.html`, included before
+  SocietyExtras; code from `SOCIETY-APP/MemberHomeUI.html` and the greeting
+  parts of its Scripts): greeting card under the photo banner ("Good
+  morning, <name>", **My profile and nominee** opens profile and nominees in
+  place), the "n items need your attention · Show me" line (counts the
+  Society alert boxes), the member's **Shares / Loans / Repaid** strip and
+  share tile (lifeline) and loan tile (repaid bar), **Quick options** (My
+  Loan Account, Upload a Payment, Shares Details, Apply for New Loan, Track
+  Loan Application, Profile Details) as Society metal buttons with the
+  emblem press, and the share lifeline on Shares Details. Shown on the Home
+  view only (not when Profile / Loans tabs open a group). Society colours:
+  cream card + gold rim, Caveat plum headings, gold-copper buttons, tiles in
+  charcoal-plum / copper. Also declares `portalDisplayName` (View Member
+  Portal used it undeclared). Preview with made-up figures: no page errors.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

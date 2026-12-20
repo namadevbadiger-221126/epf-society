@@ -1,0 +1,398 @@
+<!-- Member and administrator Home, brought from the personal portal (20-12-2026):
+     greeting with "My profile and nominee", the "needs your attention" line,
+     the share and loan tiles (with the share lifeline) and the quick tiles,
+     drawn in the Society app's colours, fonts and buttons. -->
+<script>
+var portalDisplayName = typeof portalDisplayName === 'undefined' ? '' : portalDisplayName;
+let epfAccountSnapshot_ = null, epfAccountSnapshotToken_ = '', epfAccountSnapshotLoading_ = false;
+const epfWideScreen_ = { matches: false };
+function epfRupees_(value, decimals) {
+  const number = Number(value);
+  if (value == null || value === '' || !isFinite(number)) return 'Not recorded';
+  const places = decimals == null ? 2 : decimals;
+  return '₹' + number.toLocaleString('en-IN', { minimumFractionDigits: places, maximumFractionDigits: places });
+}
+function epfUpdatePortalSidebar_() {
+  const box = document.getElementById('sxMemberTiles');
+  if (!box) return;
+  const show = currentPortal === 'MEMBER' && sxOnHome_();
+  box.hidden = !show;
+  if (!show) return;
+  if (isPreviewMode) { epfRenderMemberTiles_({ success: true, loans: { outstanding: 0 }, shares: null }); return; }
+  if (epfAccountSnapshot_ && epfAccountSnapshotToken_ === memberSessionToken) { epfRenderMemberTiles_(epfAccountSnapshot_); return; }
+  if (epfAccountSnapshotLoading_ || !memberSessionToken || !window.google || !google.script) return;
+  epfAccountSnapshotLoading_ = true;
+  const token = memberSessionToken;
+  google.script.run.withSuccessHandler(function (response) {
+    epfAccountSnapshotLoading_ = false;
+    if (token !== memberSessionToken) return;
+    if (response && response.success) { epfAccountSnapshot_ = response; epfAccountSnapshotToken_ = token; }
+    epfRenderMemberTiles_(response);
+  }).withFailureHandler(function () { epfAccountSnapshotLoading_ = false; epfRenderMemberTiles_(null); }).getMyAccountSnapshot(token);
+}
+
+/* ---- Member first page -------------------------------------------------
+   Tap the greeting for profile and nominee details. The loan and share tiles
+   read getMyAccountSnapshot once per sign-in. The share lifeline beats in
+   every month with a verified contribution and runs flat in months without. */
+const EPF_HAND_ICON_ = '<svg class="tap-hand" viewBox="0 0 48 32" aria-hidden="true" focusable="false"><path d="M15 9h22.500a4 4 0 0 1 0 8H27.500h.5a3.500 3.500 0 0 1 0 7h-1a3.200 3.200 0 0 1-2.500 5.500H15C9 29.500 6 26 6 19.500S9 9 15 9Z" fill="#FFD9B0" stroke="#8A4F22" stroke-width="1.800" stroke-linejoin="round"/><path d="M19 17h9M19 24h8" fill="none" stroke="#8A4F22" stroke-width="1.600" stroke-linecap="round"/><path d="M2 8h6.500v22H2Z" fill="#1767CF" stroke="#0B3F8C" stroke-width="1.200"/></svg>';
+
+function epfShareStanding_(shares) {
+  const points = (shares.lifeline || []).filter(function (p) { return p.known; });
+  const since = shares.monthsSinceContribution;
+  const recent = points.slice(-4), paid = recent.filter(function (p) { return p.added > 0; }).length;
+  if (!points.length || since == null) return { tone: 'care', text: 'No share contribution recorded yet' };
+  if (since >= 2) return { tone: 'care', text: 'No contribution recorded for ' + since + ' months' };
+  if (paid >= Math.min(3, recent.length)) return { tone: 'good', text: 'Growing: you contribute regularly' };
+  return { tone: 'good', text: 'Last contribution ' + (since === 0 ? 'this month' : 'last month') };
+}
+
+function epfShareLifeline_(shares) {
+  const points = shares.lifeline || [];
+  if (points.length < 2) return '';
+  const width = 342, left = 8, right = 14, step = (width - left - right) / points.length;
+  const known = points.filter(function (p) { return p.known; }).map(function (p) { return p.value; });
+  const max = Math.max.apply(null, known.concat(0)), min = known.length ? Math.min.apply(null, known) : 0;
+  const level = function (p) { return max === min ? 66 : 84 - (p.value - min) * 40 / (max - min); };
+  const firstKnown = points.findIndex(function (p) { return p.known; });
+  let last = -1;
+  points.forEach(function (p, i) { if (p.known && p.added > 0) last = i; });
+  const quietFrom = points.length - 1 - last >= 2 ? last + 1 : points.length;
+  const n = function (v) { return v.toFixed(1); };
+  let beat = '', quiet = '', before = '', y = firstKnown >= 0 ? level(points[firstKnown]) : 66;
+  points.forEach(function (p, i) {
+    const x = left + i * step, end = x + step;
+    if (!p.known) { before += (before ? 'L' : 'M') + n(x) + ' ' + n(y) + 'L' + n(end) + ' ' + n(y); return; }
+    const to = level(p), at = function (f) { return n(x + step * f); };
+    if (i >= quietFrom) { quiet += (quiet ? 'L' : 'M') + n(x) + ' ' + n(y) + 'L' + n(end) + ' ' + n(to); y = to; return; }
+    if (!beat) beat = 'M' + n(x) + ' ' + n(y);
+    if (p.added > 0) {
+      beat += 'L' + at(.18) + ' ' + n(y) + 'Q' + at(.27) + ' ' + n(y - 9) + ' ' + at(.36) + ' ' + n(y) +
+        'L' + at(.48) + ' ' + n(y - 30) + 'L' + at(.62) + ' ' + n(y + 13) + 'L' + at(.72) + ' ' + n(to) + 'L' + n(end) + ' ' + n(to);
+    } else beat += 'L' + n(end) + ' ' + n(to);
+    y = to;
+  });
+  const labels = points.map(function (p, i) {
+    return (points.length - 1 - i) % 2 ? '' : '<text x="' + n(left + (i + .5) * step) + '" y="114" text-anchor="middle">' + escapeHtml(p.label) + '</text>';
+  }).join('');
+  const description = 'Share contributions by month: ' + points.map(function (p) { return p.label + ' ' + (!p.known ? 'before portal records' : p.added > 0 ? p.added + ' shares added' : 'none'); }).join(', ');
+  return '<svg class="lifeline" viewBox="0 0 ' + width + ' 118" role="img" aria-label="' + escapeHtml(description) + '">' +
+    (before ? '<path class="lifeline-before" d="' + before + '"/>' : '') +
+    (beat ? '<path class="lifeline-beat" d="' + beat + '"/>' : '') +
+    (quiet ? '<path class="lifeline-quiet" d="' + quiet + '"/>' : '') +
+    '<circle class="' + (quiet ? 'is-quiet' : '') + '" cx="' + n(width - right) + '" cy="' + n(y) + '" r="5"/>' + labels + '</svg>';
+}
+
+/* The graph block used on Home and at the top of Shares Details. */
+function epfShareTileInner_(shares, full) {
+  const standing = epfShareStanding_(shares);
+  const hasUnknown = (shares.lifeline || []).some(function (p) { return !p.known; });
+  return '<span class="tile-label">Share value</span><span class="tile-number">' + epfRupees_(shares.value, 0) + '</span>' +
+    '<span class="tile-sub">' + escapeHtml(Number(shares.held || 0).toLocaleString('en-IN')) + ' shares held</span>' +
+    epfShareLifeline_(shares) +
+    '<span class="tile-standing is-' + standing.tone + '">' + escapeHtml(standing.text) + '</span>' +
+    (full ? '<span class="tile-key">Each beat is a month you added shares. A flat line means no contribution that month.' +
+      (hasUnknown ? ' The dotted part is before ' + escapeHtml(shares.openingAsOf || 'portal records') + ', when monthly payments were not kept here.' : '') + '</span>' : '');
+}
+
+/* Shares Details: the same lifeline at full width, above the records. */
+function epfShowSharesLifeline_() {
+  const draw = function () {
+    const box = document.getElementById('sharesLifeline'), shares = epfAccountSnapshot_ && epfAccountSnapshot_.shares;
+    if (box && shares) box.innerHTML = '<div class="member-tile is-share">' + epfShareTileInner_(shares, true) + '</div>';
+  };
+  if (epfAccountSnapshot_ && epfAccountSnapshotToken_ === memberSessionToken) { draw(); return; }
+  const token = memberSessionToken;
+  google.script.run.withSuccessHandler(function (r) {
+    if (token !== memberSessionToken || !r || !r.success) return;
+    epfAccountSnapshot_ = r; epfAccountSnapshotToken_ = token; draw();
+  }).withFailureHandler(function () {}).getMyAccountSnapshot(token);
+}
+
+function epfLoanTileInner_(loans) {
+  if (!(Number(loans.outstanding) > 0)) {
+    return '<span class="tile-label">Loan balance</span><span class="tile-number">' + (loans.outstanding == null ? 'Not recorded' : '₹0') + '</span>' +
+      '<span class="tile-sub">' + (loans.outstanding == null ? 'Please ask the Society to check your loan record' : 'You have no loan to repay') + '</span>';
+  }
+  const percent = loans.repaidPercent;
+  return '<span class="tile-label">Loan balance</span><span class="tile-number">' + epfRupees_(loans.outstanding, 0) + '</span>' +
+    '<span class="tile-sub">Total due ' + epfRupees_(loans.totalDue, 0) + '</span>' +
+    (percent == null ? '' : '<span class="tile-bar" role="img" aria-label="' + percent + '% repaid"><span style="width:' + percent + '%"></span></span>' +
+      '<span class="tile-ends"><span>' + percent + '% repaid</span><span>' + (100 - percent) + '% to go</span></span>');
+}
+
+function epfMemberTile_(kind, inner, action, title, hint) {
+  return '<button type="button" class="member-tile is-' + kind + '" data-tile-action="' + action + '" data-tile-title="' + escapeHtml(title) + '">' + inner +
+    '<span class="tile-open">' + escapeHtml(hint) + '<span aria-hidden="true"> ›</span></span></button>';
+}
+
+function epfRenderMemberTiles_(snapshot) {
+  const box = document.getElementById('memberTiles');
+  if (!box) return;
+  if (!snapshot || !snapshot.success) {
+    box.innerHTML = '<p class="member-tiles-note">Your loan and share figures could not be loaded.</p><button type="button" class="secondary-action-button">Try again</button>';
+    box.querySelector('button').onclick = epfUpdatePortalSidebar_;
+    return;
+  }
+  const loans = snapshot.loans || {}, shares = snapshot.shares;
+  const hasLoan = Number(loans.outstanding) > 0;
+  box.innerHTML = '<dl class="member-strip"><div><dt>Shares</dt><dd>' + (shares ? escapeHtml(Number(shares.held || 0).toLocaleString('en-IN')) : '–') + '</dd></div>' +
+    '<div><dt>Loans</dt><dd>' + escapeHtml(String(loans.accounts || 0)) + '</dd></div>' +
+    '<div><dt>Repaid</dt><dd>' + (loans.repaidPercent == null ? '–' : loans.repaidPercent + '%') + '</dd></div></dl>' +
+    (shares ? epfMemberTile_('share', epfShareTileInner_(shares, false), 'shares', 'Shares Details', 'See my shares')
+      : epfMemberTile_('share', '<span class="tile-label">Share value</span><span class="tile-number">Not recorded</span><span class="tile-sub">No share balance is recorded yet</span>', 'shares', 'Shares Details', 'See my shares')) +
+    (hasLoan || loans.outstanding == null ? epfMemberTile_('loan', epfLoanTileInner_(loans), 'my-loan', 'My loan account', 'See my loan account')
+      : epfMemberTile_('loan', epfLoanTileInner_(loans), 'apply', 'Apply for New Loan', 'Apply for a loan'));
+  box.querySelectorAll('[data-tile-action]').forEach(function (tile) {
+    tile.onclick = function () { showPage(tile.dataset.tileAction, tile.dataset.tileTitle); };
+  });
+}
+
+/* Phones show the tiles above the quick actions; wide screens beside them. */
+function epfPlaceMemberTiles_() {
+  const tiles = document.getElementById('portalSidebar'), quick = document.getElementById('portalQuickActions');
+  const content = document.querySelector('#portal-screen .portal-content');
+  if (!tiles || !quick || !content) return;
+  if (epfWideScreen_.matches) { if (tiles.parentNode !== content) content.appendChild(tiles); }
+  else if (tiles.nextElementSibling !== quick) quick.parentNode.insertBefore(tiles, quick);
+}
+
+/* ---- Greeting: profile and nominee details in place ---- */
+let epfProfilePeekToken_ = '';
+function epfCloseProfilePeek_() {
+  const panel = document.getElementById('memberProfilePeek'), button = document.getElementById('greetingOpen');
+  if (panel) panel.hidden = true;
+  if (button) button.setAttribute('aria-expanded', 'false');
+}
+
+function epfToggleProfilePeek_() {
+  const panel = document.getElementById('memberProfilePeek'), button = document.getElementById('greetingOpen');
+  if (!panel || !button || currentPortal !== 'MEMBER' || isPreviewMode) return;
+  if (!panel.hidden) { epfCloseProfilePeek_(); return; }
+  panel.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  if (epfProfilePeekToken_ === memberSessionToken) return;
+  const token = memberSessionToken;
+  panel.innerHTML = '<p>Loading your details…</p>';
+  const failed = function (message) {
+    if (token !== memberSessionToken) return;
+    panel.innerHTML = '<p>' + escapeHtml(message || 'Your details could not be loaded.') + '</p><button type="button" class="secondary-action-button">Try again</button>';
+    panel.querySelector('button').onclick = function () { epfCloseProfilePeek_(); epfToggleProfilePeek_(); };
+  };
+  google.script.run.withSuccessHandler(function (r) {
+    if (token !== memberSessionToken) return;
+    if (!r || !r.success) { failed(r && r.message); return; }
+    epfProfilePeekToken_ = token;
+    const list = function (record, fields) {
+      return '<dl class="peek-list">' + fields.map(function (f) {
+        const value = String(record[f[0]] == null ? '' : record[f[0]]).trim();
+        return '<div><dt>' + escapeHtml(f[1]) + '</dt><dd' + (value ? '' : ' class="is-missing"') + '>' + escapeHtml(value || 'Not recorded') + '</dd></div>';
+      }).join('') + '</dl>';
+    };
+    const nominees = Array.isArray(r.nominees) ? r.nominees : [];
+    panel.innerHTML = '<section><h3>My profile</h3>' + list(r.profile || {}, [['Member ID', 'Member ID'], ['Share Account (SPAN)', 'Share account'], ['Loan Account (PLAN)', 'Loan account'], ['Designation', 'Designation'], ['Office / Regional Office', 'Office'], ['Mobile Number', 'Mobile'], ['Email ID', 'Email'], ['Date of Admission', 'Member since'], ['Date of Retirement', 'Retirement']]) + '</section>' +
+      '<section><h3>' + (nominees.length > 1 ? 'My nominees (' + nominees.length + ')' : 'My nominee') + '</h3>' +
+      (nominees.length ? nominees.map(function (x) { return list(x, [['Nominee Name', 'Name'], ['Relationship', 'Relationship'], ['Date of Birth', 'Date of birth'], ['Mobile Number', 'Mobile'], ['Nominee Share Percentage', 'Share %']]); }).join('')
+        : '<p>No nominee is recorded. Please add one.</p>') + '</section>' +
+      '<div class="peek-actions"><button type="button" class="secondary-action-button" data-peek="profile">Full profile</button><button type="button" class="action-button" data-peek="member-details-update">' + (nominees.length ? 'Update my details' : 'Add a nominee') + '</button></div>';
+    panel.querySelectorAll('[data-peek]').forEach(function (b) {
+      b.onclick = function () { showPage(b.dataset.peek, b.dataset.peek === 'profile' ? 'Profile Details' : 'Update My Details'); };
+    });
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfGetMemberApprovedDetails(token);
+}
+
+
+/* ---- Society Home: where the pieces sit and when they are drawn ---- */
+const SX_QUICK_ = ['my-loan', 'upload-payment', 'shares', 'apply', 'tracking', 'profile'];
+function sxOnHome_() { return !expandedPianoGroupTitle && document.getElementById('portal-screen').classList.contains('is-active'); }
+function sxGreetingForHour_(hour) { return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'; }
+const SX_PENDING_IDS_ = ['member-action-alert', 'member-pending-alert', 'admin-action-alert', 'admin-payment-alert', 'admin-loan-alert', 'admin-pending-summary'];
+function sxPendingState_() {
+  const state = { count: 0, loading: false, failed: false, first: null };
+  SX_PENDING_IDS_.forEach(function (id) {
+    const node = document.getElementById(id);
+    if (!node || node.hidden || !node.getClientRects().length) return;
+    const text = node.textContent.trim();
+    if (!text || node.querySelector('[data-waiting-only]')) return;
+    if (/^(Checking|Loading)\b/i.test(text)) { state.loading = true; return; }
+    if (/could not (be )?load/i.test(text) && node.querySelector('.is-error')) { state.failed = true; if (!state.first) state.first = node; return; }
+    const heading = node.querySelector('strong');
+    const counted = heading && String(heading.textContent).match(/\((\d+)\)\s*$/);
+    const rows = node.querySelectorAll('tbody tr, .member-legacy-confirmation-card').length;
+    state.count += counted ? Number(counted[1]) : Math.max(1, rows);
+    if (!state.first) state.first = node;
+  });
+  return state;
+}
+function sxUpdatePending_() {
+  const line = document.getElementById('greetingPending');
+  if (!line) return;
+  if (isPreviewMode) { line.textContent = 'Preview mode. No live Society data is shown.'; line.className = 'greeting-pending'; return; }
+  const state = sxPendingState_();
+  if (!state.count && state.loading) { line.textContent = 'Checking for anything that needs your attention…'; line.className = 'greeting-pending'; return; }
+  if (!state.count && !state.failed) { line.textContent = 'Nothing needs your attention right now.'; line.className = 'greeting-pending is-clear'; return; }
+  const message = !state.count ? 'Some pending items could not be checked. ' : (state.count === 1 ? '1 item needs your attention. ' : state.count + ' items need your attention. ');
+  line.className = 'greeting-pending is-waiting';
+  line.replaceChildren(document.createTextNode(message));
+  const show = document.createElement('button');
+  show.type = 'button'; show.className = 'greeting-pending-link'; show.textContent = 'Show me';
+  show.addEventListener('click', function () {
+    const target = sxPendingState_().first;
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.focus({ preventScroll: true });
+  });
+  line.appendChild(show);
+}
+let sxPendingObserver_ = null;
+function sxWatchPending_() {
+  if (sxPendingObserver_) return;
+  sxPendingObserver_ = new MutationObserver(sxUpdatePending_);
+  SX_PENDING_IDS_.forEach(function (id) {
+    const node = document.getElementById(id);
+    if (node) sxPendingObserver_.observe(node, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
+  });
+}
+let sxNameToken_ = '';
+function sxRenderGreeting_() {
+  const card = document.getElementById('greeting-card');
+  if (!card) return;
+  card.hidden = currentPortal === 'RECOVERY' || !sxOnHome_();
+  if (card.hidden) return;
+  document.getElementById('greetingLine').textContent = sxGreetingForHour_(new Date().getHours()) + ',';
+  const nameLine = document.getElementById('greetingName');
+  nameLine.textContent = portalDisplayName || (currentPortal === 'ADMIN' ? 'Administrator' : 'Member');
+  if (!portalDisplayName && currentPortal === 'MEMBER' && memberSessionToken && !isPreviewMode && sxNameToken_ !== memberSessionToken && window.google && google.script) {
+    sxNameToken_ = memberSessionToken;
+    google.script.run.withSuccessHandler(function (r) {
+      const name = r && r.success ? String(r.displayName || '').trim() : '';
+      if (!name || currentPortal !== 'MEMBER') return;
+      portalDisplayName = name; nameLine.textContent = name;
+    }).withFailureHandler(function () {}).epfGetMemberDisplayName(memberSessionToken);
+  }
+  const open = document.getElementById('greetingOpen');
+  if (open) open.disabled = currentPortal !== 'MEMBER' || isPreviewMode;
+  epfCloseProfilePeek_();
+  sxUpdatePending_();
+  sxWatchPending_();
+}
+function sxRenderQuick_() {
+  const box = document.getElementById('sxQuickActions');
+  if (!box) return;
+  const items = [];
+  if (currentPortal === 'MEMBER' && sxOnHome_()) {
+    SX_QUICK_.forEach(function (key) {
+      (getCurrentTiles() || []).forEach(function (group) {
+        (group.children || []).forEach(function (item) { if (item.action === key && items.indexOf(item) < 0) items.push(item); });
+      });
+    });
+  }
+  box.hidden = !items.length;
+  if (!items.length) { box.replaceChildren(); return; }
+  box.innerHTML = '<h3 class="sx-quick-title">Quick options</h3><div class="sx-quick-grid">' + items.map(function (item, i) {
+    return '<button class="sx-quick" type="button" data-sx-quick="' + i + '"><span class="sx-quick-icon" aria-hidden="true">' + escapeHtml(item.icon || '•') + '</span>' +
+      '<span class="sx-quick-name">' + escapeHtml(item.title) + '</span><span class="sx-quick-press" aria-hidden="true"></span></button>';
+  }).join('') + '</div>';
+  box.querySelectorAll('[data-sx-quick]').forEach(function (b) { b.onclick = function () { const it = items[Number(b.dataset.sxQuick)]; if (it) showPage(it.action, it.title); }; });
+}
+function sxRenderHome_() { try { sxRenderGreeting_(); sxRenderQuick_(); epfUpdatePortalSidebar_(); } catch (e) { if (window.console) console.warn('Society home:', e); } }
+(function () {
+  const welcome = document.querySelector('#portal-screen .welcome-card'), grid = document.getElementById('dashboard-tiles');
+  if (!welcome || !grid) return;
+  const card = document.createElement('section');
+  card.className = 'greeting-card sx-greeting'; card.id = 'greeting-card'; card.hidden = true;
+  card.innerHTML = '<button class="greeting-open" id="greetingOpen" type="button" aria-expanded="false" aria-controls="memberProfilePeek" onclick="epfToggleProfilePeek_()">' +
+    '<span class="greeting-open-text"><span class="greeting-line" id="greetingLine"></span><span class="greeting-name" id="greetingName"></span></span>' +
+    '<span class="greeting-open-hint">My profile and nominee</span></button><p class="greeting-pending" id="greetingPending" aria-live="polite"></p><div id="memberProfilePeek" hidden></div>';
+  welcome.parentNode.insertBefore(card, welcome.nextSibling);
+  const tiles = document.createElement('section');
+  tiles.id = 'sxMemberTiles'; tiles.className = 'sx-member-tiles'; tiles.hidden = true; tiles.setAttribute('aria-label', 'Your accounts at a glance');
+  tiles.innerHTML = '<div id="memberTiles"><p class="member-tiles-note">Loading your shares and loans…</p></div>';
+  const quick = document.createElement('section');
+  quick.id = 'sxQuickActions'; quick.className = 'sx-quick-actions'; quick.hidden = true; quick.setAttribute('aria-label', 'Quick options');
+  grid.parentNode.insertBefore(tiles, grid); grid.parentNode.insertBefore(quick, grid);
+  const baseTiles = window.renderPortalTiles;
+  if (typeof baseTiles === 'function') window.renderPortalTiles = function () { const r = baseTiles.apply(this, arguments); sxRenderHome_(); return r; };
+  const baseLoad = window.loadPortalDashboard;
+  if (typeof baseLoad === 'function') window.loadPortalDashboard = function () { const r = baseLoad.apply(this, arguments); sxRenderHome_(); return r; };
+  const baseOut = window.logout;
+  if (typeof baseOut === 'function') window.logout = function () { portalDisplayName = ''; epfAccountSnapshot_ = null; epfAccountSnapshotToken_ = ''; epfProfilePeekToken_ = ''; return baseOut.apply(this, arguments); };
+  const screen = document.getElementById('portal-screen');
+  new MutationObserver(function () { if (screen.classList.contains('is-active')) sxRenderHome_(); }).observe(screen, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+<style>
+/* Society colours: cream card with gold rim, Caveat headings in plum, DM Sans, gold-copper metal buttons */
+#portal-screen .sx-greeting{margin:14px 0;padding:16px 18px;border:1px solid #d7b96e;border-radius:20px;background:linear-gradient(180deg,#fffdf7 0%,#fbf3e1 100%);box-shadow:0 8px 20px rgba(56,37,28,.12);color:#303741;font-family:"DM Sans",Arial,sans-serif}
+.sx-greeting[hidden]{display:none!important}
+.greeting-open{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;text-align:left;cursor:pointer}
+.greeting-open:disabled{cursor:default;opacity:1}
+.greeting-open-text{flex:1 1 auto;min-width:0}
+.sx-greeting .greeting-line{display:block;color:#744d59;font:700 30px/1.1 Caveat,cursive}
+.sx-greeting .greeting-name{display:block;margin-top:4px;color:#303741;font:800 20px/1.25 "DM Sans",Arial,sans-serif;overflow-wrap:anywhere}
+.greeting-open-hint{flex:0 0 auto;max-width:120px;padding:8px 12px;border:1px solid #8e4e32;border-radius:14px;background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);box-shadow:inset 1px 1px 0 #fff7d8,0 3px 0 #8e4e32;color:#302c2a;font:800 13.5px/1.25 "DM Sans",Arial,sans-serif;text-align:center}
+.greeting-open:disabled .greeting-open-hint{display:none}
+.greeting-open:focus-visible{outline:3px solid #d4ad59;outline-offset:4px;border-radius:12px}
+.sx-greeting .greeting-pending{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0;padding:10px 12px;border-radius:14px;background:#fff;border:1px solid #ecdcb4;color:#303741;font:600 15px/1.4 "DM Sans",Arial,sans-serif}
+.sx-greeting .greeting-pending.is-waiting::before{content:'';width:10px;height:10px;border-radius:50%;background:#b96632}
+.sx-greeting .greeting-pending.is-clear::before{content:'✓';color:#2f6b3a;font-weight:800}
+.greeting-pending-link{margin-left:auto;padding:6px 14px;border:1.5px solid #d7b96e;border-radius:999px;background:#fff;color:#3d3b43;font:800 14px "DM Sans",Arial,sans-serif;cursor:pointer}
+#memberProfilePeek{margin-top:14px;padding-top:14px;border-top:1px solid #ecdcb4}
+#memberProfilePeek h3{margin:0 0 8px;color:#744d59;font:700 26px/1.1 Caveat,cursive}
+#memberProfilePeek section+section{margin-top:16px}
+#memberProfilePeek p{margin:0 0 10px;color:#303741;font:500 15px/1.45 "DM Sans",Arial,sans-serif}
+.peek-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0 22px;margin:0 0 6px}
+.peek-list div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;padding:8px 0;border-bottom:1px solid #f0e4c6}
+.peek-list dt{color:#6b5a48;font:600 14px/1.4 "DM Sans",Arial,sans-serif}
+.peek-list dd{margin:0;color:#303741;font:700 14.5px/1.4 "DM Sans",Arial,sans-serif;overflow-wrap:anywhere}
+.peek-list dd.is-missing{color:#9b4a1c}
+.peek-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+.peek-actions button{flex:1 1 150px;margin:0!important}
+/* Share and loan tiles */
+.sx-member-tiles{margin:14px 0}
+.sx-member-tiles[hidden],.sx-quick-actions[hidden]{display:none!important}
+#memberTiles{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media (min-width:640px){#memberTiles{grid-template-columns:repeat(2,minmax(0,1fr))}.member-strip{grid-column:1/-1}}
+.member-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:12px 0;border:1px solid #d7b96e;border-radius:18px;background:#fffdf7;box-shadow:0 6px 16px rgba(56,37,28,.1)}
+.member-strip div{min-width:0;padding:0 14px}.member-strip div+div{border-left:1px solid #ecdcb4}
+.member-strip dt{color:#6b5a48;font:700 13px/1.3 "DM Sans",Arial,sans-serif}
+.member-strip dd{margin:2px 0 0;color:#303741;font:800 21px/1.2 "DM Sans",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.member-tile{position:relative;overflow:hidden;display:block;width:100%;margin:0;padding:18px 20px;border:2px solid #d4ad59;border-radius:20px;color:#fff;text-align:left;font-family:"DM Sans",Arial,sans-serif;box-shadow:0 10px 22px rgba(56,37,28,.25)}
+button.member-tile{cursor:pointer}
+.member-tile::before{content:'';position:absolute;inset:0 0 0 46%;background:rgba(255,255,255,.09);clip-path:polygon(34% 0,100% 0,100% 100%,0 100%)}
+.member-tile>*{position:relative}
+.member-tile span{color:#fff;font-family:"DM Sans",Arial,sans-serif}
+.member-tile.is-share{background:linear-gradient(125deg,#383b45 0%,#744d59 60%,#9a5a3c 100%)}
+.member-tile.is-loan{background:linear-gradient(125deg,#4a3b2c 0%,#8a5a2e 55%,#b96632 100%)}
+.member-tile:focus-visible{outline:3px solid #d4ad59;outline-offset:3px}
+.tile-label,.tile-number,.tile-sub,.tile-key{display:block}
+.tile-label{font-size:15.5px;font-weight:700;color:#f4dda0!important}
+.tile-number{margin-top:3px;font-size:31px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tile-sub{margin-top:3px;font-size:14.5px}.tile-key{margin-top:10px;font-size:14px;line-height:1.45}
+.tile-bar{display:block;height:14px;margin-top:18px;border-radius:7px;background:rgba(255,255,255,.25);overflow:hidden}
+.tile-bar span{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#f1cf77,#d99147)}
+.tile-ends{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:13.5px;font-weight:700}
+.tile-standing{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:999px;font-size:14px;font-weight:800}
+.member-tile .tile-standing.is-good{background:#e4f5e2;color:#1f5a2a!important}.member-tile .tile-standing.is-care{background:#f8e2b2;color:#5c3b00!important}
+.tile-open{display:block;margin-top:12px;font-size:14.5px;font-weight:800;text-decoration:underline;text-underline-offset:3px;color:#f4dda0!important}
+.lifeline{display:block;width:100%;height:auto;margin-top:8px}
+.lifeline path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.6}
+.lifeline-beat{stroke:#f4dda0;filter:drop-shadow(0 0 4px rgba(244,221,160,.8))}
+.lifeline-quiet{stroke:#f1a26a}.lifeline-before{stroke:rgba(255,255,255,.55);stroke-dasharray:2 7}
+.lifeline circle{fill:#f4dda0}.lifeline circle.is-quiet{fill:#f1a26a}.lifeline text{fill:#fff;font:700 12px "DM Sans",Arial,sans-serif}
+.member-tiles-note{margin:0;color:#303741}
+#app-content .member-tile{max-width:620px;margin:0 0 18px}
+/* Quick options: Society metal buttons with the emblem press */
+.sx-quick-actions{margin:14px 0}
+.sx-quick-title{margin:0 0 8px;color:#744d59;font:700 28px/1.1 Caveat,cursive}
+.sx-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:760px){.sx-quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sx-quick{position:relative;display:grid;grid-template-rows:auto auto;justify-items:center;align-content:center;gap:8px;min-height:112px;padding:14px 10px 38px;border:1px solid #c9a24f;border-radius:20px;background:linear-gradient(180deg,#fffaf0 0%,#f3dfae 100%);box-shadow:inset 0 1px 0 #fff,0 4px 0 #c9a24f,0 10px 18px rgba(56,37,28,.16);color:#303741;cursor:pointer}
+.sx-quick:nth-child(3n+2){background:linear-gradient(180deg,#fff6f2 0%,#efc7b6 100%)}
+.sx-quick:nth-child(3n){background:linear-gradient(180deg,#f8f9fb 0%,#d9dde3 100%)}
+.sx-quick-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;border:2px solid #d4ad59;font-size:22px}
+.sx-quick-name{font:700 22px/1.1 Caveat,cursive;text-align:center;color:#303741}
+.sx-quick-press{position:absolute;bottom:8px;width:26px;height:26px;border-radius:50%;border:2px solid transparent;background:var(--sx-logo) center/80% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#f1cf77,#b95e32) border-box}
+.sx-quick:hover,.sx-quick:focus-visible{outline:3px solid #d4ad59;outline-offset:2px}
+</style>

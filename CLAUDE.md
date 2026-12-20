@@ -51,6 +51,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
+- **Light mode = mauve-taupe corporate palette (owner, 20-12-2026; replaces the
+  earlier light-mode colours listed below, dark mode unchanged)**: canvas
+  #FAFAFA; surfaces #D2C6C6 (header, bottom bar, sidebar, banners/hero,
+  greeting, alerts, secondary cards, the login first-page card); white cards
+  for forms, records, option buttons, dialogs, step panels; borders #B5A5A6 /
+  dividers #B8A9AA; input outlines #9A8889; primary #7F6D6E (buttons, current
+  tab and bottom-bar item, table headings, switches, focus ring with a white
+  gap; hover #6B5A5B; white text); body text #1A1818; **headings black
+  #111111 with a silver shade** (owner); secondary text #5E4E4F (the owner's
+  #9A8889 is only 3.2:1 on white and 2.0:1 on #D2C6C6, so it is used for
+  outlines and icons on white only); links #574648, errors #7A1F2B, success
+  #17502B. Tokens `--mm-*` in the `epf-mauve-light` style at the end of
+  `ModernTheme.html`; login screen in the `MODERN` string of `GatewayUI.html`
+  (light-mode block at its end). Photo-banner words stay white. Contrast scan
+  of member Home, administrator Home and the login page: nothing under AA.
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
     rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **matte gold →

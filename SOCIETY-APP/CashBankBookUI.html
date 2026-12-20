@@ -74,16 +74,45 @@ function cbMoney_(v) {
   return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// The result of a button press is shown right under that button (in the
+// form the administrator is working in) and scrolled into view; the line at
+// the top of the page gets the same text as a copy.
+function cbLocalNote_(button) {
+  if (!button || !button.parentNode) return null;
+  let n = button.nextElementSibling;
+  while (n && n.tagName === 'BR') n = n.nextElementSibling;
+  if (n && n.hasAttribute && n.hasAttribute('data-cb-note')) return n;
+  n = document.createElement('p');
+  n.setAttribute('data-cb-note', '');
+  n.setAttribute('role', 'status');
+  n.setAttribute('aria-live', 'assertive');
+  n.className = 'inline-message';
+  n.style.cssText = 'display:block;width:100%;flex-basis:100%;grid-column:1/-1;margin:8px 0 0;font-size:1rem;font-weight:600';
+  button.insertAdjacentElement('afterend', n);
+  return n;
+}
+
 function cbAction_(input, done, button) {
   const note = document.getElementById('cb-message');
-  if (button) button.disabled = true;
+  const local = cbLocalNote_(button);
+  const label = button ? button.textContent : '';
+  const show = function (text, isError) {
+    note.className = 'inline-message' + (isError ? ' is-error' : ''); note.textContent = text;
+    const target = local && local.isConnected ? local : note;
+    if (local && local.isConnected) { local.className = 'inline-message' + (isError ? ' is-error' : ''); local.textContent = text; }
+    if (isError) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); try { if (button && button.isConnected) button.focus({ preventScroll: true }); } catch (ignore) {} }
+  };
+  const restore = function () { if (button) { button.disabled = false; button.textContent = label; } };
+  if (button) { button.disabled = true; button.textContent = input && input.preview ? 'Checking… please wait' : 'Recording… please wait'; }
+  if (local) { local.className = 'inline-message'; local.textContent = input && input.preview ? 'Checking… please wait' : 'Recording… please wait'; }
   google.script.run.withSuccessHandler(function (r) {
-    if (button) button.disabled = false;
-    if (!r || !r.success) { note.className = 'inline-message is-error'; note.textContent = (r && r.message) || 'Not saved.'; note.scrollIntoView({ block: 'nearest' }); return; }
+    restore();
+    if (!r || !r.success) { show((r && r.message) || 'Not saved.', true); return; }
+    if (local && local.isConnected) local.textContent = '';
     if (done) done(r); else cbLoad_(r.message);
   }).withFailureHandler(function (e) {
-    if (button) button.disabled = false;
-    note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'Not saved.'; note.scrollIntoView({ block: 'nearest' });
+    restore();
+    show((e && e.message) || 'Not saved.', true);
   }).epfAdminCashBankAction(adminSessionToken, input);
 }
 

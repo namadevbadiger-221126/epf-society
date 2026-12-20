@@ -502,6 +502,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   reduced; receipts and the original Journal stay, the penalty receipt gets a
   note; log "PENALTY MOVED TO LOAN". Tested with made-up data in a stub; not
   yet tested in Apps Script.
+- 20-12-2026 (owner: after pressing Record the error appeared at the top of
+  the page and the screen did not move to it): every Cash & Bank button that
+  calls the server (`cbAction_`) now shows "Checking… / Recording… please
+  wait" on the button and the result or error in a line right under that
+  button (`cbLocalNote_`), scrolled to the middle of the screen; the top line
+  keeps a copy.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

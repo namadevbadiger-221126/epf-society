@@ -453,6 +453,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   page. Now only number-like tokens (RCP-…, PI-…, JE-…) are taken, each once,
   numbers already ticked are dropped, and errors / "Linking… please wait"
   show inside the link form.
+- 20-12-2026: **current balances beside bank suggestions** (owner's
+  request): each suggested member on the PNB Statement shows "Now: Shares n
+  (₹…) · Loan PLAN-… ₹… principal (+ interest / penalty) (as on …)", or the
+  Tally loan balance at 30-09-2026 when the member has no portal loan
+  (`epfCbBalanceBook_` in `CashBankBook.js`, sheets read once per book). The
+  Record… member form shows shares and each portal loan's principal and
+  payable-now amount once the member is chosen.
 - 20-12-2026: **member paid more than the payment the portal accepted**
   (owner: bank ₹14,525, intimation accepted for ₹14,000; such cases to be
   re-verified). Link candidates now also include the same payer's entries for

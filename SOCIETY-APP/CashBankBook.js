@@ -245,6 +245,45 @@ function epfCbLinkCandidates_(s, entries, pendingIntimations, usedIds) {
   return out.sort(function (a, b) { return a.score - b.score; }).slice(0, 8);
 }
 
+// Current share and loan balances of members, read once for the whole book
+// (the screen shows them beside each suggestion). Shares as epfShareBalance_
+// counts them; loans: each open portal loan's recorded outstanding, or the
+// Tally loan balance at 30-09-2026 when the member has no portal loan.
+function epfCbBalanceBook_(dir) {
+  const members = Object.create(null), shareRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, false).records; }, []) || [];
+  const loanRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records; }, []) || [];
+  const memberRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records; }, []) || [];
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const fmt = function (v) { const d = v instanceof Date ? v : (v ? new Date(v) : null); return d && !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+  return function (memberId) {
+    const key = String(memberId || '').toUpperCase();
+    if (!key) return null;
+    if (members[key]) return members[key];
+    const member = memberRows.find(function (r) { return String(epfReadCell_(r, 'Member ID') || '').trim().toUpperCase() === key; }) || {};
+    const openingValue = epfMemberFieldValue_(member, ['Opening Share Balance', 'Opening Shares', 'Share Opening Balance']);
+    const openingDateValue = epfMemberFieldValue_(member, ['Opening Share Balance As Of Date', 'Share Opening Balance Date']);
+    const openingDate = openingDateValue instanceof Date ? openingDateValue : (openingDateValue ? new Date(openingDateValue) : null);
+    const openingOk = openingValue !== '' && openingValue != null && Number.isInteger(Number(openingValue)) && Number(openingValue) >= 0 && openingDate && !isNaN(openingDate.getTime());
+    let shares = openingOk ? Number(openingValue) : 0;
+    shareRows.forEach(function (row) {
+      if (String(epfReadCell_(row, 'Member ID') || '').trim().toUpperCase() !== key) return;
+      const d = epfReadCell_(row, 'Transaction Date'), dd = d instanceof Date ? d : (d ? new Date(d) : null);
+      if (openingOk && dd && !isNaN(dd.getTime()) && dd.getTime() <= openingDate.getTime()) return;
+      const st = epfNormalize_(epfReadCell_(row, 'Verification Status'));
+      if (st && ['verified', 'approved', 'posted'].indexOf(st) < 0) return;
+      const type = epfNormalize_(epfReadCell_(row, 'Transaction Type')), q = Number(epfReadCell_(row, 'Number of Shares')) || 0;
+      shares += (type.indexOf('withdraw') >= 0 || type.indexOf('refund') >= 0 || type.indexOf('redeem') >= 0) ? -q : q;
+    });
+    const loans = loanRows.filter(function (row) { return String(epfReadCell_(row, 'Member ID') || '').trim().toUpperCase() === key && epfLoanIsOpen_(row); }).map(function (row) {
+      return { account: String(epfReadCell_(row, 'Loan Account ID') || ''), type: String(epfReadCell_(row, 'Loan Type') || ''),
+        principal: epfCbRound_(Number(epfReadCell_(row, 'Outstanding Principal')) || 0), interest: epfCbRound_(Number(epfReadCell_(row, 'Outstanding Interest')) || 0),
+        penalty: epfCbRound_(Number(epfReadCell_(row, 'Outstanding Penalty')) || 0), asOf: fmt(epfReadCell_(row, 'Outstanding As Of Date')) };
+    });
+    const tally = dir && dir.loanBalance ? epfCbRound_(dir.loanBalance[key] || 0) : null;
+    return (members[key] = { shares: Math.max(0, shares), shareValue: Math.max(0, shares) * 100, loans: loans, tallyLoan: loans.length ? null : tally });
+  };
+}
+
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
     return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB';
@@ -326,6 +365,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   const pendingPi = epfCbPendingIntimations_();
   let dir = null;
   try { dir = epfCbDirectory_(); } catch (ignore) {}
+  const balanceOf = epfCbBalanceBook_(dir);
   const proposed = epfCbMatch_(pendingRows, entries, pendingPi, used, dir);
   const inBank = function (id) { return !!(used[id] || proposed[id]); };
 
@@ -365,7 +405,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         balance: s.balance, status: s.status, decision: s.decision, linked: s.linked, notes: s.notes,
         payer: s.payer || '', payerName: s.payer ? nameOf(s.payer) : '',
         refOnly: s.refOnly ? { id: s.refOnly.id, label: s.refOnly.label, amount: s.refOnly.amount, date: fmt(s.refOnly.date), name: nameOf(s.refOnly.memberId) } : null,
-        suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null,
+        suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { const g = epfCbSuggest_(dir, s); if (g && g.memberId) g.balances = epfSafeCall_(function () { return balanceOf(g.memberId); }, null); return g; }, null) : null,
         links: s.status === 'PENDING' ? epfCbLinkCandidates_(s, entries, pendingPi, used).map(function (c) {
           return { kind: c.kind, id: c.id, sourceId: c.sourceId, date: fmt(c.date), amount: c.amount, reference: c.reference, memberId: c.memberId,
             name: nameOf(c.memberId), category: c.category, refHit: c.refHit, sameAmount: c.sameAmount, samePayer: c.samePayer, days: c.days };
@@ -429,7 +469,7 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   if (!epfGetMemberRecord_(id)) throw new Error('No member was found with Member ID ' + id + '.');
   const date = epfCbDate_(dateValue) || new Date();
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
-  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, festival: l.festival }; }),
+  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival }; }),
     fees: options.fees, shares: options.shares };
 }
 

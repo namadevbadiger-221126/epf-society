@@ -119,6 +119,19 @@
   @media (max-width:420px){.sx-gate-btn{padding-left:14px}.sx-gate-name{gap:7px}.sx-gate-name b{font-size:15px;padding-right:7px}.sx-gate-name small{font-size:16.5px}}
   .sx-gate-name b{font:800 18px "DM Sans",Arial,sans-serif;padding-right:10px;border-right:1.5px solid rgba(48,44,42,.45)}
   .sx-gate-name small{font:800 19px "DM Sans",Arial,sans-serif}
+  /* First page fits on one screen (owner, 20-12-2026): tighter on short screens */
+  html:has(.auth-card[data-sx-step="gate"]) #login-screen .login-layout{padding-top:14px;padding-bottom:12px}
+  .auth-card[data-sx-step="gate"]{padding-bottom:14px!important}
+  .auth-card[data-sx-step="gate"] .auth-heading h2{font-size:clamp(22px,5.4vw,31px)}
+  @media (max-height:820px){
+    .sx-banner{aspect-ratio:auto;min-height:0!important;height:clamp(84px,17vh,150px)}
+    .auth-card[data-sx-step="gate"] .auth-heading h2{font-size:clamp(20px,3.6vh,28px)}
+    .sx-tag{font-size:21px;margin-bottom:2px!important}
+    .sx-welcome{font-size:clamp(23px,4.2vh,32px)!important}
+    .sx-welcome-kn{margin-bottom:6px!important;font-size:14px}
+    .sx-gate-btn{min-height:52px;margin:8px auto}
+    .sx-gate-press{width:42px!important;height:42px!important}
+  }
   .sx-gate-press{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;border:3px solid transparent;background:linear-gradient(#fffaf0,#fffaf0) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box;box-shadow:0 3px 8px rgba(56,37,28,.35);color:#744d59}
   .sx-gate-press.sx-emblem{background:var(--sx-logo) center/82% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box}
   .sx-gate-press svg{width:30px;height:30px}
@@ -393,7 +406,7 @@
     if (tail.innerHTML && after) after.parentNode.insertBefore(tail, after.nextSibling); else if (tail.parentNode) tail.remove();
     var focus = name === 'id' ? document.getElementById('loginId') : name === 'pass' ? document.getElementById('loginPassword') : panel.querySelector('input, .sx-choice, .sx-go');
     if (focus && document.getElementById('login-screen').classList.contains('is-active')) try { focus.focus({ preventScroll: true }); } catch (e) {}
-    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (name !== 'gate') { var r = card.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.5) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   }
   window.epfSocietyLoginStep_ = show;
   function err(text) { var e = panel.querySelector('#sxErr'); if (e) { e.textContent = text; e.hidden = !text; } else if (typeof setLoginMessage === 'function') setLoginMessage(text, true); }

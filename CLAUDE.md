@@ -869,6 +869,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Member Login nameplate, register / accepted-member links and the outer
   App Preview button are hidden on the first page; the register link shows
   on "We could not find this number". Logout returns to the first page.
+  Same day (owner: "should be shown full on the screen"): the first page fits
+  one screen without scrolling (checked 360x640, 390x664, 412x760, 931x760,
+  1366x640): banner height by screen height, tighter spacing on short
+  screens, and the page no longer jumps past the Society header on opening.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

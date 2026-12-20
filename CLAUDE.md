@@ -922,6 +922,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Same day (owner): the **app name is ಸಹಕಾರಿ (Sahakari)**: `short_name`
   and the start of `name` in all three manifests, the page title, the
   iPhone home-screen title and the frame title of both launchers.
+  Same day (owner opened `society/` directly and saw only the steps): when
+  the page has no app address yet it now offers **Step 1 – paste the
+  Society app link** (`/exec`, checked by `okUrl`, kept on the device) as
+  well as the Get the app route; then a "Ready" note and the Install
+  button / steps.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

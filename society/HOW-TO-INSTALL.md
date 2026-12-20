@@ -8,7 +8,9 @@ portal's launcher in `/icons`; owner: do not edit the logo or the symbol).
 
 - The Society app's first page has **Get the app · phone / PC**. It opens this
   page with the app's own `/exec` address (`?app=…`); the page keeps it on
-  the device. No Society address is written in this repository.
+  the device. No Society address is written in this repository. Opened
+  directly, the page asks for the Society app link (ending in `/exec`) to be
+  pasted once instead.
 - Android (Chrome) and PC (Chrome / Edge): **Install the app on this device**
   (or the browser's Install / Add to Home screen). The app opens in its own
   window, with a desktop / Start-menu icon on a PC.

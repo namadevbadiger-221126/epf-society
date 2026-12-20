@@ -123,7 +123,13 @@
     <h1>THE EPF EMPLOYEES'<br>CO&#8209;OPERATIVE CREDIT<br>SOCIETY LIMITED (R)</h1>
     <p class="place">Navanagar, Hubballi – 580025</p>
     <p class="note" id="offline" hidden>You are offline. Connect to the internet, then open the app.</p>
-    <p class="note" id="nolink" hidden>Open the Society app once and press <b>Get the app</b> on its first page. This page then knows the app's address and the icon can be added.</p>
+    <div class="note" id="nolink" hidden>
+      <p style="margin:0 0 8px"><b>Step 1 – tell this page the Society app's address.</b> Open the Society app and press <b>Get the app · phone / PC</b> on its first page, <b>or</b> paste the Society app's link here (it ends in <b>/exec</b>):</p>
+      <input id="linkBox" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:2px solid #d7b96e;font:15px inherit;font-family:inherit">
+      <button class="btn" id="linkSave" type="button" style="margin:10px 0 0;padding:11px 16px;font-size:15px">Save the link</button>
+      <p id="linkMsg" style="margin:8px 0 0"></p>
+    </div>
+    <p class="note" id="ready" hidden><b>Ready.</b> Now install: press <b>Install the app on this device</b> below, or follow the steps for your phone / PC.</p>
     <button class="btn" id="install" type="button" hidden>Install the app on this device</button>
     <a class="btn" id="openApp" href="#" hidden>Open the Society app</a>
     <section class="steps" aria-labelledby="stepsTitle">
@@ -140,6 +146,7 @@
       var open = document.getElementById('openApp');
       if (APP_URL) {
         open.href = APP_URL; open.hidden = false;
+        document.getElementById('ready').hidden = false;
         // iPhone uses the address on screen when "Add to Home Screen" is
         // tapped: keep the app address in it, marked to launch.
         // (Only on iPhone / iPad: elsewhere the manifest's start_url does this,
@@ -148,6 +155,13 @@
         if (ios) { try { history.replaceState(null, '', location.pathname + '?launch=1&app=' + encodeURIComponent(APP_URL)); } catch (e) {} }
       } else {
         document.getElementById('nolink').hidden = false;
+        document.getElementById('linkSave').addEventListener('click', function () {
+          var v = String(document.getElementById('linkBox').value || '').trim().replace(/[?#].*$/, '');
+          var msg = document.getElementById('linkMsg');
+          if (!okUrl(v)) { msg.textContent = 'This is not a Society app link. Copy the address of the Society app: it starts with https://script.google.com/ and ends with /exec.'; return; }
+          try { localStorage.setItem(KEY, v); } catch (e) {}
+          location.replace(location.pathname + '?app=' + encodeURIComponent(v));
+        });
       }
       if (navigator.onLine === false) {
         document.getElementById('offline').hidden = false;

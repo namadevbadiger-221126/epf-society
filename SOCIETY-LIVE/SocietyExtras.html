@@ -8,12 +8,30 @@
 <style>
   :root{--sx-ink:#303741;--sx-dark:#3d3b43;--sx-gold:#d4ad59;--sx-copper:#b96632;--sx-line:#d7b96e;--sx-soft:#fbf6ea}
 
-  /* Loading ring: the Society logo inside a turning gold ring */
-  #app-content p.sx-loading,#portal-screen aside p.sx-loading{position:relative;display:block!important;height:104px;margin:10px auto!important;font-size:0!important;line-height:0!important;color:transparent!important;background:none!important;border:0!important}
-  p.sx-loading::before{content:"";position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px;border-radius:50%;background:conic-gradient(rgba(212,173,89,.22) 0 45%,rgba(185,102,50,.45) 62%,#d4ad59 86%,#fff3cf 98%,rgba(212,173,89,.22) 99%);-webkit-mask:radial-gradient(closest-side,transparent 82%,#000 84%);mask:radial-gradient(closest-side,transparent 82%,#000 84%);animation:sxSpin 1.3s linear infinite}
-  p.sx-loading::after{content:"";position:absolute;left:50%;top:50%;width:74px;height:74px;margin:-37px;border-radius:50%;background:#fff var(--sx-logo) center/cover no-repeat;box-shadow:0 0 0 2px var(--sx-gold),0 4px 10px rgba(48,44,42,.22)}
-  aside p.sx-loading{height:60px!important}aside p.sx-loading::before{width:54px;height:54px;margin:-27px}aside p.sx-loading::after{width:40px;height:40px;margin:-20px}
+  /* Loading: the Society emblem inside a wheel of lights (gold ring, bulbs lighting in turn).
+     The same wheel is used on the first page load and in place of every
+     "Loading… / Checking…" line; the words stay for screen readers. */
+  .sx-wheel{--sz:104px;position:relative;display:block;width:var(--sz);height:var(--sz);margin:0 auto;border-radius:50%;background:radial-gradient(closest-side,transparent 70%,#fff 71% 95%,transparent 96%);box-shadow:0 0 0 3px #d4ad59,0 10px 24px rgba(48,44,42,.22)}
+  .sx-wheel::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 0 45%,rgba(185,102,50,.25) 60%,#f7a823 84%,#d95f00 97%,transparent 98%);-webkit-mask:radial-gradient(closest-side,transparent 71%,#000 72% 95%,transparent 96%);mask:radial-gradient(closest-side,transparent 71%,#000 72% 95%,transparent 96%);animation:sxSpin 1.6s linear infinite}
+  .sx-wheel i{position:absolute;left:50%;top:50%;width:calc(var(--sz)*.06);height:calc(var(--sz)*.06);margin:calc(var(--sz)*-.03);border-radius:50%;background:#dcc48a;transform:rotate(calc(var(--n)*22.5deg)) translateY(calc(var(--sz)*-.413))}
+  .sx-wheel i::after{content:"";position:absolute;inset:0;border-radius:50%;background:#fffdf2;box-shadow:0 0 5px 2px #ffd777,0 0 12px 4px rgba(255,170,60,.7);animation:sxBulb 1.6s calc(var(--n)*.1s - 1.6s) linear infinite}
+  .sx-wheel img{position:absolute;left:50%;top:50%;width:62%;height:62%;transform:translate(-50%,-50%);border-radius:50%;object-fit:cover;max-width:none;background:#fff}
+  .sx-wheel-big{--sz:184px}
   @keyframes sxSpin{to{transform:rotate(360deg)}}
+  @keyframes sxBulb{0%{opacity:1}38%,92%{opacity:0}100%{opacity:1}}
+  #app-content p.sx-loading,#portal-screen aside p.sx-loading{display:block!important;margin:12px auto!important;padding:4px 0!important;font-size:0!important;line-height:0!important;color:transparent!important;background:none!important;border:0!important;text-align:center}
+  aside p.sx-loading .sx-wheel{--sz:64px}
+  @media(prefers-reduced-motion:reduce){.sx-wheel::before,.sx-wheel i::after{animation:none}}
+
+  /* Society emblem as the round press button on every option button, beside the option's own icon */
+  html body .piano-action .piano-action-arrow{box-sizing:border-box;display:block;width:44px;height:44px;flex:0 0 44px;border:3px solid transparent;border-radius:50%;font-size:0!important;color:transparent!important;
+    background:var(--sx-logo) center/80% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#fff3c9,#c08c32 34%,#8a5d17 58%,#f0cf83 82%,#a97724) border-box!important;
+    box-shadow:0 3px 0 #6e4a10,0 6px 10px rgba(0,0,0,.25)!important;opacity:1!important;transition:transform .12s ease,box-shadow .12s ease}
+  html body .piano-action:active .piano-action-arrow{transform:translateY(3px);box-shadow:0 1px 0 #6e4a10!important}
+  html body .piano-panel>summary .piano-chevron{display:none}
+  html body .piano-panel>summary{grid-template-columns:46px minmax(0,1fr) auto 34px!important}
+  html body .piano-panel>summary::after{content:"";width:34px;height:34px;border:2px solid transparent;border-radius:50%;background:var(--sx-logo) center/80% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#fff3c9,#c08c32 34%,#8a5d17 58%,#f0cf83 82%,#a97724) border-box;box-shadow:0 2px 0 #6e4a10;transition:transform .2s ease}
+  html body .piano-panel[open]>summary::after{transform:rotate(90deg)}
 
   /* "Please wait" bar at the bottom while the portal is working */
   html.sx-busy,html.sx-busy body,html.sx-busy body *{cursor:progress!important}
@@ -83,6 +101,7 @@
   var LOADING = /^(Loading|Checking)\b[^.]*(…|\.\.\.)$/;
   var BUSY = /^(Loading|Checking|Uploading|Recording|Saving|Sending|Preparing|Reading|Submitting|Processing|Verifying|Generating|Calculating|Applying|Posting|Linking|Removing)\b[^]*?(…|\.\.\.)$/i;
   var bar = null, queued = false;
+  var WHEEL = (function () { var h = ''; for (var n = 0; n < 16; n++) h += '<i style="--n:' + n + '"></i>'; return h + '<img alt="" src="' + (logoImg && logoImg.src || '') + '">'; })();
   function busyBar() {
     if (bar) return bar;
     bar = document.createElement('div');
@@ -98,13 +117,20 @@
     var text = '', where = null;
     document.querySelectorAll('#app-content p, #portal-screen aside p').forEach(function (p) {
       var t = (p.textContent || '').trim();
-      var on = !p.childElementCount && LOADING.test(t);
+      var own = p.querySelector(':scope > .sx-wheel');
+      var on = (!p.childElementCount || (own && p.childElementCount === 1)) && LOADING.test(t);
+      if (on && !own) {
+        var w = document.createElement('span');
+        w.className = 'sx-wheel'; w.setAttribute('aria-hidden', 'true');
+        w.innerHTML = WHEEL;
+        p.appendChild(w);
+      } else if (!on && own) own.remove();
       if (p.classList.contains('sx-loading') !== on) p.classList.toggle('sx-loading', on);
     });
     var nodes = document.querySelectorAll('#app-content p, #app-content .inline-message, #app-content [role="status"], #app-content small, #app-content span');
     for (var i = 0; i < nodes.length && !text; i++) {
       var n = nodes[i];
-      if (!n.offsetParent || n.childElementCount) continue;
+      if (!n.offsetParent || (n.childElementCount && !n.classList.contains('sx-loading'))) continue;
       var t = (n.textContent || '').trim();
       if (t.length < 160 && BUSY.test(t)) { text = t; where = n; }
     }

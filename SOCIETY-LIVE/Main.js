@@ -1,16 +1,6 @@
 
 function doGet(e) {
-  if (e && e.parameter && String(e.parameter.guide || '') === '1') {
-    const guide = HtmlService.createTemplateFromFile('UserGuide');
-    guide.portalUrl = ScriptApp.getService().getUrl() || '';
-    guide.guideLogoUrl = String(APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL || '').trim();
-    guide.guideBannerUrl = String(APP_CONFIG.SOCIETY_PORTAL_TITLE_IMAGE_URL || '').trim();
-    guide.guidePdfUrl = String(APP_CONFIG.GUIDE_PDF_URL || '').trim();
-    guide.guideVideoUrl = String(APP_CONFIG.GUIDE_VIDEO_URL || '').trim();
-    guide.societyName = String(APP_CONFIG.SOCIETY_NAME || '').trim();
-    guide.societyLocation = String(APP_CONFIG.SOCIETY_LOCATION || '').trim();
-    return guide.evaluate().setTitle('Society App Guide').addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  }
+  // ?guide=1 (old links to the removed User Guide) now opens the portal itself.
   if (e && e.parameter.intake === '1') {
     const intakeOutput = HtmlService.createHtmlOutputFromFile('MembersIntake').setTitle('Update member details').addMetaTag('viewport','width=device-width, initial-scale=1');
     if (APP_CONFIG.APP_ICON_URL) {

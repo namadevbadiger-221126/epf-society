@@ -762,7 +762,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `%USERPROFILE%\society-app-download`), keeping the Society app's theme,
   option buttons and fonts; no dark/light mode. Same Master Database and
   Tally bridge, so both apps read and write the same records.
-- Code: `SOCIETY-LIVE/` (58 files). Look = the Society app's `Styles.html`
+- Code: `SOCIETY-LIVE/` (57 files). Look = the Society app's `Styles.html`
   and `Index.html` (one light theme, DM Sans text, Audiowide only for the
   Society name, charcoal / gold / copper, metal "piano" option buttons,
   bottom bar). `<html data-theme="light">` is fixed so the newer screens
@@ -773,6 +773,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Society colours/fonts for the newer screens (Help box, Cash & Bank, My
   Loan Account, Upload a Payment, Member Accounts). Fonts Poppins / Inter
   in the copied UI files are replaced by DM Sans, black #141012 by #3d3b43.
+- 20-12-2026 (owner): **loading** = the Society emblem inside a wheel of
+  lights (gold ring, 16 bulbs lighting in turn; `.sx-wheel` in
+  `SocietyExtras.html`) on the first page load (`#epfWait` in Index) and in
+  place of every "Loading… / Checking…" line; **every option button** has
+  the Society emblem as its round gold press button beside its own icon,
+  and each option group's arrow is the emblem too. The **User Guide was
+  removed** from the Society edition (help = ? Help box + option search):
+  no "User_Guide…" label, the logo is not a link, `UserGuide.html` deleted,
+  and `?guide=1` in old links simply opens the portal.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -15,6 +15,15 @@
   <?!= include('Styles'); ?>
 </head>
 <body>
+  <!-- Society emblem in a wheel of lights: shown from the first moment until the page is ready. -->
+  <style>
+    #epfWait{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#eef0f3;transition:opacity .35s}
+    #epfWait[hidden]{display:none}#epfWait.off{opacity:0;pointer-events:none}
+  </style>
+  <div id="epfWait" role="status" aria-label="Please wait"><div class="sx-wheel sx-wheel-big" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i><i style="--n:10"></i><i style="--n:11"></i><i style="--n:12"></i><i style="--n:13"></i><i style="--n:14"></i><i style="--n:15"></i><img alt="" src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>"></div></div>
+  <script>
+    window.addEventListener('load', function () { setTimeout(function () { var w = document.getElementById('epfWait'); if (!w) return; w.classList.add('off'); setTimeout(function () { w.hidden = true; }, 400); }, 500); });
+  </script>
   <img class="society-watermark" alt="" aria-hidden="true" src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>">
 
   <div class="app-frame">
@@ -22,9 +31,8 @@
       <div class="brand-row">
         <div class="brand-seal-wrap">
           <div class="brand-seal">
-            <a class="society-logo-link" href="<?= ScriptApp.getService().getUrl() ?>?guide=1" target="_top" aria-label="Open Society User Guide"><img src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>" alt="The EPF Employees’ Co-operative Credit Society Limited logo"></a>
+            <img src="<?= APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL ?>" alt="The EPF Employees’ Co-operative Credit Society Limited logo">
           </div>
-          <a class="society-guide-strip" href="<?= ScriptApp.getService().getUrl() ?>?guide=1" target="_top">User_Guide…</a>
         </div>
         <div class="brand-copy">
           <h1 class="brand-society-name">THE EPF EMPLOYEES’<br>CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1>

@@ -6801,16 +6801,8 @@
     if (!seal) return;
     const logo = seal.querySelector('img');
     if (logo && window.SOCIETY_ICON_URL) logo.src = window.SOCIETY_ICON_URL;
-    if (logo && !logo.closest('a')) {
-      const link = document.createElement('a');
-      link.href = '?guide=1';
-      link.className = 'society-guide-logo-link';
-      link.title = 'Open the Society app guide';
-      link.setAttribute('aria-label', 'Open the Society app guide');
-      link.style.cssText = 'display:grid;width:100%;height:100%;place-items:center;overflow:hidden;border-radius:50%;color:inherit;text-decoration:none';
-      logo.parentNode.insertBefore(link, logo);
-      link.appendChild(logo);
-    }
+    // The User Guide was removed (owner's choice 20-12-2026): help comes from the
+    // ? Help box and the option search, so the logo is no longer a link.
     const appContent = document.getElementById('app-content');
     if (!appContent || !window.MutationObserver) return;
     const updateLoadingSeal = function () {

@@ -393,6 +393,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Reason and confirm, Check and accept), payment heads grouped (Loan
   repayment, Loan special cases, Shares and fees), readable in both modes.
   Not yet tested in Apps Script.
+  Same day (owner: the extra interest was for April–July, a period never
+  charged): Extra interest now needs **Interest period from / to** (To not
+  after the payment date). The period goes into the loan transaction remarks
+  ("Extra interest ₹… for 01-04-2026 to 31-07-2026, not charged earlier"),
+  the Interest on Loan receipt Particulars and so the Journal line. For a
+  payment accepted before this, Payment Verification → Recent records shows
+  "Extra interest: period not recorded" and an **Interest period…** button
+  (`epfAdminSetExtraInterestPeriod`: preview of every changed description,
+  then apply; amounts unchanged; Payment Reverification Log "INTEREST PERIOD
+  SET").
 - 20-12-2026: **same money recorded twice / bank line already in the portal**
   (owner's case: a member's part payment verified AND an office "Interest on
   Loan" receipt with the same UPI reference). Payment Verification → Recent

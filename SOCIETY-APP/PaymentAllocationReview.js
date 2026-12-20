@@ -121,7 +121,11 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
       if(extra>0){
         if(['FORECLOSURE','LOAN_BALANCE','CUSTOM'].indexOf(kind)<0)throw new Error('Extra interest can be added only to a Foreclosure, Part payment or Administrator allocation line.');
         if(extra>amount+0.005)throw new Error('Extra interest cannot be more than the loan line amount.');
-        d.reviewExtraInterest=extra;d.reviewExtraInterestBy=adminId;
+        const from=String(line.extraInterestFrom||''),to=String(line.extraInterestTo||'');
+        const pf=epfParseLoanDate_(from),pt=epfParseLoanDate_(to);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||!pf||!pt||pf>pt||pt>parsed)
+          throw new Error('Enter the period the extra interest is for (From and To, To not after the payment date), e.g. 01-04-2026 to 31-07-2026.');
+        d.reviewExtraInterest=extra;d.reviewExtraInterestBy=adminId;d.reviewExtraInterestFrom=from;d.reviewExtraInterestTo=to;
       }
       const a=epfLoanPaymentAllocation_(rec.memberId,d);
       delete d.reviewPreview;

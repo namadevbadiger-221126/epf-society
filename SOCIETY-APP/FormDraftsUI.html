@@ -72,6 +72,10 @@ function epfAttachFormDraft_(action, title, mode) {
   const showNote = function (text, offerClear) {
     note.replaceChildren();
     const p = document.createElement('p'); p.textContent = text; note.appendChild(p);
+    const sb = document.createElement('button');
+    sb.type = 'button'; sb.className = 'secondary-action-button draft-save'; sb.textContent = 'Save draft';
+    sb.onclick = function () { Array.from(form.elements).forEach(function (n) { if (epfDraftField_(n)) state.touched[n.name] = true; }); save(); };
+    note.appendChild(sb);
     if (offerClear) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'secondary-action-button'; b.textContent = 'Clear saved entries';
@@ -97,7 +101,7 @@ function epfAttachFormDraft_(action, title, mode) {
     state.kept = fields;
     try {
       epfDraftStore_().setItem(state.key, JSON.stringify({ savedAt: Date.now(), fields: fields }));
-      showNote('Your entries are saved on this device. Files, OTPs, signatures and consent ticks are not saved.', true);
+      showNote('Draft saved on this device at ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '. Files, OTPs, signatures and consent ticks are not saved.', true);
     } catch (ignore) {}
   };
   const changed = function (event) {
@@ -120,6 +124,7 @@ function epfAttachFormDraft_(action, title, mode) {
       const when = new Date(draft.savedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
       showNote('Your unfinished entries from ' + when + ' are back. Choose files again, and repeat any OTP, signature or consent tick.', true);
     }
+    if (!draft) showNote('Unfinished entries are kept on this device. Press Save draft any time.', false);
     save();
   });
 }
@@ -177,4 +182,91 @@ function epfClearFormDraft_(action) {
 // Closing the page within half a second of typing must not lose that entry.
 window.addEventListener('pagehide', function () { if (epfDraftActive_) epfDraftActive_.save(); });
 document.addEventListener('visibilitychange', function () { if (document.hidden && epfDraftActive_) epfDraftActive_.save(); });
+
+/* ---- Every other form on a page, and a "Save draft" button (20-12-2026) ----
+   Brought from the Society app: not only the standard forms but every form
+   shown on a page (loan application, nominee and details update, Cash & Bank
+   forms, payment forms…) keeps its unfinished entries on this device, under
+   the same owner key, and each form has a visible "Save draft" button with
+   the time it was saved. The draft is cleared when the page shows that the
+   form was saved / submitted successfully. Files, passwords, OTPs,
+   signatures and consent ticks are never stored. */
+const EPF_DRAFT_DONE_ = /successfully|submitted|payment recorded|receipt created|changes saved|has been (accepted|recorded|sent|saved)|recorded\b|verified\b/i;
+const EPF_DRAFT_FAIL_ = /could not|not saved|not submitted|failed|error|invalid|cannot|unable|required|please (enter|select|choose)/i;
+function epfDraftEveryForm_(form, index) {
+  if (!form || form.id === 'portal-action-form' || form.dataset.epfDraftAny || isPreviewMode) return;
+  const token = epfDraftToken_();
+  if (!token || !epfDraftStore_()) return;
+  const names = Array.from(form.elements).filter(epfDraftField_).map(function (n) { return n.name; });
+  if (!names.length) return;
+  form.dataset.epfDraftAny = '1';
+  const page = (typeof activeTileAction !== 'undefined' && activeTileAction) || 'page';
+  const state = { form: form, action: page, key: '', touched: {}, timer: 0, closed: false, kept: {} };
+  const bar = document.createElement('div');
+  bar.className = 'draft-note draft-bar';
+  bar.innerHTML = '<button type="button" class="secondary-action-button draft-save">Save draft</button><span class="draft-when" role="status"></span>';
+  form.insertBefore(bar, form.firstChild);
+  const when = bar.querySelector('.draft-when');
+  const save = function (all) {
+    clearTimeout(state.timer);
+    if (state.closed || !state.key) return;
+    if (all) names.forEach(function (n) { state.touched[n] = true; });
+    if (!Object.keys(state.touched).length) return;
+    const fields = Object.assign({}, state.kept);
+    Object.keys(state.touched).forEach(function (n) { const v = epfDraftValue_(form, n); if (v !== null) fields[n] = v; });
+    state.kept = fields;
+    try {
+      epfDraftStore_().setItem(state.key, JSON.stringify({ savedAt: Date.now(), fields: fields }));
+      when.textContent = 'Draft saved on this device at ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '. Files, OTPs, signatures and consent ticks are not saved.';
+    } catch (ignore) { when.textContent = 'This browser could not save the draft. Keep this page open.'; }
+  };
+  state.save = function () { save(false); };
+  const changed = function (event) {
+    if (epfDraftMuted_ || state.closed || !epfDraftField_(event.target)) return;
+    state.touched[event.target.name] = true;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(function () { save(false); }, 500);
+  };
+  form.addEventListener('input', changed);
+  form.addEventListener('change', changed);
+  bar.querySelector('.draft-save').onclick = function () { if (!state.key) { when.textContent = 'Getting ready… press again in a moment.'; return; } save(true); };
+  /* Saved successfully → forget the draft; an error keeps it. */
+  new MutationObserver(function () {
+    if (state.closed) return;
+    const notes = Array.from(form.querySelectorAll('.inline-message,[role="status"],.success-note')).filter(function (n) { return !bar.contains(n); });
+    const text = notes.map(function (n) { return n.textContent || ''; }).join(' ');
+    if (!text.trim() || notes.some(function (n) { return n.classList.contains('is-error'); }) || EPF_DRAFT_FAIL_.test(text)) return;
+    if (EPF_DRAFT_DONE_.test(text)) {
+      state.closed = true;
+      try { epfDraftStore_().removeItem(state.key); } catch (ignore) {}
+      when.textContent = 'Saved. The draft on this device was cleared.';
+    }
+  }).observe(form, { subtree: true, childList: true, characterData: true });
+  const baseline = {};
+  names.forEach(function (n) { baseline[n] = epfDraftValue_(form, n); });
+  epfWithDraftOwner_(token, function (owner) {
+    if (state.closed || !form.isConnected || token !== epfDraftToken_()) return;
+    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + page + ':' + (form.id || 'form' + index);
+    const draft = epfReadDraft_(state.key);
+    if (draft) {
+      state.kept = Object.assign({}, draft.fields);
+      epfRestoreDraft_(state, draft.fields, baseline);
+      when.textContent = 'Your unfinished entries from ' + new Date(draft.savedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' are back. Choose files again, and repeat any OTP, signature or consent tick.';
+    }
+  });
+  epfDraftOthers_.push(state);
+}
+const epfDraftOthers_ = [];
+(function watchEveryForm_() {
+  const root = document.getElementById('app-content');
+  if (!root || !window.MutationObserver) return;
+  const scan = function () { root.querySelectorAll('form').forEach(epfDraftEveryForm_); };
+  new MutationObserver(function () { clearTimeout(watchEveryForm_.t); watchEveryForm_.t = setTimeout(scan, 150); }).observe(root, { childList: true, subtree: true });
+})();
+window.addEventListener('pagehide', function () { epfDraftOthers_.forEach(function (s) { if (s.form.isConnected) s.save(); }); });
 </script>
+<style>
+.draft-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.draft-bar .draft-save{margin:0!important;min-height:38px;padding:6px 16px}
+.draft-bar .draft-when{font-size:14px;line-height:1.4}
+</style>

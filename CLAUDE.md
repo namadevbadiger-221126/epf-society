@@ -845,6 +845,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   cream card + gold rim, Caveat plum headings, gold-copper buttons, tiles in
   charcoal-plum / copper. Also declares `portalDisplayName` (View Member
   Portal used it undeclared). Preview with made-up figures: no page errors.
+- 20-12-2026 (owner: "save draft option into the personal app, error help
+  link into the accounts@ app"): **personal portal** drafts now cover every
+  form on a page, not only `portal-action-form` (`epfDraftEveryForm_` in
+  `SOCIETY-APP/FormDraftsUI.html`: same owner key, key
+  `<owner>:<page action>:<form id>`, cleared when the form shows a success
+  message), and every form has a **Save draft** button with the time saved.
+  The Society edition got the same button on the forms its own draft keeper
+  watches (`savePortalFormDraft_`). The "? What to do" link under red
+  errors already worked in the Society edition (HelpAssistantUI); it now
+  uses the Society gradient. Help topic "save a form and finish it later"
+  added in both. Preview with a made-up form: no page errors.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -295,6 +295,48 @@ function cbDepositForm_(holder) {
 }
 
 /* ---------------------------- PNB statement --------------------------- */
+// Same bank line uploaded twice (two statement files with overlapping
+// dates). Shown first, because each copy makes the statement count twice.
+function cbRepeatsHtml_(list) {
+  if (!list || !list.length) return '';
+  const both = list.filter(function (x) { return x.bothRecorded; }).length;
+  const side = function (x) {
+    return escapeHtml((x.file || 'file') + ' · line ' + (x.line || '?')) + '<br><small>' + escapeHtml(x.id) + '</small><br>' +
+      (x.status === 'PENDING' ? '<span class="cb-tag warn">Not recorded yet</span>' : '<span class="cb-tag ok">Recorded / linked</span>' + (x.linked ? ' <small>' + escapeHtml(x.linked) + '</small>' : ''));
+  };
+  return '<div class="cb-repeats" id="cb-repeats"><h4 class="cb-group">Same bank line uploaded twice <span class="cb-count">' + list.length + '</span></h4>' +
+    '<p class="cb-note">Two statement files with overlapping dates were uploaded, so these lines are in the archive twice. They are one bank transaction each, not two: the statement total, the matching and the suggestions are wrong until the extra copies are set aside.</p>' +
+    '<ol class="cb-note"><li>Check the list: date, amount and bank balance are the same on both sides.</li><li>Press <strong>Preview</strong>, then <strong>Set aside the copies</strong>. The copy is marked DUPLICATE in the archive (not deleted); the line kept is the one already recorded, or else the one uploaded first.</li>' +
+    (both ? '<li><strong>' + both + ' line(s) were recorded on both copies.</strong> If the two copies point to different portal entries, the same money is in the books twice: after setting aside, the extra entry shows under <em>In portal, not in bank</em>, where you can remove it.</li>' : '') + '</ol>' +
+    '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th class="num">Amount</th><th class="num">Bank balance</th><th>Bank narration</th><th>Extra copy (set aside)</th><th>Kept</th></tr></thead><tbody>' +
+    list.map(function (x) {
+      return '<tr><td class="date">' + escapeHtml(x.copy.date) + '</td><td class="num ' + (x.copy.direction === 'DEBIT' ? 'cb-out' : 'cb-in') + '">' + (x.copy.direction === 'DEBIT' ? 'Out ' : 'In ') + cbMoney_(x.copy.amount) + '</td><td class="num">' + (x.copy.balance == null ? '–' : cbMoney_(x.copy.balance)) + '</td>' +
+        '<td class="cb-narr">' + escapeHtml(x.copy.narration) + (x.copy.reference ? '<br><small>' + escapeHtml(x.copy.reference) + '</small>' : '') + '</td><td>' + side(x.copy) + (x.bothRecorded ? '<br><span class="cb-tag bad">Recorded on both copies – check</span>' : '') + '</td><td>' + side(x.keep) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<form class="cb-form" id="cb-repeats-form" style="display:block"><label class="portal-field"><span>Reason (at least 10 characters)</span><textarea name="reason" rows="2" maxlength="500" style="width:100%">Second statement file repeated the same dates; same bank line uploaded twice.</textarea></label>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-repeats-preview">Preview</button> <button type="submit" class="action-button" id="cb-repeats-apply" disabled>Set aside the ' + list.length + ' copies</button></p><div id="cb-repeats-plan"></div></form></div>';
+}
+
+function cbWireRepeats_(body) {
+  const form = body.querySelector('#cb-repeats-form');
+  if (!form) return;
+  const ids = (cbData_.repeats || []).map(function (x) { return x.copy.id; });
+  const plan = form.querySelector('#cb-repeats-plan'), apply = form.querySelector('#cb-repeats-apply');
+  form.querySelector('#cb-repeats-preview').onclick = function (e) {
+    cbAction_({ action: 'BANK_REPEATS', ids: ids, preview: true }, function (res) {
+      plan.innerHTML = '<p class="cb-note">' + escapeHtml(res.message) + '</p><ul class="cb-note">' + (res.plan || []).map(function (p) {
+        return '<li>Set aside: ' + escapeHtml(p.copy) + '<br>Kept: ' + escapeHtml(p.keep) + (p.bothRecorded ? ' <strong>(recorded on both copies – check In portal, not in bank afterwards)</strong>' : '') + '</li>';
+      }).join('') + '</ul>';
+      apply.disabled = false;
+    }, e.currentTarget);
+  };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    if (!window.confirm('Set aside ' + ids.length + ' repeated bank line(s)? They stay in the archive marked DUPLICATE; nothing is posted or deleted.')) return;
+    cbAction_({ action: 'BANK_REPEATS', ids: ids, reason: form.reason.value }, function (res) { cbLoad_(res.message); }, apply);
+  };
+}
+
 function cbRenderBank_() {
   const r = cbData_, body = document.getElementById('cb-body');
   const rows = r.statement;
@@ -318,7 +360,8 @@ function cbRenderBank_() {
     '<label class="portal-field"><span>From date</span><input type="date" name="from" value="2026-10-01" required></label>' +
     '<label class="portal-field"><span>To date</span><input type="date" name="to" required></label>' +
     '<button class="action-button" type="submit">Upload statement</button>' +
-    '<p class="cb-note cb-wide">Lines already uploaded are skipped, so the same statement can be uploaded again safely. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>' +
+    '<p class="cb-note cb-wide">Lines already uploaded are skipped, also when they come in another file with overlapping dates (same date, amount and bank balance or reference), so a statement can be uploaded again safely. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>' +
+    cbRepeatsHtml_(r.repeats) +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
   if (matchable.length && !cbQuick_) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
@@ -328,7 +371,7 @@ function cbRenderBank_() {
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
-  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireBankCommon_(body, rows); cbQuickWire_(body, rows); return; }
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
   const rowHtml = function (s) {
     const i = rows.indexOf(s);
@@ -348,6 +391,7 @@ function cbRenderBank_() {
     }
     const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
       : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
+    if (s.repeatOf) status = '<span class="cb-tag bad">Uploaded twice – same as ' + escapeHtml(s.repeatOf) + '; set aside above</span><br>' + status;
     return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
       '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + (s.status === 'PENDING' ? cbMemberHtml_(s.member) : '') + '</td></tr>' +
       '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
@@ -372,6 +416,7 @@ function cbRenderBank_() {
   cbWireUpload_(body.querySelector('#cb-upload'));
   cbWireBankCommon_(body, rows);
   cbWireNotInBank_(body, r.pnb.rows);
+  cbWireRepeats_(body);
   const all = document.getElementById('cb-confirm-all');
   if (all) all.onclick = function () {
     const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });

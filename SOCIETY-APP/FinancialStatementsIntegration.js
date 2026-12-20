@@ -96,6 +96,27 @@ function epfFinanceGetOrCreateBankArchive_(adminUserId) {
   } finally { lock.releaseLock(); }
 }
 
+// Same bank line uploaded twice (owner, 20-12-2026: two statement files with
+// overlapping dates put the same transactions in the archive twice). Two
+// lines are the same money when the bank account, date, debit/credit and
+// amount agree and then: the running balances agree when both files have one
+// (different balances = two real transactions); otherwise the bank reference,
+// or else the narration, agrees (letters and digits only, so spacing and
+// case differences between file formats do not matter).
+function epfBankLineFacts_(ledger, date, direction, amount, balance, reference, narration) {
+  const d = epfFinanceDate_(date), clean = function (v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  const b = balance === '' || balance == null ? NaN : Number(String(balance).replace(/[₹,\s]/g, ''));
+  return { bucket: [epfNormalize_(ledger), d ? Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd') : '', String(direction || '').toUpperCase() === 'DEBIT' ? 'D' : 'C', (Math.round((Number(amount) || 0) * 100) / 100).toFixed(2)].join('|'),
+    dated: !!d, balance: isFinite(b) ? Math.round(b * 100) / 100 : null, ref: clean(reference), narr: clean(narration) };
+}
+function epfBankLineSame_(a, b) {
+  if (!a || !b || !a.dated || a.bucket !== b.bucket) return false;
+  if (a.balance != null && b.balance != null) return Math.abs(a.balance - b.balance) < 0.01;
+  if (a.ref && b.ref) return a.ref === b.ref;
+  if (a.narr && b.narr) return a.narr === b.narr || (Math.min(a.narr.length, b.narr.length) >= 12 && (a.narr.indexOf(b.narr) === 0 || b.narr.indexOf(a.narr) === 0));
+  return false;
+}
+
 function epfFinanceReadExternalTable_(sheet) {
   if (!sheet || !sheet.getLastRow() || !sheet.getLastColumn()) return {sheet:sheet,headers:[],records:[]};
   const values = sheet.getRange(1,1,sheet.getLastRow(),sheet.getLastColumn()).getValues();
@@ -923,6 +944,17 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
   const priorBankKeys = {};
   const queueTables = epfFinanceBankQueueTables_(admin.userId, true);
   queueTables.records.forEach(function (r) { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
+  // Lines already in the archive from ANY earlier file, by what the bank line
+  // says (not by file name and row): each may absorb one repeated line.
+  const priorLines = {};
+  queueTables.records.forEach(function (r) {
+    if (String(epfReadCell_(r,'Status')||'').trim().toUpperCase() === 'DUPLICATE') return;
+    const f = epfBankLineFacts_(epfReadCell_(r,'Bank Ledger Name'), epfReadCell_(r,'Transaction Date'), epfReadCell_(r,'Statement Debit/Credit'), epfReadCell_(r,'Amount'), epfReadCell_(r,'Statement Balance'), epfReadCell_(r,'Reference'), epfReadCell_(r,'Narration'));
+    if (!f.dated) return;
+    f.source = String(epfReadCell_(r,'Source File')||'') + ' row ' + String(epfReadCell_(r,'Statement Row')||'');
+    (priorLines[f.bucket] = priorLines[f.bucket] || []).push(f);
+  });
+  const repeatedSamples = [];
   epfReadTable_(EPF_FINANCE_SHEETS_.VOUCHERS, true).records.forEach(function (r) { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
   const bankNumber = function (value) {
     const text=String(value == null ? '' : value).replace(/[₹,\s]/g,'').trim();
@@ -987,11 +1019,14 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
     // no transaction is posted until an administrator accepts the row.
     const key = [name, sourceRow, Utilities.formatDate(parsedDate, 'Asia/Kolkata', 'yyyy-MM-dd'), value, ledger, ref, narration].join('|');
     if (priorBankKeys[key]) { duplicateRows++; return; }
-    priorBankKeys[key] = true;
     const statementBalance = ix.balance >= 0 ? bankNumber(row[ix.balance]) : '';
+    const facts = epfBankLineFacts_(ledger, parsedDate, statementDirection, value, statementBalance, ref, narration);
+    const earlier = (priorLines[facts.bucket] || []).find(function (f) { return !f.used && epfBankLineSame_(facts, f); });
+    if (earlier) { earlier.used = true; duplicateRows++; if (repeatedSamples.length < 5) repeatedSamples.push(Utilities.formatDate(parsedDate,'Asia/Kolkata','dd-MM-yyyy') + ' ₹' + value + ' (already uploaded from ' + earlier.source + ')'); return; }
+    priorBankKeys[key] = true;
     reconciliationRows.push([epfNewId_('BANKREC'), bridgeBatch, name, String(sheetName || ''), sourceRow, date, ledger, counterLedger, memberId, derivedEntry, category, value, ref, narration, key, 'PENDING', '', '', mappingNotes, loanAccountId, statementBalance, statementDirection]);
   });
-  if (!reconciliationRows.length) { const first=issues[0]; throw new Error('No new, valid transactions were found in the selected date range.'+(duplicateRows?' '+duplicateRows+' matching row(s) were already imported.':'')+(first?' '+first.location+' — '+first.message:' '+epfFinanceHeaderErrorLocation_(name, sheetName))); }
+  if (!reconciliationRows.length) { const first=issues[0]; throw new Error('No new, valid transactions were found in the selected date range.'+(duplicateRows?' '+duplicateRows+' line(s) were already uploaded earlier (same date, amount and balance / reference), so nothing was added twice.'+(repeatedSamples.length?' For example: '+repeatedSamples.join('; ')+'.':''):'')+(first?' '+first.location+' — '+first.message:' '+epfFinanceHeaderErrorLocation_(name, sheetName))); }
   if (reconciliationRows.length) {
     const review = queueTables.archiveTable;
     review.sheet.getRange(review.sheet.getLastRow() + 1, 1, reconciliationRows.length, reconciliationRows[0].length).setValues(reconciliationRows);
@@ -1001,7 +1036,7 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
   const info = { id:queueTables.archive.id, url:queueTables.archive.url, name:queueTables.archive.name };
   const normalizedText = 'The original statement and unreconciled rows are stored in the separate bank archive. ' + reconciliationRows.length + ' in-range row(s) await administrator classification. Only accepted classifications are written to the Master finance voucher register; operational member balances still use the existing payment verification/posting workflow.';
   const issueText = issues.length ? ' ' + issues.slice(0,20).map(function (issue) { return issue.location + ' — ' + issue.message; }).join(' | ') : '';
-  return { success:true, message:'Bank statement saved to the linked spreadsheet. ' + normalizedText + ' Date-range rows excluded: ' + outsideDateRange + '; duplicate rows skipped: ' + duplicateRows + '.' + (issues.length ? ' Invalid source rows ('+issues.length+'): '+issueText : ''), issues:issues.slice(0,100), linkedSpreadsheetId:info.id, linkedSpreadsheetUrl:info.url, linkedSpreadsheetName:info.name, rawSheetName:rawSheetName, sourceFile:name, worksheet:String(sheetName || ''), fromDate:Utilities.formatDate(rangeFrom,'Asia/Kolkata','yyyy-MM-dd'), toDate:Utilities.formatDate(rangeTo,'Asia/Kolkata','yyyy-MM-dd'), outsideDateRange:outsideDateRange, saved:reconciliationRows.length, skipped:outsideDateRange + duplicateRows + issues.length, batch:bridgeBatch, normalized:true, normalizationError:'' };
+  return { success:true, message:'Bank statement saved to the linked spreadsheet. ' + normalizedText + ' Date-range rows excluded: ' + outsideDateRange + '; lines already uploaded earlier, skipped: ' + duplicateRows + '.' + (repeatedSamples.length ? ' For example: ' + repeatedSamples.join('; ') + '.' : '') + (issues.length ? ' Invalid source rows ('+issues.length+'): '+issueText : ''), issues:issues.slice(0,100), linkedSpreadsheetId:info.id, linkedSpreadsheetUrl:info.url, linkedSpreadsheetName:info.name, rawSheetName:rawSheetName, sourceFile:name, worksheet:String(sheetName || ''), fromDate:Utilities.formatDate(rangeFrom,'Asia/Kolkata','yyyy-MM-dd'), toDate:Utilities.formatDate(rangeTo,'Asia/Kolkata','yyyy-MM-dd'), outsideDateRange:outsideDateRange, saved:reconciliationRows.length, skipped:outsideDateRange + duplicateRows + issues.length, batch:bridgeBatch, normalized:true, normalizationError:'' };
 }
 
 function epfFinanceGetBankReconciliationOptions(token) {

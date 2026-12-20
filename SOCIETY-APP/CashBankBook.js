@@ -299,7 +299,8 @@ function epfCbRecentReceipts_(entries, memberId, inBankFn, count) {
 
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
-    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB';
+    // A line set aside as a copy from another upload is not a bank transaction.
+    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB' && String(epfReadCell_(row, 'Status') || '').trim().toUpperCase() !== 'DUPLICATE';
   }).map(function (row) {
     const dir = epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT';
     const bal = epfReadCell_(row, 'Statement Balance');
@@ -311,9 +312,61 @@ function epfCbStatementRows_(tables) {
       status: String(epfReadCell_(row, 'Status') || '').trim().toUpperCase(),
       decision: String(epfReadCell_(row, 'Reconciliation Decision') || '').trim(),
       linked: String(epfReadCell_(row, 'Matched Portal Intimation ID') || '').trim(),
-      notes: String(epfReadCell_(row, 'Notes') || '').trim()
+      notes: String(epfReadCell_(row, 'Notes') || '').trim(),
+      batch: String(epfReadCell_(row, 'Import Batch') || '').trim(), file: String(epfReadCell_(row, 'Source File') || '').trim(),
+      facts: epfBankLineFacts_(epfReadCell_(row, 'Bank Ledger Name'), epfReadCell_(row, 'Transaction Date'), dir, epfReadCell_(row, 'Amount'), bal, epfReadCell_(row, 'Reference'), epfReadCell_(row, 'Narration'))
     };
   }).filter(function (s) { return s.date && s.amount > 0 && s.date >= EPF_CB_BOOK_START_; });
+}
+
+// Lines that are in the archive twice because two statement files with
+// overlapping dates were uploaded (owner, 20-12-2026). For each copy: the
+// line it repeats ("keep"). The line kept is the one already recorded or
+// linked, else the one uploaded first. A copy from the same upload is never
+// a repeat (two real transactions can look alike inside one statement).
+function epfCbStatementRepeats_(statement) {
+  const order = statement.slice().sort(function (a, b) {
+    const done = (a.status === 'PENDING' ? 1 : 0) - (b.status === 'PENDING' ? 1 : 0);
+    return done || ((a.row && a.row._rowNumber) || 0) - ((b.row && b.row._rowNumber) || 0);
+  });
+  const keepers = {}, repeats = [];
+  order.forEach(function (s) {
+    const list = keepers[s.facts.bucket] = keepers[s.facts.bucket] || [];
+    const keep = list.find(function (k) { return k.batch !== s.batch && !k.taken[s.batch] && epfBankLineSame_(s.facts, k.facts); });
+    if (!keep) { list.push({ s: s, batch: s.batch, facts: s.facts, taken: {} }); return; }
+    keep.taken[s.batch] = true;
+    repeats.push({ copy: s, keep: keep.s, bothRecorded: s.status !== 'PENDING' && keep.s.status !== 'PENDING' });
+  });
+  return repeats;
+}
+
+// Set aside the extra copies: Status DUPLICATE (the row stays in the
+// archive), so they no longer show as bank lines. Preview first.
+function epfCbSetAsideRepeats_(admin, req) {
+  const reason = String(req.reason || '').trim();
+  const tables = epfFinanceBankQueueTables_(admin.userId, false);
+  const repeats = epfCbStatementRepeats_(epfCbStatementRows_(tables));
+  const wanted = (Array.isArray(req.ids) ? req.ids : []).map(function (id) { return String(id || '').trim(); }).filter(Boolean);
+  const chosen = repeats.filter(function (r) { return !wanted.length || wanted.indexOf(r.copy.id) >= 0; });
+  if (!chosen.length) throw new Error('No repeated bank lines were found any more (perhaps already set aside). Reload Cash & Bank.');
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const describe = function (x) { return Utilities.formatDate(x.date, tz, 'dd-MM-yyyy') + ' ' + (x.direction === 'DEBIT' ? 'out' : 'in') + ' ₹' + x.amount + ' · ' + (x.file || 'file') + ' line ' + (x.statementRow || '?') + ' (' + x.id + (x.status !== 'PENDING' ? ', ' + x.status + (x.linked ? ' to ' + x.linked : '') : '') + ')'; };
+  const plan = chosen.map(function (r) { return { id: r.copy.id, copy: describe(r.copy), keep: describe(r.keep), bothRecorded: r.bothRecorded, copyLinked: r.copy.linked, keepLinked: r.keep.linked }; });
+  if (req.preview) return { success: true, preview: true, plan: plan, message: plan.length + ' repeated line(s) will be set aside. Nothing is deleted and nothing is posted.' };
+  if (reason.length < 10) throw new Error('Write a reason of at least 10 characters (for example: "second statement file repeated the same dates").');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    chosen.forEach(function (r) {
+      epfFinanceSetBankReconciliationRecord_(tables, r.copy.row, { 'Status': 'DUPLICATE', 'Reviewed By': admin.userId, 'Reviewed At': new Date(),
+        'Reconciliation Decision': 'REPEATED_UPLOAD', 'Decision Reason': reason,
+        'Notes': (r.copy.notes ? r.copy.notes + ' · ' : '') + 'Same bank line as ' + r.keep.id + ' (' + (r.keep.file || 'earlier upload') + ' line ' + (r.keep.statementRow || '?') + '); set aside, not a second transaction.' });
+      epfCbWriteLog_(admin.userId, { 'Action': 'BANK_REPEAT_SET_ASIDE', 'Account': 'PNB', 'Bank Row ID': r.copy.id, 'Amount': r.copy.amount,
+        'Note': 'Repeat of ' + r.keep.id + (r.copy.linked ? '; this copy was linked to ' + r.copy.linked : '') + '. ' + reason });
+    });
+  } finally { lock.releaseLock(); }
+  const linkedCopies = chosen.filter(function (r) { return r.copy.linked; });
+  return { success: true, doneIds: chosen.map(function (r) { return r.copy.id; }), message: chosen.length + ' repeated bank line(s) set aside.' +
+    (linkedCopies.length ? ' ' + linkedCopies.length + ' of them had been recorded or linked (' + linkedCopies.map(function (r) { return r.copy.linked; }).join(', ') + '): if that is a second posting of the same money, it now shows under "In portal, not in bank" to remove.' : '') };
 }
 
 function epfAdminCashBankBook(token, fromValue, toValue) {
@@ -395,6 +448,15 @@ function epfCbBook_(admin, fromValue, toValue, step) {
       return { id: memberId, name: nameOf(memberId), balances: balanceOf(memberId), recent: epfCbRecentReceipts_(entries, memberId, inBankEntry, 5) };
     }, null);
   };
+  // Same bank line uploaded twice (two files with overlapping dates).
+  const repeats = epfSafeCall_(function () {
+    return epfCbStatementRepeats_(statement).map(function (r) {
+      const one = function (x) { return { id: x.id, date: fmt(x.date), direction: x.direction, amount: x.amount, reference: x.reference, narration: x.narration, balance: x.balance, file: x.file, line: x.statementRow, status: x.status, linked: x.linked }; };
+      return { copy: one(r.copy), keep: one(r.keep), bothRecorded: r.bothRecorded };
+    });
+  }, []);
+  const repeatIds = {};
+  repeats.forEach(function (r) { repeatIds[r.copy.id] = r.keep.id; });
   const lastStatementDate = statement.reduce(function (m, x) { return x.date && (!m || x.date > m) ? x.date : m; }, null);
 
   // Account books.
@@ -445,7 +507,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     .sort(function (a, b) { return a.date - b.date || a.statementRow - b.statementRow; })
     .map(function (s) {
       return { id: s.id, date: fmt(s.date), iso: Utilities.formatDate(s.date, tz, 'yyyy-MM-dd'), direction: s.direction, amount: s.amount, reference: s.reference, narration: s.narration,
-        balance: s.balance, status: s.status, decision: s.decision, linked: s.linked, notes: s.notes,
+        balance: s.balance, status: s.status, decision: s.decision, linked: s.linked, notes: s.notes, repeatOf: repeatIds[s.id] || '', file: s.file, line: s.statementRow,
         payer: s.payer || '', payerName: s.payer ? nameOf(s.payer) : '',
         refOnly: s.refOnly ? { id: s.refOnly.id, label: s.refOnly.label, amount: s.refOnly.amount, date: fmt(s.refOnly.date), name: nameOf(s.refOnly.memberId) } : null,
         suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { const g = epfCbSuggest_(dir, s); if (g && g.memberId) g.balances = epfSafeCall_(function () { return balanceOf(g.memberId); }, null); return g; }, null) : null,
@@ -502,7 +564,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   return {
     success: true, from: fmt(from), to: fmt(to), tallyNote: tally.error ? 'Tally balances could not be read: ' + tally.error : 'Opening balances are Tally closing balances at 30-09-2026.',
     accounts: EPF_CB_ACCOUNTS_.map(function (a) { const b = books[a.key]; return { key: a.key, name: a.name, tallyClosing: b.tallyClosing, opening: b.opening, receipts: b.receipts, payments: b.payments, closing: b.closing }; }),
-    cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund,
+    cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund, repeats: repeats,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
@@ -547,6 +609,7 @@ function epfAdminCashBankAction(token, input) {
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
+  if (action === 'BANK_REPEATS') return epfCbSetAsideRepeats_(admin, req);
   throw new Error('Choose a valid action.');
 }
 

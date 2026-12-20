@@ -604,6 +604,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Bank shows "Done in N s." under the button after a save. Still slow by
   nature: the member email on verification and full reads of large sheets.
   Not yet tested in Apps Script.
+- 20-12-2026 (owner: two statement files with overlapping dates were
+  uploaded, so many lines were in the archive twice and errors followed; the
+  owner had already reconciled without knowing from which copy): the upload
+  skipped a line only when file name AND row were the same. Now
+  `epfBankLineFacts_` / `epfBankLineSame_` (FinancialStatementsIntegration.js)
+  compare the bank line itself: same account, date, in/out and amount, then
+  equal running balance when both have one (different balances = two real
+  transactions), else same reference, else same narration (letters/digits
+  only). The upload skips such lines from any earlier file and names a few.
+  Cash & Bank → PNB Statement shows a red box **"Same bank line uploaded
+  twice"** (`epfCbStatementRepeats_` in CashBankBook.js; copies from the same
+  upload are never paired): the copy kept is the one already recorded/linked,
+  else the one uploaded first; Preview → "Set aside the copies" (action
+  `BANK_REPEATS`, reason ≥ 10 chars) marks the extra copy Status DUPLICATE,
+  decision REPEATED_UPLOAD (row stays, nothing posted; log
+  BANK_REPEAT_SET_ASIDE). DUPLICATE rows are no longer bank lines anywhere in
+  Cash & Bank. When both copies were recorded, the extra booking then shows
+  under "In portal, not in bank" for removal. Help topic added. Tested with
+  made-up lines; not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

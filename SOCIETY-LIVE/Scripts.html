@@ -2706,6 +2706,79 @@
     }).join('') + '</div></section>';
   }
 
+
+  /* ---- Cases: complete form for action-pending cases, a table for the rest ----
+     (owner, 20-12-2026). In administrator lists, a case whose card has
+     something to do (a button, a box to fill, a choice, or a "Needs Society
+     review" flag) keeps its complete form. Cases that are only for viewing are
+     gathered into one table; "View" opens that case's full details in place. */
+  function epfTabulateViewOnlyRows_(content, action) {
+    const cards = Array.prototype.slice.call(content.querySelectorAll('[data-row-card]'));
+    if (cards.length < 2) return;
+    const needsAction = function (card) {
+      return Boolean(card.querySelector('button, select, textarea, form, input:not([type="hidden"]), .is-error'));
+    };
+    const viewOnly = cards.filter(function (card) { return !needsAction(card); });
+    const pending = cards.filter(needsAction);
+    if (!viewOnly.length) return;
+    const columns = [];
+    const facts = viewOnly.map(function (card) {
+      const row = {};
+      card.querySelectorAll(':scope > .profile-details > .profile-row').forEach(function (r) {
+        const label = (r.querySelector('strong') || {}).textContent || '';
+        const cell = r.querySelector('span');
+        if (!label || !cell) return;
+        if (columns.indexOf(label) < 0) columns.push(label);
+        row[label] = cell.classList.contains('is-empty') ? '' : cell.innerHTML;
+      });
+      return { title: ((card.querySelector('h3') || {}).textContent || '').trim(), row: row, card: card };
+    });
+    const section = document.createElement('section');
+    section.className = 'data-record epf-case-table';
+    section.innerHTML = '<h3>Cases for viewing (' + viewOnly.length + ')</h3>' +
+      '<p>' + (pending.length ? 'Cases waiting for your action are shown in full above. ' : '') + 'These cases need no action now. Select <strong>View</strong> to see a case in full.</p>' +
+      '<label class="portal-field"><span>Search these cases</span><input type="search" class="epf-case-filter" placeholder="Name, ID, status, date…"></label>' +
+      '<div class="report-table-wrap"><table class="report-table"><thead><tr><th scope="col">Case</th>' +
+      columns.map(function (c) { return '<th scope="col">' + escapeHtml(c) + '</th>'; }).join('') + '<th scope="col">Open</th></tr></thead><tbody></tbody></table></div>';
+    const body = section.querySelector('tbody');
+    facts.forEach(function (f) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<th scope="row">' + escapeHtml(f.title) + '</th>' + columns.map(function (c) { return '<td>' + (f.row[c] || '') + '</td>'; }).join('') +
+        '<td><button type="button" class="secondary-action-button epf-case-view" aria-expanded="false">View</button></td>';
+      const detail = document.createElement('tr');
+      detail.hidden = true;
+      const td = document.createElement('td');
+      td.colSpan = columns.length + 2;
+      td.appendChild(f.card);
+      detail.appendChild(td);
+      tr.querySelector('.epf-case-view').addEventListener('click', function () {
+        detail.hidden = !detail.hidden;
+        this.textContent = detail.hidden ? 'View' : 'Hide';
+        this.setAttribute('aria-expanded', String(!detail.hidden));
+      });
+      body.appendChild(tr); body.appendChild(detail);
+    });
+    const anchor = pending.length ? pending[pending.length - 1] : null;
+    if (pending.length) {
+      const head = document.createElement('h3');
+      head.className = 'data-section-title';
+      head.textContent = 'Waiting for your action – verify / process (' + pending.length + ')';
+      pending[0].parentNode.insertBefore(head, pending[0]);
+      anchor.parentNode.insertBefore(section, anchor.nextSibling);
+    } else {
+      const first = viewOnly[0];
+      first.parentNode.insertBefore(section, first);
+    }
+    section.querySelector('.epf-case-filter').addEventListener('input', function () {
+      const words = this.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      Array.prototype.forEach.call(body.children, function (tr, i) {
+        if (i % 2) return;
+        const show = words.every(function (w) { return tr.textContent.toLowerCase().indexOf(w) >= 0; });
+        tr.hidden = !show;
+        if (!show) body.children[i + 1].hidden = true;
+      });
+    });
+  }
   function renderPortalData(response, title, action) {
     const content = document.getElementById('app-content');
     if (!response || !response.success) {
@@ -2887,7 +2960,7 @@
         }).map(function (field) { return field.indexOf('URL') >= 0 ? profileLinkRow(field, row[field]) : profileRow(field, formatPortalCell(field, row[field])); }).join('');
         const reviewFlags = ['Remarks','Payment Intimation Remarks','Nominee Review Remarks','Verification Remarks'].map(function (field) { return String(row[field] || '').trim(); }).filter(function (value) { return /REVIEW FLAGS:/i.test(value); }).join(' | ');
         const reviewFlagHtml = reviewFlags ? '<p class="inline-message is-error" role="alert"><strong>Needs Society review:</strong> ' + escapeHtml(reviewFlags.replace(/REVIEW FLAGS:\s*/ig, '')) + '</p>' : '';
-        html += '<div class="data-record"><h3>' + escapeHtml(heading) + '</h3>' + reviewFlagHtml + '<div class="profile-details' + (currentPortal === 'MEMBER' ? ' member-record-details' : '') + '">' + detailRows + '</div>';
+        html += '<div class="data-record" data-row-card="1"><h3>' + escapeHtml(heading) + '</h3>' + reviewFlagHtml + '<div class="profile-details' + (currentPortal === 'MEMBER' ? ' member-record-details' : '') + '">' + detailRows + '</div>';
         if (action === 'tracking' && String(row['Application Status'] || '').toUpperCase().replace(/[\s-]+/g, '_') === 'INCOMPLETE_DETAILS') {
           const incompleteText = String(row['Incomplete Details'] || '').trim();
           const monthMissing = /salary month shown on the uploaded salary slip/i.test(incompleteText);
@@ -3045,6 +3118,7 @@
     }
     if (response.message && response.rows && response.rows.length) html += '<p class="success-note">' + escapeHtml(response.message) + '</p>';
     content.innerHTML = html;
+    if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
     if (action === 'admin-payment-verification') {
       content.querySelectorAll('[data-loan-waiver-action]').forEach(function (button) {
         button.addEventListener('click', function () {

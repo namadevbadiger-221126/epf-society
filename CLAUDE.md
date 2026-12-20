@@ -842,6 +842,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   administrator and 27 member options open with no page error; every
   server function of both apps is present; no function defined twice.
   Not yet tested in Apps Script.
+- 20-12-2026 (owner: "tabular view for viewing cases, the complete form
+  only for action-pending cases to verify or process"): in **both apps**,
+  every administrator list drawn by `renderPortalData` (Scripts.html) now
+  splits its cases (`epfTabulateViewOnlyRows_`): a case whose card has a
+  button, box, choice or "Needs Society review" flag stays as the complete
+  form under "Waiting for your action – verify / process (n)"; the other
+  cases go into one table "Cases for viewing (n)" (Case + every field as
+  columns, a search box) with **View / Hide** opening the full card in
+  place. Only when a list has 2+ cases and at least one view-only case;
+  member screens unchanged. Styles: end of `SocietyExtras.html` (LIVE) and
+  `ModernTheme.html` (APP). Preview with made-up rows: no page errors.
 - **Changes from now on:** a change made in `SOCIETY-APP/` must also be
   made in `SOCIETY-LIVE/` (same file, unless it is one of the Society
   versions listed above) until the owner decides which copy to keep.

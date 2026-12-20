@@ -3,8 +3,8 @@
 This folder is published by GitHub Pages at
 `https://namadevbadiger-221126.github.io/epf-society/society/`.
 It gives the **Society app** (the accounts@ Apps Script web app) its own app
-icon: the Society emblem on the Society colours (charcoal → plum → copper,
-gold rim).
+icon: the **Society logo exactly as it is** (the same files as the personal
+portal's launcher in `/icons`; owner: do not edit the logo or the symbol).
 
 - The Society app's first page has **Get the app · phone / PC**. It opens this
   page with the app's own `/exec` address (`?app=…`); the page keeps it on
@@ -19,11 +19,8 @@ gold rim).
 
 | File | Use |
 |---|---|
-| `icon-192.png`, `icon-512.png`, `icon-1024.png` | App icon (rounded tile with gold rim) |
-| `icon-maskable-192.png`, `icon-maskable-512.png` | Android adaptive icon (full square, emblem in the safe circle) |
-| `apple-touch-icon.png` (180) | iPhone / iPad home screen |
-| `favicon.ico`, `favicon-16/32/48.png` | Browser tab (the Society app's tab uses `favicon-48.png`) |
-| `epf-society-pc.ico` (16–256) | Windows desktop shortcut icon (right-click a shortcut → Properties → Change Icon) |
+| `icon-192.png`, `icon-512.png`, `icon-maskable-192/512.png`, `apple-touch-icon.png`, `favicon-32/48.png` | Copies of `/icons` (the logo, unchanged) |
+| `favicon.ico`, `epf-society-pc.ico` (16–256) | The same logo packed as .ico (browser tab; Windows desktop shortcut: right-click → Properties → Change Icon) |
 
 After changing any icon, raise the cache name in `sw.js`
-(`epf-society-app-v1` → `v2`).
+(`epf-society-app-v2` → `v3`).

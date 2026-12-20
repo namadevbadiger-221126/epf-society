@@ -888,9 +888,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   **middle of the screen whenever anything loads** (`#sxVeil`, after 0.2 s,
   at least 0.5 s, never blocks clicks, gone after 25 s at most).
 - 20-12-2026 (owner: "Create App icon for mobile and pc"): **Society app
-  icon** in `society/` (GitHub Pages): the emblem on the Society gradient
-  with a gold rim (`icon-192/512/1024`, maskable 192/512, apple-touch 180,
-  `favicon.ico` + 16/32/48, Windows `epf-society-pc.ico` 16–256). The
+  icon** in `society/` (GitHub Pages): the Society logo files **unchanged**
+  (copies of `/icons`; `favicon.ico` and Windows `epf-society-pc.ico` only
+  pack the same logo). Owner: **do not edit the logo or the loading
+  symbol**. The
   Society app's first page has **Get the app · phone / PC** (under App
   Preview; `getApp()` in SocietyExtras) opening `society/?app=<own /exec>`
   (`ScriptApp.getService().getUrl()` → `appInstallJson` in `doGet`,
@@ -901,6 +902,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   to the app. No Society address is in the repo. Tab icon of the Society app
   = `APP_TAB_ICON_URL` (Config). Help topic added. The personal portal's
   launcher (repo root) is unchanged. First page still fits one screen.
+  Same day (owner liked the personal portal's loading symbol): the Society
+  `.sx-wheel` is now exactly that symbol (ring = GatewayUI
+  `p.gw-loading::before`, logo circle = ModernTheme `p.gw-loading::after`,
+  scaled by `--sz`); the shining arc / halo version is gone.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

@@ -53,8 +53,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
-    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **beige →
-    light blue** in light mode (deep gold-brown lettering; was light pink until 20-12-2026); the nameplate above it is
+    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **matte gold →
+    silver** in light mode (deep gold-brown lettering; was light pink until 20-12-2026); the nameplate above it is
     plain steel grey in dark mode and white in light mode; **Algerian** gold lettering (pre-drawn `ART` SVGs:
     Society name plate, "Together We Grow…", "Save Time-ly, Share Time-ly"),
     the wooden "Serve / Secure Digitally" lamp sign, a little **Kalam** for
@@ -62,10 +62,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (Kannada below), gold "Log in" (ಲಾಗಿನ್) and App Preview buttons with the
     Society logo. No User Guide option. Photo banner keeps its 3:1 shape.
   - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
-    mode **beige → light blue** (#E8D9BE → #F2E9D8 → #E3EEF7 → #C9E0F1;
-    owner 20-12-2026: the light pink looked odd), on the login screen and
-    inside the portal; the light-mode login card follows it (#F6EFE2 →
-    #EADFC9 → #D8E7F3). The light/dark switch stays.
+    mode **matte gold → silver** (#C8B07A → #DACA9E → #D7D8D9 → #B8BDC2
+    with a fine grain for the matte finish; owner 20-12-2026: light pink
+    looked odd, then beige/light blue, then "gold and silver with matte
+    finish"), on the login screen and inside the portal; the light-mode
+    login card follows it (#EDE3CA → #DDCDA4 → #D5D8DB). The light/dark switch stays.
   - **Text colours by mode** (ModernTheme "Mode colours" block; GatewayUI
     `MODERN` for step panels and the inner name board):
     - Light mode: light glass cards, dark ink text; tile/option names in dark

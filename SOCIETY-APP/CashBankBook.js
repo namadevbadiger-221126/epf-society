@@ -621,7 +621,27 @@ function epfCbFindStatementRow_(admin, id) {
   const row = tables.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === String(id || '').trim(); });
   if (!row) throw new Error('The statement line was not found. Reload the screen.');
   if (epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('This statement line is already reconciled. Reload the screen.');
+  const copy = epfCbOtherCopyProblem_(tables, row);
+  if (copy) throw new Error(copy);
   return { tables: tables, row: row };
+}
+
+// The same bank line from another upload (two statement files with
+// overlapping dates) that is already recorded or linked: recording this copy
+// would put the same money in the books twice. Checked by every recording
+// route (single, suggested, ticked suggestions, Quick entry, split, link).
+function epfCbOtherCopyProblem_(tables, row) {
+  const facts = function (r) { return epfBankLineFacts_(epfReadCell_(r, 'Bank Ledger Name'), epfReadCell_(r, 'Transaction Date'), epfReadCell_(r, 'Statement Debit/Credit'), epfReadCell_(r, 'Amount'), epfReadCell_(r, 'Statement Balance'), epfReadCell_(r, 'Reference'), epfReadCell_(r, 'Narration')); };
+  const id = String(epfReadCell_(row, 'Reconciliation ID') || '').trim(), batch = String(epfReadCell_(row, 'Import Batch') || '').trim(), mine = facts(row);
+  const other = (tables.records || []).find(function (r) {
+    if (String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id || String(epfReadCell_(r, 'Import Batch') || '').trim() === batch) return false;
+    const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
+    return st !== 'PENDING' && st !== 'DUPLICATE' && epfBankLineSame_(mine, facts(r));
+  });
+  if (!other) return '';
+  const linked = String(epfReadCell_(other, 'Matched Portal Intimation ID') || '').trim();
+  return 'This bank line was uploaded twice and the other copy (' + String(epfReadCell_(other, 'Reconciliation ID') || '') + ', ' + String(epfReadCell_(other, 'Source File') || 'earlier upload') +
+    ') is already recorded' + (linked ? ' as ' + linked : '') + '. Recording it again would count the same money twice. Set this copy aside: PNB Statement → "Same bank line uploaded twice" → Preview → Set aside the copies.';
 }
 
 function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {

@@ -647,6 +647,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   its Share Transactions / Loan Account Ledger rows (Receipt Number = journal
   ID) REVERSED, so shares and loan balances stop counting it. Tested with
   made-up data; not yet tested in Apps Script.
+- 20-12-2026 (owner: "somewhere it accepts the duplicate, somewhere it says
+  already in the records"): the same-reference check (`epfCbAlreadyRecorded_`)
+  was missing on the Tally-style member route (`epfCbPostMemberLedger_`, used
+  by "Record as suggested" and ticked suggestions); added. New
+  `epfCbOtherCopyProblem_` (CashBankBook.js) refuses to record or link a bank
+  line whose copy from another upload is already recorded/linked, with the
+  way out (set the copy aside); called in `epfCbFindStatementRow_` and in the
+  bulk and batch loops, so every recording route checks the same way.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

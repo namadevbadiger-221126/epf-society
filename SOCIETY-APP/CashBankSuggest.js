@@ -226,6 +226,10 @@ function epfCbPostMemberLedger_(admin, req, found, ctx) {
   const amount = Number(epfReadCell_(row, 'Amount')) || 0;
   if (epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit') throw new Error('A member receipt must be money received into the bank (credit).');
   const memberId = epfRequired_(req.memberId, 'Member');
+  // Same check as the other member routes (it was missing here, so "Record as
+  // suggested" could post money already in the portal).
+  const twin = epfCbAlreadyRecorded_(memberId, String(epfReadCell_(row, 'Reference') || '').trim());
+  if (twin) throw new Error('This money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   const prepared = epfCbLedgerPrepare_(memberId, req.parts, ctx.dir || null);
   if (Math.abs(prepared.total - amount) > 0.01) throw new Error('The parts must add up to the bank amount ₹' + amount.toLocaleString('en-IN') + '.');
   const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
@@ -501,6 +505,8 @@ function epfCbBatchPost_(token, admin, req) {
     try {
       const row = tables.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id; });
       if (!row) throw new Error('not found; reload the screen');
+      const copy = epfCbOtherCopyProblem_(tables, row);
+      if (copy) throw new Error(copy);
       if ((item.lines || []).some(function (x) { return String(x.purpose || '').toUpperCase() === 'TALLY_LOAN'; })) dir = dir || epfCbDirectory_();
       const res = epfCbPostLines_(token, admin, { tables: tables, row: row }, item.lines, item.note, false, dir);
       done.push({ id: id, linked: res.linked, notes: res.notes, message: res.message });
@@ -574,6 +580,8 @@ function epfCbBulkPost_(token, admin, req) {
     try {
       const row = tables.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id; });
       if (!row || epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('already reconciled or not found');
+      const copy = epfCbOtherCopyProblem_(tables, row);
+      if (copy) throw new Error(copy);
       const s = { direction: epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT', amount: Number(epfReadCell_(row, 'Amount')) || 0, narration: String(epfReadCell_(row, 'Narration') || '') };
       const g = epfCbSuggest_(dir, s);
       const found = { tables: tables, row: row };

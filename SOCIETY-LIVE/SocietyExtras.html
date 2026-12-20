@@ -96,9 +96,33 @@
   .auth-card[data-sx-step]:not([data-sx-step="code"]):not([data-sx-step="pass"]) :is(#loginButton,#otpField,#passwordField,#changeOtpMethodButton,#passwordSetupButton,#passwordSetupPanel){display:none!important}
   .auth-card[data-sx-step="who"] #loginMessage{display:none}
   .auth-card[data-sx-step]:not([data-sx-step="newform"]) #new-member-access{display:none!important}
-  .auth-card[data-sx-step]:not([data-sx-step="who"]) :is(.intake-entry,#new-member-access-toggle){display:none!important}
+  .auth-card[data-sx-step] .intake-entry,.auth-card[data-sx-step] .secondary-action-button#new-member-access-toggle{display:none!important}
+  .auth-card[data-sx-step="unknown"] .intake-entry{display:block!important}
   .auth-card[data-sx-step="newform"] #new-member-access-toggle{display:none!important}
   .auth-card[data-sx-step="who"] .login-nameplate-wrap{pointer-events:none}
+  /* First page like the personal portal: banner, tagline, welcome, Log in / App Preview (Society colours) */
+  .auth-card:not([data-sx-step="gate"]) .sx-banner{display:none}
+  .auth-card[data-sx-step="gate"] :is(.login-nameplate-wrap,.intake-entry,#new-member-access-toggle,#loginMessage){display:none!important}
+  .auth-card[data-sx-step="gate"] .auth-heading{margin-top:6px}
+  .auth-card[data-sx-step="gate"]{padding-top:0!important;overflow:hidden}
+  html:has(.auth-card[data-sx-step]) #login-screen .preview-button{display:none!important}
+  .sx-banner{position:relative;margin:0 -28px 10px;min-height:150px;aspect-ratio:3/1;background:#3d3b43 center/cover no-repeat;border-bottom:3px solid #d4ad59;border-radius:22px 22px 0 0;display:flex;align-items:flex-end;justify-content:center}
+  .sx-banner{margin:0 -22px 10px}@media (max-width:360px){.sx-banner{margin:0 -17px 10px}}@media screen and (min-width:900px){.sx-banner{margin:0 -44px 12px}}
+  @media (max-width:520px){.sx-banner{min-height:110px}}
+  .sx-banner span{width:100%;padding:8px 10px;background:linear-gradient(180deg,rgba(56,59,69,0) 0%,rgba(56,59,69,.85) 60%);color:#f4dda0;font:700 clamp(19px,4.6vw,26px)/1.15 Caveat,cursive;text-align:center;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .sx-tag{margin:0 0 6px!important;color:#b96632;font:700 25px/1.15 Caveat,cursive;letter-spacing:.02em}
+  .sx-welcome{margin:4px 0 2px!important;color:#744d59!important;font:700 clamp(28px,6.4vw,36px)/1.12 Caveat,cursive!important}
+  .sx-welcome-kn{margin:0 0 14px!important;color:#7a5a3a;font:700 15.5px/1.5 "DM Sans",Arial,sans-serif}
+  .sx-gate-btn{position:relative;display:flex;align-items:center;justify-content:space-between;width:min(100%,360px);min-height:62px;margin:12px auto;padding:8px 8px 8px 22px;border:1px solid #8e4e32;border-radius:18px;background:linear-gradient(145deg,#f1cf77 0%,#d99147 54%,#b95e32 100%);box-shadow:inset 1px 1px 0 #fff7d8,0 4px 0 #8e4e32,0 9px 16px #38251c38;color:#302c2a;cursor:pointer;text-align:left}
+  .sx-gate-btn.is-preview{border-color:#946341;background:linear-gradient(145deg,#fff2c5 0%,#e9c978 48%,#d68a4c 100%)}
+  .sx-gate-name{display:flex;align-items:baseline;gap:10px;white-space:nowrap;min-width:0}
+  @media (max-width:420px){.sx-gate-btn{padding-left:14px}.sx-gate-name{gap:7px}.sx-gate-name b{font-size:15px;padding-right:7px}.sx-gate-name small{font-size:16.5px}}
+  .sx-gate-name b{font:800 18px "DM Sans",Arial,sans-serif;padding-right:10px;border-right:1.5px solid rgba(48,44,42,.45)}
+  .sx-gate-name small{font:800 19px "DM Sans",Arial,sans-serif}
+  .sx-gate-press{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;border:3px solid transparent;background:linear-gradient(#fffaf0,#fffaf0) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box;box-shadow:0 3px 8px rgba(56,37,28,.35);color:#744d59}
+  .sx-gate-press.sx-emblem{background:var(--sx-logo) center/82% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box}
+  .sx-gate-press svg{width:30px;height:30px}
+  .sx-gate-btn:hover,.sx-gate-btn:focus-visible{outline:3px solid #d4ad59;outline-offset:3px}
   .sx-step{margin:6px 0 12px;color:#303741;font:500 15.5px/1.5 "DM Sans",Arial,sans-serif;text-align:center}
   .sx-step h3{margin:6px 0 4px;color:#744d59;font:700 30px/1.15 Caveat,cursive}
   .sx-step p{margin:4px 0 10px}
@@ -295,16 +319,28 @@
   }
   function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>'; }
   var VIEW = {
-    who: function () {
-      return dots(1) + '<h3>Who is logging in?</h3><p lang="kn" class="sx-kn">ಯಾರು ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
-        choice('member', 'Member', 'ಸದಸ್ಯರು') + choice('admin', 'Society office (Administrator)', 'ಆಡಳಿತಗಾರರು');
+    gate: function () {
+      return '<p class="sx-tag">Save Time-ly, Share Time-ly</p>' +
+        '<h3 class="sx-welcome">Hearty welcome to the Society Application Portal</h3><p class="sx-welcome-kn" lang="kn">ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p>' +
+        '<button type="button" class="sx-gate-btn" data-sx="door"><span class="sx-gate-name"><b lang="kn">ಲಾಗಿನ್</b><small>Log in</small></span><i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button>' +
+        '<button type="button" class="sx-gate-btn is-preview" data-sx="preview"><span class="sx-gate-name"><b lang="kn">ಆ್ಯಪ್ ಮುನ್ನೋಟ</b><small>App Preview</small></span><i class="sx-gate-press" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 10a2 2 0 0 0-2 2c0 1-.1 2.5-.3 4M14 13.1c0 2.4 0 6.4-1 8.9M17.3 21c.1-.6.4-2.3.5-3M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .1-5.4 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2M8.6 22c.2-.7.5-1.4.6-2.1M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></i></button>';
     },
+    who: function () {
+      return dots(1) + '<h3>Do you want to login as a member?</h3><p lang="kn" class="sx-kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p>' +
+        choice('member', 'Yes', 'ಹೌದು') + choice('others', 'No', 'ಇಲ್ಲ');
+    },
+    others: function () {
+      return dots(1) + '<h3>Who are you logging in as?</h3><p lang="kn" class="sx-kn">ಯಾರಾಗಿ ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
+        choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('recovery', 'Recovery Officer', 'ವಸೂಲಾತಿ ಅಧಿಕಾರಿ');
+    },
+    othersEnd: function () { return btn('who', 'Back', 'sx-back'); },
+    whoEnd: function () { return btn('gate', 'Back to the first page', 'sx-back'); },
     id: function () {
       return dots(2) + (role() === 'MEMBER'
         ? '<h3>Enter your mobile number</h3><p>Use the number you gave to the Society.</p>'
         : '<h3>' + roleName() + ' login</h3><p>Use the email or mobile number registered for this office.</p>');
     },
-    idEnd: function () { return btn('continue', 'Continue') + (role() === 'RECOVERY' ? '' : btn('who', 'Back', 'sx-back')); },
+    idEnd: function () { return btn('continue', 'Continue') + btn(role() === 'MEMBER' ? 'who' : 'others', 'Back', 'sx-back'); },
     method: function () {
       return dots(3) + '<h3>How do you want to log in?</h3><p>' + who() + '</p>' +
         choice('email', 'Email OTP', 'ಇಮೇಲ್ ಒಟಿಪಿ') + (smsOn() ? choice('sms', 'SMS OTP', 'ಎಸ್‌ಎಂಎಸ್ ಒಟಿಪಿ') : '') + choice('pass', 'Password', 'ಪಾಸ್‌ವರ್ಡ್') +
@@ -341,7 +377,7 @@
     newform: function () { return '<h3>New member details</h3>'; },
     newformEnd: function () { return btn('who', 'Back to the first step', 'sx-back'); },
     unknown: function () {
-      return '<h3>We could not find this number</h3><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number (Register my email and nominee, below). To join, ask a present member to refer you.</p>' +
+      return '<h3>We could not find this number</h3><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number with <b>Register my email and nominee</b> below. To join, ask a present member to refer you.</p>' +
         btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back');
     },
     notice: function () { return '<h3>' + esc(VIEW.title) + '</h3><p>' + esc(VIEW.text) + '</p>' + btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back'); }
@@ -370,6 +406,11 @@
     run[name].apply(run, args);
   }
   var DO = {
+    gate: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('gate'); },
+    door: function () { switchLoginTab('MEMBER'); show('who'); },
+    others: function () { show('others'); },
+    recovery: function () { document.getElementById('loginId').value = ''; switchLoginTab('RECOVERY'); },
+    preview: function () { if (typeof openDeveloperPreview === 'function') openDeveloperPreview(); },
     who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
     member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },
     admin: function () { document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
@@ -434,9 +475,17 @@
   if (typeof baseSwitch === 'function') window.switchLoginTab = function (r) { var out = baseSwitch.apply(this, arguments); if (r === 'RECOVERY') show('id'); return out; };
   /* Back on the login page (log out): start again at step 1. */
   var screen = document.getElementById('login-screen');
-  new MutationObserver(function () { if (screen.classList.contains('is-active') && step !== 'who' && !document.getElementById('loginId').value) show('who'); })
+  new MutationObserver(function () { if (screen.classList.contains('is-active') && step !== 'gate' && step !== 'who' && !document.getElementById('loginId').value) show('gate'); })
     .observe(screen, { attributes: true, attributeFilter: ['class'] });
-  show('who');
+  /* Photo banner at the top of the card on the first page (the portal's own wallpaper). */
+  var banner = document.createElement('div');
+  banner.className = 'sx-banner'; banner.setAttribute('role', 'img'); banner.setAttribute('aria-label', 'Together We Grow, Together We Progress');
+  var wc = document.querySelector('.welcome-card');
+  var photo = wc ? (getComputedStyle(wc).backgroundImage.match(/url\([^)]*\)/g) || []).pop() : '';
+  if (photo) banner.style.backgroundImage = photo;
+  banner.innerHTML = '<span>Together We Grow, Together We Progress</span>';
+  card.insertBefore(banner, card.firstChild);
+  show('gate');
 })();
 </script>
 

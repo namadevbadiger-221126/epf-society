@@ -856,6 +856,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   errors already worked in the Society edition (HelpAssistantUI); it now
   uses the Society gradient. Help topic "save a form and finish it later"
   added in both. Preview with a made-up form: no page errors.
+- 20-12-2026 (owner's screenshot: "compare both login pages, the things
+  should be the same, only theme, fonts and colours stay"): the Society
+  login now opens on the **same first page as the personal portal**, in the
+  Society card and colours: photo banner "Together We Grow, Together We
+  Progress" (the portal's own wallpaper, owner asked to keep it), the
+  Society "Serve Digitally, Secure Digitally" sign, "Save Time-ly, Share
+  Time-ly", "Hearty welcome to the Society Application Portal" + Kannada,
+  **ಲಾಗಿನ್ | Log in** (emblem press) and **ಆ್ಯಪ್ ಮುನ್ನೋಟ | App Preview**
+  (fingerprint press) in gold-copper. Log in → "Do you want to login as a
+  member?" Yes / No → Administrator / Recovery Officer → the steps. The
+  Member Login nameplate, register / accepted-member links and the outer
+  App Preview button are hidden on the first page; the register link shows
+  on "We could not find this number". Logout returns to the first page.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

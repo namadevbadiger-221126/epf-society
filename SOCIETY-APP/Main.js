@@ -82,7 +82,57 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   options.htmlBody = epfSocietyEmailFrame_(emailContent, textBody, includePortalLink);
   const inlineImages = epfSocietyEmailInlineImages_();
   if (Object.keys(inlineImages).length) options.inlineImages = Object.assign({}, options.inlineImages || {}, inlineImages);
+  return epfDeliverSocietyEmail_(options);
+}
+
+// Society sender (owner, 20-12-2026): emails must come from the Society
+// address, not the personal Google account that deployed the portal.
+// Google sends as another address only when it is a verified "Send mail as"
+// address of the deploying account (Gmail → Settings → Accounts → Send mail
+// as). Then GmailApp sends From that address; otherwise MailApp sends with
+// the Society name and Reply-To the Society address, so replies reach it.
+// The address can be changed with the Settings row SOCIETY_SENDER_EMAIL.
+const EPF_SOCIETY_SENDER_DEFAULT_ = 'accounts@epfcoopsocietyhubli.com';
+const EPF_SOCIETY_SENDER_NAME_ = "The EPF Employees' Co-operative Credit Society Ltd";
+let EPF_SENDER_CACHE_ = null;
+function epfSocietySender_() {
+  if (EPF_SENDER_CACHE_) return EPF_SENDER_CACHE_;
+  let address = EPF_SOCIETY_SENDER_DEFAULT_;
+  try { const setting = epfSettingRecord_(['SOCIETY_SENDER_EMAIL']); if (setting && /@/.test(String(setting.value || ''))) address = String(setting.value).trim(); } catch (ignore) {}
+  let canSendAs = false;
+  try {
+    canSendAs = GmailApp.getAliases().some(function (a) { return String(a).toLowerCase() === address.toLowerCase(); }) ||
+      String(Session.getEffectiveUser().getEmail() || '').toLowerCase() === address.toLowerCase();
+  } catch (ignore) {}
+  return (EPF_SENDER_CACHE_ = { address: address, canSendAs: canSendAs, name: EPF_SOCIETY_SENDER_NAME_ });
+}
+
+function epfDeliverSocietyEmail_(options) {
+  const sender = epfSocietySender_();
+  if (!options.name) options.name = sender.name;
+  if (!options.replyTo) options.replyTo = sender.address;
+  if (sender.canSendAs) {
+    const extra = { from: sender.address, name: options.name, replyTo: options.replyTo, htmlBody: options.htmlBody };
+    ['cc', 'bcc', 'attachments', 'inlineImages', 'noReply'].forEach(function (k) { if (options[k] != null) extra[k] = options[k]; });
+    try { return GmailApp.sendEmail(options.to, options.subject, options.body || '', extra); }
+    catch (error) { /* the address stopped being usable: fall back below */ }
+  }
   return MailApp.sendEmail(options);
+}
+
+// Editor check: run it once from the Apps Script editor (it also asks for the
+// Gmail permission the first time). The log says whether emails go out From
+// the Society address or only with Reply-To.
+function epfCheckEmailSender() {
+  EPF_SENDER_CACHE_ = null;
+  const s = epfSocietySender_();
+  let aliases = [];
+  try { aliases = GmailApp.getAliases(); } catch (e) { Logger.log('Gmail aliases could not be read: ' + e.message); }
+  Logger.log('Society sender address: ' + s.address);
+  Logger.log('"Send mail as" addresses of this account: ' + (aliases.length ? aliases.join(', ') : 'none'));
+  Logger.log(s.canSendAs ? 'OK: emails will be sent FROM ' + s.address + ' (name "' + s.name + '").'
+    : 'NOT YET: ' + s.address + ' is not a verified "Send mail as" address of this account. Emails go out from this account with the name "' + s.name + '" and Reply-To ' + s.address + '. Add it in Gmail → Settings → See all settings → Accounts → "Send mail as", confirm the code sent to that mailbox, then run this check again.');
+  return s;
 }
 
 function epfSocietyCorrespondenceSignatory_() {

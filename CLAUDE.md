@@ -702,6 +702,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   slow recording / "Done in N s"; member balance and recent receipts beside a
   bank line; what the Recent member payment records buttons mean). Search
   test with typed questions and pasted errors found the right topic each time.
+- 20-12-2026 (owner: emails must come from the Society address
+  accounts@epfcoopsocietyhubli.com, not the owner's personal Google account):
+  every portal email goes through `epfSendSocietyEmail_` (Main.js), now via
+  `epfDeliverSocietyEmail_`: if the address (Settings row
+  SOCIETY_SENDER_EMAIL, default accounts@epfcoopsocietyhubli.com) is a
+  verified Gmail "Send mail as" address of the deploying account (or is that
+  account), GmailApp sends From it; otherwise MailApp sends with the name
+  "The EPF Employees' Co-operative Credit Society Ltd" and Reply-To the
+  Society address. Editor function `epfCheckEmailSender` logs which applies
+  and asks for the new Gmail permission (must be run once after the update,
+  or GmailApp calls are refused; email then falls back to MailApp). Long-term
+  alternative: deploy the portal from the Society's own Google account.
+  Open question for the owner: Config.js `SOCIETY_NAME` reads "EPF Staff
+  Co-operative Credit Society Limited" (used in 16 places, e.g. signatures),
+  not the registered name; not changed yet.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

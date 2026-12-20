@@ -425,6 +425,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   and reconciled lines are folded into "Reconciled lines (n)"; confirming some
   matches marks only those on screen (no reload; server returns `doneIds`).
   Not yet tested in Apps Script.
+- 20-12-2026 (owner: "Checked correct" was confusing): each recent payment
+  row now shows one clear next step. Not yet checked → **Verify and submit**
+  (prefilled remark); once verified the row shows a green **✓ Checked
+  correct** badge with date, admin and remark, and the other actions fold
+  under "Other actions". An office receipt duplicating another entry shows
+  only **Remove this duplicate receipt** (button reads "Removing… please
+  wait" while the server works); its twin member payment is verified on its
+  own row. Problem noted → red badge and "Problem solved – verify and
+  submit". Removed / rejected rows show a grey label. Server adds
+  `Review State` / `Review Note` (latest MATCHED or DISCREPANCY FLAGGED log;
+  dates as dd-MM-yyyy HH:mm).
 - 20-12-2026: **member paid more than the payment the portal accepted**
   (owner: bank ₹14,525, intimation accepted for ₹14,000; such cases to be
   re-verified). Link candidates now also include the same payer's entries for

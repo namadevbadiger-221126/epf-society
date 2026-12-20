@@ -218,6 +218,13 @@
   html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) .payment-twin-note *{color:#FFE7A6!important}
   html:root body ol.payment-help{margin:6px 0 12px 18px;padding:0;text-align:left}
   html:root body ol.payment-help li{margin:3px 0}
+  html:root body .payment-state{display:inline-block;font-weight:700;padding:6px 12px;border-radius:999px;margin:2px 0 4px}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#ps-a) .payment-state.ok{background:#DDF3E8!important;color:#0E4D33!important;-webkit-text-fill-color:#0E4D33!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#ps-a) .payment-state.bad{background:#FBE1E4!important;color:#8A1424!important;-webkit-text-fill-color:#8A1424!important}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#ps-a) .payment-state.off{background:#E4E1E2!important;color:#3A3436!important;-webkit-text-fill-color:#3A3436!important}
+  html:root body .payment-state-note{display:block;font-size:12px;margin:2px 0 6px}
+  html:root body details.payment-more{margin-top:6px}
+  html:root body details.payment-more>summary{cursor:pointer;font-size:13px;font-weight:600;padding:4px 0}
   html:root body .cb-diff{border:1px dashed #B07A00;border-radius:8px;padding:8px 10px}
   html:root[data-theme="light"] body .cb-diff{background:#FFF4D6}
   html:root:not([data-theme="light"]) body .cb-diff{background:rgba(59,52,32,.85)}

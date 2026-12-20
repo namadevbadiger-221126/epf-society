@@ -3129,11 +3129,17 @@ function epfAdminAction_(admin, action, payload) {
     const sourceRows=epfPaymentReviewRows_();
     const allTransactions=epfPaymentTransactionHistory_('');
     const reviewLogs=epfReadTable_('Payment Reverification Log',false).records;
-    const latestReverification={};
+    const latestReverification={},latestCheck={};
     reviewLogs.forEach(function(log){
       const key=String(epfReadCell_(log,'Record Source')||'').toUpperCase()+'|'+String(epfReadCell_(log,'Record ID')||'');
       if(!latestReverification[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>epfDateNumber_(epfReadCell_(latestReverification[key],'Reviewed At')))latestReverification[key]=log;
+      // The latest "checked" or "problem" decision decides how the row is shown.
+      if(['MATCHED','DISCREPANCY FLAGGED'].indexOf(String(epfReadCell_(log,'Reverification Decision')||'').toUpperCase())>=0&&
+        (!latestCheck[key]||epfDateNumber_(epfReadCell_(log,'Reviewed At'))>epfDateNumber_(epfReadCell_(latestCheck[key],'Reviewed At'))))latestCheck[key]=log;
     });
+    const reviewWhen=function(log){const v=epfReadCell_(log,'Reviewed At');const d=v instanceof Date?v:new Date(v);
+      return isNaN(d.getTime())?String(v||''):Utilities.formatDate(d,Session.getScriptTimeZone()||'Asia/Kolkata','dd-MM-yyyy HH:mm');};
+    const reviewText=function(log){return log?String(epfReadCell_(log,'Reverification Decision')||'')+' · '+reviewWhen(log)+' · '+String(epfReadCell_(log,'Reviewed By')||'')+' · '+String(epfReadCell_(log,'Administrator Remarks')||''):'';};
     const rows=sourceRows.map(function(row){
       const memberId=epfReadCell_(row,'Member ID'),category=row['Payment Category'];
       row['Available Category Credit']=row['Verification Status']==='PENDING'?epfPaymentCreditBalance_(memberId,category):0;
@@ -3148,7 +3154,7 @@ function epfAdminAction_(admin, action, payload) {
       row['Possible Earlier Payments']=duplicate.map(function(match){return [match.date||'date n/a',match.category||'',match.amount?'₹'+Number(match.amount).toLocaleString('en-IN'):'',match.mode||'',match.status||'',match.reasons.join(', ')].filter(Boolean).join(' · ');}).join(' | ')||'No likely match found';
       row['Duplicate Match Acknowledged']=epfReadCell_(row,'Duplicate Match Acknowledged')||'Not recorded';
       const latest=latestReverification[String(row._Source||'').toUpperCase()+'|'+recordId];
-      row['Latest Re-verification']=latest?String(epfReadCell_(latest,'Reverification Decision')||'')+' · '+String(epfReadCell_(latest,'Reviewed At')||'')+' · '+String(epfReadCell_(latest,'Administrator Remarks')||''):'';
+      row['Latest Re-verification']=reviewText(latest);
       return row;
     });
     const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note']);
@@ -3159,8 +3165,10 @@ function epfAdminAction_(admin, action, payload) {
       const p=rem.match(/Extra interest[^|]*?(for [\d-]+ to [\d-]+)/);extraInterest[m[1]]=p?p[1]:'period not recorded';
     });},null);
     result.recentTransactions=allTransactions.slice(0,100).map(function(row){
-      const latest=latestReverification[String(row.source||'').toUpperCase()+'|'+String(row.id||'')];
-      return {'Record ID':row.id,'Record Source':row.source,'Member ID':row.memberId,'Payment Date':row.date,'Payment Purpose':row.category,'Amount':row.amount,'Payment Mode':row.mode,'Reference':row.reference,'Status':row.status,'Receipt Number(s)':row.receiptNumber,'Extra Interest':extraInterest[String(row.id||'')]||'','Latest Re-verification':latest?String(epfReadCell_(latest,'Reverification Decision')||'')+' · '+String(epfReadCell_(latest,'Reviewed At')||'')+' · '+String(epfReadCell_(latest,'Administrator Remarks')||''):''};
+      const rkey=String(row.source||'').toUpperCase()+'|'+String(row.id||''),latest=latestReverification[rkey],check=latestCheck[rkey];
+      return {'Record ID':row.id,'Record Source':row.source,'Member ID':row.memberId,'Payment Date':row.date,'Payment Purpose':row.category,'Amount':row.amount,'Payment Mode':row.mode,'Reference':row.reference,'Status':row.status,'Receipt Number(s)':row.receiptNumber,'Extra Interest':extraInterest[String(row.id||'')]||'','Latest Re-verification':reviewText(latest),
+        'Review State':check?(String(epfReadCell_(check,'Reverification Decision')).toUpperCase()==='MATCHED'?'CHECKED':'PROBLEM'):'',
+        'Review Note':check?reviewWhen(check)+' · '+String(epfReadCell_(check,'Reviewed By')||'')+' · '+String(epfReadCell_(check,'Administrator Remarks')||''):''};
     });
     result.penaltyWaivers=epfPendingLoanPenaltyWaiverRows_();
     return result;

@@ -623,6 +623,30 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Cash & Bank. When both copies were recorded, the extra booking then shows
   under "In portal, not in bank" for removal. Help topic added. Tested with
   made-up lines; not yet tested in Apps Script.
+- 20-12-2026 (owner: a member paid the share contribution without the share
+  fee; keep a share fee due account and, when paid, account it as share fee
+  received): **Share Fee Receivable** (`SOCIETY-APP/ShareFeeDue.js`; Tally
+  map "Share Fees Receivable", Sundry Debtors). Chosen accounting (accrual,
+  can be changed if the owner prefers income only on receipt): shares without
+  the fee → Dr Share Fee Receivable / Cr Share Fee Income (₹5 a share); fee
+  received later → Dr Bank / Cr Share Fee Receivable. A member's due = Journal
+  balance of that account for the Member ID (`epfShareFeeDues_`). Cash & Bank
+  member purposes `SHARES_NOFEE` (₹100 a share, groups of 5) and
+  `SHARE_FEE_DUE` (not more than the due) in Record… / Quick entry / split;
+  they post Tally-style through `epfCbLedgerPrepare_`/`epfCbLedgerPost_` as a
+  separate group of `epfCbPostLines_`. Balances tab: "Share fees due from
+  members" (list, `epfAdminShareFeeDues`) and "Add a share fee due" for shares
+  already recorded without the fee (`epfAdminShareFeeDueAdd`, preview,
+  Journal `SHARE_FEE_DUE`). Member boxes show "Share fee due ₹…". Payment
+  Verification (member intimations) still takes shares at ₹105; not changed.
+  Same day (owner's screenshots): every money-out PNB line has **"Loan paid to
+  a member…"** (opens the Tally-style loan form with the Member box; the
+  option existed only inside "What is this?"); recent receipts with the same
+  amount and reference twice are flagged (same bank line recorded on both
+  uploads); removing a Cash & Bank entry (`epfCbCashRemove_`) now also marks
+  its Share Transactions / Loan Account Ledger rows (Receipt Number = journal
+  ID) REVERSED, so shares and loan balances stop counting it. Tested with
+  made-up data; not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

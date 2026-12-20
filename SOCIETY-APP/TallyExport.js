@@ -36,6 +36,7 @@ const EPF_TALLY_EXPORT_DEFAULTS_ = [
   ['Cash in Hand', 'Cash in Hand', 'Cash-in-hand'],
   ['Cash', 'Cash in Hand', 'Cash-in-hand'],
   ['Share Fee Income', 'Share Fees', 'Indirect Incomes'],
+  ['Share Fee Receivable', 'Share Fees Receivable', 'Sundry Debtors'],
   ['Membership Fee Income', 'MEMBERS ENTRY FEES', 'Indirect Incomes'],
   ['Loan Processing Fee Income', 'Loan Processing Fees', 'Indirect Incomes'],
   ['Interest Income', '{FY} INTEREST ON ADVANCES', 'Indirect Incomes'],

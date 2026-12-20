@@ -245,15 +245,26 @@ function epfCbLedgerPrepare_(memberId, rawParts, dir) {
   const name = String(epfReadCell_(member, 'Full Name') || memberId);
   const parts = (Array.isArray(rawParts) ? rawParts : []).map(function (x) { return { purpose: String(x.purpose || '').toUpperCase(), amount: epfCbRound_(x.amount) }; }).filter(function (x) { return x.amount > 0; });
   if (!parts.length) throw new Error('Enter the amounts for ' + name + '.');
-  let shares = 0, loanPart = 0;
+  let shares = 0, loanPart = 0, feeDueNew = 0, feeDuePaid = 0;
   parts.forEach(function (x) {
     if (x.purpose === 'LOAN') loanPart += x.amount;
+    else if (x.purpose === 'SHARES_NOFEE') {
+      // Share contribution without the share fee: ₹100 a share; the ₹5 fee a
+      // share becomes share fee due (Share Fee Receivable).
+      const n = Math.round(x.amount / 100);
+      if (Math.abs(n * 100 - x.amount) > 0.01 || n % 5 !== 0 || !n) throw new Error('Shares without the fee are ₹100 each in groups of 5 (₹500, ₹1,000 …); ₹' + x.amount + ' for ' + name + ' is not a whole group.');
+      shares += n; x.shares = n; feeDueNew += n * EPF_SHARE_FEE_PER_SHARE_;
+    } else if (x.purpose === 'SHARE_FEE_DUE') feeDuePaid += x.amount;
     else if (x.purpose === 'SHARES') {
       const n = Math.round(x.amount / 105);
       if (Math.abs(n * 105 - x.amount) > 0.01 || n % 5 !== 0 || !n) throw new Error('Shares are ₹105 each in groups of 5 (₹525, ₹1,050 …); ₹' + x.amount + ' for ' + name + ' is not a whole group.');
       shares += n;
     } else if (x.purpose !== 'PROCFEE') throw new Error('Choose loan, shares or processing fee for each part.');
   });
+  if (feeDuePaid > 0) {
+    const due = epfShareFeeDueOf_(memberId);
+    if (feeDuePaid - due > 0.01) throw new Error(name + ' owes ₹' + due + ' share fee' + (due ? '' : ' (nothing recorded as due)') + '; ₹' + feeDuePaid + ' is more than that. ' + (due ? 'Put the rest under another purpose.' : 'Record the fee as due first (Cash & Bank → Balances → Share fees due), or choose Shares.'));
+  }
   if (loanPart > 0) {
     dir = dir || epfCbDirectory_();
     if (dir.portalLoans[memberId.toUpperCase()]) throw new Error(name + '\'s loan is kept in the portal with EMIs. Choose the portal loan (EMI) for this member instead.');
@@ -263,7 +274,8 @@ function epfCbLedgerPrepare_(memberId, rawParts, dir) {
   const plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + memberId.replace(/^CS/i, ''))).trim();
   return { memberId: memberId, name: name, parts: parts, shares: shares, loanPart: loanPart, plan: plan,
     total: epfCbRound_(parts.reduce(function (t, x) { return t + x.amount; }, 0)),
-    text: parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; }).join(' + ') };
+    feeDueNew: feeDueNew, feeDuePaid: feeDuePaid,
+    text: parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: 'shares without fee (fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' now due)', SHARE_FEE_DUE: 'share fee due received' })[x.purpose]; }).join(' + ') };
 }
 
 // Posts one member's Tally-style receipt: Dr Bank; Cr loan (PLAN), share
@@ -281,6 +293,12 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
       const n = Math.round(x.amount / 105);
       lines.push({ accountName: 'Share Capital', debit: 0, credit: n * 100, description: n + ' shares' });
       lines.push({ accountName: 'Share Fee Income', debit: 0, credit: n * 5, description: 'Share fee on ' + n + ' shares' });
+    } else if (x.purpose === 'SHARES_NOFEE') {
+      lines.push({ accountName: 'Share Capital', debit: 0, credit: x.amount, description: x.shares + ' shares (share fee not paid)' });
+      lines.push({ accountName: EPF_SHARE_FEE_DUE_ACCOUNT_, debit: x.shares * EPF_SHARE_FEE_PER_SHARE_, credit: 0, description: 'Share fee due on ' + x.shares + ' shares' });
+      lines.push({ accountName: 'Share Fee Income', debit: 0, credit: x.shares * EPF_SHARE_FEE_PER_SHARE_, description: 'Share fee on ' + x.shares + ' shares (due, not yet received)' });
+    } else if (x.purpose === 'SHARE_FEE_DUE') {
+      lines.push({ accountName: EPF_SHARE_FEE_DUE_ACCOUNT_, debit: 0, credit: x.amount, description: 'Share fee due received' });
     } else lines.push({ accountName: 'Loan Processing Fee Income', debit: 0, credit: x.amount, description: 'Loan processing fee' });
   });
   const journalId = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: memberId, loanAccountId: loanPart ? plan : '',
@@ -294,7 +312,7 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
   if (shares > 0) {
     epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + bankRowId + suffix, 'Member ID': memberId, 'Transaction Date': date, 'Transaction Type': 'Purchase',
       'Number of Shares': shares, 'Share Value': 100, 'Total Amount': shares * 100, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Receipt Number': journalId,
-      'Verified By': admin.userId, 'Remarks': 'From the PNB statement line ' + bankRowId + '; share fee ₹' + (shares * 5) + ' to Share Fee Income.', 'Verification Status': 'VERIFIED' });
+      'Verified By': admin.userId, 'Remarks': 'From the PNB statement line ' + bankRowId + (prepared.feeDueNew ? '; share fee ₹' + prepared.feeDueNew + ' NOT paid, recorded as share fee due' : '') + (shares * 5 - (prepared.feeDueNew || 0) > 0 ? '; share fee ₹' + (shares * 5 - (prepared.feeDueNew || 0)) + ' to Share Fee Income' : '') + '.', 'Verification Status': 'VERIFIED' });
   }
   return { journalId: journalId, text: prepared.text };
 }
@@ -353,7 +371,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
     } else {
       if (!x.memberId) throw new Error(at + 'choose the member.');
-      const ok = credit ? ['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN'] : ['LOAN_PAID'];
+      const ok = credit ? ['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
       if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
     }
   });
@@ -365,9 +383,10 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
 
   // Members, grouped in the order entered.
   const groups = [];
+  const feeKind = function (x) { return x.purpose === 'SHARES_NOFEE' || x.purpose === 'SHARE_FEE_DUE'; };
   lines.filter(function (x) { return x.type !== 'LEDGER'; }).forEach(function (x) {
-    let g = groups.find(function (y) { return y.memberId.toUpperCase() === x.memberId.toUpperCase(); });
-    if (!g) groups.push(g = { memberId: x.memberId, lines: [] });
+    let g = groups.find(function (y) { return y.memberId.toUpperCase() === x.memberId.toUpperCase() && !!y.feeGroup === feeKind(x); });
+    if (!g) groups.push(g = { memberId: x.memberId, lines: [], feeGroup: feeKind(x) });
     g.lines.push(x);
   });
   let dir = dirIn || null;
@@ -380,11 +399,11 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(g.memberId); }, {}) || {};
       g.route = 'PAID'; g.plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + g.memberId.replace(/^CS/i, ''))).trim();
       g.texts = ['₹' + g.total.toLocaleString('en-IN') + ' loan paid into ' + g.plan];
-    } else if (g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
+    } else if (g.feeGroup || g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
       dir = dir || epfCbDirectory_();
       g.route = 'LEDGER';
       g.prepared = epfCbLedgerPrepare_(g.memberId, g.lines.map(function (x) { return { purpose: x.purpose === 'TALLY_LOAN' ? 'LOAN' : x.purpose === 'FEE' ? 'PROCFEE' : x.purpose, amount: x.amount }; }), dir);
-      g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; });
+      g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: x.shares + ' shares without the fee – share fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' recorded as due', SHARE_FEE_DUE: 'share fee due received (clears the due)' })[x.purpose]; });
     } else {
       if (g.lines.length > 2) throw new Error(g.name + ': at most two purposes here (for example loan EMI and shares).');
       const options = epfSmartPaymentOptions_(g.memberId, iso);

@@ -200,6 +200,43 @@ function cbRender_() {
 }
 
 /* ------------------------------ Balances ------------------------------ */
+// Share fee due (Share Fee Receivable): list and add (owner, 20-12-2026).
+function cbWireFeeDue_(body) {
+  const show = body.querySelector('#cb-feedue-show'), list = body.querySelector('#cb-feedue-list');
+  if (!show) return;
+  const load = function () {
+    list.innerHTML = '<p class="inline-message">Loading… please wait</p>';
+    google.script.run.withSuccessHandler(function (res) {
+      const rows = (res && res.rows) || [];
+      if (!rows.length) { list.innerHTML = '<p class="success-note">No share fee is due from any member.</p>'; return; }
+      list.innerHTML = '<p><strong>Total due: ' + cbMoney_(res.total) + '</strong></p><div class="cb-wrap"><table class="report-table"><thead><tr><th>Member</th><th class="num">Due now</th><th>History</th></tr></thead><tbody>' +
+        rows.map(function (x) {
+          return '<tr><td>' + escapeHtml(x.name || x.memberId) + '<br><small>' + escapeHtml(x.memberId) + '</small></td><td class="num">' + (x.due > 0.005 ? cbMoney_(x.due) : '<span class="cb-tag ok">Paid</span>') + '</td><td><small>' +
+            x.entries.map(function (e) { return escapeHtml(e.date + ' · ' + e.what + ' ' + cbMoney_(e.amount).replace(/<[^>]+>/g, '') + ' · ' + e.id); }).join('<br>') + '</small></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).withFailureHandler(function (e) { list.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Could not load.') + '</p>'; }).epfAdminShareFeeDues(adminSessionToken);
+  };
+  show.onclick = load;
+  const form = body.querySelector('#cb-feedue-form'), note = form.querySelector('[data-fd-note]'), submit = form.querySelector('button[type="submit"]');
+  const input = function (preview) { return { memberId: form.member.value.trim(), shares: Number(form.shares.value), date: form.date.value, reason: form.reason.value, preview: preview }; };
+  const run = function (preview, button) {
+    const label = button.textContent; button.disabled = true; button.textContent = preview ? 'Checking… please wait' : 'Recording… please wait';
+    note.className = 'cb-wide inline-message'; note.textContent = button.textContent;
+    google.script.run.withSuccessHandler(function (res) {
+      button.textContent = label; button.disabled = false;
+      note.className = 'cb-wide success-note'; note.textContent = res.message;
+      if (preview) submit.disabled = false; else { submit.disabled = true; load(); }
+    }).withFailureHandler(function (e) {
+      button.textContent = label; button.disabled = false;
+      note.className = 'cb-wide inline-message is-error'; note.textContent = (e && e.message) || 'Not saved.';
+      note.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }).epfAdminShareFeeDueAdd(adminSessionToken, input(preview));
+  };
+  form.querySelector('[data-fd-preview]').onclick = function (e) { run(true, e.currentTarget); };
+  ['member', 'shares', 'date'].forEach(function (k) { form[k].oninput = function () { submit.disabled = true; }; });
+  form.onsubmit = function (e) { e.preventDefault(); run(false, submit); };
+}
+
 function cbRenderBalances_() {
   const r = cbData_, body = document.getElementById('cb-body');
   let html = '<section class="data-record"><h3>Cash and bank balances</h3><div class="cb-wrap"><table class="report-table"><thead><tr><th>Account</th><th class="num">Tally 30-09-2026</th><th class="num">Opening ' + escapeHtml(r.from) + '</th><th class="num">Receipts</th><th class="num">Payments</th><th class="num">Balance ' + escapeHtml(r.to) + '</th></tr></thead><tbody>' +
@@ -228,7 +265,19 @@ function cbRenderBalances_() {
           (off ? '<button type="button" class="secondary-action-button" data-fund="' + i + '">Set fund equal to book</button>' : (f.book == null ? '' : '<span class="cb-tag ok">Agrees</span>')) + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="cb-note">A Cash in Hand fund that came from a test "Opening Budget" is removed from the Cash Book tab; that also takes it out of the fund.</p></section>';
   }
+  html += '<section class="data-record" id="cb-feedue"><h3>Share fees due from members</h3>' +
+    '<p class="cb-note">When a member pays the share contribution but not the share fee (₹5 a share), the fee is kept in the account <strong>Share Fee Receivable</strong> (Tally: Share Fees Receivable, Sundry Debtors) until it is paid. ' +
+    'New bank lines: choose "Shares WITHOUT the share fee" for the member, and later "Share fee due, paid now". For shares already recorded without the fee, add the due below.</p>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-feedue-show">Show share fees due</button></p><div id="cb-feedue-list"></div>' +
+    '<details><summary>Add a share fee due (shares already recorded without the fee)</summary><form class="cb-form" id="cb-feedue-form">' +
+    '<label class="portal-field"><span>Member</span><input name="member" list="cb-members-fd" autocomplete="off" required placeholder="Name or CS…"><datalist id="cb-members-fd">' +
+    (r.members || []).map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name) + '</option>'; }).join('') + '</datalist></label>' +
+    '<label class="portal-field"><span>Number of shares without the fee</span><input type="number" name="shares" min="1" step="1" required></label>' +
+    '<label class="portal-field"><span>Date the shares were allotted</span><input type="date" name="date" required></label>' +
+    '<label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><input name="reason" maxlength="300" value="Share contribution paid without the share fee"></label>' +
+    '<p class="cb-wide"><button type="button" class="secondary-action-button" data-fd-preview>Preview</button> <button type="submit" class="action-button" disabled>Record the share fee due</button></p><p class="cb-wide" data-fd-note></p></form></details></section>';
   body.innerHTML = html;
+  cbWireFeeDue_(body);
   body.querySelectorAll('[data-fund]').forEach(function (b) {
     b.onclick = function () {
       const f = r.fund[Number(b.getAttribute('data-fund'))];
@@ -387,7 +436,8 @@ function cbRenderBank_() {
         escapeHtml(ref.category + ' · ' + (ref.sourceId || ref.id) + (ref.name ? ' · ' + ref.name : '') + ' · ' + ref.date + ' · ') + cbMoney_(ref.amount) + (ref.refHit ? ' · same reference' : ' · same payer') + '<br>'
         : '<span class="cb-tag bad">Not in portal</span>') + cbSuggestionHtml_(s, i) + linkBtn +
         ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
-        (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>' : '');
+        (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>'
+          : ' <button type="button" class="secondary-action-button" data-loanpaid="' + i + '">Loan paid to a member…</button>');
     }
     const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
       : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
@@ -460,15 +510,15 @@ function cbRenderBank_() {
       if (first) first.focus({ preventScroll: true });
     };
   });
-  body.querySelectorAll('[data-post], [data-split]').forEach(function (b) {
+  body.querySelectorAll('[data-post], [data-split], [data-loanpaid]').forEach(function (b) {
     b.onclick = function () {
-      const split = b.hasAttribute('data-split');
-      const i = Number(b.getAttribute(split ? 'data-split' : 'data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
-      holder.hidden = split ? false : !holder.hidden;
+      const split = b.hasAttribute('data-split'), loanPaid = b.hasAttribute('data-loanpaid');
+      const i = Number(b.getAttribute(split ? 'data-split' : loanPaid ? 'data-loanpaid' : 'data-post')), holder = body.querySelector('[data-post-form="' + i + '"]');
+      holder.hidden = split || loanPaid ? false : !holder.hidden;
       if (!holder.hidden) {
-        cbPostForm_(holder.firstChild, rows[i], split ? 'SPLIT_MEMBERS' : '');
+        cbPostForm_(holder.firstChild, rows[i], split ? 'SPLIT_MEMBERS' : loanPaid ? 'LOAN_PAID' : '');
         holder.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        const first = holder.querySelector('select, input');
+        const first = loanPaid ? holder.querySelector('[name="member"]') : holder.querySelector('select, input');
         if (first) first.focus({ preventScroll: true });
       }
     };
@@ -496,6 +546,7 @@ function cbBalanceText_(b) {
     bits.push('Loan ' + l.account + ' ' + cbMoney_(l.principal) + ' principal' + (l.interest ? ' + ' + cbMoney_(l.interest) + ' interest' : '') + (l.penalty ? ' + ' + cbMoney_(l.penalty) + ' penalty' : '') + (l.asOf ? ' (as on ' + l.asOf + ')' : ''));
   });
   if (!(b.loans || []).length) bits.push(b.tallyLoan > 1 ? 'Loan (Tally, 30-09-2026) ' + cbMoney_(b.tallyLoan) : 'No running loan');
+  if (Number(b.shareFeeDue) > 0) bits.push('Share fee due ' + cbMoney_(b.shareFeeDue));
   return 'Now: ' + bits.join(' · ');
 }
 
@@ -503,8 +554,13 @@ function cbBalanceText_(b) {
 // request), so the administrator sees where the money should go.
 function cbRecentHtml_(list) {
   if (!list || !list.length) return '<small class="cb-bal">No receipts from this member in the portal yet.</small>';
+  // Same amount and bank reference twice = the same money recorded twice
+  // (usually a statement uploaded twice and both copies recorded).
+  const seen = {};
+  list.forEach(function (r) { if (r.reference) { const k = r.amount + '|' + r.reference; seen[k] = (seen[k] || 0) + 1; } });
   return '<small class="cb-bal"><strong>Recent receipts:</strong></small><ul class="cb-recent">' + list.map(function (r) {
-    return '<li>' + escapeHtml(r.date) + ' · <strong>' + cbMoney_(r.amount) + '</strong> · ' + escapeHtml(r.what) + ' · ' + escapeHtml(r.id) + (r.reference ? ' · ref ' + escapeHtml(r.reference) : '') +
+    const twice = r.reference && seen[r.amount + '|' + r.reference] > 1;
+    return '<li>' + (twice ? '<span class="cb-tag bad">Same amount and reference twice – probably recorded twice; see "Same bank line uploaded twice"</span><br>' : '') + escapeHtml(r.date) + ' · <strong>' + cbMoney_(r.amount) + '</strong> · ' + escapeHtml(r.what) + ' · ' + escapeHtml(r.id) + (r.reference ? ' · ref ' + escapeHtml(r.reference) : '') +
       (r.cash ? ' · cash' : r.inBank === true ? ' · <span class="cb-tag ok">in bank</span>' : r.inBank === false ? ' · <span class="cb-tag warn">not in bank yet</span>' : '') + '</li>';
   }).join('') + '</ul>';
 }
@@ -672,7 +728,7 @@ function cbQuickAddLine_(box, s, line) {
       if (!o || o.error) { sel.innerHTML = '<option value="">' + escapeHtml((o && o.error) || 'Member not found') + '</option>'; cbQuickCheck_(box, s); return; }
       sel.innerHTML = '<option value="">For…</option>' +
         (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('') +
-        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' +
+        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
         (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + '</option>'; }).join('') +
         ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style</option>');
       if (want) {
@@ -978,7 +1034,7 @@ function cbPostForm_(cell, s, startKind) {
           google.script.run.withSuccessHandler(function (o) {
             const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('');
             const fees = (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + ' · ' + escapeHtml(x.applicationId) + '</option>'; }).join('');
-            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + fees +
+            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
               ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>');
           }).withFailureHandler(function (e) { f.innerHTML = '<option value="">' + escapeHtml((e && e.message) || 'Member not found') + '</option>'; })
             .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);

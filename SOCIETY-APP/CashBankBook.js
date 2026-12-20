@@ -114,7 +114,7 @@ function epfCbCategory_(entry) {
     'sharecapital': 'Share contribution', 'sharefeeincome': 'Share fee', 'membershipfeeincome': 'Membership fee',
     'loansreceivable': 'Loan repayment (principal)', 'interestincome': 'Loan interest', 'penaltyincome': 'Late penalty',
     'loanprocessingfeeincome': 'Loan processing fee', 'loansandadvances': 'Loan', 'loanfundcontrol': 'Loan fund budget',
-    'payabletomembers': 'Payable to member', 'suspenseaccount': 'Suspense'
+    'payabletomembers': 'Payable to member', 'suspenseaccount': 'Suspense', 'sharefeereceivable': 'Share fee due'
   };
   const seen = [];
   entry.heads.forEach(function (h) {
@@ -249,7 +249,8 @@ function epfCbLinkCandidates_(s, entries, pendingIntimations, usedIds) {
 // (the screen shows them beside each suggestion). Shares as epfShareBalance_
 // counts them; loans: each open portal loan's recorded outstanding, or the
 // Tally loan balance at 30-09-2026 when the member has no portal loan.
-function epfCbBalanceBook_(dir) {
+function epfCbBalanceBook_(dir, entries) {
+  let feeDues = null;
   const members = Object.create(null), shareRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, false).records; }, []) || [];
   const loanRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records; }, []) || [];
   const memberRows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records; }, []) || [];
@@ -280,7 +281,9 @@ function epfCbBalanceBook_(dir) {
         penalty: epfCbRound_(Number(epfReadCell_(row, 'Outstanding Penalty')) || 0), asOf: fmt(epfReadCell_(row, 'Outstanding As Of Date')) };
     });
     const tally = dir && dir.loanBalance ? epfCbRound_(dir.loanBalance[key] || 0) : null;
-    return (members[key] = { shares: Math.max(0, shares), shareValue: Math.max(0, shares) * 100, loans: loans, tallyLoan: loans.length ? null : tally });
+    if (!feeDues) feeDues = epfSafeCall_(function () { return epfShareFeeDues_(entries); }, {}) || {};
+    const feeDue = feeDues[key] ? Math.max(0, feeDues[key].due) : 0;
+    return (members[key] = { shares: Math.max(0, shares), shareValue: Math.max(0, shares) * 100, loans: loans, tallyLoan: loans.length ? null : tally, shareFeeDue: feeDue });
   };
 }
 
@@ -439,7 +442,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     const base = String(e.sourceId || '').replace(/-S\d+$/, '');
     return inBank(e.id) || !!(e.sourceId && (used[e.sourceId] || used[base]));
   };
-  const balanceOf = epfCbBalanceBook_(dir);
+  const balanceOf = epfCbBalanceBook_(dir, entries);
   // The member a bank line belongs to (suggested, payer from the narration,
   // matched or linked entry), with current balances and recent receipts.
   const memberBlock = function (memberId) {
@@ -580,7 +583,7 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   const date = epfCbDate_(dateValue) || new Date();
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
   return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival }; }),
-    fees: options.fees, shares: options.shares,
+    fees: options.fees, shares: options.shares, shareFeeDue: epfSafeCall_(function () { return epfShareFeeDueOf_(id); }, 0),
     recent: epfSafeCall_(function () { return epfCbRecentReceipts_(epfCbJournalEntries_(), id, null, 5); }, []) };
 }
 
@@ -948,6 +951,17 @@ function epfCbCashRemove_(token, admin, req) {
     const reversalId = epfJournalPost_({ sourceType: 'CASHBANK_REVERSAL', sourceId: journalId, date: entry.date, description: 'Removed from ' + where + ' · ' + reason, preparedBy: admin.userId,
       lines: rows.map(function (r) { return { accountName: String(epfReadCell_(r, 'Account Name') || '').trim(), debit: Number(epfReadCell_(r, 'Credit')) || 0, credit: Number(epfReadCell_(r, 'Debit')) || 0, description: 'Reversal of ' + journalId }; }) }, true);
     rows.forEach(function (r) { epfSetRecordFields_(journal, r, { 'Reversal Entry ID': reversalId }); });
+    // Share register and loan ledger rows written with this entry (their
+    // Receipt Number is the journal ID) stop counting too (20-12-2026: they
+    // stayed counted after a remove before).
+    [EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER].forEach(function (sheetName) {
+      epfSafeCall_(function () {
+        const t = epfReadTable_(sheetName, false);
+        t.records.filter(function (r) { return String(epfReadCell_(r, 'Receipt Number') || '').trim() === journalId; }).forEach(function (r) {
+          epfSetRecordFields_(t, r, { 'Verification Status': 'REVERSED', 'Remarks': String(epfReadCell_(r, 'Remarks') || '') + ' · Reversed by ' + reversalId + ': ' + reason });
+        });
+      }, null);
+    });
     if (/^LOAN_FUND_/i.test(entry.sourceType)) {
       // Take the same amount out of the loan fund register (memo, no journal).
       const fund = epfEnsureLoanFundRegister_();

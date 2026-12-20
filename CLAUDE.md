@@ -508,6 +508,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   wait" on the button and the result or error in a line right under that
   button (`cbLocalNote_`), scrolled to the middle of the screen; the top line
   keeps a copy.
+- 20-12-2026 (owner's screenshot: Payment Verification refused an October EMI
+  with "already has a verified transaction dated after the selected payment
+  date"): the rule stays (loan payments must go in date order), but the
+  message now lists the later entries (date, type, amount, LTX ID, payment
+  ID) and says when one of them is a later loan payout / top-up whose carried
+  balance left this payment out. How to handle such old payments after a
+  top-up is for the owner to decide.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

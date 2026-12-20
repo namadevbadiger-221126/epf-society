@@ -5939,13 +5939,26 @@ function epfLoanPaymentAllocation_(memberId, details) {
   }).map(function (row) {
     return { row: row, date: epfParseLoanDate_(epfReadCell_(row, 'Transaction Date')), type: epfNormalize_(epfReadCell_(row, 'Transaction Type')), principal: Number(epfReadCell_(row, 'Principal Amount')) || 0, interest: Number(epfReadCell_(row, 'Interest Amount')) || 0, penalty: Number(epfReadCell_(row, 'Penalty Amount')) || 0, total: Number(epfReadCell_(row, 'Total Amount')) || 0 };
   }).filter(function (event) { return event.date && event.date.getTime() <= paymentDate.getTime(); });
-  const laterVerifiedTransaction = txTable.records.some(function (row) {
+  const laterVerified = txTable.records.filter(function (row) {
     if (String(epfReadCell_(row, 'Loan Account ID')).trim() !== accountId || String(epfReadCell_(row, 'Member ID')).trim() !== String(memberId).trim()) return false;
     const status = epfNormalize_(epfReadCell_(row, 'Verification Status'));
     const date = epfParseLoanDate_(epfReadCell_(row, 'Transaction Date'));
     return (!status || status === 'verified') && date && date.getTime() > paymentDate.getTime();
   });
-  if (laterVerifiedTransaction) throw new Error('This loan already has a verified transaction dated after the selected payment date. Reconcile loan payments in date order so each interest and principal balance remains correct.');
+  if (laterVerified.length) {
+    // Name the later entries so the administrator can see what blocks this one.
+    const fmt = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'); };
+    const list = laterVerified.slice(0, 4).map(function (row) {
+      const amt = Number(epfReadCell_(row, 'Total Amount')) || Number(epfReadCell_(row, 'Principal Amount')) || 0;
+      const rem = String(epfReadCell_(row, 'Remarks') || ''), pi = (rem.match(/Payment Intimation: (\S+?)(?:\s|\||$)/) || [])[1];
+      return fmt(epfParseLoanDate_(epfReadCell_(row, 'Transaction Date'))) + ' ' + (epfReadCell_(row, 'Transaction Type') || 'entry') +
+        ' ₹' + amt.toLocaleString('en-IN') + ' (' + (epfReadCell_(row, 'Transaction ID') || '') + (pi ? ', payment ' + pi : '') + ')';
+    });
+    const hasPayout = laterVerified.some(function (row) { return /disburs|top.?up|transfer/i.test(String(epfReadCell_(row, 'Transaction Type') || '')); });
+    throw new Error('Loan ' + accountId + ' already has ' + laterVerified.length + ' verified entr' + (laterVerified.length === 1 ? 'y' : 'ies') + ' dated after this payment (' + fmt(paymentDate) + '): ' +
+      list.join('; ') + (laterVerified.length > 4 ? '; …' : '') + '. A loan payment cannot be put in before a later entry, because the interest and balance after it would be wrong.' +
+      (hasPayout ? ' A later loan payout / top-up is among them: the balance carried into it did not include this payment.' : ' If a later entry is this same money recorded again, remove that duplicate first.'));
+  }
   const memberRecord = epfGetMemberRecord_(memberId) || {};
   const memberSnapshot = epfLegacyLoanSnapshot_(memberId, memberRecord);
   const memberSnapshotDate = memberSnapshot && memberSnapshot.valid ? epfParseLoanDate_(memberSnapshot.date) : null;

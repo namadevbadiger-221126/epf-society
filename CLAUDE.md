@@ -100,6 +100,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     the loading line; Cash & Bank "Record…" forms scroll into view with the
     first box focused, and its result message is scrolled into view; a clear
     gold focus ring shows the keyboard position in both modes.
+  - **"Society updates" strip** (owner, 20-12-2026: make it like the Society
+    app): Caveat handwriting (font added to Index), real announcements large
+    (clamp 30–44 px) and running across the strip (`announcement-marquee`,
+    4 s, slower for long text: half width / 70 px per s), status lines 22 px
+    and still; colours follow the mode (block at the end of ModernTheme,
+    size in `setAnnouncementContent_` in Scripts).
   - Input boxes, lists and text areas: dark text on a light box in both
     modes, also inside tables (fixed 20-12-2026: in dark mode the table's
     light text colour reached the boxes inside Cash & Bank forms). Long bank

@@ -6640,8 +6640,16 @@
       tracks.forEach(function (target) {
         target.innerHTML = content;
         target.classList.toggle('is-status-only', statusOnly);
-        target.style.setProperty('font-size', '15px', 'important');
+        // Society app style (owner, 20-12-2026): Caveat handwriting, real
+        // announcements large and running across the strip; status lines
+        // ("will appear here", "Loading…") smaller and still.
+        target.style.setProperty('font-size', statusOnly ? '22px' : 'clamp(30px, 8.5vw, 44px)', 'important');
         target.style.setProperty('animation-duration', '4s', 'important');
+        if (!statusOnly) window.requestAnimationFrame(function () {
+          // Same run as the Society app; long messages slow down so they stay readable.
+          const half = target.scrollWidth / 2;
+          target.style.setProperty('animation-duration', Math.max(4, Math.round(half / 70)) + 's', 'important');
+        });
         target.querySelectorAll('.announcement-item, .announcement-item strong, .announcement-item span, .announcement-empty').forEach(function (node) {
           node.style.setProperty('font-size', 'inherit', 'important');
           node.style.setProperty('font-weight', statusOnly ? '500' : '600', 'important');

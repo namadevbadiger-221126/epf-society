@@ -232,4 +232,11 @@
   html:root body .cb-diff{border:1px dashed #B07A00;border-radius:8px;padding:8px 10px}
   html:root[data-theme="light"] body .cb-diff{background:#FFF4D6}
   html:root:not([data-theme="light"]) body .cb-diff{background:rgba(59,52,32,.85)}
+  /* "Society updates" strip in the Society app's style (owner, 20-12-2026):
+     Caveat handwriting, running across the strip; colours follow the mode. */
+  html:root body .announcement-track,html:root body .announcement-track :is(.announcement-item,.announcement-item strong,.announcement-item span,.announcement-empty){font-family:"Caveat",cursive!important;font-weight:700!important;font-style:normal!important;letter-spacing:.15px}
+  html:root body .announcement-track:not(.is-status-only){line-height:1.08!important;animation-name:announcement-marquee!important;animation-timing-function:linear!important;animation-iteration-count:infinite!important}
+  html:root body .announcement-track.is-status-only{line-height:1.2!important}
+  html:root body .announcement-separator{padding:0 22px!important}
+  @media(prefers-reduced-motion:reduce){html:root body .announcement-track{animation:none!important}}
 </style>

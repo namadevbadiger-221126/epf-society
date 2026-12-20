@@ -576,6 +576,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     there, also inside pop-up dialogs (`epfHelpWatchErrors_`).
   - A copied error message can be pasted into the Help box: error topics are
     matched first (the box says "Type your doubt, or paste the error message").
+  - Clicking a red error message (or Enter on it) opens the Help box with the
+    message filled in and its answer shown; inside a pop-up dialog the answer
+    opens in place. Nothing reloads, so the user stays signed in and on the
+    same screen.
 - 20-12-2026 (owner: show the member's current balance and recent receipts
   against a bank line): every open PNB line whose member is known (suggested,
   payer in the narration, matched or linked entry) shows a member box: name,

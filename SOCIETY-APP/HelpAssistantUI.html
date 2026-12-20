@@ -295,6 +295,29 @@ function epfHelpWatchErrors_() {
     document.querySelectorAll('.is-error, .pa-err').forEach(function (el) {
       if (el.closest('#epfHelp, .eh-inline')) return;
       const text = String(el.textContent || '').trim();
+      // Clicking the red message itself opens the Help box with the message
+      // filled in. Nothing is reloaded, so the user stays signed in and on
+      // the same screen. Inside a pop-up dialog the answer opens in place.
+      if (!el.hasAttribute('data-eh-click')) {
+        el.setAttribute('data-eh-click', '');
+        el.setAttribute('tabindex', '0');
+        el.setAttribute('title', 'Click for help with this message');
+        el.style.cursor = 'help';
+        const go = function (e) {
+          if (e) { e.preventDefault(); e.stopPropagation(); }
+          const msg = String(el.textContent || '').trim();
+          if (!msg) return;
+          if (el.closest('dialog[open]')) {
+            const b = el.nextElementSibling && el.nextElementSibling.classList.contains('eh-why') ? el.nextElementSibling : null;
+            if (b) b.click();
+            return;
+          }
+          epfHelpBox_.querySelector('input').value = msg;
+          epfHelpToggle_(true);
+        };
+        el.addEventListener('click', go);
+        el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); });
+      }
       let btn = el.nextElementSibling && el.nextElementSibling.classList.contains('eh-why') ? el.nextElementSibling : null;
       if (!text) { if (btn) { const box = btn.nextElementSibling; if (box && box.classList.contains('eh-inline')) box.remove(); btn.remove(); } return; }
       if (btn && btn.getAttribute('data-for') === text) return;
@@ -302,6 +325,7 @@ function epfHelpWatchErrors_() {
       btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'eh-why'; btn.setAttribute('data-for', text);
       btn.innerHTML = '<b aria-hidden="true">?</b> What to do';
+      btn.title = 'Show what to do for this message';
       btn.onclick = function () {
         const open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('eh-inline') ? btn.nextElementSibling : null;
         if (open) { open.remove(); return; }

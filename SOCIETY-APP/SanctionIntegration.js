@@ -634,7 +634,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
   const muted = '#5B6573';
   const center = DocumentApp.HorizontalAlignment.CENTER;
 
-  const nameP = b.appendParagraph('EPF STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED');
+  const nameP = b.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED');
   nameP.setAlignment(center);
   nameP.setSpacingAfter(3);
   nameP.editAsText().setBold(true).setFontSize(15).setForegroundColor(navy);
@@ -773,7 +773,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
     '9. If an instalment is missed, the Society may issue a written reminder or demand and allow the response or cure period required by the applicable registered Bye-laws and law. Any late charge, salary deduction, set-off, surety claim or other recovery step must be supported by the applicable Bye-laws, the executed loan documents and the required legal procedure. This letter does not itself authorise a deduction, seizure or recovery method not otherwise permitted.',
     isFestival ? '10. For this Festival Advance, principal of ₹23,456 and the one-time repayment of ₹24,000 are due on day 45 after disbursement. Payment through day 48 is allowed; the stated additional late charge of ₹100 per day thereafter applies only to the extent authorised by the Society’s registered Bye-laws and the executed loan terms.' : ''
   ].filter(Boolean).forEach(x=>b.appendParagraph(x));
-  b.appendParagraph('For EPF Staff Co-operative Credit Society Limited').setSpacingBefore(14);
+  b.appendParagraph('For The EPF Employees’ Co-operative Credit Society Limited').setSpacingBefore(14);
   epfAppendSanctionApproverSignatureBox_(b, 'APPROVING ADMINISTRATOR', approverSignature);
   const ackHeading=b.appendParagraph('IMPORTANT NEXT STEPS');
   ackHeading.setSpacingBefore(16).setSpacingAfter(6);
@@ -830,7 +830,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
   b.appendParagraph('ACKNOWLEDGEMENT BY THE BORROWER').setSpacingBefore(12).editAsText().setBold(true).setFontSize(10).setForegroundColor(navy);
   b.appendParagraph('Upload all documents marked above only through the Member Portal within 30 days after disbursement. For late uploads, the app calculates the ₹100-per-delayed-day charge and collects payment details with the submission.').setSpacingAfter(12);
   epfAppendSignatureBox_(b, 'BORROWER ACKNOWLEDGEMENT', app.name || '____________________________', 'Member / Borrower');
-  b.appendParagraph('For EPF Staff Co-operative Credit Society Limited').setSpacingBefore(18).editAsText().setBold(true);
+  b.appendParagraph('For The EPF Employees’ Co-operative Credit Society Limited').setSpacingBefore(18).editAsText().setBold(true);
   epfAppendSanctionApproverSignatureBox_(b, 'APPROVING ADMINISTRATOR', approverSignature);
   epfJustifyDocument_(doc);
   doc.saveAndClose();
@@ -853,7 +853,7 @@ function epfSanctionEmailContent_(app, sanctionNo, sanctionedAmount, dispatchAt)
   const memberPortalUrl = ScriptApp.getService().getUrl() || '';
   const regularPaymentInstructions = 'The processing fee must be paid by ' + feeDeadlineText + ' (within 7 days of this email). To intimate payment, open the Member Portal' + (memberPortalUrl ? ': ' + memberPortalUrl : '') + ', sign in, then open My Loans → Track Loan Application and select Submit processing-fee payment. Enter the payment date, mode, transaction reference and proof. The Society will verify the receipt before disbursement; no separate in-app acceptance or signed undertaking is required before disbursement.\n';
   const specialNotice = app.specialLoanStatus === 'APPROVED' ? 'Special Loan exception: the Society recorded an exceptional approval of ₹' + Number(app.specialLoanApprovedAmount || 0).toLocaleString('en-IN') + '. The authorised maximum per disbursement spell is ₹8,00,000; the second spell remains subject to 30 complete days and the sanctioned terms. Approval reason: ' + String(app.specialLoanApprovalRemarks || 'Recorded in the Society approval register.') + '\n\n' : '';
-  const body = 'Date: ' + dispatchDateText + '\nSanction No.: ' + sanctionNo + '\nApplication ID: ' + app.applicationId + '\nSanctioned amount: ₹' + sanctionedAmount.toLocaleString('en-IN') + '\n' + (isFestival ? 'Processing fee: Not applicable for Festival Advance.\n' : 'Processing fee payable: ₹' + processingFee.toLocaleString('en-IN') + ' (₹100 per ₹1 lakh or part thereof)\nPayment deadline: ' + feeDeadlineText + '\n') + '\nDear ' + (app.name || 'Member') + ',\n\nSubject: Sanction of loan\n\nWith reference to your loan application, please find attached the Society’s sanction letter and document checklist. The letter sets out the sanctioned terms and repayment conditions. All documents marked in the checklist must be uploaded through the Member Portal within 30 days after disbursement. Late submission carries a charge of ₹100 per delayed day; the app will calculate it and collect payment details with the document upload.\n\n' + specialNotice + (isFestival ? 'No processing fee is payable for this Festival Advance. The administrator will process the disbursement decision under the Society’s direct Festival Advance procedure.\n' : regularPaymentInstructions) + '\nFor assistance, contact the Society office and quote the Application ID above.\n\nYours faithfully,\nFor EPF Staff Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025';
+  const body = 'Date: ' + dispatchDateText + '\nSanction No.: ' + sanctionNo + '\nApplication ID: ' + app.applicationId + '\nSanctioned amount: ₹' + sanctionedAmount.toLocaleString('en-IN') + '\n' + (isFestival ? 'Processing fee: Not applicable for Festival Advance.\n' : 'Processing fee payable: ₹' + processingFee.toLocaleString('en-IN') + ' (₹100 per ₹1 lakh or part thereof)\nPayment deadline: ' + feeDeadlineText + '\n') + '\nDear ' + (app.name || 'Member') + ',\n\nSubject: Sanction of loan\n\nWith reference to your loan application, please find attached the Society’s sanction letter and document checklist. The letter sets out the sanctioned terms and repayment conditions. All documents marked in the checklist must be uploaded through the Member Portal within 30 days after disbursement. Late submission carries a charge of ₹100 per delayed day; the app will calculate it and collect payment details with the document upload.\n\n' + specialNotice + (isFestival ? 'No processing fee is payable for this Festival Advance. The administrator will process the disbursement decision under the Society’s direct Festival Advance procedure.\n' : regularPaymentInstructions) + '\nFor assistance, contact the Society office and quote the Application ID above.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025';
   return { subject: 'Loan sanction letter – ' + sanctionNo, body: body, feeDeadline: feeDeadline, feeDeadlineText: isFestival ? 'Not applicable' : feeDeadlineText };
 }
 
@@ -988,7 +988,7 @@ function epfSendSanctionLetter(token, applicationId, previewId) {
     const pdf = DriveApp.getFileById(fileId[0]);
     const dispatchSentAt = new Date(preview.dispatchAt);
     const feeDeadline = new Date(preview.feeDeadline);
-    epfSendSocietyEmail_({ to: preview.recipient, subject: preview.subject, body: preview.body, attachments: [pdf.getBlob()], name: 'EPF Staff Co-operative Credit Society Limited' });
+    epfSendSocietyEmail_({ to: preview.recipient, subject: preview.subject, body: preview.body, attachments: [pdf.getBlob()], name: 'The EPF Employees’ Co-operative Credit Society Limited' });
     epfRegisterSanctionLetterDocument_(app, preview.pdfUrl, admin.userId, preview.sanctionNumber);
     sh.getRange(n, 15).setValue(preview.pdfUrl); sh.getRange(n, 17).setValue('SENT');
     sh.getRange(n, 18).setValue(dispatchSentAt).setNumberFormat('dd-MM-yyyy HH:mm:ss');
@@ -1142,7 +1142,7 @@ function epfSubmitMemberLoanReply(token, applicationId, response) {
   const row = index >= 0 ? index + 2 : sh.getLastRow() + 1;
   sh.getRange(row,1,1,8).setValues([[applicationId, member.memberId, new Date(), 'ACCEPTED', 'Yes', epfLimit_(details, 2000, 'Reply details'), file.getUrl(), 'SUBMITTED']]);
   const email = String(record.app.email || '').trim();
-  if (email) try { epfSendSocietyEmail_({ to:email, subject:'Acknowledgement of loan sanction response – ' + applicationId, body:'Date: ' + Utilities.formatDate(new Date(), EPF_SANCTION_CFG.TZ, 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + (record.app.name || 'Member') + ',\n\nSubject: Acknowledgement of sanction response and undertaking\n\nThe Society acknowledges receipt of your response and uploaded undertaking through the Member Portal. This is an acknowledgement of receipt only; the submitted information and documents remain subject to verification by the Society.\n\nPlease quote the Application ID above in any correspondence regarding this application.\n\nYours faithfully,\nFor EPF Staff Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025' }); } catch (ignore) {}
+  if (email) try { epfSendSocietyEmail_({ to:email, subject:'Acknowledgement of loan sanction response – ' + applicationId, body:'Date: ' + Utilities.formatDate(new Date(), EPF_SANCTION_CFG.TZ, 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + (record.app.name || 'Member') + ',\n\nSubject: Acknowledgement of sanction response and undertaking\n\nThe Society acknowledges receipt of your response and uploaded undertaking through the Member Portal. This is an acknowledgement of receipt only; the submitted information and documents remain subject to verification by the Society.\n\nPlease quote the Application ID above in any correspondence regarding this application.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025' }); } catch (ignore) {}
   let societyNotice = '';
   try {
     const secretary = epfSettingRecord_(['SECRETARY_EMAIL']);

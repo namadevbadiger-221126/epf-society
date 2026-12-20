@@ -714,9 +714,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   and asks for the new Gmail permission (must be run once after the update,
   or GmailApp calls are refused; email then falls back to MailApp). Long-term
   alternative: deploy the portal from the Society's own Google account.
-  Open question for the owner: Config.js `SOCIETY_NAME` reads "EPF Staff
-  Co-operative Credit Society Limited" (used in 16 places, e.g. signatures),
-  not the registered name; not changed yet.
+  Same day, owner's choice: the Society name is corrected everywhere to the
+  registered name, "The EPF Employees’ Co-operative Credit Society Limited"
+  (typographic ’ so JS strings need no escaping; capitals "THE EPF
+  EMPLOYEES’ …" where the text was in capitals): Config.js `SOCIETY_NAME`
+  and 48 typed copies in letters, sanction letters, meeting notices,
+  reminders, recovery notices, signatures and the logo alt text. The
+  signature clean-up pattern in Main.js accepts both the old and new name.
+  Do not reintroduce "EPF Staff …".
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

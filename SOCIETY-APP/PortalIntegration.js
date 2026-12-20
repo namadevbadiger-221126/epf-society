@@ -3597,7 +3597,7 @@ function epfStartNewMemberPaymentAccess(applicationId, email) {
     epfEmail_(address, 'EPF Society – new-member payment and nominee OTP',
       'Dear ' + String(epfReadCell_(found.application, 'Applicant Name') || 'Applicant') + ',\n\n' +
       'Your one-time verification code is: ' + otp + '\nIt is valid for 15 minutes and can be used once. Do not share it.\n\n' +
-      'Application ID: ' + id + '\nEPF Staff Co-operative Credit Society Limited');
+      'Application ID: ' + id + '\nThe EPF Employees’ Co-operative Credit Society Limited');
     return { success: true, message: 'If the accepted application and email match, a 6-digit OTP has been sent. Check your inbox.' };
   } catch (error) {
     return { success: true, message: 'If the accepted application and email match, a 6-digit OTP has been sent. Check your inbox.' };
@@ -3973,14 +3973,14 @@ function epfReviewMembershipApplication(token, applicationId, decision, remarks)
       const body = 'Your new membership application has been accepted, subject to payment and completion of admission formalities.\n\n' +
         'Membership fee: ₹100\nMinimum share contribution: 5 shares × ₹100 = ₹500\nShare fee (5%): ₹25\nTotal initial amount: ₹625\n\n' +
         'After making payment, open this new-member payment and nominee form: ' + applicantAccessUrl + '\nEnter this email address, verify with the OTP sent to you, and submit your payment reference and nominee details. The Society will verify the payment and nominee against office records before activating your membership.\n\n' +
-        'Application ID: ' + applicationId + '\nEPF Staff Co-operative Credit Society Limited';
+        'Application ID: ' + applicationId + '\nThe EPF Employees’ Co-operative Credit Society Limited';
       try { epfEmail_(applicantEmail, 'EPF Society membership accepted – payment and admission steps', body); } catch (emailError) {}
     }
     if (choice === 'approve' && isWithdrawal) {
       const member = epfGetMemberRecord_(epfReadCell_(application, 'Member ID'));
       const email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
       const body = 'Your membership withdrawal request has been approved. The share refund of ₹' + refund.amount + ' has been recorded for payment' + (refund.dueDate ? ' by ' + Utilities.formatDate(refund.dueDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MMM-yyyy') : '') + '.\n\n' +
-        'As provided by the Society bye-laws, dividend for the current financial period will not be payable.\nApplication ID: ' + applicationId + '\nEPF Staff Co-operative Credit Society Limited';
+        'As provided by the Society bye-laws, dividend for the current financial period will not be payable.\nApplication ID: ' + applicationId + '\nThe EPF Employees’ Co-operative Credit Society Limited';
       try { epfEmail_(email, 'EPF Society membership withdrawal approved', body); } catch (emailError) {}
     }
     return { success: true, message: choice === 'reject' ? 'Application was rejected and recorded.' : (isWithdrawal ? 'Withdrawal approved; refund recorded for payment within 15 days.' : 'Membership accepted subject to ₹625 initial payment and nominee verification.') };
@@ -4038,12 +4038,12 @@ function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
   body.appendParagraph('Date: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'));
   body.appendParagraph('Member ID: ' + memberId);
   body.appendParagraph('Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',');
-  body.appendParagraph('Your membership of EPF Staff Co-operative Credit Society Limited has been recorded following Society approval and completion of the admission requirements.');
+  body.appendParagraph('Your membership of The EPF Employees’ Co-operative Credit Society Limited has been recorded following Society approval and completion of the admission requirements.');
   body.appendParagraph('We welcome you as a member and look forward to supporting your savings and welfare. Your nominee details have been recorded as verified against Society office records: ' + nomineeName + '.');
   body.appendParagraph('Please quote your Member ID in all correspondence with the Society.');
   body.appendParagraph('');
   body.appendParagraph('Yours faithfully,');
-  body.appendParagraph('For EPF Staff Co-operative Credit Society Limited');
+  body.appendParagraph('For The EPF Employees’ Co-operative Credit Society Limited');
   body.appendParagraph('');
   let presidentName = 'President';
   let signatureFileId = '';
@@ -4301,7 +4301,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       epfSetRecordFields_(receiptTable, row, { 'Member ID': memberId });
     });
     const memberEmail = String(epfReadCell_(application, 'Email ID')).trim();
-    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now registered. Member ID: ' + memberId + '. The membership welcome letter is attached.\n\nEPF Staff Co-operative Credit Society Limited';
+    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now registered. Member ID: ' + memberId + '. The membership welcome letter is attached.\n\nThe EPF Employees’ Co-operative Credit Society Limited';
     let emailNotice = '';
     try {
       const options = { subject: 'EPF Society membership welcome letter – ' + memberId, body: body, attachments: [pdf.getBlob()] };
@@ -5147,7 +5147,7 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
       lines.push('Festival Advance repayment is a one-time amount of ₹24,000 due on day 45 after disbursement, with payment accepted through day 48. Any additional late charge is subject to the sanctioned terms and the Society’s registered Bye-laws.');
     } else lines.push('Monthly payment is due by the 5th.');
   }
-  lines.push('', 'EPF Staff Co-operative Credit Society Limited');
+  lines.push('', 'The EPF Employees’ Co-operative Credit Society Limited');
   const subject='EPF Society payment receipt – ' + (receiptNumber || memberId);
   if(previewOnly)return {to:email,subject:subject,body:lines.join('\n')};
   try {
@@ -7262,7 +7262,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     let emailStatus = 'NO_MEMBER_EMAIL', emailError = '';
     if (email && email.indexOf('@') > 0) {
       const name = String(member && (epfReadCell_(member,'Full Name') || epfReadCell_(member,'Member Name')) || 'Member');
-      const body = 'Date: ' + Utilities.formatDate(new Date(),'Asia/Kolkata','dd MMMM yyyy') + '\n\nDear ' + name + ',\n\nThe Society has reviewed your accepted payment submission and voided it because the recorded details were found to be incorrect. It no longer counts toward your active account balance.\n\nPayment reference: ' + id + '\nPurpose: ' + category + '\nPayment date: ' + (paymentDate instanceof Date ? Utilities.formatDate(paymentDate,'Asia/Kolkata','dd-MMM-yyyy') : String(paymentDate || 'not recorded')) + '\nAmount recorded: ₹' + totalAmount.toLocaleString('en-IN') + '\nReceipt(s): ' + (receiptNumbers.join(', ') || 'not listed') + '\n\nAdministrator reason: ' + reason + '\n\n' + (reversalJournalId ? 'The accounting journal was reversed under reference ' + reversalJournalId + '. ' : 'No posted accounting journal was linked to this receipt. ') + (reopenedBankRows ? 'A linked bank statement row was reopened for Society review. ' : '') + 'The original record is retained in the Society audit history. If you made the payment and still need it recorded, contact the Society to submit or verify the corrected details.\n\nFor EPF Staff Co-operative Credit Society Limited';
+      const body = 'Date: ' + Utilities.formatDate(new Date(),'Asia/Kolkata','dd MMMM yyyy') + '\n\nDear ' + name + ',\n\nThe Society has reviewed your accepted payment submission and voided it because the recorded details were found to be incorrect. It no longer counts toward your active account balance.\n\nPayment reference: ' + id + '\nPurpose: ' + category + '\nPayment date: ' + (paymentDate instanceof Date ? Utilities.formatDate(paymentDate,'Asia/Kolkata','dd-MMM-yyyy') : String(paymentDate || 'not recorded')) + '\nAmount recorded: ₹' + totalAmount.toLocaleString('en-IN') + '\nReceipt(s): ' + (receiptNumbers.join(', ') || 'not listed') + '\n\nAdministrator reason: ' + reason + '\n\n' + (reversalJournalId ? 'The accounting journal was reversed under reference ' + reversalJournalId + '. ' : 'No posted accounting journal was linked to this receipt. ') + (reopenedBankRows ? 'A linked bank statement row was reopened for Society review. ' : '') + 'The original record is retained in the Society audit history. If you made the payment and still need it recorded, contact the Society to submit or verify the corrected details.\n\nFor The EPF Employees’ Co-operative Credit Society Limited';
       try { epfSendSocietyEmail_({to:email,subject:'Society payment record voided – ' + id,body:body}); emailStatus = 'SENT'; }
       catch (mailError) { emailStatus = 'FAILED'; emailError = String(mailError && mailError.message || mailError || 'Email delivery failed.').slice(0,500); }
     }
@@ -7603,7 +7603,7 @@ function epfCreateDepartmentLoanIntimationPdf_(member, application, loanAccountI
   return epfCreateLoanPdf_('Department Loan Intimation – ' + loanAccountId, 'Department Loan Intimation - ' + loanAccountId + '.pdf', function (body) {
     epfLoanDocumentHeading_(body, 'INTIMATION OF BORROWING / LOAN AVAILMENT');
     body.appendParagraph('To: The Head of Office / Competent Authority');
-    body.appendParagraph('Subject: Intimation of loan borrowing from the EPF Staff Co-operative Credit Society Limited');
+    body.appendParagraph('Subject: Intimation of loan borrowing from the EPF Employees’ Co-operative Credit Society Limited');
     body.appendParagraph('I, ' + name + (employeeId ? ' (Employee ID: ' + employeeId + ')' : '') + ', Member ID ' + memberId + ', hereby submit this intimation for the borrowing recorded below. Please acknowledge receipt for Department records.');
     const rows = [
       ['Particular', 'Recorded details'],
@@ -7672,7 +7672,7 @@ function epfCreateLoanDisbursementAdvicePdf_(member, application, loanAccountId,
     }
     body.appendParagraph('The complete repayment schedule and member undertaking are provided separately. If you select ECS / auto-debit, the mandate becomes active only after required bank acknowledgement and Society verification. For manual UPI / netbanking payments, submit a payment intimation for each payment.');
     body.appendParagraph('Submit the prefilled Department borrowing intimation to your office where the applicable service rules require it. The Society portal does not submit that form to the Department.');
-    epfLoanSignatureBox_(body, 'FOR THE SOCIETY', ['Authorised Signatory', 'EPF Staff Co-operative Credit Society Limited']);
+    epfLoanSignatureBox_(body, 'FOR THE SOCIETY', ['Authorised Signatory', 'The EPF Employees’ Co-operative Credit Society Limited']);
     body.appendParagraph(cashDisbursement
       ? 'This advice records the Society cash disbursement and signed member acknowledgment reference.'
       : 'This advice records the Society ledger entry. It is not a bank credit confirmation; the member should verify receipt in the registered bank account.');
@@ -8007,7 +8007,7 @@ function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months,
   const body = doc.getBody();
   body.clear();
   body.setMarginTop(44).setMarginBottom(44).setMarginLeft(50).setMarginRight(50);
-  const title = body.appendParagraph('EPF STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED');
+  const title = body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED');
   title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   title.editAsText().setBold(true).setFontSize(13).setForegroundColor('#17365D');
   body.appendParagraph((festivalAdvance ? 'Festival Advance Repayment Notice – ' : 'Indicative EMI Schedule – ') + loanAccountId).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
@@ -8697,7 +8697,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         'Please retain these documents for your records.',
         '',
         'Yours faithfully,',
-        'For EPF Staff Co-operative Credit Society Limited',
+        'For The EPF Employees’ Co-operative Credit Society Limited',
         'Authorised Signatory',
         'Navanagar, Hubballi – 580025'
       ].join('\n');
@@ -8734,7 +8734,7 @@ function epfUpdateLoanApplicationReview(token, applicationId, status, remarks, s
       epfSetRecordFields_(table, record, { 'Application Status': 'REJECTED', 'Rejection Reason': epfLimit_(reason, 1000, 'Rejection reason'), 'Rejected By': admin.userId, 'Rejection Date': new Date(), 'Verification Remarks': epfLimit_(reason, 1000, 'Rejection reason') });
       let emailNotice = '';
       if (email) {
-        try { epfSendSocietyEmail_({ to: email, subject: 'Decision on your loan application – ' + applicationId, body: 'Date: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + String(epfReadCell_(memberRecord, 'Full Name') || 'Member') + ',\n\nSubject: Decision on loan application\n\nWith reference to your loan application noted above, we regret to inform you that the application has not been approved.\n\nReason recorded by the Society:\n' + reason + '\n\nFor any clarification, please contact the Society office and quote the Application ID.\n\nYours faithfully,\nFor EPF Staff Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025' }); }
+        try { epfSendSocietyEmail_({ to: email, subject: 'Decision on your loan application – ' + applicationId, body: 'Date: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + String(epfReadCell_(memberRecord, 'Full Name') || 'Member') + ',\n\nSubject: Decision on loan application\n\nWith reference to your loan application noted above, we regret to inform you that the application has not been approved.\n\nReason recorded by the Society:\n' + reason + '\n\nFor any clarification, please contact the Society office and quote the Application ID.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025' }); }
         catch (mailError) { emailNotice = ' The rejection was recorded, but email delivery failed.'; }
       } else emailNotice = ' No member email address is recorded, so email could not be sent.';
       return { success: true, message: 'Loan application rejected and the reason was recorded.' + emailNotice };

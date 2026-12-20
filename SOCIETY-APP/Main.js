@@ -93,7 +93,7 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
 // the Society name and Reply-To the Society address, so replies reach it.
 // The address can be changed with the Settings row SOCIETY_SENDER_EMAIL.
 const EPF_SOCIETY_SENDER_DEFAULT_ = 'accounts@epfcoopsocietyhubli.com';
-const EPF_SOCIETY_SENDER_NAME_ = "The EPF Employees' Co-operative Credit Society Ltd";
+const EPF_SOCIETY_SENDER_NAME_ = 'The EPF Employees’ Co-operative Credit Society Limited';
 let EPF_SENDER_CACHE_ = null;
 function epfSocietySender_() {
   if (EPF_SENDER_CACHE_) return EPF_SENDER_CACHE_;
@@ -199,7 +199,7 @@ function epfApplySocietyAdminSignature_(body) {
     const tail = source.slice(tailStart).trim();
     const genericLines = !tail || tail.split(/\r?\n/).every(function (line) {
       const value = line.trim();
-      return !value || /^(?:the society office|for )?the?\s*epf staff co-operative credit society limited(?: \(r\))?$|^(?:authori[sz]ed signatory|society administrator|authorised society administrator|navanagar, hubballi\s*[–-]?\s*580025|designation:\s*.+)$/i.test(value);
+      return !value || /^(?:the society office|for )?(?:the\s*)?epf (?:staff|employees[’']?) co-operative credit society limited(?: \(r\))?$|^(?:authori[sz]ed signatory|society administrator|authorised society administrator|navanagar, hubballi\s*[–-]?\s*580025|designation:\s*.+)$/i.test(value);
     });
     if (genericLines) letter = source.slice(0, last.index).trim();
   }
@@ -460,7 +460,7 @@ function generateMemberEmailOTP(memberId, purpose) {
           : 'Your EPF Society login OTP is: ' + otp) + '\n\n' +
         'This OTP is valid until midnight (12:00 AM) at the end of today.\n' +
         'It can be used only once. Do not share it with anyone.\n\n' +
-        'EPF Staff Co-operative Credit Society Limited'
+        'The EPF Employees’ Co-operative Credit Society Limited'
     });
   } catch (error) {
     properties.deleteProperty(key);
@@ -1804,7 +1804,7 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('Surety: ' + String(surety.name || '') + ' (' + String(surety.memberId || '') + ') · ' + String(surety.email || ''));
   body.appendParagraph('Consent process').setHeading(DocumentApp.ParagraphHeading.HEADING3);
   body.appendParagraph('This copy is being sent to the member, nominee and surety for review. Each recipient must use the individual consent link in their email and affirm consent. The application will be sent for Society scrutiny only after all three confirmations. This copy is not a sanction or promise of a loan.');
-  body.appendParagraph('EPF Staff Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
+  body.appendParagraph('The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
   const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
@@ -2019,7 +2019,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
       'Consent link (valid for 7 days and intended only for you):\n' + item.url + '\n\n' +
       'Open the link, review the summary, tick the confirmation and press “Confirm consent”. For security, do not forward the link. If you do not agree, do not confirm and contact the Society.\n\n' +
       'The application will be sent for Society scrutiny only after the member, nominee and surety have each recorded consent. This application copy is not a sanction letter.\n\n' +
-      'Yours faithfully,\nEPF Staff Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
+      'Yours faithfully,\nThe EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
     try {
       epfSendSocietyEmail_({ to:item.party.email, subject:'Review and consent: Loan Application ' + applicationId, body:body, attachments:[pdfFile.getBlob()] });
       epfSetRecordFields_(linkTable, item.party.row, { 'Consent Link Dispatch Status':'SENT_TO_MAIL_SERVICE', 'Consent Link Dispatch Error':'', 'Consent Link Sent At':new Date() });
@@ -2084,7 +2084,7 @@ function epfEmailIncompleteLoanNotice_(member, applicationId, missing, pdfUrl) {
     'Application ID: ' + applicationId + '\n\nDetails to provide or update:\n' + (items || 'The Society must verify the member and eligibility records.') + '\n\n' +
     (pdfUrl ? 'Your application receipt and missing-details checklist: ' + pdfUrl + '\n\n' : 'The PDF checklist could not be generated. Please contact the Society with this Application ID.\n\n') +
     'Please submit updates through the Member Portal → My Profile → Update Missing Details where available, or contact the Society office. The Society must verify the updated records before the application can proceed.\n\n' +
-    'Yours faithfully,\nEPF Staff Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
+    'Yours faithfully,\nThe EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
   const options = { to:email, subject:'Loan application received – details required (' + applicationId + ')', body:body };
   if (pdfUrl) {
     const idMatch = String(pdfUrl).match(/[A-Za-z0-9_-]{25,}/);

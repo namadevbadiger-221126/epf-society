@@ -1961,7 +1961,7 @@ function epfFinanceResolveDuplicateAlert(token, alertId, decision, note, duplica
     '\n\n' + (sourceCancelled
       ? 'The duplicate was an unverified payment intimation and has been cancelled. It was not posted as a receipt.'
       : 'The original record is retained for audit. If it is already posted in the accounting registers, any balance correction must be made through an authorised reversal; this notice does not delete or reverse a posted receipt.') +
-    '\n\nIf you believe this decision is incorrect, contact the Society and quote duplicate alert ' + id + '.\n\nFor EPF Staff Co-operative Credit Society Limited';
+    '\n\nIf you believe this decision is incorrect, contact the Society and quote duplicate alert ' + id + '.\n\nFor The EPF Employees’ Co-operative Credit Society Limited';
   if (email && email.indexOf('@') > 0) {
     try {
       epfSendSocietyEmail_({to:email,subject:'Society payment duplicate review – ' + id,body:noticeBody});

@@ -11,25 +11,33 @@
   html body #epfHelpBtn .epf-help-q{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#D9B262;color:#141012;-webkit-text-fill-color:#141012;font-weight:800}
   html body #epfHelp.epf-help{position:fixed;right:18px;bottom:76px;z-index:2147481001;width:min(440px,calc(100vw - 24px));max-height:min(78vh,680px);display:flex;flex-direction:column;border-radius:18px;background:#FFFDF8!important;color:#1E1A16!important;border:2px solid #D9B262;box-shadow:0 24px 60px rgba(0,0,0,.4);font:400 15px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
   html body #epfHelp[hidden]{display:none}
-  html body #epfHelp *{color:#1E1A16!important;-webkit-text-fill-color:#1E1A16!important;text-shadow:none!important}
-  html body #epfHelp .eh-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#141012!important}
-  html body #epfHelp .eh-head *,html body #epfHelp .eh-head h2{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:0;font:700 17px/1.2 Poppins,system-ui,sans-serif}
-  html body #epfHelp .eh-x{background:transparent!important;border:1px solid #D9B262!important;border-radius:999px;padding:4px 12px;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
-  html body #epfHelp .eh-ask{padding:12px 14px 6px}
-  html body #epfHelp .eh-ask label{display:block;font-weight:600;margin-bottom:6px}
-  html body #epfHelp .eh-ask input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1.5px solid #8C7A55!important;background:#FFFFFF!important;font:500 15px Poppins,system-ui,sans-serif}
-  html body #epfHelp .eh-ask small{display:block;margin-top:4px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
-  html body #epfHelp .eh-out{padding:6px 14px 14px;overflow:auto}
-  html body #epfHelp .eh-card{border:1px solid #E2D3B0;border-radius:14px;padding:10px 12px;margin:8px 0;background:#FFFFFF!important}
-  html body #epfHelp .eh-card h3{margin:0 0 4px;font:700 15px/1.35 Poppins,system-ui,sans-serif}
-  html body #epfHelp .eh-path{display:inline-block;margin:2px 0 6px;padding:2px 8px;border-radius:8px;background:#F3E7C8!important;font-weight:600;font-size:13.5px}
-  html body #epfHelp .eh-card ol{margin:4px 0 6px;padding-left:20px}
-  html body #epfHelp .eh-card li{margin:2px 0}
-  html body #epfHelp .eh-note{font-size:13.5px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
-  html body #epfHelp .eh-open{margin-top:6px;padding:7px 14px;border-radius:999px;border:0;background:#141012!important;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
-  html body #epfHelp .eh-open,html body #epfHelp .eh-open *{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
-  html body #epfHelp .eh-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-  html body #epfHelp .eh-chip{padding:5px 10px;border-radius:999px;border:1px solid #B8A57A!important;background:#FFF8E6!important;cursor:pointer;font:500 13.5px Poppins,system-ui,sans-serif;text-align:left}
+  html body :is(#epfHelp,.eh-inline) *{color:#1E1A16!important;-webkit-text-fill-color:#1E1A16!important;text-shadow:none!important}
+  html body :is(#epfHelp,.eh-inline) .eh-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#141012!important}
+  html body :is(#epfHelp,.eh-inline) .eh-head *,html body :is(#epfHelp,.eh-inline) .eh-head h2{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:0;font:700 17px/1.2 Poppins,system-ui,sans-serif}
+  html body :is(#epfHelp,.eh-inline) .eh-x{background:transparent!important;border:1px solid #D9B262!important;border-radius:999px;padding:4px 12px;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
+  html body :is(#epfHelp,.eh-inline) .eh-ask{padding:12px 14px 6px}
+  html body :is(#epfHelp,.eh-inline) .eh-ask label{display:block;font-weight:600;margin-bottom:6px}
+  html body :is(#epfHelp,.eh-inline) .eh-ask input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1.5px solid #8C7A55!important;background:#FFFFFF!important;font:500 15px Poppins,system-ui,sans-serif}
+  html body :is(#epfHelp,.eh-inline) .eh-ask small{display:block;margin-top:4px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
+  html body :is(#epfHelp,.eh-inline) .eh-out{padding:6px 14px 14px;overflow:auto}
+  html body :is(#epfHelp,.eh-inline) .eh-card{border:1px solid #E2D3B0;border-radius:14px;padding:10px 12px;margin:8px 0;background:#FFFFFF!important}
+  html body :is(#epfHelp,.eh-inline) .eh-card h3{margin:0 0 4px;font:700 15px/1.35 Poppins,system-ui,sans-serif}
+  html body :is(#epfHelp,.eh-inline) .eh-path{display:inline-block;margin:2px 0 6px;padding:2px 8px;border-radius:8px;background:#F3E7C8!important;font-weight:600;font-size:13.5px}
+  html body :is(#epfHelp,.eh-inline) .eh-card ol{margin:4px 0 6px;padding-left:20px}
+  html body :is(#epfHelp,.eh-inline) .eh-card li{margin:2px 0}
+  html body :is(#epfHelp,.eh-inline) .eh-note{font-size:13.5px;color:#4A4238!important;-webkit-text-fill-color:#4A4238!important}
+  html body :is(#epfHelp,.eh-inline) .eh-open{margin-top:6px;padding:7px 14px;border-radius:999px;border:0;background:#141012!important;cursor:pointer;font:600 14px Poppins,system-ui,sans-serif}
+  html body :is(#epfHelp,.eh-inline) .eh-open,html body :is(#epfHelp,.eh-inline) .eh-open *{color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
+  html body :is(#epfHelp,.eh-inline) .eh-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  html body :is(#epfHelp,.eh-inline) .eh-chip{padding:5px 10px;border-radius:999px;border:1px solid #B8A57A!important;background:#FFF8E6!important;cursor:pointer;font:500 13.5px Poppins,system-ui,sans-serif;text-align:left}
+  html body .eh-inline{grid-column:1/-1;flex-basis:100%;max-width:760px;display:block;margin:8px 0 10px;padding:8px 10px;border-radius:14px;border:2px solid #D9B262;background:#FFFDF8!important;font:400 14.5px/1.5 Poppins,system-ui,sans-serif;text-align:left}
+  html body .eh-inline .eh-card{margin:6px 0}
+  html body button.eh-why{width:auto!important;max-width:max-content;justify-self:start;align-self:flex-start;grid-column:1/-1;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;margin:6px 0 4px;padding:5px 12px;border-radius:999px;border:2px solid #D9B262!important;background:#141012!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;font:600 13.5px/1.2 Poppins,system-ui,sans-serif;cursor:pointer}
+  html body button.eh-why b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#D9B262;color:#141012!important;-webkit-text-fill-color:#141012!important}
+  /* Stronger than the theme's heading colours (dark mode makes headings light blue). */
+  html:root body:not(#eh-a):not(#eh-b):not(#eh-c):not(#eh-d) :is(#epfHelp,.eh-inline) :is(h3,p,li,ol,span,strong,em,small,label){color:#1E1A16!important;-webkit-text-fill-color:#1E1A16!important;text-shadow:none!important;-webkit-text-stroke:0!important}
+  html:root body:not(#eh-a):not(#eh-b):not(#eh-c):not(#eh-d) :is(#epfHelp,.eh-inline) .eh-card h3{font:700 15px/1.35 Poppins,system-ui,sans-serif!important}
+  html:root body:not(#eh-a):not(#eh-b):not(#eh-c):not(#eh-d) #epfHelp .eh-head :is(h2,span){color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
   @media (max-width:560px){html body #epfHelp.epf-help{right:12px;left:12px;width:auto;bottom:70px}html body #epfHelpBtn.epf-help-btn{right:12px;bottom:12px}}
 </style>
 <script>
@@ -37,6 +45,44 @@
    action/title: the screen the "Open" button shows. k: extra words people
    may type (synonyms, spellings, Kannada words). */
 const EPF_HELP_TOPICS_ = [
+  // ---------- Error messages (err: pattern of the message) ----------
+  { who: 'admin', err: /dated after this payment|entr(y|ies) after .*cannot be put in before|later loan entries/i, q: 'Error: a later loan entry blocks this payment',
+    path: 'Payment Verification (or Cash & Bank → PNB Statement)',
+    steps: ['Loan payments must go in date order: this payment is dated before payments already verified on the same loan (they are listed in the message).', 'The bank record is final. If a later payment is the same money submitted again with another date, remove that one (Payment Verification → Void / "Remove …" in the What to do box), then record or verify this one.', 'If the later payments are real, this is older money: ask the Society how to place it (for example as a part payment on the date it is applied, or keep it in Suspense until decided).', 'In Cash & Bank nothing is recorded when this happens; the bank line stays open.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'dated after later entry order' },
+  { who: 'admin', err: /stopped part-way|recorded but not verified|left unverified/i, q: 'Error: a payment was recorded but not verified (stopped part-way)',
+    path: 'Payment Verification → the payment named in the message',
+    steps: ['The bank line is still open; a payment was created for it but could not be verified (the reason is in the message).', 'Open Payment Verification and Reject that payment (named PI-… in the message), so it is not counted.', 'Fix the reason (often a later loan entry, see that answer), then record the bank line again.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'stopped part way not verified' },
+  { who: 'admin', err: /already in the portal .*same bank reference|use "already in the portal/i, q: 'Error: this money is already in the portal with the same bank reference',
+    path: 'Cash & Bank Book → PNB Statement → Already in the portal – link…',
+    steps: ['Do not record it again.', 'Press "Already in the portal – link…" on the bank line and tick the payment named in the message.', 'If the bank amount is more, record only the difference in the box that opens.'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'already in portal same reference' },
+  { who: 'admin', err: /exceeds the remaining loan balance|payment exceeds/i, q: 'Error: the payment exceeds the remaining loan balance',
+    path: 'Payment Verification → Review payment allocation',
+    steps: ['If the member paid interest for a period the portal has not charged, enter it as "Extra interest" with the From / To period.', 'If it is the late penalty and the Society has decided to collect it, use "Administrator split" and enter it as penalty.', 'Otherwise put the extra money on another head (+ Add component: shares, next EMI) so the components add up.'],
+    action: 'admin-payment-verification', title: 'Payment Verification', k: 'exceeds balance excess' },
+  { who: 'admin', err: /foreclosure amount is short/i, q: 'Error: the foreclosure amount is short',
+    path: 'Payment Verification → Review payment allocation',
+    steps: ['The money does not cover principal + interest on the payment date (late penalty is not needed).', 'Record it as "Part payment of loan balance" instead; the loan stays open with the rest due.'], action: 'admin-payment-verification', title: 'Payment Verification', k: 'foreclosure short' },
+  { who: 'admin', err: /add up to|components? .*total received|must equal/i, q: 'Error: the amounts do not add up',
+    path: 'The form you are in',
+    steps: ['The lines or components must add up exactly to the amount received (or to the difference still to record).', 'Change an amount, or add / remove a line, until the total matches; the form shows "Ready ✓" when it does.'], k: 'add up total match' },
+  { who: 'admin', err: /custom allocations must match|clear all interest before principal/i, q: 'Error: administrator split does not match',
+    path: 'Payment Verification → Review payment allocation → Administrator split',
+    steps: ['Interest + penalty + principal must equal the line amount and stay within what is due.', 'Interest must be cleared before principal or penalty, unless you tick the administrator exception with a reason.'], action: 'admin-payment-verification', title: 'Payment Verification', k: 'custom split interest principal' },
+  { who: 'admin', err: /oldest unpaid emi|select at least one emi month|not unpaid for this loan/i, q: 'Error: EMI month not accepted',
+    path: 'Payment Verification → Review payment allocation',
+    steps: ['Tick the oldest unpaid EMI month first; a later month cannot be paid before an earlier unpaid one.', 'If the money is not for a specific month, choose "Part payment of loan balance".'], action: 'admin-payment-verification', title: 'Payment Verification', k: 'emi month oldest' },
+  { who: 'admin', err: /made by another routine|belongs to a member payment/i, q: 'Error: this receipt cannot be removed here',
+    path: 'Payment Verification → Recent member payment records',
+    steps: ['The receipt belongs to a member payment or another screen. Remove it where it was made: for a member payment use Void on that payment\'s row.', 'If the message names RECEIPT_REVERSAL, update the portal to the latest version and try again (an earlier attempt was half-finished).'], action: 'admin-payment-verification', title: 'Payment Verification', k: 'another routine receipt' },
+  { who: 'admin', err: /permission|cannot be opened|do not have access/i, q: 'Error: no permission to open a spreadsheet',
+    path: 'Cash & Bank Book → Balances (archive message)',
+    steps: ['The Google account that deployed the portal cannot open that spreadsheet.', 'Ask its owner to share it (Editor) with that account, or start a new bank statement archive from the message on the Cash & Bank screen.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'permission access spreadsheet archive' },
+  { who: 'all', err: /at least \d+ characters/i, q: 'Error: the reason is too short', path: 'The form you are in', steps: ['Write the reason in a few more words (who, what and why); it is kept in the records.'], k: 'reason characters short' },
+  { who: 'admin', err: /no member was found/i, q: 'Error: no member with that Member ID', path: 'Member Records → Member Directory', steps: ['Check the Member ID (CS + 10-digit mobile, or CLM-… for closed members) in the Member Directory and type it again.'], action: 'admin-directory', title: 'Member Directory', k: 'member id not found' },
+  { who: 'all', err: /session|sign in again|log in again|expired/i, q: 'Error: session expired', path: 'Log in again', steps: ['Your sign-in has timed out. Log out, log in again and repeat the step; what was saved before is kept.'], k: 'session expired login again' },
   // ---------- Signing in ----------
   { who: 'login', q: 'How do I log in?', path: 'Home screen → Log in (ಲಾಗಿನ್)',
     steps: ['Press the gold "Log in" button.', 'Members: enter your registered mobile number or email and follow the code / password step.', 'Administrators: choose the administrator sign-in and use the email or mobile listed in Users & Access.'],
@@ -162,6 +208,8 @@ function epfHelpWords_(text) {
 }
 
 function epfHelpFind_(query, role) {
+  const byError = EPF_HELP_TOPICS_.filter(function (t) { return t.err && t.err.test(String(query || '')) && (t.who === 'all' || t.who === role); });
+  if (byError.length) return byError.slice(0, 2);
   const words = epfHelpWords_(query);
   const topics = EPF_HELP_TOPICS_.filter(function (t) { return t.who === 'all' || t.who === role || (role === 'login' && t.who === 'login'); });
   if (!words.length) return [];
@@ -202,7 +250,7 @@ function epfHelpRender_(query) {
       '<p>No ready answer for that. Try simpler words, for example <em>payment</em>, <em>loan balance</em>, <em>penalty</em>, <em>duplicate</em>, <em>bank statement</em>.</p>' +
       (role === 'member' ? '<p class="eh-note">You can also ask the Society through Enquiry / Grievance.</p>' : '');
   }
-  const common = EPF_HELP_TOPICS_.filter(function (t) { return t.who === role || t.who === 'all'; }).slice(0, role === 'admin' ? 10 : 8);
+  const common = EPF_HELP_TOPICS_.filter(function (t) { return !t.err && (t.who === role || t.who === 'all'); }).slice(0, role === 'admin' ? 10 : 8);
   html += '<p class="eh-note" style="margin-top:10px"><strong>Common questions</strong></p><div class="eh-chips">' +
     common.map(function (t) { return '<button type="button" class="eh-chip" data-eh-chip="' + EPF_HELP_TOPICS_.indexOf(t) + '">' + escapeHtml(t.q) + '</button>'; }).join('') + '</div>';
   out.innerHTML = html;
@@ -217,6 +265,7 @@ function epfHelpWireOpen_(out) {
     b.onclick = function () {
       const t = EPF_HELP_TOPICS_[Number(b.getAttribute('data-eh-open'))];
       epfHelpToggle_(false);
+      const dlg = b.closest && b.closest('dialog'); if (dlg && dlg.open) dlg.close();
       try {
         if (t.setup && typeof cbTab_ !== 'undefined') {
           if (t.setup === 'NIB') { cbTab_ = 'BANK'; cbFilter_ = 'NIB'; } else cbTab_ = t.setup;
@@ -239,6 +288,40 @@ function epfHelpToggle_(open) {
   }
 }
 
+// A "? What to do" button under every red error message; it shows the help
+// answer for that message right there (also inside pop-up dialogs).
+function epfHelpWatchErrors_() {
+  const scan = function () {
+    document.querySelectorAll('.is-error, .pa-err').forEach(function (el) {
+      if (el.closest('#epfHelp, .eh-inline')) return;
+      const text = String(el.textContent || '').trim();
+      let btn = el.nextElementSibling && el.nextElementSibling.classList.contains('eh-why') ? el.nextElementSibling : null;
+      if (!text) { if (btn) { const box = btn.nextElementSibling; if (box && box.classList.contains('eh-inline')) box.remove(); btn.remove(); } return; }
+      if (btn && btn.getAttribute('data-for') === text) return;
+      if (btn) { const box = btn.nextElementSibling; if (box && box.classList.contains('eh-inline')) box.remove(); btn.remove(); }
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'eh-why'; btn.setAttribute('data-for', text);
+      btn.innerHTML = '<b aria-hidden="true">?</b> What to do';
+      btn.onclick = function () {
+        const open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('eh-inline') ? btn.nextElementSibling : null;
+        if (open) { open.remove(); return; }
+        const hits = epfHelpFind_(text, epfHelpRole_());
+        const box = document.createElement('div');
+        box.className = 'eh-inline'; box.setAttribute('role', 'note');
+        box.innerHTML = hits.length ? hits.map(epfHelpCard_).join('') : '<p>No ready answer for this message. Open <strong>? Help</strong> (bottom right) and type a few words, or send the message to the Society.</p>';
+        btn.insertAdjacentElement('afterend', box);
+        epfHelpWireOpen_(box);
+        box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
+      el.insertAdjacentElement('afterend', btn);
+    });
+  };
+  let timer = null;
+  new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(scan, 250); })
+    .observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  scan();
+}
+
 (function epfHelpInit_() {
   const start = function () {
     if (document.getElementById('epfHelpBtn')) return;
@@ -258,6 +341,7 @@ function epfHelpToggle_(open) {
     let timer = null;
     box.querySelector('input').addEventListener('input', function (e) { clearTimeout(timer); const v = e.target.value; timer = setTimeout(function () { epfHelpRender_(v); }, 150); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) { epfHelpToggle_(false); btn.focus(); } });
+    epfHelpWatchErrors_();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

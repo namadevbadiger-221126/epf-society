@@ -666,9 +666,44 @@ function epfCbAlreadyRecorded_(memberId, ref) {
   }) || null;
 }
 
+// Loan payments must go in date order. Checked before anything is created, so
+// a bank line dated before a later verified loan entry stops cleanly with the
+// reason and what to do, instead of leaving an unverified payment behind.
+function epfCbLoanOrderProblem_(memberId, plan, iso) {
+  const date = epfCbDate_(iso);
+  if (!date) return '';
+  const refs = (plan && plan.parts || []).map(function (p) { return String(p.loanRef || '').trim(); }).filter(Boolean);
+  if (!refs.length) return '';
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const fmt = function (d) { return Utilities.formatDate(d, tz, 'dd-MM-yyyy'); };
+  const rows = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records;
+  const problems = [];
+  refs.filter(function (r, i, a) { return a.indexOf(r) === i; }).forEach(function (loanRef) {
+    const later = rows.filter(function (row) {
+      if (String(epfReadCell_(row, 'Loan Account ID') || '').trim() !== loanRef) return false;
+      if (String(epfReadCell_(row, 'Member ID') || '').trim().toUpperCase() !== String(memberId).toUpperCase()) return false;
+      const st = epfNormalize_(epfReadCell_(row, 'Verification Status'));
+      const d = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
+      return (!st || st === 'verified') && d && d > date;
+    });
+    if (!later.length) return;
+    problems.push('loan ' + loanRef + ' already has ' + later.length + ' verified entr' + (later.length === 1 ? 'y' : 'ies') + ' after ' + fmt(date) + ': ' +
+      later.slice(0, 3).map(function (row) {
+        const pi = (String(epfReadCell_(row, 'Remarks') || '').match(/Payment Intimation: (\S+?)(?:\s|\||$)/) || [])[1];
+        return fmt(epfCbDate_(epfReadCell_(row, 'Transaction Date'))) + ' ' + (epfReadCell_(row, 'Transaction Type') || 'entry') + ' ₹' + (Number(epfReadCell_(row, 'Total Amount')) || 0).toLocaleString('en-IN') + (pi ? ' (' + pi + ')' : '');
+      }).join('; '));
+  });
+  if (!problems.length) return '';
+  return 'Nothing was recorded: ' + problems.join('; ') + '. A loan payment cannot be put in before later loan entries. What to do: ' +
+    '(1) if a later payment is this same money submitted again by the member with another date, remove it in Payment Verification (the bank record is final), then record this line; ' +
+    '(2) if the later payments are real, ask the Society how this older money should be placed (for example record it as a part payment on the date it is applied, or keep it in Suspense until decided).';
+}
+
 function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label, skipTwinCheck) {
   const twin = skipTwinCheck ? null : epfCbAlreadyRecorded_(memberId, ref);
   if (twin) throw new Error('This money is already in the portal for ' + memberId + ' with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
+  const orderProblem = epfCbLoanOrderProblem_(memberId, plan, iso);
+  if (orderProblem) throw new Error(orderProblem);
   const created = [];
   plan.parts.forEach(function (part, index) {
     const piId = epfNewId_('PI');
@@ -684,7 +719,13 @@ function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, l
     if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
     const id = result.recordId || piId;
     const verifiedResult = epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION');
-    if (!verifiedResult || !verifiedResult.success) throw new Error('Payment ' + id + ' was recorded but not verified: ' + (verifiedResult && verifiedResult.message || 'unknown error') + ' Verify it in Payment Verification.');
+    if (!verifiedResult || !verifiedResult.success) {
+      // Do not leave an unverified payment behind: withdraw it (kept in history
+      // as REJECTED) and say why, so the bank line can be recorded correctly.
+      const why = verifiedResult && verifiedResult.message || 'unknown error';
+      const undo = epfSafeCall_(function () { return epfReviewPaymentIntimation(token, id, 'REJECTED', 'Withdrawn automatically: it could not be verified when recording PNB statement line ' + bankRowId + '. ' + String(why).slice(0, 300), 'INTIMATION'); }, null);
+      throw new Error('Not recorded: ' + why + (undo && undo.success ? ' (The payment ' + id + ' that was started has been withdrawn; nothing is left to clean up.)' : ' Payment ' + id + ' was left unverified: reject it in Payment Verification.'));
+    }
     created.push(id);
   });
   return created;

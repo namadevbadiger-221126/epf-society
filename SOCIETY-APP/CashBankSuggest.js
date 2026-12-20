@@ -398,6 +398,11 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   });
   // Checked here, before anything is posted, so a split stops cleanly. When part of
   // the line is linked to an entry already in the portal (opts), that entry is meant.
+  groups.forEach(function (g) {
+    if (g.route !== 'PORTAL') return;
+    const problem = epfCbLoanOrderProblem_(g.memberId, g.plan, iso);
+    if (problem) throw new Error(g.name + ': ' + problem);
+  });
   if (credit && !already) groups.forEach(function (g) {
     const twin = epfCbAlreadyRecorded_(g.memberId, ref);
     if (twin) throw new Error(g.name + ': this money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');

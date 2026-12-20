@@ -558,6 +558,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (the existing reversal is reused, nothing is reversed twice). The button
   now shows the result or the refusal reason on the row itself, not only in
   a pop-up.
+- 20-12-2026 (owner: "Link and record the difference" stopped part-way with a
+  later-loan-entry error and left an unverified payment; and asked for the help
+  box to explain such errors):
+  - Cash & Bank checks the loan date order **before** recording anything
+    (`epfCbLoanOrderProblem_` in `CashBankBook.js`, called in
+    `epfCbPortalReceipt_` and in `epfCbPostLines_` checks): the message lists
+    the later entries and says what to do. If a payment created from a bank
+    line still cannot be verified, it is withdrawn at once (REJECTED with the
+    reason) so nothing is left half-done.
+  - Help box: error topics (`err` pattern) for the common messages (later
+    loan entry, stopped part-way, already in the portal, exceeds balance,
+    foreclosure short, amounts do not add up, administrator split, EMI month,
+    receipt from another routine, permission, reason too short, member not
+    found, session expired). Every red error (`.is-error`, `.pa-err`) gets a
+    **"? What to do"** button under it that shows the matching answer right
+    there, also inside pop-up dialogs (`epfHelpWatchErrors_`).
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

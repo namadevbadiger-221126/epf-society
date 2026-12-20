@@ -818,6 +818,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   a separate TEST deployment; the members' live deployment is changed only
   by hand). The script ID is read from the owner's clone folder or asked
   once and kept in `%USERPROFILE%\society.clasp.json` (not in GitHub).
+  20-12-2026 first run: backup and clasp push worked (from the owner's
+  personal clasp login, which is an editor of the Society project); making
+  the deployment was refused ("Only users in the same domain as the script
+  owner may deploy this script": accounts@ is Google Workspace). So the
+  TEST and live deployments are made in the browser signed in as accounts@
+  (Deploy > New deployment > Web app, Execute as Me, Anyone); the script now
+  says so instead of failing.
   After the first push, run `epfCheckSpreadsheetAccess` and
   `epfCheckEmailSender` once in the Society app's editor.
 

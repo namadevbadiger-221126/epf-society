@@ -59,7 +59,19 @@ if ($LASTEXITCODE -ne 0) { Set-Location $HOME; throw ('clasp push failed. The ba
 Write-Host '  Code is in the Society app.'
 
 Write-Host 'Step 4 of 4: making a separate TEST link (members are not affected)' -ForegroundColor Cyan
-$out = clasp create-deployment --description ('TEST merged portal ' + (Get-Date -Format 'dd-MM-yyyy HH:mm')) 2>&1 | Out-String
+$out = ''
+try { $out = clasp create-deployment --description ('TEST merged portal ' + (Get-Date -Format 'dd-MM-yyyy HH:mm')) 2>&1 | Out-String } catch { $out = $_.ToString() }
+if ($out -match 'same domain') {
+  Set-Location $HOME
+  Write-Host ''
+  Write-Host 'The code is in the Society app. Only accounts of the Society domain may make a link,' -ForegroundColor Green
+  Write-Host 'so make the TEST link signed in as accounts@ (members are not affected):'
+  Write-Host '  Apps Script editor > Deploy > New deployment > gear > Web app'
+  Write-Host '  Execute as: Me (accounts@...)  Who has access: Anyone  > Deploy > copy the Web app URL'
+  Write-Host '  (If a TEST deployment already exists: Manage deployments > pencil on TEST > New version > Deploy.)'
+  Write-Host ('To go back: the old code is in ' + $backup + ' (cd there, then clasp push --force).')
+  return
+}
 Write-Host $out
 $m = [regex]::Match($out, 'AKfyc[A-Za-z0-9_-]+')
 Set-Location $HOME

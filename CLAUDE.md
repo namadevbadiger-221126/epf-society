@@ -696,6 +696,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   bank amount, recorded here in parts – link, do not remove" with **Link to
   the bank line…** (opens that line's link form with the parts ticked).
   Tested with made-up data in the stub; not yet tested in Apps Script.
+- 20-12-2026 (owner asked whether the Help box covers everything recent):
+  checked all topics; added the missing ones (errors "uploaded twice and the
+  other copy is already recorded" and "share fee paid is more than due";
+  slow recording / "Done in N s"; member balance and recent receipts beside a
+  bank line; what the Recent member payment records buttons mean). Search
+  test with typed questions and pasted errors found the right topic each time.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

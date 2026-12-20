@@ -51,9 +51,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
-    rim: **steel grey granite** in dark mode (bright gold lettering), **light
+    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **light
     pink** in light mode (deep gold-brown lettering); the nameplate above it is
-    steel grey stone in dark mode and white in light mode; **Algerian** gold lettering (pre-drawn `ART` SVGs:
+    plain steel grey in dark mode and white in light mode; **Algerian** gold lettering (pre-drawn `ART` SVGs:
     Society name plate, "Together We Grow…", "Save Time-ly, Share Time-ly"),
     the wooden "Serve / Secure Digitally" lamp sign, a little **Kalam** for
     the welcome line "Hearty welcome to the Society Application Portal"

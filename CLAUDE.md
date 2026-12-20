@@ -722,6 +722,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   reminders, recovery notices, signatures and the logo alt text. The
   signature clean-up pattern in Main.js accepts both the old and new name.
   Do not reintroduce "EPF Staff …".
+  Same day the owner set it up: accounts@epfcoopsocietyhubli.com is a Google
+  Workspace account; it was added to the deploying Gmail as "Send mail as"
+  through smtp.gmail.com:587 (TLS) with an App password of accounts@ (2-Step
+  Verification on), confirmed from the accounts@ inbox; epfCheckEmailSender
+  run afterwards. If the App password is ever revoked, Gmail stops sending as
+  accounts@ and the portal falls back to Reply-To.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

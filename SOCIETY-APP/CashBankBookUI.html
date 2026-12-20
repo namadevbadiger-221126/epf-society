@@ -24,10 +24,22 @@
   .cb-root details summary { cursor:pointer; font-weight:600; }
   .cb-root td.cb-narr { word-break:break-all; overflow-wrap:anywhere; min-width:180px; max-width:340px; }
   .cb-root td:last-child { min-width:260px; }
+  .cb-root .cb-q-line { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:3px 0; }
+  .cb-root .cb-q-line select, .cb-root .cb-q-line input { min-height:34px; padding:4px 8px; border-radius:8px; font:inherit; font-size:.92em; }
+  .cb-root .cb-q-line [data-f="type"] { width:96px; }
+  .cb-root .cb-q-line [data-f="member"] { width:150px; }
+  .cb-root .cb-q-line [data-f="for"], .cb-root .cb-q-line [data-f="ledger"] { width:210px; }
+  .cb-root .cb-q-line [data-f="amount"] { width:110px; }
+  .cb-root .cb-q-line [data-f="del"] { min-width:34px; padding:2px 10px; }
+  .cb-root .cb-q-foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .cb-root .cb-q-ok { font-weight:700; }
+  .cb-root .cb-q-bar { position:sticky; bottom:76px; z-index:3; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; padding:8px; border-radius:14px; background:rgba(20,16,18,.85); }
+  .cb-root table.cb-qt td:last-child { min-width:660px; }
+  .cb-root table.cb-qt td.cb-narr { max-width:260px; }
 </style>
 <script>
 // Cash & Bank Book: administrator screen (server: CashBankBook.js).
-let cbData_ = null, cbTab_ = 'BAL', cbFilter_ = 'TODO';
+let cbData_ = null, cbTab_ = 'BAL', cbFilter_ = 'TODO', cbQuick_ = false, cbStale_ = false, cbMemberOpts_ = {};
 
 function loadCashBankBook_() {
   const content = document.getElementById('app-content');
@@ -80,7 +92,7 @@ function cbRender_() {
   const tabs = [['BAL', 'Balances'], ['CASH', 'Cash Book' + (r.counts.cashToReview ? ' (' + r.counts.cashToReview + ' to review)' : '')], ['BANK', 'PNB Statement' + (r.counts.pending ? ' (' + r.counts.pending + ' open)' : '')]];
   const bar = document.getElementById('cb-tabs');
   bar.innerHTML = tabs.map(function (t) { return '<button type="button" class="secondary-action-button" data-tab="' + t[0] + '" aria-pressed="' + (cbTab_ === t[0]) + '">' + escapeHtml(t[1]) + '</button>'; }).join('');
-  bar.querySelectorAll('button').forEach(function (b) { b.onclick = function () { cbTab_ = b.getAttribute('data-tab'); cbRender_(); }; });
+  bar.querySelectorAll('button').forEach(function (b) { b.onclick = function () { cbTab_ = b.getAttribute('data-tab'); if (cbStale_ && cbTab_ !== 'BANK') { cbStale_ = false; cbLoad_(); } else cbRender_(); }; });
   if (cbTab_ === 'CASH') cbRenderCash_(); else if (cbTab_ === 'BANK') cbRenderBank_(); else cbRenderBalances_();
   const body = document.getElementById('cb-body');
   if ((r.warnings || []).length) {
@@ -220,12 +232,14 @@ function cbRenderBank_() {
     '<p class="cb-note cb-wide">Lines already uploaded are skipped, so the same statement can be uploaded again safely. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>' +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
-  if (matchable.length) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
+  if (matchable.length && !cbQuick_) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
   const bulkable = shown.filter(cbBulkable_);
-  if (bulkable.length) html += '<p><button type="button" class="action-button" id="cb-bulk">Record ticked suggestions</button> ' +
+  if (bulkable.length && !cbQuick_) html += '<p><button type="button" class="action-button" id="cb-bulk">Record ticked suggestions</button> ' +
     '<button type="button" class="secondary-action-button" id="cb-bulk-all">Tick all ' + bulkable.length + ' suggestion(s)</button> ' +
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
+  html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireBankCommon_(body, rows); cbQuickWire_(body, rows); return; }
   html += shown.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>' +
     shown.map(function (s) {
       const i = rows.indexOf(s);
@@ -250,7 +264,7 @@ function cbRenderBank_() {
   }
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
-  body.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { cbFilter_ = b.getAttribute('data-filter'); cbRenderBank_(); }; });
+  cbWireBankCommon_(body, rows);
   const all = document.getElementById('cb-confirm-all');
   if (all) all.onclick = function () {
     const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });
@@ -275,7 +289,7 @@ function cbRenderBank_() {
       const s = rows[Number(b.getAttribute('data-use'))], g = s.suggestion;
       const input = cbSuggestionInput_(s, b.closest('td'));
       if (!window.confirm('Record ' + cbMoney_(s.amount) + ' of ' + s.date + ' as: ' + g.text + (g.memberName ? ' (' + g.memberName + ')' : '') + '?')) return;
-      cbAction_(input, null, b);
+      cbAction_(input, function (res) { cbMarkDone_(s, res); }, b);
     };
   });
   body.querySelectorAll('[data-post], [data-split]').forEach(function (b) {
@@ -337,7 +351,9 @@ function cbBulkRun_(ids, button) {
     if (start >= ids.length) {
       button.disabled = false;
       const msg = done.length + ' line(s) recorded.' + (failed.length ? ' ' + failed.length + ' not recorded: ' + failed.map(function (f) { return f.id + ' (' + f.message + ')'; }).join('; ') : '');
-      cbLoad_(msg);
+      done.forEach(function (d) { const s = cbData_.statement.find(function (x) { return x.id === d.id; }); if (s) cbMarkDone_(s, d, true); });
+      cbRenderBankKeep_();
+      note.className = 'inline-message' + (failed.length ? ' is-error' : ' success-note'); note.textContent = msg;
       return;
     }
     const batch = ids.slice(start, start + 25);
@@ -350,6 +366,236 @@ function cbBulkRun_(ids, button) {
       batch.forEach(function (id) { failed.push({ id: id, message: (e && e.message) || 'not sent' }); });
       next(start + 25);
     }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_BULK', bankRowIds: batch });
+  };
+  next(0);
+}
+
+// Wiring shared by the normal and quick views of the PNB Statement tab.
+function cbWireBankCommon_(body, rows) {
+  body.querySelectorAll('[data-filter]').forEach(function (b) { b.onclick = function () { cbFilter_ = b.getAttribute('data-filter'); cbRenderBank_(); }; });
+  const q = document.getElementById('cb-quick');
+  if (q) q.onclick = function () { cbQuick_ = !cbQuick_; cbRenderBank_(); };
+}
+
+// Re-draws the PNB tab without a server call, keeping the scroll position.
+function cbRenderBankKeep_() {
+  const y = window.scrollY;
+  cbRender_();
+  window.scrollTo(0, y);
+}
+
+// A line was recorded: update it on the screen without reloading the book.
+function cbMarkDone_(s, r, quiet) {
+  if (s.status === 'PENDING') cbData_.counts.pending = Math.max(0, cbData_.counts.pending - 1);
+  s.status = 'RECONCILED'; s.decision = 'POSTED_FROM_BANK'; s.match = null; s.suggestion = null;
+  s.linked = (r && (r.linked || r.journalId)) || ''; s.notes = (r && (r.notes || r.message)) || '';
+  cbStale_ = true;
+  if (!quiet) {
+    cbRenderBankKeep_();
+    const note = document.getElementById('cb-message');
+    note.className = 'inline-message success-note'; note.textContent = (r && r.message) || 'Recorded.';
+  }
+}
+
+/* ------------------------------ Quick entry ---------------------------- */
+// Every open line that is not already in the portal gets its own small
+// editor: one or more lines, each a member (with what it is for) or a ledger
+// head, adding up to the bank amount. Complete lines are ticked; "Record
+// ticked lines" sends them 10 at a time and marks each one on the screen.
+function cbQuickHtml_(shown, rows) {
+  const open = shown.filter(function (s) { return s.status === 'PENDING' && !s.match; });
+  const opts = cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('');
+  if (!open.length) return '<p class="cb-note">No open lines here. Lines with the same amount already in the portal are confirmed from the normal view.</p>';
+  return '<datalist id="cb-mem-all">' + opts + '</datalist>' +
+    '<p class="cb-note">Fill in each line: choose <strong>Member</strong> (then what it is for) or <strong>Ledger</strong>, and the amount. Add more lines with "+ line" to split one bank amount between members and ledgers. A line is ticked when it adds up to the bank amount. Suggestions are filled in for you; check them.</p>' +
+    '<div class="cb-wrap"><table class="report-table cb-qt"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Amount</th><th>Record as</th></tr></thead><tbody>' +
+    open.map(function (s) {
+      const i = rows.indexOf(s), g = s.suggestion;
+      return '<tr data-qrow="' + i + '"><td><input type="checkbox" data-qtick="' + i + '" aria-label="Record this line"></td><td class="date">' + escapeHtml(s.date) + '</td>' +
+        '<td class="cb-narr">' + escapeHtml(s.narration) + (g && g.kind ? '<br><small>Suggested: ' + escapeHtml(g.text + (g.memberName ? ' · ' + g.memberName : '')) + ' (' + escapeHtml(g.confidence) + ')</small>' : '') + '</td>' +
+        '<td class="num ' + (s.direction === 'CREDIT' ? 'cb-in' : 'cb-out') + '">' + (s.direction === 'CREDIT' ? '+' : '−') + cbMoney_(s.amount) + '</td>' +
+        '<td><div class="cb-q" data-q="' + i + '"><div data-q-lines></div><div class="cb-q-foot"><button type="button" class="secondary-action-button" data-q-add>+ line</button> <small data-q-left></small></div><div data-q-result></div></div></td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<p class="cb-q-bar"><button type="button" class="action-button" id="cb-q-record">Record ticked lines</button> <button type="button" class="secondary-action-button" id="cb-q-all">Tick all complete lines</button> <button type="button" class="secondary-action-button" id="cb-q-none">Untick all</button></p>';
+}
+
+function cbQuickPrefill_(s) {
+  const g = s.suggestion || {}, full = s.amount, credit = s.direction === 'CREDIT';
+  const M = function (purpose, amount) { return { type: 'MEMBER', memberId: g.memberId || '', purpose: purpose, amount: amount }; };
+  const L = function (ledger) { return [{ type: 'LEDGER', ledger: ledger, amount: full }]; };
+  if (g.kind === 'MEMBER_LEDGER') return (g.parts || []).map(function (x) { return M(x.purpose === 'LOAN' ? 'TALLY_LOAN' : x.purpose === 'PROCFEE' ? 'FEE' : x.purpose, x.amount); });
+  if (g.kind === 'MEMBER_RECEIPT') return (g.parts || []).map(function (x) { return M(x.purpose, x.amount); });
+  if (g.kind === 'LOAN_PAID') return [M('LOAN_PAID', full)];
+  if (g.kind === 'EXPENSE') return L(g.expenseHead || 'Bank Charges');
+  if (g.kind === 'BANK_INTEREST') return L('Interest on Bank Deposits');
+  if (g.kind === 'CASH_DEPOSIT') return L('Cash in Hand');
+  if (g.kind === 'OWN_ACCOUNT') return L(g.account || 'PNB FD Account');
+  return [{ type: credit || g.memberId ? 'MEMBER' : 'LEDGER', memberId: g.memberId || '', purpose: credit ? '' : 'LOAN_PAID', amount: full }];
+}
+
+function cbQuickLoadOptions_(memberId, iso, done) {
+  const key = String(memberId || '').toUpperCase();
+  if (!key) { done(null); return; }
+  if (cbMemberOpts_[key]) { done(cbMemberOpts_[key]); return; }
+  google.script.run.withSuccessHandler(function (o) { cbMemberOpts_[key] = o; done(o); })
+    .withFailureHandler(function (e) { done({ error: (e && e.message) || 'Member not found' }); })
+    .epfAdminCashBankMemberOptions(adminSessionToken, memberId, iso);
+}
+
+function cbQuickAddLine_(box, s, line) {
+  const credit = s.direction === 'CREDIT';
+  const ledgers = credit ? (cbData_.inLedgers || []) : (cbData_.outLedgers || []);
+  const r = document.createElement('div');
+  r.className = 'cb-q-line';
+  r.innerHTML = '<select data-f="type" aria-label="Member or ledger"><option value="MEMBER">Member</option><option value="LEDGER">Ledger</option></select>' +
+    '<input data-f="member" list="cb-mem-all" placeholder="Name or CS…" autocomplete="off" aria-label="Member">' +
+    '<select data-f="for" aria-label="For"><option value="">For…</option></select>' +
+    '<select data-f="ledger" aria-label="Ledger" hidden><option value="">Ledger…</option>' + ledgers.map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select>' +
+    '<input data-f="amount" type="number" min="0.01" step="0.01" placeholder="₹" aria-label="Amount">' +
+    '<button type="button" class="secondary-action-button" data-f="del" title="Remove this line" aria-label="Remove this line">×</button>';
+  box.querySelector('[data-q-lines]').appendChild(r);
+  const f = function (k) { return r.querySelector('[data-f="' + k + '"]'); };
+  const showType = function () {
+    const led = f('type').value === 'LEDGER';
+    f('member').hidden = led; f('for').hidden = led; f('ledger').hidden = !led;
+  };
+  const fillFor = function (want) {
+    const sel = f('for');
+    if (!credit) { sel.innerHTML = '<option value="LOAN_PAID">Loan paid out (into PLAN)</option>'; sel.value = 'LOAN_PAID'; cbQuickCheck_(box, s); return; }
+    const id = f('member').value.trim();
+    if (!id) { sel.innerHTML = '<option value="">For…</option>'; cbQuickCheck_(box, s); return; }
+    sel.innerHTML = '<option value="">Loading…</option>';
+    cbQuickLoadOptions_(id, s.iso, function (o) {
+      if (!o || o.error) { sel.innerHTML = '<option value="">' + escapeHtml((o && o.error) || 'Member not found') + '</option>'; cbQuickCheck_(box, s); return; }
+      sel.innerHTML = '<option value="">For…</option>' +
+        (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('') +
+        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' +
+        (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + '</option>'; }).join('') +
+        ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style</option>');
+      if (want) {
+        const opt = Array.prototype.find.call(sel.options, function (op) { return op.value === want || (want === 'LOAN' && /^LOAN:/.test(op.value)) || (want === 'FEE' && /^FEE:/.test(op.value)); });
+        if (opt) sel.value = opt.value;
+        else if (want === 'LOAN' && !(o.loans || []).length) sel.value = 'TALLY_LOAN';
+        else if (want === 'TALLY_LOAN' && (o.loans || []).length) sel.value = 'LOAN:' + o.loans[0].ref;
+      }
+      cbQuickCheck_(box, s);
+    });
+  };
+  f('type').value = line.type === 'LEDGER' ? 'LEDGER' : 'MEMBER';
+  f('member').value = line.memberId || '';
+  if (line.ledger) f('ledger').value = line.ledger;
+  if (line.amount) f('amount').value = line.amount;
+  showType();
+  f('type').onchange = function () { showType(); cbQuickCheck_(box, s); };
+  f('member').onchange = function () {
+    const opt = Array.prototype.find.call(document.querySelectorAll('#cb-mem-all option'), function (o) { return o.value === f('member').value || o.textContent === f('member').value; });
+    if (opt) f('member').value = opt.value;
+    fillFor('');
+  };
+  f('for').onchange = f('ledger').onchange = function () { cbQuickCheck_(box, s); };
+  f('amount').oninput = function () { cbQuickCheck_(box, s); };
+  f('del').onclick = function () { if (box.querySelectorAll('.cb-q-line').length > 1) { r.remove(); cbQuickCheck_(box, s); } };
+  if (line.type !== 'LEDGER') fillFor(line.purpose || ''); else cbQuickCheck_(box, s);
+}
+
+// Reads one editor: returns its lines and whether they add up.
+function cbQuickRead_(box, s) {
+  const lines = [], problems = [];
+  box.querySelectorAll('.cb-q-line').forEach(function (r, n) {
+    const f = function (k) { return r.querySelector('[data-f="' + k + '"]'); };
+    const amount = Number(f('amount').value) || 0;
+    if (f('type').value === 'LEDGER') {
+      if (!f('ledger').value) problems.push('line ' + (n + 1) + ': choose the ledger');
+      lines.push({ type: 'LEDGER', ledger: f('ledger').value, amount: amount });
+    } else {
+      const v = f('for').value, bits = v.split(':');
+      if (!f('member').value.trim()) problems.push('line ' + (n + 1) + ': choose the member');
+      else if (!v) problems.push('line ' + (n + 1) + ': choose what it is for');
+      const x = { type: 'MEMBER', memberId: f('member').value.trim(), purpose: bits[0], amount: amount };
+      if (bits[0] === 'LOAN') x.loanRef = bits.slice(1).join(':');
+      if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
+      lines.push(x);
+    }
+    if (!(amount > 0)) problems.push('line ' + (n + 1) + ': enter the amount');
+  });
+  const sum = Math.round(lines.reduce(function (t, x) { return t + x.amount; }, 0) * 100) / 100;
+  const rest = Math.round((s.amount - sum) * 100) / 100;
+  if (Math.abs(rest) >= 0.01) problems.push(rest > 0 ? 'still to share ' + cbMoney_(rest) : 'over by ' + cbMoney_(-rest));
+  return { lines: lines, ok: !problems.length, problems: problems };
+}
+
+function cbQuickCheck_(box, s) {
+  const st = cbQuickRead_(box, s), left = box.querySelector('[data-q-left]');
+  left.textContent = st.ok ? 'Ready ✓' : st.problems[0];
+  left.className = st.ok ? 'cb-q-ok' : 'cb-q-todo';
+  const tick = document.querySelector('[data-qtick="' + box.getAttribute('data-q') + '"]');
+  if (tick && !tick.dataset.touched) tick.checked = st.ok;
+  if (tick && !st.ok) tick.checked = false;
+}
+
+function cbQuickWire_(body, rows) {
+  body.querySelectorAll('[data-q]').forEach(function (box) {
+    const s = rows[Number(box.getAttribute('data-q'))];
+    cbQuickPrefill_(s).forEach(function (line) { cbQuickAddLine_(box, s, line); });
+    box.querySelector('[data-q-add]').onclick = function () {
+      const st = cbQuickRead_(box, s);
+      const rest = Math.round((s.amount - st.lines.reduce(function (t, x) { return t + x.amount; }, 0)) * 100) / 100;
+      cbQuickAddLine_(box, s, { type: 'MEMBER', amount: rest > 0 ? rest : '' });
+    };
+  });
+  body.querySelectorAll('[data-qtick]').forEach(function (t) { t.onchange = function () { t.dataset.touched = '1'; }; });
+  const all = document.getElementById('cb-q-all'), none = document.getElementById('cb-q-none'), rec = document.getElementById('cb-q-record');
+  if (!rec) return;
+  all.onclick = function () { body.querySelectorAll('[data-q]').forEach(function (box) { const s = rows[Number(box.getAttribute('data-q'))]; const t = body.querySelector('[data-qtick="' + box.getAttribute('data-q') + '"]'); if (t) t.checked = cbQuickRead_(box, s).ok; }); };
+  none.onclick = function () { body.querySelectorAll('[data-qtick]').forEach(function (t) { t.checked = false; t.dataset.touched = '1'; }); };
+  rec.onclick = function () {
+    const items = [];
+    body.querySelectorAll('[data-qtick]:checked').forEach(function (t) {
+      const i = Number(t.getAttribute('data-qtick')), s = rows[i], box = body.querySelector('[data-q="' + i + '"]');
+      const st = cbQuickRead_(box, s);
+      if (st.ok) items.push({ bankRowId: s.id, lines: st.lines, note: 'Quick entry', i: i });
+    });
+    if (!items.length) { window.alert('Tick at least one complete line (it shows "Ready ✓").'); return; }
+    const total = items.reduce(function (t, x) { return t + rows[x.i].amount; }, 0);
+    if (!window.confirm('Record ' + items.length + ' bank line(s), ' + cbMoney_(total) + ' in all, as filled in?')) return;
+    cbQuickRun_(body, rows, items, rec);
+  };
+}
+
+function cbQuickRun_(body, rows, items, button) {
+  const note = document.getElementById('cb-message');
+  let ok = 0, bad = 0;
+  button.disabled = true;
+  const next = function (start) {
+    if (start >= items.length) {
+      button.disabled = false;
+      note.className = 'inline-message' + (bad ? ' is-error' : ' success-note');
+      note.textContent = ok + ' line(s) recorded.' + (bad ? ' ' + bad + ' not recorded: see the red notes on those lines.' : '');
+      const tabs = document.querySelector('#cb-tabs [data-tab="BANK"]');
+      if (tabs) tabs.textContent = 'PNB Statement' + (cbData_.counts.pending ? ' (' + cbData_.counts.pending + ' open)' : '');
+      return;
+    }
+    const batch = items.slice(start, start + 10);
+    note.className = 'inline-message'; note.textContent = 'Recording lines ' + (start + 1) + '–' + (start + batch.length) + ' of ' + items.length + '…';
+    google.script.run.withSuccessHandler(function (r) {
+      (r && r.done || []).forEach(function (d) {
+        const item = batch.find(function (x) { return x.bankRowId === d.id; }); if (!item) return;
+        ok++;
+        cbMarkDone_(rows[item.i], d, true);
+        const tr = body.querySelector('[data-qrow="' + item.i + '"]');
+        if (tr) { tr.querySelector('[data-q]').innerHTML = '<span class="cb-tag ok">Recorded</span> ' + escapeHtml(d.notes || '') + '<br><small>' + escapeHtml(d.linked || '') + '</small>'; const t = tr.querySelector('[data-qtick]'); if (t) t.remove(); }
+      });
+      (r && r.failed || []).forEach(function (f) {
+        const item = batch.find(function (x) { return x.bankRowId === f.id; }); if (!item) return;
+        bad++;
+        const res = body.querySelector('[data-q="' + item.i + '"] [data-q-result]');
+        if (res) res.innerHTML = '<p class="inline-message is-error">' + escapeHtml(f.message) + '</p>';
+      });
+      next(start + 10);
+    }).withFailureHandler(function (e) {
+      batch.forEach(function (item) { bad++; const res = body.querySelector('[data-q="' + item.i + '"] [data-q-result]'); if (res) res.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Not sent') + '</p>'; });
+      next(start + 10);
+    }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_BATCH', items: batch.map(function (x) { return { bankRowId: x.bankRowId, lines: x.lines, note: x.note }; }) });
   };
   next(0);
 }
@@ -539,15 +785,15 @@ function cbPostForm_(cell, s, startKind) {
       cbAction_(input, function (res) {
         preview.innerHTML = '<strong>This will be recorded as:</strong><br>' + res.members.map(function (m) { return '<strong>' + escapeHtml(m.name + ' · ' + m.memberId) + '</strong> ' + cbMoney_(m.total) + '<br>' + m.texts.map(escapeHtml).join('<br>'); }).join('<br>') +
           '<br><button type="button" class="action-button" data-go>Record for all</button>';
-        preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, null, this); };
+        preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, function (res) { cbMarkDone_(s, res); }, this); };
       }, button);
       return;
     }
-    if (kind !== 'MEMBER_RECEIPT') { cbAction_(input, null, button); return; }
+    if (kind !== 'MEMBER_RECEIPT') { cbAction_(input, function (res) { cbMarkDone_(s, res); }, button); return; }
     cbAction_(input, function (res) {
       preview.innerHTML = '<strong>This will be recorded as:</strong><br>' + res.parts.map(function (p) { return cbMoney_(p.amount) + ' — ' + escapeHtml(p.text); }).join('<br>') +
         '<br><button type="button" class="action-button" data-go>Record and verify</button>';
-      preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, null, this); };
+      preview.querySelector('[data-go]').onclick = function () { input.preview = false; cbAction_(input, function (res) { cbMarkDone_(s, res); }, this); };
     }, button);
   };
 }

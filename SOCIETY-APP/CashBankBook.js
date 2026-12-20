@@ -385,7 +385,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     accounts: EPF_CB_ACCOUNTS_.map(function (a) { const b = books[a.key]; return { key: a.key, name: a.name, tallyClosing: b.tallyClosing, opening: b.opening, receipts: b.receipts, payments: b.payments, closing: b.closing }; }),
     cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
-    members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, archiveUrl: archiveUrl,
+    members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }
@@ -420,6 +420,7 @@ function epfAdminCashBankAction(token, input) {
     return epfCbPostBankRow_(token, admin, req);
   }
   if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
+  if (action === 'BANK_BATCH') return epfCbBatchPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
   if (action === 'CASH_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
@@ -517,9 +518,8 @@ function epfCbPostBankRow_(token, admin, req) {
     if (!member) throw new Error('No member was found with Member ID ' + memberId + '.');
     const iso = Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
     const options = epfSmartPaymentOptions_(memberId, iso);
-    const plan = epfSmartPaymentPlan_(options, { amount: amount, primary: req.primary || {}, secondary: req.secondary || null });
+    const plan = epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: amount, primary: req.primary || {}, secondary: req.secondary || null }));
     if (plan.parts.some(function (p) { return p.purpose === 'OFFICE'; })) throw new Error('Choose a purpose for the whole amount.');
-    if (plan.parts.some(function (p) { return (p.leftover || 0) > 0.5; })) throw new Error('Part of the loan amount is beyond whole EMIs. Choose "Part payment" for the loan, or split the amount.');
     if (req.preview) return { success: true, preview: true, parts: plan.parts.map(function (p) { return { amount: p.amount, text: p.text, paymentType: p.paymentType }; }) };
     const created = epfCbPortalReceipt_(token, req.bankRowId, memberId, plan, iso, ref, note, '');
     epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', created.join(', '), plan.parts.map(function (p) { return p.text; }).join(' + '), { 'Member ID': memberId, 'Receipt / Payment': 'Receipt' });

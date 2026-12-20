@@ -299,92 +299,177 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
   return { journalId: journalId, text: prepared.text };
 }
 
-// One bank line paid for two or more members (for example one NEFT from the
-// office for several members). Each member's share is recorded on its own:
-// portal loans through verified payments (EMIs applied), loans kept only in
-// Tally Tally-style into PLAN. Everything is checked before anything posts.
-function epfCbPostSplit_(token, admin, req) {
-  const found = epfCbFindStatementRow_(admin, req.bankRowId);
+// Ledger heads a bank line (or part of it) can go to, by direction.
+const EPF_CB_IN_LEDGERS_ = ['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Interest on Bank Deposits', 'Other Incomes', 'Share Fee Income', 'Membership Fee Income', 'Loan Processing Fee Income', 'Suspense Account'];
+function epfCbOutLedgers_() { return EPF_CB_EXPENSE_HEADS_.concat(['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Suspense Account']); }
+
+// A loan amount beyond whole EMIs is not refused: the whole EMIs stay as EMI
+// and the rest becomes a part payment on the same loan.
+function epfCbSplitLeftover_(plan) {
+  const parts = [];
+  plan.parts.forEach(function (p) {
+    const left = Math.round((p.leftover || 0) * 100) / 100;
+    if (p.purpose !== 'LOAN' || !(left > 0.5) || !(p.emiMonths && p.emiMonths.length)) { parts.push(p); return; }
+    parts.push(Object.assign({}, p, { amount: Math.round((p.amount - left) * 100) / 100, leftover: 0, text: String(p.text || '').replace(/ ₹[\d,.]+ more will be noted[^.]*\./, '') }));
+    parts.push(Object.assign({}, p, { amount: left, leftover: 0, paymentType: 'Part Payment of Loan', emiMonths: [], text: (p.account || 'Loan account') + ': ₹' + left.toLocaleString('en-IN') + ' part payment towards the loan (beyond whole EMIs).' }));
+  });
+  return { total: plan.total, parts: parts };
+}
+
+// Records one bank line from a list of lines: each line is a member (with
+// what it is for) or a ledger head, and together they make the bank amount.
+// Everything is checked before anything posts.
+//   Money in:  member LOAN (portal loan, EMI rules) / SHARES / FEE /
+//              TALLY_LOAN (loan kept only in Tally, into PLAN), or a ledger.
+//   Money out: member LOAN_PAID (loan paid out, into PLAN), or a ledger.
+function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn) {
   const row = found.row, tables = found.tables;
-  if (epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit') throw new Error('Splitting between members is for money received (credit).');
+  const bankRowId = String(epfReadCell_(row, 'Reconciliation ID') || '').trim();
+  if (epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('This statement line is already reconciled.');
+  const credit = epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) !== 'debit';
   const amount = Number(epfReadCell_(row, 'Amount')) || 0;
   const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
+  if (!(amount > 0) || !date) throw new Error('The statement line has no valid amount or date.');
   const iso = Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
-  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(epfReadCell_(row, 'Narration') || '').trim().slice(0, 60) || String(req.bankRowId);
-  const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
-  const splits = (Array.isArray(req.splits) ? req.splits : []).map(function (x) {
-    return { memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(), loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || '') };
-  }).filter(function (x) { return x.memberId || x.amount; });
-  if (splits.length < 2) throw new Error('Enter at least two lines (two members, or one member with two purposes).');
-  if (splits.length > 20) throw new Error('At most 20 lines.');
-  splits.forEach(function (x, i) {
-    if (!x.memberId) throw new Error('Line ' + (i + 1) + ': choose the member.');
-    if (!(x.amount > 0)) throw new Error('Line ' + (i + 1) + ': enter the amount.');
-    if (['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN'].indexOf(x.purpose) < 0) throw new Error('Line ' + (i + 1) + ': choose what it is for.');
+  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(epfReadCell_(row, 'Narration') || '').trim().slice(0, 60) || bankRowId;
+  const note = epfLimit_(String(noteText || '').trim(), 300, 'Note');
+  const ledgers = credit ? EPF_CB_IN_LEDGERS_ : epfCbOutLedgers_();
+  const lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
+    const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
+    return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
+      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim() };
+  }).filter(function (x) { return x.memberId || x.ledger || x.amount; });
+  if (!lines.length) throw new Error('Enter at least one line.');
+  if (lines.length > 20) throw new Error('At most 20 lines for one bank line.');
+  lines.forEach(function (x, i) {
+    const at = 'Line ' + (i + 1) + ': ';
+    if (!(x.amount > 0)) throw new Error(at + 'enter the amount.');
+    if (x.type === 'LEDGER') {
+      if (ledgers.indexOf(x.ledger) < 0) throw new Error(at + 'choose a ledger from the list.');
+      if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
+    } else {
+      if (!x.memberId) throw new Error(at + 'choose the member.');
+      const ok = credit ? ['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN'] : ['LOAN_PAID'];
+      if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
+    }
   });
-  const total = epfCbRound_(splits.reduce(function (t, x) { return t + x.amount; }, 0));
+  const total = epfCbRound_(lines.reduce(function (t, x) { return t + x.amount; }, 0));
   if (Math.abs(total - amount) > 0.01) throw new Error('The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
 
-  // Group by member, in the order entered.
+  // Members, grouped in the order entered.
   const groups = [];
-  splits.forEach(function (x) {
+  lines.filter(function (x) { return x.type !== 'LEDGER'; }).forEach(function (x) {
     let g = groups.find(function (y) { return y.memberId.toUpperCase() === x.memberId.toUpperCase(); });
     if (!g) groups.push(g = { memberId: x.memberId, lines: [] });
     g.lines.push(x);
   });
-  let dir = null;
-  groups.forEach(function (g, gi) {
+  let dir = dirIn || null;
+  groups.forEach(function (g) {
     g.total = epfCbRound_(g.lines.reduce(function (t, x) { return t + x.amount; }, 0));
-    if (g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
+    const member = epfGetMemberRecord_(g.memberId);
+    if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
+    g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
+    if (!credit) {
+      const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(g.memberId); }, {}) || {};
+      g.route = 'PAID'; g.plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + g.memberId.replace(/^CS/i, ''))).trim();
+      g.texts = ['₹' + g.total.toLocaleString('en-IN') + ' loan paid into ' + g.plan];
+    } else if (g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
       dir = dir || epfCbDirectory_();
       g.route = 'LEDGER';
       g.prepared = epfCbLedgerPrepare_(g.memberId, g.lines.map(function (x) { return { purpose: x.purpose === 'TALLY_LOAN' ? 'LOAN' : x.purpose === 'FEE' ? 'PROCFEE' : x.purpose, amount: x.amount }; }), dir);
       g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee' })[x.purpose]; });
-      g.name = g.prepared.name;
     } else {
-      if (g.lines.length > 2) throw new Error('A member can have at most two purposes here (for example loan EMI and shares). Use a Tally-style loan line for more.');
-      const member = epfGetMemberRecord_(g.memberId);
-      if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
-      g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
+      if (g.lines.length > 2) throw new Error(g.name + ': at most two purposes here (for example loan EMI and shares).');
       const options = epfSmartPaymentOptions_(g.memberId, iso);
-      const first = g.lines[0], second = g.lines[1];
       const asPart = function (x) { return { purpose: x.purpose, amount: x.amount, loanRef: x.loanRef, applicationId: x.applicationId }; };
       g.route = 'PORTAL';
       try {
-        g.plan = epfSmartPaymentPlan_(options, { amount: g.total, primary: asPart(first), secondary: second ? asPart(second) : null });
+        g.plan = epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: g.total, primary: asPart(g.lines[0]), secondary: g.lines[1] ? asPart(g.lines[1]) : null }));
       } catch (error) { throw new Error(g.name + ': ' + (error && error.message || error)); }
-      if (g.plan.parts.some(function (p) { return (p.leftover || 0) > 0.5; })) throw new Error(g.name + ': part of the loan amount is beyond whole EMIs. Choose a part payment, or split the amount.');
       g.texts = g.plan.parts.map(function (p) { return '₹' + Number(p.amount).toLocaleString('en-IN') + ' ' + p.text; });
     }
   });
-  if (req.preview) {
-    return { success: true, preview: true, members: groups.map(function (g) { return { memberId: g.memberId, name: g.name, total: g.total, texts: g.texts }; }) };
+  const ledgerLines = lines.filter(function (x) { return x.type === 'LEDGER'; });
+  const ledgerTotal = epfCbRound_(ledgerLines.reduce(function (t, x) { return t + x.amount; }, 0));
+  if (preview) {
+    return { success: true, preview: true, members: groups.map(function (g) { return { memberId: g.memberId, name: g.name, total: g.total, texts: g.texts }; })
+      .concat(ledgerLines.length ? [{ memberId: '', name: 'Ledger heads', total: ledgerTotal, texts: ledgerLines.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + x.ledger; }) }] : []) };
   }
 
   const linked = [], posted = [];
   try {
     groups.forEach(function (g, gi) {
-      const label = 'share ' + (gi + 1) + ' of ' + groups.length + ' of this bank line';
-      if (g.route === 'LEDGER') {
-        const lock = LockService.getScriptLock(); lock.waitLock(20000);
-        try {
-          const res = epfCbLedgerPost_(admin, row, req.bankRowId, '-M' + (gi + 1), g.prepared, (note ? note + ' · ' : '') + label);
-          linked.push(res.journalId); posted.push(g.name + ' ' + res.journalId);
-        } finally { lock.releaseLock(); }
-      } else {
-        const ids = epfCbPortalReceipt_(token, req.bankRowId, g.memberId, g.plan, iso, ref, note, label);
+      const suffix = '-M' + (gi + 1), label = (lines.length > 1 ? 'part of this bank line' : '');
+      if (g.route === 'PORTAL') {
+        const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
+        return;
       }
+      const lock = LockService.getScriptLock(); lock.waitLock(20000);
+      try {
+        if (g.route === 'LEDGER') {
+          const res = epfCbLedgerPost_(admin, row, bankRowId, suffix, g.prepared, (note ? note + ' · ' : '') + label);
+          linked.push(res.journalId); posted.push(g.name + ' ' + res.journalId);
+        } else {
+          const journalId = epfJournalPost_({ sourceType: 'CASHBANK_LOAN_PAID', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: g.memberId, loanAccountId: g.plan,
+            description: 'Loan paid from PNB' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId,
+            lines: [{ accountName: 'Loans Receivable', debit: g.total, credit: 0, description: 'Loan paid into ' + g.plan }, { accountName: 'Bank', debit: 0, credit: g.total, description: 'Paid from PNB' }] }, true);
+          epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': 'CBL-' + bankRowId + suffix, 'Loan Account ID': g.plan, 'Member ID': g.memberId, 'Loan Type': 'Loan account (Tally)', 'Entry Type': 'DISBURSEMENT',
+            'Transaction Date': date, 'Principal Disbursed': g.total, 'Principal Repaid': 0, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': g.total,
+            'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
+            'Remarks': 'Paid from PNB, statement line ' + bankRowId + (note ? ' · ' + note : '') }, true);
+          linked.push(journalId); posted.push(g.name + ' ' + journalId);
+        }
+      } finally { lock.releaseLock(); }
     });
+    if (ledgerLines.length) {
+      const lock = LockService.getScriptLock(); lock.waitLock(20000);
+      try {
+        const jl = credit
+          ? [{ accountName: 'Bank', debit: ledgerTotal, credit: 0, description: 'Received in PNB' }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
+          : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
+        const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : ''), date: date,
+          description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' · PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: jl }, true);
+        linked.push(journalId); posted.push(ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' ' + journalId);
+      } finally { lock.releaseLock(); }
+    }
   } catch (error) {
-    throw new Error('Stopped part-way: ' + (error && error.message || error) + (posted.length ? ' Already recorded: ' + posted.join('; ') + '. The bank line is still open: void those in Payment Verification / Cash & Bank before trying again.' : ''));
+    throw new Error('Stopped part-way: ' + (error && error.message || error) + (posted.length ? ' Already recorded: ' + posted.join('; ') + '. The bank line is still open: void those before trying again.' : ''));
   }
-  const summary = groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).join(' + ');
-  epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', linked.join(', '), 'Split: ' + summary + (note ? ' · ' + note : ''),
-    { 'Member ID': groups.map(function (g) { return g.memberId; }).join(', '), 'Receipt / Payment': 'Receipt' });
-  epfCbWriteLog_(admin.userId, { 'Action': 'BANK_SPLIT_MEMBERS', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount,
-    'Received From / Paid To': groups.map(function (g) { return g.memberId; }).join(', '), 'Note': 'Split: ' + summary + (note ? ' · ' + note : ''), 'Result Journal ID': linked.join(', ') });
-  return { success: true, message: 'Recorded for ' + groups.length + ' member(s): ' + posted.join('; ') + '.' };
+  const summary = groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).concat(ledgerLines.map(function (x) { return x.ledger + ' ₹' + x.amount.toLocaleString('en-IN'); })).join(' + ');
+  const memberIds = groups.map(function (g) { return g.memberId; }).join(', ');
+  epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', linked.join(', '), summary + (note ? ' · ' + note : ''),
+    Object.assign({ 'Receipt / Payment': credit ? 'Receipt' : 'Payment' }, memberIds ? { 'Member ID': memberIds } : {}, ledgerLines.length && !groups.length ? { 'Counterparty Ledger Name': ledgerLines.map(function (x) { return x.ledger; }).join(' + ') } : {}));
+  epfCbWriteLog_(admin.userId, { 'Action': 'BANK_LINES', 'Bank Row ID': bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberIds || ledgerLines.map(function (x) { return x.ledger; }).join(' + '), 'Note': summary + (note ? ' · ' + note : ''), 'Result Journal ID': linked.join(', ') });
+  return { success: true, bankRowId: bankRowId, linked: linked.join(', '), notes: summary, message: 'Recorded: ' + posted.join('; ') + '.' };
+}
+
+// Older split action, kept for the split form.
+function epfCbPostSplit_(token, admin, req) {
+  return epfCbPostLines_(token, admin, epfCbFindStatementRow_(admin, req.bankRowId), req.splits, req.note, req.preview, null);
+}
+
+// Quick entry: many bank lines at once, each with its own lines. At most 10
+// per call; the screen sends the rest in further calls.
+function epfCbBatchPost_(token, admin, req) {
+  const items = (Array.isArray(req.items) ? req.items : []).slice(0, 10);
+  if (!items.length) throw new Error('Tick at least one line.');
+  const tables = epfFinanceBankQueueTables_(admin.userId, false);
+  let dir = null;
+  const done = [], failed = [];
+  items.forEach(function (item) {
+    const id = String(item.bankRowId || '').trim();
+    try {
+      const row = tables.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id; });
+      if (!row) throw new Error('not found; reload the screen');
+      if ((item.lines || []).some(function (x) { return String(x.purpose || '').toUpperCase() === 'TALLY_LOAN'; })) dir = dir || epfCbDirectory_();
+      const res = epfCbPostLines_(token, admin, { tables: tables, row: row }, item.lines, item.note, false, dir);
+      done.push({ id: id, linked: res.linked, notes: res.notes, message: res.message });
+    } catch (error) {
+      failed.push({ id: id, message: String(error && error.message || error) });
+    }
+  });
+  return { success: true, done: done, failed: failed };
 }
 
 // Loan paid out of PNB to a member, Tally-style (Pay Advance): Dr loan, Cr Bank.

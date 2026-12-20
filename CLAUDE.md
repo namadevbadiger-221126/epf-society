@@ -361,6 +361,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Made easier to find (owner said the split was "not fixed"): every
   money-in line has its own **"Split between members…"** button, and the
   Member payment form has a "more than one member → split" button.
+- 20-12-2026: **Quick entry** on the PNB Statement tab (owner: recording was
+  slow, no bulk selection, splits needed members AND ledgers). "Quick
+  entry" shows every open line with its own small editor: one or more lines,
+  each a Member (then For: portal loan EMI, shares, processing fee, Tally-
+  style loan into PLAN; money out: loan paid into PLAN) or a Ledger (money
+  in: Cash in Hand, PNB FD, KCC, Interest on Bank Deposits, Other Incomes,
+  fee incomes, Suspense; money out: expense heads, Cash in Hand, FD, KCC,
+  Suspense), prefilled from the suggestion. A line ticks itself when it adds
+  up; "Record ticked lines" sends 10 per call (`BANK_BATCH`,
+  `epfCbBatchPost_`) and marks each line on the screen. One server routine
+  records any mix (`epfCbPostLines_` in `CashBankSuggest.js`; member
+  journals `-M1…`, ledger journal `BANKROW-<id>-L` or `BANKROW-<id>` when
+  ledger-only). Recording no longer reloads the whole book: lines are
+  marked on the screen and balances refresh when another tab is opened.
+  A loan payment beyond whole EMIs is no longer refused: whole EMIs stay
+  EMI and the rest is a part payment on the same loan
+  (`epfCbSplitLeftover_`). Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

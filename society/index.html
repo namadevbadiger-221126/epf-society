@@ -57,15 +57,21 @@
       }
       if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
     }
+    // The Workspace form (/a/macros/<domain>/s/<id>/exec) asks visitors to
+    // sign in to Google; the same deployment at /macros/s/<id>/exec opens
+    // for "Anyone" without a sign-in, so that form is always used.
+    function plainUrl(u) {
+      return String(u || '').replace(/^https:\/\/script\.google\.com\/a\/macros\/[A-Za-z0-9.-]+\/s\//, 'https://script.google.com/macros/s/');
+    }
     var params = new URLSearchParams(location.search);
     var APP_URL = '';
     (function () {
-      var given = params.get('app');
+      var given = plainUrl(params.get('app'));
       if (okUrl(given)) {
         APP_URL = given;
         try { localStorage.setItem(KEY, given); } catch (e) {}
       } else {
-        try { var kept = localStorage.getItem(KEY); if (okUrl(kept)) APP_URL = kept; } catch (e) {}
+        try { var kept = plainUrl(localStorage.getItem(KEY)); if (okUrl(kept)) APP_URL = kept; } catch (e) {}
       }
       if (APP_URL && navigator.onLine !== false) {
         if (epfIsAppWindow()) epfRunAsApp(APP_URL);
@@ -165,7 +171,7 @@
       } else {
         document.getElementById('nolink').hidden = false;
         document.getElementById('linkSave').addEventListener('click', function () {
-          var v = String(document.getElementById('linkBox').value || '').trim().replace(/[?#].*$/, '');
+          var v = plainUrl(String(document.getElementById('linkBox').value || '').trim().replace(/[?#].*$/, ''));
           var msg = document.getElementById('linkMsg');
           if (!okUrl(v)) { msg.textContent = 'This is not a Society app link. Copy the address of the Society app: it starts with https://script.google.com/ and ends with /exec.'; return; }
           try { localStorage.setItem(KEY, v); } catch (e) {}

@@ -932,6 +932,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (the Society app is on Workspace), so no link was saved and the app had
   nowhere to go. Both forms are accepted now; a "Change the Society app
   link saved on this device" link clears a wrong one.
+  Then (owner: the app asked for a Google sign-in): the Workspace form asks
+  visitors to sign in, so the launcher (`plainUrl`) and the Society `doGet`
+  turn it into `script.google.com/macros/s/<id>/exec`. The deployment's
+  "Who has access" must be **Anyone** (not "Anyone with Google account" or
+  "Anyone within the domain"), or Google asks every visitor to sign in.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

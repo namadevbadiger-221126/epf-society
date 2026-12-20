@@ -24,6 +24,8 @@ function doGet(e) {
   // Own web-app address for the "Get the app" button (app icon install page).
   var ownUrl = '';
   try { ownUrl = String(ScriptApp.getService().getUrl() || ''); } catch (ignore) {}
+  // Workspace form /a/macros/<domain>/s/… asks for a Google sign-in; use the plain form.
+  ownUrl = ownUrl.replace(/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'https://script.google.com/macros/s/');
   indexTemplate.appInstallJson = JSON.stringify({ page: APP_CONFIG.APP_INSTALL_PAGE_URL || '', app: /\/exec$/.test(ownUrl) ? ownUrl : '' }).replace(/</g, '\\u003c');
   const output = indexTemplate
     .evaluate()

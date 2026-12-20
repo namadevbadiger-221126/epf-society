@@ -240,22 +240,42 @@ function cbRenderBank_() {
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
   if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireBankCommon_(body, rows); cbQuickWire_(body, rows); return; }
-  html += shown.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>' +
-    shown.map(function (s) {
-      const i = rows.indexOf(s);
-      let status;
-      if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '');
-      else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
-        escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
-        ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not this — record</button>';
-      else status = '<span class="cb-tag bad">Not in portal</span>' + cbSuggestionHtml_(s, i) + ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
+  const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
+  const rowHtml = function (s) {
+    const i = rows.indexOf(s);
+    const linkBtn = s.status === 'PENDING' ? ' <button type="button" class="secondary-action-button" data-link="' + i + '">Already in the portal – link…</button>' : '';
+    let status;
+    if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '');
+    else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
+      escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
+      linkBtn + ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not in portal – record…</button>';
+    else {
+      const ref = (s.links || []).filter(function (l) { return l.refHit; })[0];
+      status = (ref ? '<span class="cb-tag warn">Same reference already in the portal</span><br>' + escapeHtml(ref.category + ' · ' + (ref.sourceId || ref.id) + (ref.name ? ' · ' + ref.name : '') + ' · ' + ref.date + ' · ') + cbMoney_(ref.amount) + '<br>'
+        : '<span class="cb-tag bad">Not in portal</span>') + cbSuggestionHtml_(s, i) + linkBtn +
+        ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
         (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>' : '');
-      const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
-        : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
-      return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
-        '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
-        '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
-    }).join('') + '</tbody></table></div>' : '<p class="cb-note">No statement lines here.</p>';
+    }
+    const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
+      : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
+    return '<tr><td>' + tick + '</td><td class="date">' + escapeHtml(s.date) + '</td><td class="cb-narr">' + escapeHtml(s.narration) + (s.reference ? '<br><small>' + escapeHtml(s.reference) + '</small>' : '') + '</td>' +
+      '<td class="num cb-in">' + (s.direction === 'CREDIT' ? cbMoney_(s.amount) : '') + '</td><td class="num cb-out">' + (s.direction === 'DEBIT' ? cbMoney_(s.amount) : '') + '</td><td class="num">' + (s.balance == null ? '' : cbMoney_(s.balance)) + '</td><td>' + status + '</td></tr>' +
+      '<tr hidden data-post-form="' + i + '"><td colspan="7"></td></tr>';
+  };
+  // Open lines by what needs doing; reconciled lines folded away below.
+  const open = shown.filter(function (s) { return s.status === 'PENDING'; }), done = shown.filter(function (s) { return s.status !== 'PENDING'; });
+  const groups = [
+    ['Same amount already in the portal – tick and confirm', function (s) { return !!s.match; }],
+    ['Same bank reference already in the portal – link it (nothing is posted again)', function (s) { return !s.match && (s.links || []).some(function (l) { return l.refHit; }); }],
+    ['Suggested from the narration – check and record', function (s) { return !s.match && cbHasSuggestion_(s); }],
+    ['Not in the portal – record, split or link', function () { return true; }]];
+  const placed = {};
+  groups.forEach(function (g) {
+    const list = open.filter(function (s) { if (placed[s.id] || !g[1](s)) return false; placed[s.id] = true; return true; });
+    if (list.length) html += '<h4 class="cb-group">' + escapeHtml(g[0]) + ' <span class="cb-count">' + list.length + '</span></h4>' + head + list.map(rowHtml).join('') + '</tbody></table></div>';
+  });
+  if (!open.length && cbFilter_ !== 'DONE') html += '<p class="success-note">No open statement lines here.</p>';
+  if (done.length) html += '<details class="cb-done"' + (cbFilter_ === 'DONE' ? ' open' : '') + '><summary>Reconciled lines (' + done.length + ')</summary>' + head + done.map(rowHtml).join('') + '</tbody></table></div></details>';
   const notInBank = r.pnb.rows.filter(function (x) { return !x.inBank; });
   if (notInBank.length) {
     html += '<details><summary>Portal entries not yet seen in the statement (' + notInBank.length + ')</summary><div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>For</th><th>Reference</th><th class="num">In</th><th class="num">Out</th></tr></thead><tbody>' +
@@ -269,7 +289,13 @@ function cbRenderBank_() {
   if (all) all.onclick = function () {
     const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });
     if (!ids.length) return;
-    if (window.confirm('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) cbAction_({ action: 'MATCH_CONFIRM', bankRowIds: ids }, null, all);
+    if (!window.confirm('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) return;
+    cbAction_({ action: 'MATCH_CONFIRM', bankRowIds: ids }, function (res) {
+      (res.doneIds || []).forEach(function (id) { const s = rows.find(function (x) { return x.id === id; }); if (s) { const m = s.match; cbMarkDone_(s, { linked: m ? m.id : '', notes: 'Matched to the portal entry. Nothing new posted.', decision: 'MATCHED_BOOK' }, true); } });
+      cbData_.counts.matched = rows.filter(function (x) { return x.status === 'PENDING' && x.match; }).length;
+      cbRenderBankKeep_();
+      const note = document.getElementById('cb-message'); note.className = 'inline-message ' + (res.problems && res.problems.length ? 'is-error' : 'success-note'); note.textContent = res.message;
+    }, all);
   };
   const bulk = document.getElementById('cb-bulk');
   if (bulk) {
@@ -290,6 +316,16 @@ function cbRenderBank_() {
       const input = cbSuggestionInput_(s, b.closest('td'));
       if (!window.confirm('Record ' + cbMoney_(s.amount) + ' of ' + s.date + ' as: ' + g.text + (g.memberName ? ' (' + g.memberName + ')' : '') + '?')) return;
       cbAction_(input, function (res) { cbMarkDone_(s, res); }, b);
+    };
+  });
+  body.querySelectorAll('[data-link]').forEach(function (b) {
+    b.onclick = function () {
+      const i = Number(b.getAttribute('data-link')), holder = body.querySelector('[data-post-form="' + i + '"]');
+      holder.hidden = false;
+      cbLinkForm_(holder.firstChild, rows[i]);
+      holder.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const first = holder.querySelector('input');
+      if (first) first.focus({ preventScroll: true });
     };
   });
   body.querySelectorAll('[data-post], [data-split]').forEach(function (b) {
@@ -387,7 +423,8 @@ function cbRenderBankKeep_() {
 // A line was recorded: update it on the screen without reloading the book.
 function cbMarkDone_(s, r, quiet) {
   if (s.status === 'PENDING') cbData_.counts.pending = Math.max(0, cbData_.counts.pending - 1);
-  s.status = 'RECONCILED'; s.decision = 'POSTED_FROM_BANK'; s.match = null; s.suggestion = null;
+  if (s.match && cbData_.counts.matched) cbData_.counts.matched--;
+  s.status = 'RECONCILED'; s.decision = (r && r.decision) || 'POSTED_FROM_BANK'; s.match = null; s.suggestion = null; s.links = [];
   s.linked = (r && (r.linked || r.journalId)) || ''; s.notes = (r && (r.notes || r.message)) || '';
   cbStale_ = true;
   if (!quiet) {
@@ -630,6 +667,40 @@ function cbWireUpload_(form) {
 }
 
 // The category form for a statement line that is not in the portal.
+// "Already in the portal": tick the entry (or type its number) that is this
+// bank line. Nothing new is posted; the line is only marked as reconciled.
+function cbLinkForm_(cell, s) {
+  const links = s.links || [];
+  cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (s.direction === 'CREDIT' ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +
+    '<p class="cb-wide cb-note">Tick the entry already recorded in the portal for this money (a member\'s payment, an office receipt…). The amount is <strong>not</strong> posted again; the bank line is only marked as reconciled. Ticked entries must add up to ' + cbMoney_(s.amount) + '.</p>' +
+    (links.length ? '<div class="cb-wide cb-links">' + links.map(function (l, k) {
+      return '<label class="cb-link"><input type="checkbox" data-l="' + k + '"' + (k === 0 && l.sameAmount && (l.refHit || links.length === 1) ? ' checked' : '') + '> <span><strong>' + cbMoney_(l.amount) + '</strong> · ' + escapeHtml(l.date) + ' · ' + escapeHtml(l.category) +
+        ' · ' + escapeHtml(l.sourceId || l.id) + (l.name || l.memberId ? ' · ' + escapeHtml(l.name || l.memberId) : '') + (l.reference ? ' · ref ' + escapeHtml(l.reference) : '') +
+        (l.refHit ? ' <span class="cb-tag ok">same reference</span>' : '') + (l.sameAmount ? '' : ' <span class="cb-tag warn">different amount</span>') + '</span></label>';
+    }).join('') + '</div>' : '<p class="cb-wide cb-note">No portal entry with the same reference, or the same amount within 45 days, is free to link. Type its number below.</p>') +
+    '<label class="portal-field cb-wide"><span>Or type the receipt / payment / journal number(s), separated by commas</span><input name="ids" autocomplete="off" placeholder="e.g. RCP-… or PI-…"></label>' +
+    '<label class="portal-field cb-wide"><span>Note (optional)</span><input name="note" maxlength="300"></label>' +
+    '<p class="cb-wide" data-sum></p><p class="cb-wide"><button class="action-button" type="submit">Link (nothing new is posted)</button> <button type="button" class="secondary-action-button" data-cancel>Cancel</button></p></form>';
+  const form = cell.querySelector('form'), sum = form.querySelector('[data-sum]');
+  const picked = function () {
+    const ids = Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).map(function (c) { const l = links[Number(c.getAttribute('data-l'))]; return l.id; });
+    return ids.concat(String(form.ids.value || '').split(/[,\s]+/).filter(Boolean));
+  };
+  const update = function () {
+    const total = Array.prototype.filter.call(form.querySelectorAll('[data-l]'), function (c) { return c.checked; }).reduce(function (t, c) { return t + links[Number(c.getAttribute('data-l'))].amount; }, 0);
+    const typed = String(form.ids.value || '').trim();
+    sum.textContent = typed ? 'Ticked ' + cbMoney_(total) + ' + the typed number(s); the server checks the total.' : (Math.abs(total - s.amount) < 0.01 ? 'Adds up to the bank amount ✓' : 'Ticked ' + cbMoney_(total) + ' of ' + cbMoney_(s.amount));
+  };
+  form.addEventListener('input', update); update();
+  form.querySelector('[data-cancel]').onclick = function () { cell.parentNode.hidden = true; };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    const ids = picked();
+    if (!ids.length) { sum.textContent = 'Tick an entry or type its number.'; return; }
+    cbAction_({ action: 'BANK_POST', kind: 'LINK_EXISTING', bankRowId: s.id, linkIds: ids, note: form.note.value }, function (res) { cbMarkDone_(s, res); }, form.querySelector('button[type=submit]'));
+  };
+}
+
 function cbPostForm_(cell, s, startKind) {
   const credit = s.direction === 'CREDIT';
   const kinds = credit

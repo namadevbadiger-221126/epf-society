@@ -7171,6 +7171,84 @@ function epfReverifyPaymentRecord(token, recordId, source, decision, remarks) {
   } catch (error) { return { success:false, message:error.message || 'Payment re-verification could not be recorded.' }; }
 }
 
+// Voids a receipt the office entered by hand (Accounting entries → receipts)
+// when the same money is already recorded another way, e.g. the member's own
+// payment intimation. The receipt row stays with VOIDED status, its Journal
+// entry gets a reversal, and a bank statement line linked to it goes back to
+// "to do" so it can be linked to the entry that stays.
+function epfVoidStandaloneReceipt(token, receiptNumber, reason) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    const id = String(epfRequired_(receiptNumber, 'Receipt number')).trim();
+    const why = epfLimit_(String(reason || '').trim(), 1000, 'Reason');
+    if (why.length < 10) throw new Error('Enter at least 10 characters explaining why this receipt is removed.');
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      const receiptTable = epfReadTable_(EPF_PORTAL_SHEETS.RECEIPTS, true);
+      const rows = receiptTable.records.filter(function (row) { return String(epfReadCell_(row, 'Receipt Number') || '').trim() === id; });
+      if (!rows.length) throw new Error('Receipt ' + id + ' was not found. Refresh the page.');
+      if (rows.some(function (row) { return /Intimation ID:\s*\S/i.test(String(epfReadCell_(row, 'Remarks') || '')); }))
+        throw new Error('Receipt ' + id + ' belongs to a member payment. Use "Void accepted payment" on that payment instead.');
+      if (rows.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Verification Status')) === 'voided'; }))
+        return { success: true, message: 'Receipt ' + id + ' was already removed.' };
+      const journalTable = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);
+      const jrows = journalTable.records.filter(function (row) { return String(epfReadCell_(row, 'Source ID') || '').trim() === id; });
+      const types = jrows.map(function (row) { return String(epfReadCell_(row, 'Source Type') || '').trim(); }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+      if (types.some(function (t) { return t !== 'ADMIN_RECEIPT'; }))
+        throw new Error('Receipt ' + id + ' was made by another routine (' + types.join(', ') + '). Correct it where it was entered.');
+      const posted = rows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Accounting Status')) === 'posted'; });
+      if (posted && !jrows.length) throw new Error('Receipt ' + id + ' is marked posted but its Journal entry was not found. Reconcile the Journal first.');
+      const first = rows[0], memberId = String(epfReadCell_(first, 'Member ID') || '');
+      let reversalId = '';
+      const journalIds = jrows.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID') || '').trim(); }).filter(function (j, i, a) { return j && a.indexOf(j) === i; });
+      journalIds.forEach(function (jid) {
+        const lines = jrows.filter(function (row) { return String(epfReadCell_(row, 'Journal Entry ID') || '').trim() === jid; });
+        const existing = String(epfReadCell_(lines[0], 'Reversal Entry ID') || '').trim();
+        if (existing) { reversalId = existing; return; }
+        reversalId = epfJournalPost_({
+          sourceType: 'RECEIPT_REVERSAL', sourceId: id, date: new Date(), memberId: memberId,
+          description: 'Duplicate receipt ' + id + ' removed · ' + why,
+          paymentMode: String(epfReadCell_(first, 'Payment Mode') || ''), reference: String(epfReadCell_(first, 'Bank/UPI Reference') || ''),
+          preparedBy: admin.userId,
+          lines: lines.map(function (row) { return { accountName: String(epfReadCell_(row, 'Account Name') || '').trim(),
+            debit: Number(epfReadCell_(row, 'Credit')) || 0, credit: Number(epfReadCell_(row, 'Debit')) || 0, description: 'Reversal of ' + jid + ' · ' + why }; })
+        }, true);
+        lines.forEach(function (row) { epfSetRecordFields_(journalTable, row, { 'Reversal Entry ID': reversalId }); });
+      });
+      epfEnsureColumns_(EPF_PORTAL_SHEETS.RECEIPTS, ['Voided By', 'Voided At', 'Void Reason']);
+      rows.forEach(function (row) {
+        epfSetRecordFields_(receiptTable, row, { 'Verification Status': 'VOIDED', 'Accounting Status': reversalId ? 'REVERSED' : 'VOIDED_NO_JOURNAL',
+          'Accounting Reference': reversalId, 'Voided By': admin.userId, 'Voided At': new Date(), 'Void Reason': why,
+          'Remarks': String(epfReadCell_(row, 'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + why });
+      });
+      epfEnsurePaymentReverificationLog_();
+      epfAppendRecord_('Payment Reverification Log', {
+        'Log ID': epfNewId_('PRV'), 'Record ID': id, 'Record Source': 'RECEIPT', 'Member ID': memberId,
+        'Payment Date': epfReadCell_(first, 'Transaction Date'), 'Payment Purpose': epfReadCell_(first, 'Account Head') || '',
+        'Amount': rows.reduce(function (t, row) { return t + (Number(epfReadCell_(row, 'Amount')) || 0); }, 0),
+        'Payment Mode': epfReadCell_(first, 'Payment Mode') || '', 'Reference': epfReadCell_(first, 'Bank/UPI Reference') || '',
+        'Receipt Number(s)': id, 'Original Status': 'POSTED', 'Reverification Decision': 'PAYMENT VOIDED',
+        'Administrator Remarks': why, 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Reversal Journal ID': reversalId
+      });
+      // A bank statement line that was linked to this receipt goes back to "to do".
+      let reopened = 0;
+      try {
+        const tables = epfFinanceBankQueueTables_(admin.userId, false);
+        tables.records.forEach(function (row) {
+          if (epfNormalize_(epfReadCell_(row, 'Status')) === 'pending') return;
+          const linked = String(epfReadCell_(row, 'Matched Portal Intimation ID') || '').split(/[,\s]+/);
+          if (!linked.some(function (x) { return x && (x === id || journalIds.indexOf(x) >= 0); })) return;
+          epfFinanceSetBankReconciliationRecord_(tables, row, { 'Status': 'PENDING', 'Reconciliation Decision': '', 'Matched Portal Intimation ID': '',
+            'Notes': 'Reopened ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + ': the linked receipt ' + id + ' was removed as a duplicate. Link this line to the entry that stays.' });
+          reopened++;
+        });
+      } catch (ignore) {}
+      return { success: true, message: 'Receipt ' + id + ' removed' + (reversalId ? ' and its Journal entry reversed (' + reversalId + ')' : '') + '.' +
+        (reopened ? ' ' + reopened + ' bank statement line(s) linked to it are back in Cash & Bank → PNB Statement to link to the entry that stays.' : '') };
+    } finally { lock.releaseLock(); }
+  } catch (error) { return { success: false, message: error.message || 'The receipt could not be removed.' }; }
+}
+
 function epfLoanDocumentFolder_() {
   const folderIter = DriveApp.getFoldersByName('EPF Society Loan Disbursement Documents');
   return folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('EPF Society Loan Disbursement Documents');

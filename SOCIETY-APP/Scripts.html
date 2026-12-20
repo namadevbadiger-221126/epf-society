@@ -7280,18 +7280,63 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     }).epfVoidVerifiedPaymentRecord(adminSessionToken, recordId, source, reason);
   }
 
+  function removeDuplicateReceipt_(receiptNo, otherLabel, button) {
+    const reason = window.prompt('Remove receipt ' + receiptNo + ' as a duplicate' + (otherLabel ? ' of ' + otherLabel : '') + '?\nIts Journal entry is reversed; the record stays in history marked VOIDED.\n\nReason (at least 10 characters):', otherLabel ? 'Same money already recorded as ' + otherLabel + ' (same bank reference).' : '');
+    if (reason == null) return;
+    if (String(reason).trim().length < 10) { window.alert('Enter at least 10 characters explaining why the receipt is removed.'); return; }
+    if (button) button.disabled = true;
+    google.script.run.withSuccessHandler(function (response) {
+      window.alert(response && response.message || 'The receipt could not be removed.');
+      if (response && response.success) loadPortalAction('admin-payment-verification', 'Payment Verification', {});
+      else if (button) button.disabled = false;
+    }).withFailureHandler(function (error) {
+      window.alert(error && error.message || 'The receipt could not be removed.');
+      if (button) button.disabled = false;
+    }).epfVoidStandaloneReceipt(adminSessionToken, receiptNo, reason);
+  }
+
   function paymentRecentTransactionsHtml(rows) {
     const list = (rows || []).slice(0, 100);
-    const body = list.map(function (row) {
+    const active = function (row) { const st = String(row.Status || '').toUpperCase(); return st === 'VERIFIED' || st === 'POSTED'; };
+    const digits = function (v) { return String(v || '').replace(/\D/g, ''); };
+    // Same member, same bank reference, both still active: the money may be recorded twice.
+    const twins = {};
+    list.forEach(function (row, i) {
+      const ref = digits(row.Reference);
+      if (!active(row) || ref.length < 6) return;
+      const key = String(row['Member ID'] || '').toUpperCase() + '|' + ref;
+      (twins[key] = twins[key] || []).push(i);
+    });
+    const twinOf = {};
+    Object.keys(twins).forEach(function (k) { if (twins[k].length > 1) twins[k].forEach(function (i) { twinOf[i] = twins[k].filter(function (j) { return j !== i; }); }); });
+    const label = function (row) { return String(row['Payment Purpose'] || '') + ' ' + String(row['Record ID'] || ''); };
+    const body = list.map(function (row, index) {
       const id = String(row['Record ID'] || ''), source = String(row['Record Source'] || ''), status = String(row.Status || '').toUpperCase();
-      const canReverify = status === 'VERIFIED' || status === 'POSTED';
+      const canReverify = active(row);
       const canVoid = canReverify && ['INTIMATION','REQUEST'].indexOf(source) >= 0;
-      const actions = canReverify
-        ? '<button type="button" class="secondary-action-button" onclick="paymentReverificationAction_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'CONFIRM_MATCH\')">Re-verify as matched</button><button type="button" class="secondary-action-button" onclick="paymentReverificationAction_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'FLAG_DISCREPANCY\')">Flag discrepancy</button>' + (canVoid ? '<button type="button" class="secondary-action-button" onclick="voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this)">Void accepted payment</button>' : '')
-        : '<span>Re-verification is available after a payment is recorded.</span>';
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '</td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + '</td><td>' + actions + '</td></tr>';
+      const canRemoveReceipt = canReverify && source === 'RECEIPT';
+      const others = (twinOf[index] || []).map(function (j) { return list[j]; });
+      const otherLabel = others.map(label).join(', ');
+      const btn = function (text, onclick, primary) { return '<button type="button" class="' + (primary ? 'action-button' : 'secondary-action-button') + '" onclick="' + onclick + '">' + text + '</button>'; };
+      let actions;
+      if (canReverify) {
+        actions = '';
+        if (others.length && canRemoveReceipt) actions += btn('Remove this duplicate receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(otherLabel.replace(/'/g, '')) + '\',this)', true);
+        actions += btn('Checked: correct', 'paymentReverificationAction_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'CONFIRM_MATCH\')') +
+          btn('Note a problem (no change)', 'paymentReverificationAction_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'FLAG_DISCREPANCY\')');
+        if (canVoid) actions += btn('Void accepted payment', 'voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this)');
+        if (canRemoveReceipt && !others.length) actions += btn('Remove receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'\',this)');
+      } else if (/VOID|REVERSED/.test(status)) actions = '<span>Removed – kept in history only.</span>';
+      else actions = '<span>Nothing to do until the payment is recorded.</span>';
+      const twinNote = others.length ? '<div role="status" class="payment-twin-note"><strong>⚠ Same bank reference as ' + escapeHtml(otherLabel) + '.</strong> The same money may be recorded twice. Keep one and remove the other' + (canRemoveReceipt ? ' (this office receipt can be removed here).' : '.') + '</div>' : '';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '<br><small>' + escapeHtml(source === 'RECEIPT' ? 'Office receipt' : source === 'REQUEST' ? 'Member request' : 'Member payment') + '</small></td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + twinNote + '</td><td><div class="record-actions compact-actions">' + actions + '</div></td></tr>';
     }).join('');
-    return '<section class="data-record"><h3>Recent member payment records</h3><p>Review accepted records here. Re-verification adds an audit note only. If an accepted member-submitted intimation/request is later confirmed to be incorrect, the administrator may void it: the original remains in audit history, an accounting reversal is posted where available, supported account balances are restored only when no later dependent movement exists, and the member receives a notice. Standalone receipts and payments with later dependent entries must be corrected through their source workflow first.</p><div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Member</th><th>Purpose</th><th>Amount</th><th>Mode / reference</th><th>Record status / receipt</th><th>Administrator re-verification / correction</th></tr></thead><tbody>' + (body || '<tr><td colspan="7">No recent payment transactions are available.</td></tr>') + '</tbody></table></div></section>';
+    return '<section class="data-record"><h3>Recent member payment records</h3>' +
+      '<ol class="payment-help"><li><strong>Checked: correct</strong> and <strong>Note a problem</strong> only write a note; nothing in the accounts changes.</li>' +
+      '<li>If the same money is recorded twice (marked ⚠), keep the member\'s own payment and press <strong>Remove this duplicate receipt</strong> on the office receipt. Its Journal entry is reversed and it stays in history as VOIDED.</li>' +
+      '<li><strong>Void accepted payment</strong> cancels a member\'s payment that turned out wrong; the member is told.</li>' +
+      '<li>To tick the bank statement line for money already recorded here, go to Cash &amp; Bank Book → PNB Statement → <strong>Already in the portal – link…</strong> (nothing is posted again).</li></ol>' +
+      '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Member</th><th>Purpose</th><th>Amount</th><th>Mode / reference</th><th>Status / receipt</th><th>What you can do</th></tr></thead><tbody>' + (body || '<tr><td colspan="7">No recent payment transactions are available.</td></tr>') + '</tbody></table></div></section>';
   }
 
   function paymentVerificationTableHtml(rows, options) {

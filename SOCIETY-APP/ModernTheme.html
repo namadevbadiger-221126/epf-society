@@ -202,4 +202,20 @@
   html:root:not([data-theme="light"]) body :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline-color:#FFD777!important}
   html:root body #app-content > h2[tabindex="-1"]:focus{outline:none!important;box-shadow:none!important}
   html:root body #app-content > h2{scroll-margin-top:90px}
+  /* Cash & Bank groups, link form; duplicate notes in Payment Verification (20-12-2026) */
+  html:root body h4.cb-group{margin:18px 0 6px;font-size:16px;font-weight:700;display:flex;gap:8px;align-items:center}
+  html:root body:not(#mt-x):not(#mt-y):not(#mt-z):not(#cb-c) h4.cb-group span.cb-count.cb-count{display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 6px;border-radius:999px;background:#1D1719!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:13px}
+  html:root body details.cb-done{margin-top:16px}
+  html:root body details.cb-done>summary{cursor:pointer;font-weight:700;padding:8px 0}
+  html:root body .cb-links{display:flex;flex-direction:column;gap:6px}
+  html:root body label.cb-link{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1px solid rgba(120,100,105,.45);cursor:pointer}
+  html:root body label.cb-link input{width:18px;height:18px;margin-top:2px;flex:none}
+  html:root[data-theme="light"] body label.cb-link{background:#FFFFFF}
+  html:root:not([data-theme="light"]) body label.cb-link{background:rgba(10,12,14,.35)}
+  html:root body .payment-twin-note{margin-top:6px;padding:8px 10px;border-left:4px solid #C5911F;border-radius:6px}
+  html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z) .payment-twin-note,html:root[data-theme="light"] body:not(#mt-x):not(#mt-y):not(#mt-z) .payment-twin-note *{background:#FFF4D6;color:#3E2E08!important}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) .payment-twin-note{background:#3B3420}
+  html:root:not([data-theme="light"]) body:not(#mt-x):not(#mt-y):not(#mt-z) .payment-twin-note *{color:#FFE7A6!important}
+  html:root body ol.payment-help{margin:6px 0 12px 18px;padding:0;text-align:left}
+  html:root body ol.payment-help li{margin:3px 0}
 </style>

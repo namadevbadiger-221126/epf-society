@@ -393,6 +393,28 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Reason and confirm, Check and accept), payment heads grouped (Loan
   repayment, Loan special cases, Shares and fees), readable in both modes.
   Not yet tested in Apps Script.
+- 20-12-2026: **same money recorded twice / bank line already in the portal**
+  (owner's case: a member's part payment verified AND an office "Interest on
+  Loan" receipt with the same UPI reference). Payment Verification → Recent
+  member payment records: rows of the same member with the same bank reference
+  are marked ⚠; an office receipt (source RECEIPT, made by Accounting entries,
+  Journal source type `ADMIN_RECEIPT`) gets **Remove this duplicate receipt**
+  (`epfVoidStandaloneReceipt` in `PortalIntegration.js`: reason ≥ 10 chars,
+  Journal reversal `RECEIPT_REVERSAL`, receipt kept as VOIDED, Payment
+  Reverification Log "PAYMENT VOIDED", any bank statement line linked to it
+  goes back to "to do"). Receipts of a member payment or of another routine
+  are refused. Buttons renamed "Checked: correct" / "Note a problem (no
+  change)" with numbered help. Cash & Bank → PNB Statement: every open line has
+  **Already in the portal – link…** (`LINK_EXISTING`, `epfCbLinkExisting_` in
+  `CashBankBook.js`): tick the portal entries offered (same reference, or same
+  amount within 45 days; `links` from `epfCbLinkCandidates_`) or type a
+  receipt / payment / journal number; they must add up to the bank amount;
+  nothing is posted, the line is marked MATCHED_BOOK (log `BANK_LINK`); a
+  payment awaiting verification is verified first. Open lines are now grouped
+  (same amount in portal, same reference in portal, suggested, not in portal)
+  and reconciled lines are folded into "Reconciled lines (n)"; confirming some
+  matches marks only those on screen (no reload; server returns `doneIds`).
+  Not yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

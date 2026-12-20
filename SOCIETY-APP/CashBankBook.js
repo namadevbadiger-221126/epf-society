@@ -218,6 +218,29 @@ function epfCbMatch_(statementRows, entries, pendingIntimations, usedIds, dir) {
   return takenC;
 }
 
+// Portal entries a statement line could be the same money as, for the
+// "Already in the portal — link" option: same direction, and the same
+// reference or the same amount within 45 days. Nothing is posted by a link.
+function epfCbLinkCandidates_(s, entries, pendingIntimations, usedIds) {
+  const out = [], sRef = epfCbDigits_(s.reference) + ' ' + epfCbDigits_(s.narration);
+  const add = function (c) {
+    if (usedIds[c.id] || c.direction !== s.direction || !c.date) return;
+    const ref = epfCbDigits_(c.reference), refHit = ref.length >= 6 && sRef.indexOf(ref) >= 0;
+    const days = Math.abs(c.date - s.date) / 86400000, same = Math.abs(c.amount - s.amount) < 0.01;
+    if (!refHit && !(same && days <= 45)) return;
+    out.push(Object.assign(c, { refHit: refHit, sameAmount: same, days: Math.round(days), score: (refHit ? 0 : 200) + (same ? 0 : 100) + days }));
+  };
+  entries.forEach(function (e) {
+    if (Math.abs(e.move.PNB) < 0.005) return;
+    add({ kind: 'JOURNAL', id: e.id, sourceId: e.sourceId, date: e.date, amount: Math.abs(e.move.PNB), direction: e.move.PNB > 0 ? 'CREDIT' : 'DEBIT',
+      reference: e.reference, memberId: e.memberId, category: epfCbCategory_(e) });
+  });
+  pendingIntimations.forEach(function (p) {
+    add({ kind: 'INTIMATION', id: p.id, sourceId: p.id, date: p.date, amount: p.amount, direction: 'CREDIT', reference: p.reference, memberId: p.memberId, category: 'Payment awaiting verification' });
+  });
+  return out.sort(function (a, b) { return a.score - b.score; }).slice(0, 8);
+}
+
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
     return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB';
@@ -339,6 +362,10 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         payer: s.payer || '', payerName: s.payer ? nameOf(s.payer) : '',
         refOnly: s.refOnly ? { id: s.refOnly.id, label: s.refOnly.label, amount: s.refOnly.amount, date: fmt(s.refOnly.date), name: nameOf(s.refOnly.memberId) } : null,
         suggestion: (s.status === 'PENDING' && !s.match && dir) ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null,
+        links: s.status === 'PENDING' ? epfCbLinkCandidates_(s, entries, pendingPi, used).map(function (c) {
+          return { kind: c.kind, id: c.id, sourceId: c.sourceId, date: fmt(c.date), amount: c.amount, reference: c.reference, memberId: c.memberId,
+            name: nameOf(c.memberId), category: c.category, refHit: c.refHit, sameAmount: c.sameAmount, days: c.days };
+        }) : [],
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
   // Bank reconciliation statement, as on the date of the last statement
@@ -417,6 +444,7 @@ function epfAdminCashBankAction(token, input) {
     if (kind === 'SPLIT_MEMBERS') return epfCbPostSplit_(token, admin, req);
     if (kind === 'LOAN_PAID') return epfCbPostLoanPaid_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
     if (kind === 'OWN_ACCOUNT') return epfCbPostOwnAccount_(admin, req, epfCbFindStatementRow_(admin, req.bankRowId));
+    if (kind === 'LINK_EXISTING') return epfCbLinkExisting_(token, admin, req);
     return epfCbPostBankRow_(token, admin, req);
   }
   if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
@@ -444,6 +472,69 @@ function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {
   }, extra || {}));
 }
 
+// Links a statement line to money already recorded in the portal (the member
+// sent a payment intimation, or the office entered a receipt). Nothing new is
+// posted. The chosen entries must add up to the bank amount; an entry already
+// linked to another statement line cannot be used again.
+function epfCbLinkExisting_(token, admin, req) {
+  const found = epfCbFindStatementRow_(admin, req.bankRowId), tables = found.tables;
+  const ids = (Array.isArray(req.linkIds) ? req.linkIds : String(req.linkIds || '').split(/[,\s]+/))
+    .map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 6);
+  if (!ids.length) throw new Error('Choose the portal entry this bank line is, or type its receipt / payment / journal number.');
+  const note = epfLimit_(String(req.note || '').trim(), 300, 'Note');
+  const statement = epfCbStatementRows_(tables);
+  const s = statement.find(function (x) { return x.id === String(req.bankRowId).trim(); });
+  if (!s) throw new Error('The statement line was not found. Reload the screen.');
+  const used = Object.create(null);
+  statement.forEach(function (x) { if (x.status !== 'PENDING' && x.linked) x.linked.split(/[,\s]+/).forEach(function (id) { if (id) used[id] = true; }); });
+  const entries = epfCbJournalEntries_().filter(function (e) { return e.date >= EPF_CB_BOOK_START_; });
+  const pending = epfCbPendingIntimations_();
+  const chosen = [];
+  ids.forEach(function (raw) {
+    const key = raw.toUpperCase();
+    // A journal number picks that entry; a receipt / payment number picks every
+    // Journal entry made for it (a split payment has one per part: PI-…-S01, -S02).
+    const byId = entries.filter(function (x) { return x.id.toUpperCase() === key; });
+    const group = (byId.length ? byId : entries.filter(function (x) {
+      const src = x.sourceId.toUpperCase();
+      return src === key || src.indexOf(key + '-S') === 0;
+    })).filter(function (x) { return Math.abs(x.move.PNB) >= 0.005; });
+    if (group.length) {
+      group.forEach(function (g) {
+        if (chosen.some(function (c) { return c.id === g.id; })) return;
+        if (used[g.id] || used[g.sourceId]) throw new Error(raw + ' is already linked to another bank statement line.');
+        const dirn = g.move.PNB > 0 ? 'CREDIT' : 'DEBIT';
+        if (dirn !== s.direction) throw new Error(raw + ' is money ' + (dirn === 'CREDIT' ? 'received' : 'paid') + ', but this bank line is money ' + (s.direction === 'CREDIT' ? 'received' : 'paid') + '.');
+        chosen.push({ kind: 'JOURNAL', id: g.id, amount: Math.abs(g.move.PNB), memberId: g.memberId, label: g.sourceId || g.id });
+      });
+      return;
+    }
+    const p = pending.find(function (x) { return x.id.toUpperCase() === key; });
+    if (p) {
+      if (used[p.id]) throw new Error(raw + ' is already linked to another bank statement line.');
+      if (s.direction !== 'CREDIT') throw new Error(raw + ' is a member payment, but this bank line is money paid out.');
+      chosen.push({ kind: 'INTIMATION', id: p.id, amount: p.amount, memberId: p.memberId, label: p.id });
+      return;
+    }
+    throw new Error(raw + ' was not found among the portal entries that touch the Punjab National Bank account (a cancelled or reversed entry cannot be linked).');
+  });
+  const total = epfCbRound_(chosen.reduce(function (t, c) { return t + c.amount; }, 0));
+  if (Math.abs(total - s.amount) > 0.01) throw new Error('The chosen entries add up to ₹' + total.toLocaleString('en-IN') + ' but the bank line is ₹' + s.amount.toLocaleString('en-IN') + '. Choose entries that add up to the bank amount, or use Record… for the difference.');
+  if (req.preview) return { success: true, preview: true, message: 'Ready to link to ' + chosen.map(function (c) { return c.label; }).join(', ') + '. Nothing new will be posted.' };
+  chosen.forEach(function (c) {
+    if (c.kind !== 'INTIMATION') return;
+    const r = epfReviewPaymentIntimation(token, c.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (linked by ' + admin.userId + ').', 'INTIMATION');
+    if (!r || !r.success) throw new Error('Payment ' + c.id + ' could not be verified: ' + (r && r.message || 'unknown error'));
+  });
+  const linked = chosen.map(function (c) { return c.id; }).join(', ');
+  const members = chosen.map(function (c) { return c.memberId; }).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+  const notes = 'Linked to the entry already in the portal: ' + chosen.map(function (c) { return c.label; }).join(', ') + '. Nothing new posted.' + (note ? ' ' + note : '');
+  epfCbMarkRow_(tables, s.row, admin, 'MATCHED_BOOK', linked, notes, { 'Member ID': members.join(', ') });
+  epfCbWriteLog_(admin.userId, { 'Action': 'BANK_LINK', 'Bank Row ID': s.id, 'Journal Entry ID': linked, 'Amount': s.amount, 'Note': notes });
+  try { epfFinanceRefreshBankUploadLog_(tables.archive, [String(epfReadCell_(s.row, 'Import Batch') || '')]); } catch (ignore) {}
+  return { success: true, linked: linked, notes: notes, decision: 'MATCHED_BOOK', message: 'Bank line linked to ' + chosen.map(function (c) { return c.label; }).join(', ') + '. Nothing new was posted.' };
+}
+
 // Confirms the proposed matches again on the server, so only rows that still
 // match exactly are marked. Pending member intimations are verified first.
 function epfCbConfirmMatches_(token, admin, req) {
@@ -457,7 +548,7 @@ function epfCbConfirmMatches_(token, admin, req) {
   const entries = epfCbJournalEntries_().filter(function (e) { return e.date >= EPF_CB_BOOK_START_; });
   epfCbMatch_(pending, entries, epfCbPendingIntimations_(), used);
   let done = 0, verified = 0;
-  const problems = [];
+  const problems = [], doneIds = [];
   pending.forEach(function (s) {
     if (ids.indexOf(s.id) < 0) return;
     if (!s.match) { problems.push(s.id + ': no longer matches'); return; }
@@ -468,11 +559,11 @@ function epfCbConfirmMatches_(token, admin, req) {
         verified++;
       }
       epfCbMarkRow_(tables, s.row, admin, 'MATCHED_BOOK', s.match.id, 'Matched to portal ' + (s.match.kind === 'INTIMATION' ? 'payment ' : 'entry ') + s.match.id + '. Nothing new posted.', { 'Member ID': s.match.memberId || '' });
-      done++;
+      done++; doneIds.push(s.id);
     } catch (error) { problems.push(s.id + ': ' + (error && error.message || error)); }
   });
   try { epfFinanceRefreshBankUploadLog_(tables.archive, Array.from(new Set(pending.map(function (s) { return String(epfReadCell_(s.row, 'Import Batch') || ''); })))); } catch (ignore) {}
-  return { success: done > 0, message: done + ' statement line(s) reconciled' + (verified ? ', ' + verified + ' member payment(s) verified' : '') + '.' + (problems.length ? ' Not done: ' + problems.join('; ') : '') };
+  return { success: done > 0, doneIds: doneIds, problems: problems, message: done + ' statement line(s) reconciled' + (verified ? ', ' + verified + ' member payment(s) verified' : '') + '.' + (problems.length ? ' Not done: ' + problems.join('; ') : '') };
 }
 
 // Posts a statement line that has no portal entry.

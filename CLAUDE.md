@@ -485,6 +485,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `payableWithoutPenalty` from `epfLoanDueSnapshot_`), and member/admin texts
   say the penalty stays pending until the Society decides. Payments already
   posted are unchanged.
+  Same day, **Move penalty to loan EMI** (owner: money already recorded as
+  penalty should go to the member's loan EMI). Payment Verification → "Late
+  penalty taken from payments" → Show… lists every Journal entry that
+  credited Penalty Income for a member (`epfAdminListPenaltyTaken` in
+  `PenaltyMove.js`). "Move to loan EMI…" asks amount (part allowed) and
+  reason, shows a preview, then `epfAdminMovePenaltyToLoan` posts Journal
+  `PENALTY_TO_LOAN` (source `<JRN>-PM`, `-PM2`…; Dr Penalty Income, Cr Loans
+  Receivable). For a portal loan payment its Loan Transactions / Loan Account
+  Ledger / Payment Allocations rows move the amount from penalty to principal
+  (EMI month allocation topped up to the EMI first) and the penalty goes back
+  to Outstanding Penalty (pending, Society to decide). For other receipts
+  (office receipts, Cash & Bank) a new verified repayment row is added to the
+  member's open portal loan (EMI month asked, blank = part payment), or only
+  the Journal when the member has no portal loan. Loans row principal is
+  reduced; receipts and the original Journal stay, the penalty receipt gets a
+  note; log "PENALTY MOVED TO LOAN". Tested with made-up data in a stub; not
+  yet tested in Apps Script.
 - 19-12-2026: detail pages no longer show the administrator loan-queue
   buttons and alert panels (historical loan actions, Society actions,
   Mapping and reconciliation) above the page; they stay on the Administrator

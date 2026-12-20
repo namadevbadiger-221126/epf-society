@@ -3126,6 +3126,9 @@
       // member email, and open the retained payment history.
       html += paymentVerificationTableHtml(response.rows || []);
       html += paymentRecentTransactionsHtml(response.recentTransactions || []);
+      html += '<section class="data-record" id="penalty-move-box"><h3>Late penalty taken from payments</h3>' +
+        '<p>The late penalty is not yet decided by the Society. Where money was already recorded as penalty, it can be moved to the same member\'s loan EMI. The penalty then shows as pending again (collect or waive later). You see every change before it is saved.</p>' +
+        '<button type="button" class="secondary-action-button" onclick="loadPenaltyTaken_(this)">Show payments where penalty was taken</button><div data-penalty-list></div></section>';
     } else if (response.rows) {
       if (action && (action.indexOf('admin-share-receipts') === 0 || action === 'admin-share-fees' || action === 'admin-principal-receipts' || action === 'admin-interest-receipts' || action === 'admin-advance-payment' || action === 'admin-withdrawal-share-payment' || action === 'admin-other-payments' || action === 'admin-announcements')) {
         const label = action === 'admin-announcements' ? 'Add Announcement' : (action.indexOf('admin-') === 0 && (action.indexOf('payment') >= 0 || action === 'admin-other-payments') ? 'Record Payment' : 'Add Receipt');
@@ -7320,6 +7323,65 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
         .epfAdminSetExtraInterestPeriod(adminSessionToken, paymentId, from, to, true);
     }).withFailureHandler(function (e) { done(); window.alert(e && e.message || 'Could not check the payment.'); })
       .epfAdminSetExtraInterestPeriod(adminSessionToken, paymentId, from, to, false);
+  }
+
+  function loadPenaltyTaken_(button) {
+    const box = document.querySelector('#penalty-move-box [data-penalty-list]');
+    if (!box) return;
+    if (button) button.disabled = true;
+    box.innerHTML = '<p class="inline-message">Loading… please wait</p>';
+    const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+    google.script.run.withSuccessHandler(function (r) {
+      if (button) button.disabled = false;
+      if (!r || !r.success) { box.innerHTML = '<p class="inline-message">' + escapeHtml(r && r.message || 'Could not load.') + '</p>'; return; }
+      if (!r.rows.length) { box.innerHTML = '<p>No money has been recorded as late penalty.</p>'; return; }
+      const open = r.rows.filter(function (x) { return !x.movedJournal; }), done = r.rows.filter(function (x) { return x.movedJournal; });
+      const row = function (x) {
+        return '<tr><td>' + escapeHtml(x.date) + '</td><td><strong>' + escapeHtml(x.memberId) + '</strong>' + (x.memberName ? '<br>' + escapeHtml(x.memberName) : '') + '</td><td>' +
+          escapeHtml(x.source || x.journalId) + (x.loanAccountId ? '<br><small>' + escapeHtml(x.loanAccountId) + '</small>' : '') + (x.reference ? '<br><small>Ref ' + escapeHtml(x.reference) + '</small>' : '') +
+          '</td><td><strong>' + money(x.taken) + '</strong>' + (x.movedPart ? '<br><small>' + money(x.penalty) + ' still to move (part moved: ' + escapeHtml(x.movedPart) + ')</small>' : '') + '</td><td>' + (x.movedJournal ? '<span class="payment-state ok">✓ Moved to loan (' + escapeHtml(x.movedJournal) + ')</span>' :
+          '<button type="button" class="action-button" onclick="movePenaltyToLoan_(\'' + escapeHtml(x.journalId) + '\',' + Number(x.penalty) + ',this)">Move to loan EMI…</button>') + '</td></tr>';
+      };
+      const table = function (list) { return '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th>Payment</th><th>Penalty taken</th><th>Action</th></tr></thead><tbody>' + list.map(row).join('') + '</tbody></table></div>'; };
+      box.innerHTML = (open.length ? table(open) : '<p>Nothing left to move.</p>') +
+        (done.length ? '<details class="cb-done"><summary>Already moved (' + done.length + ')</summary>' + table(done) + '</details>' : '') +
+        '<p class="inline-message" data-penalty-msg role="status" aria-live="polite"></p>';
+    }).withFailureHandler(function (e) { if (button) button.disabled = false; box.innerHTML = '<p class="inline-message">' + escapeHtml(e && e.message || 'Could not load.') + '</p>'; })
+      .epfAdminListPenaltyTaken(adminSessionToken);
+  }
+
+  function movePenaltyToLoan_(journalId, penalty, button) {
+    const msg = document.querySelector('#penalty-move-box [data-penalty-msg]');
+    const say = function (t) { if (msg) msg.textContent = t; else window.alert(t); };
+    const amount = window.prompt('Amount of penalty to move to the loan EMI (at most ₹' + Number(penalty).toLocaleString('en-IN') + '):', String(penalty));
+    if (amount == null) return;
+    const reason = window.prompt('Reason (at least 10 characters):', 'Late penalty not yet decided by the Society; amount moved to the loan EMI.');
+    if (reason == null) return;
+    const label = button ? button.textContent : '';
+    const done = function () { if (button) { button.disabled = false; button.textContent = label; } };
+    if (button) { button.disabled = true; button.textContent = 'Checking… please wait'; }
+    const run = function (month, apply, ok) {
+      google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { done(); say(e && e.message || 'Not saved.'); })
+        .epfAdminMovePenaltyToLoan(adminSessionToken, journalId, amount, month, reason, apply);
+    };
+    run('', false, function (pv) {
+      if (!pv || !pv.success) { done(); say(pv && pv.message || 'Could not check.'); return; }
+      let month = '';
+      if (pv.needsMonth) {
+        month = window.prompt('This money was not a portal loan payment. Which EMI month should it go to? (yyyy-mm, for example 2026-10). Leave blank to record it as a part payment.', '');
+        if (month == null) { done(); return; }
+      }
+      const go = function (preview) {
+        if (!window.confirm(preview.summary + '\n\n' + preview.changes.map(function (c) { return '• ' + c; }).join('\n') + '\n\nSave these changes?')) { done(); return; }
+        if (button) button.textContent = 'Saving… please wait';
+        run(month, true, function (r) {
+          say(r && r.message || 'Not saved.');
+          if (r && r.success) loadPenaltyTaken_(null); else done();
+        });
+      };
+      if (month) run(month, false, function (p2) { if (!p2 || !p2.success) { done(); say(p2 && p2.message || 'Could not check.'); return; } go(p2); });
+      else go(pv);
+    });
   }
 
   function paymentRecentTransactionsHtml(rows) {

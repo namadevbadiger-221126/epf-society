@@ -29,6 +29,32 @@
     function okUrl(u) {
       return /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(String(u || ''));
     }
+
+    // Opened from the installed icon: show the portal full screen inside this
+    // page (no address bar / browser bar). In a normal browser tab it simply
+    // goes on to the portal as before.
+    function epfIsAppWindow() {
+      return !!((window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || navigator.standalone === true);
+    }
+    function epfRunAsApp(url) {
+      document.documentElement.classList.add('is-app');
+      function start() {
+        var splash = document.createElement('div');
+        splash.id = 'appSplash';
+        splash.innerHTML = '<img src="icons/icon-192.png" alt="">';
+        var f = document.createElement('iframe');
+        f.id = 'appFrame';
+        f.title = 'EPF Society';
+        f.src = url;
+        f.setAttribute('allow', 'camera; microphone; geolocation; clipboard-read; clipboard-write; fullscreen; payment; web-share');
+        f.setAttribute('allowfullscreen', '');
+        f.addEventListener('load', function () { splash.classList.add('off'); setTimeout(function () { splash.remove(); }, 400); });
+        setTimeout(function () { splash.classList.add('off'); }, 15000);
+        document.body.appendChild(f);
+        document.body.appendChild(splash);
+      }
+      if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+    }
     var params = new URLSearchParams(location.search);
     var APP_URL = '';
     (function () {
@@ -39,9 +65,9 @@
       } else {
         try { var kept = localStorage.getItem(KEY); if (okUrl(kept)) APP_URL = kept; } catch (e) {}
       }
-      var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-      if (APP_URL && (params.get('launch') === '1' || standalone) && navigator.onLine !== false) {
-        location.replace(APP_URL);
+      if (APP_URL && navigator.onLine !== false) {
+        if (epfIsAppWindow()) epfRunAsApp(APP_URL);
+        else if (params.get('launch') === '1') location.replace(APP_URL);
       }
     })();
   </script>
@@ -78,6 +104,17 @@
     .steps p{margin:7px 0;}
     .steps b{color:#3d3b43;}
     .kn{display:block;font-size:13px;color:#6a5a52;}
+
+    /* App mode (opened from the installed icon): the portal fills the whole
+       screen inside this page, so the phone shows no address bar or browser
+       bar. Needs the portal's XFrameOptionsMode ALLOWALL (Main.js doGet). */
+    html.is-app,html.is-app body{height:100%;overflow:hidden;background:#383b45}
+    html.is-app body{display:block;padding:0;min-height:0}
+    html.is-app main{display:none}
+    #appFrame{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0);bottom:env(safe-area-inset-bottom,0);width:100%;height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border:0;background:#fff}
+    #appSplash{position:fixed;inset:0;display:grid;place-items:center;background:inherit;z-index:2;transition:opacity .3s}
+    #appSplash img{width:120px;height:120px}
+    #appSplash.off{opacity:0;pointer-events:none}
   </style>
 </head>
 <body>

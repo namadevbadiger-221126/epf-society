@@ -17,18 +17,49 @@
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="EPF Society">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script>
     // The live Apps Script deployment ("Renewed"). It does not change when a
     // new version is deployed.
     var PORTAL_URL = 'https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec';
+
+    // Opened from the installed icon: show the portal full screen inside this
+    // page (no address bar / browser bar). In a normal browser tab it simply
+    // goes on to the portal as before.
+    function epfIsAppWindow() {
+      return !!((window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || navigator.standalone === true);
+    }
+    function epfRunAsApp(url) {
+      document.documentElement.classList.add('is-app');
+      function start() {
+        var splash = document.createElement('div');
+        splash.id = 'appSplash';
+        splash.innerHTML = '<img src="icons/icon-192.png" alt="">';
+        var f = document.createElement('iframe');
+        f.id = 'appFrame';
+        f.title = 'EPF Society';
+        f.src = url;
+        f.setAttribute('allow', 'camera; microphone; geolocation; clipboard-read; clipboard-write; fullscreen; payment; web-share');
+        f.setAttribute('allowfullscreen', '');
+        f.addEventListener('load', function () { splash.classList.add('off'); setTimeout(function () { splash.remove(); }, 400); });
+        setTimeout(function () { splash.classList.add('off'); }, 15000);
+        document.body.appendChild(f);
+        document.body.appendChild(splash);
+      }
+      if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+    }
     (function () {
       var params = new URLSearchParams(location.search);
-      if (params.get('launch') === '1' && navigator.onLine !== false) {
+      if ((params.get('launch') === '1' || epfIsAppWindow()) && navigator.onLine !== false) {
         params.delete('launch');
         var rest = params.toString();
+        var target = PORTAL_URL + (rest ? '?' + rest : '');
+        if (epfIsAppWindow()) { epfRunAsApp(target); return; }
         // replace(): the Back button then leaves the app instead of
         // returning to this page.
-        location.replace(PORTAL_URL + (rest ? '?' + rest : ''));
+        location.replace(target);
       }
     })();
   </script>
@@ -66,6 +97,17 @@
     .steps b{color:#FFFFFF;}
     .offline{display:none;margin:0 0 18px;color:#FFD27A;}
     .offline.is-shown{display:block;}
+
+    /* App mode (opened from the installed icon): the portal fills the whole
+       screen inside this page, so the phone shows no address bar or browser
+       bar. Needs the portal's XFrameOptionsMode ALLOWALL (Main.js doGet). */
+    html.is-app,html.is-app body{height:100%;overflow:hidden;background:#0B1826}
+    html.is-app body{display:block;padding:0;min-height:0}
+    html.is-app main{display:none}
+    #appFrame{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0);bottom:env(safe-area-inset-bottom,0);width:100%;height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border:0;background:#fff}
+    #appSplash{position:fixed;inset:0;display:grid;place-items:center;background:inherit;z-index:2;transition:opacity .3s}
+    #appSplash img{width:120px;height:120px}
+    #appSplash.off{opacity:0;pointer-events:none}
   </style>
 </head>
 <body>

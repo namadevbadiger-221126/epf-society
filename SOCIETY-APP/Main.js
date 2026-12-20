@@ -12,7 +12,7 @@ function doGet(e) {
     return guide.evaluate().setTitle('Society App Guide').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
   if (e && e.parameter.intake === '1') {
-    const intakeOutput = HtmlService.createHtmlOutputFromFile('MembersIntake').setTitle('Update member details').addMetaTag('viewport','width=device-width, initial-scale=1');
+    const intakeOutput = HtmlService.createHtmlOutputFromFile('MembersIntake').setTitle('Update member details').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
     if (APP_CONFIG.APP_ICON_URL) {
       try { intakeOutput.setFaviconUrl(APP_CONFIG.APP_ICON_URL); } catch (ignore) {}
     }
@@ -34,7 +34,10 @@ function doGet(e) {
   const output = indexTemplate
     .evaluate()
     .setTitle(APP_CONFIG.APP_NAME)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    // The installed app icon (GitHub Pages launcher) shows the portal full
+    // screen inside its own page, which needs this.
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   if (APP_CONFIG.APP_ICON_URL) {
     try { output.setFaviconUrl(APP_CONFIG.APP_ICON_URL); } catch (ignore) {}
   }

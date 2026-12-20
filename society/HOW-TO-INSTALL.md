@@ -13,7 +13,10 @@ portal's launcher in `/icons`; owner: do not edit the logo or the symbol).
   (or the browser's Install / Add to Home screen). The app opens in its own
   window, with a desktop / Start-menu icon on a PC.
 - iPhone / iPad (Safari): Share → **Add to Home Screen**.
-- Opened from the installed icon the page goes straight to the Society app.
+- Opened from the installed icon the Society app fills the whole screen (no
+  address bar or browser bar): it is shown in a frame inside this page, which
+  needs `XFrameOptionsMode.ALLOWALL` in `doGet` (set). Members who added the
+  icon earlier should remove it and add it again once.
 
 ## Icon files (`icons/`)
 
@@ -23,4 +26,4 @@ portal's launcher in `/icons`; owner: do not edit the logo or the symbol).
 | `favicon.ico`, `epf-society-pc.ico` (16–256) | The same logo packed as .ico (browser tab; Windows desktop shortcut: right-click → Properties → Change Icon) |
 
 After changing any icon, raise the cache name in `sw.js`
-(`epf-society-app-v2` → `v3`).
+(`epf-society-app-v3` → `v4`).

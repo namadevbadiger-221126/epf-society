@@ -906,6 +906,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `.sx-wheel` is now exactly that symbol (ring = GatewayUI
   `p.gw-loading::before`, logo circle = ModernTheme `p.gw-loading::after`,
   scaled by `--sz`); the shining arc / halo version is gone.
+  Same day (owner: with the earlier icon the address bar and bottom bar
+  stayed; show the app full screen): both launchers (`/index.html` personal,
+  `society/index.html` Society) now, when opened from the installed icon
+  (display-mode standalone/fullscreen, or iPhone home screen), show the
+  portal in a full-screen frame inside the launcher page (`epfRunAsApp`)
+  instead of going on to script.google.com, so no browser bars show;
+  manifests `display: standalone` + `display_override: [fullscreen,
+  standalone]`; iPhone `apple-mobile-web-app-capable`. In a normal browser
+  tab `?launch=1` still goes straight to the portal. Both `doGet`s set
+  `XFrameOptionsMode.ALLOWALL` (needed for the frame; it also lets other
+  sites frame the portal). Links with `target="_top"` (e.g. Register my
+  email) leave the frame and open the portal page itself. Members must
+  remove the old icon and add it again once.
 - Kept from the **Society app** where both had the same feature (owner's
   decision): loan application form (`LoanApplicationUI.html`,
   `initializeLoanApplicationV95_`, relaxation choices, share-contribution

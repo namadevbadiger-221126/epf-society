@@ -10,9 +10,11 @@ repository `epf-society`.
 
 ## How it works
 
-- **Opened from the home-screen icon:** the address ends in `?launch=1`, and
-  the page sends the phone straight on to the live portal. The Back button
-  then leaves the app instead of returning to the launcher.
+- **Opened from the installed icon:** the portal fills the whole screen
+  inside the launcher page (no address bar or browser bar). This needs
+  `XFrameOptionsMode.ALLOWALL` in the portal's `doGet` (already set).
+- **`?launch=1` in a normal browser tab:** the page goes straight on to the
+  live portal.
 - **Opened from a plain link:** the page shows the Society logo and how to add
   the icon to the home screen, with a button to open the portal.
 - **Offline:** the page stays on the launcher and shows the "add the icon"
@@ -31,7 +33,7 @@ Do this after any change to the files in this folder.
    `https://<your-github-name>.github.io/epf-society/`.
 
 Phones pick up the new files the next time the icon is opened, because the
-version name in `sw.js` (`epf-launcher-v2`) changed.
+version name in `sw.js` (`epf-launcher-v3`) changed.
 
 ## Publish for the first time (about 10 minutes)
 

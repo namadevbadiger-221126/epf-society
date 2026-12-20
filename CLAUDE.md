@@ -580,6 +580,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     message filled in and its answer shown; inside a pop-up dialog the answer
     opens in place. Nothing reloads, so the user stays signed in and on the
     same screen.
+  - Members get member answers only (no record numbers, no spreadsheet);
+    an unknown error tells them to report it through Enquiry / Grievance and
+    not to submit the payment again. Administrators also get **Check the
+    records in the spreadsheet**: one button per number in the message
+    (PI-, LTX-, RCP-, JRN-, LA-/PLAN-/FLAN-, CS…/CLM-) opening its row in a
+    new tab (`epfAdminLocateRecord` in `SOCIETY-APP/HelpLocate.js`,
+    read-only, administrator session required).
 - 20-12-2026 (owner: show the member's current balance and recent receipts
   against a bank line): every open PNB line whose member is known (suggested,
   payer in the narration, matched or linked entry) shows a member box: name,

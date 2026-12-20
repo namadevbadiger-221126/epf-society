@@ -246,9 +246,9 @@ function epfHelpRender_(query) {
   let html = '';
   if (q) {
     const hits = epfHelpFind_(q, role);
-    html = hits.length ? hits.map(epfHelpCard_).join('') :
+    html = (hits.length ? hits.map(epfHelpCard_).join('') :
       '<p>No ready answer for that. Try simpler words, for example <em>payment</em>, <em>loan balance</em>, <em>penalty</em>, <em>duplicate</em>, <em>bank statement</em>.</p>' +
-      (role === 'member' ? '<p class="eh-note">You can also ask the Society through Enquiry / Grievance.</p>' : '');
+      (role === 'member' ? '<p class="eh-note">You can also ask the Society through Enquiry / Grievance.</p>' : '')) + epfHelpRecordsHtml_(q);
   }
   const common = EPF_HELP_TOPICS_.filter(function (t) { return !t.err && (t.who === role || t.who === 'all'); }).slice(0, role === 'admin' ? 10 : 8);
   html += '<p class="eh-note" style="margin-top:10px"><strong>Common questions</strong></p><div class="eh-chips">' +
@@ -260,7 +260,45 @@ function epfHelpRender_(query) {
   epfHelpWireOpen_(out);
 }
 
+// Administrators only: buttons that open the spreadsheet row of each record
+// number named in the message (new tab; the portal stays signed in).
+// Members never get these.
+function epfHelpRecordIds_(text) {
+  const ids = [];
+  (String(text || '').match(/\b(?:PI|LTX|RCP|JRN|JE|LA|PLAN|FLAN)-[A-Za-z0-9-]*\d[A-Za-z0-9-]*|\bCS\d{10}\b|\bCLM-?\d{3,}\b/g) || []).forEach(function (x) {
+    x = x.replace(/[-.,;:)]+$/, '');
+    if (ids.indexOf(x) < 0) ids.push(x);
+  });
+  return ids.slice(0, 8);
+}
+
+function epfHelpRecordsHtml_(text) {
+  if (epfHelpRole_() !== 'admin') return '';
+  const ids = epfHelpRecordIds_(text);
+  if (!ids.length) return '';
+  return '<div class="eh-card"><h3>Check the records in the spreadsheet</h3><p class="eh-note">Opens the row in a new tab (read and check; change data only through the portal screens).</p><div class="eh-chips">' +
+    ids.map(function (id) { return '<button type="button" class="eh-chip" data-eh-loc="' + escapeHtml(id) + '">Open ' + escapeHtml(id) + '</button>'; }).join('') +
+    '</div><div data-eh-loc-out class="eh-note"></div></div>';
+}
+
+function epfHelpWireRecords_(out) {
+  out.querySelectorAll('[data-eh-loc]').forEach(function (b) {
+    b.onclick = function () {
+      const id = b.getAttribute('data-eh-loc'), msg = b.closest('.eh-card').querySelector('[data-eh-loc-out]');
+      const tab = window.open('about:blank', '_blank'); // opened now, so the browser does not block it
+      msg.textContent = 'Finding ' + id + '… please wait';
+      google.script.run.withSuccessHandler(function (r) {
+        if (!r || !r.success) { if (tab) tab.close(); msg.textContent = (r && r.message) || 'Not found.'; return; }
+        if (tab) tab.location.href = r.rows[0].url;
+        msg.innerHTML = escapeHtml(id) + ' is in: ' + r.rows.map(function (x) { return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.sheet + ' row ' + x.row) + '</a>'; }).join(' · ');
+      }).withFailureHandler(function (e) { if (tab) tab.close(); msg.textContent = (e && e.message) || 'Not found.'; })
+        .epfAdminLocateRecord(adminSessionToken, id);
+    };
+  });
+}
+
 function epfHelpWireOpen_(out) {
+  epfHelpWireRecords_(out);
   out.querySelectorAll('[data-eh-open]').forEach(function (b) {
     b.onclick = function () {
       const t = EPF_HELP_TOPICS_[Number(b.getAttribute('data-eh-open'))];
@@ -332,7 +370,9 @@ function epfHelpWatchErrors_() {
         const hits = epfHelpFind_(text, epfHelpRole_());
         const box = document.createElement('div');
         box.className = 'eh-inline'; box.setAttribute('role', 'note');
-        box.innerHTML = hits.length ? hits.map(epfHelpCard_).join('') : '<p>No ready answer for this message. Open <strong>? Help</strong> (bottom right) and type a few words, or send the message to the Society.</p>';
+        box.innerHTML = (hits.length ? hits.map(epfHelpCard_).join('') : epfHelpRole_() === 'member'
+          ? '<p>Please note this message and tell the Society through <strong>Enquiry / Grievance</strong>. Do not submit the same payment again.</p>'
+          : '<p>No ready answer for this message. Open <strong>? Help</strong> (bottom right) and type a few words.</p>') + epfHelpRecordsHtml_(text);
         btn.insertAdjacentElement('afterend', box);
         epfHelpWireOpen_(box);
         box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

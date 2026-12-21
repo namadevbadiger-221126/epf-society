@@ -593,3 +593,13 @@ html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c)
   if (tab) new MutationObserver(draw).observe(tab, { attributes: true, attributeFilter: ['hidden'] });
 })();
 </script>
+<!-- Eye-friendly Light look (owner, 21-12-2026: "light theme brightness flashes to eyes, make it dull, don't change colour"):
+     a soft grey layer multiplied over the whole page lowers the brightness of every colour by the same amount
+     (white becomes about 88 %), so the colours stay the same, only dimmer. Light look only; clicks pass through. -->
+<style id="lightDim">
+html:root[data-look="light"]::after{content:"";position:fixed;inset:0;background:#E0E0E0;mix-blend-mode:multiply;pointer-events:none;z-index:2147483647}
+html:root[data-look="light"]{color-scheme:light}
+/* pop-up dialogs sit above every layer, so they are dimmed the same way on their own */
+html:root[data-look="light"] dialog[open]{filter:brightness(.88)}
+@media print{html:root[data-look="light"]::after{display:none}}
+</style>

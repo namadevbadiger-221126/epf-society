@@ -856,7 +856,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (check, then each pending bank line oldest first with its proposal:
   Put back payout / confirm match / record suggestion; Deny skips; no
   proposal → Record it by hand…; when none left, the next month's upload).
-  No theme change (existing classes only). Dry run 31 checks. Not done yet: the reset leaves kept loan rows' "balance after"
+  No theme change (existing classes only). Dry run 31 checks.
+  Same day (owner): the monthly upload has **Open PNB corporate login**
+  (`cbPnbLoginHtml_` / `cbWirePnbLogin_`; address = Settings row
+  `PNB_LOGIN_URL` if https, else https://ibanking.pnb.bank.in/,
+  `epfPnbLoginUrl_`), with the month's dates to download; when the owner
+  comes back to the portal tab it opens the upload box and points to the
+  file box. The download itself happens on PNB's site. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

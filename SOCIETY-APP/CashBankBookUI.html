@@ -1020,9 +1020,52 @@ function cbUploadHtml_(r, rows) {
   return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask +
     '<ul class="cb-note cb-wide cb-months">' + chips + '</ul>' +
     '<label class="portal-field"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
-    fileBoxes + '<button class="action-button" type="submit">Upload this month</button><p class="inline-message cb-upload-note"></p>' +
+    cbPnbLoginHtml_(r, next) + fileBoxes + '<button class="action-button" type="submit">Upload this month</button><p class="inline-message cb-upload-note"></p>' +
     '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
     (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
+}
+
+// Open PNB corporate internet banking, then come back to the upload (owner, 21-12-2026).
+function cbMonthRange_(m) {
+  if (!m || !m.key) return '';
+  const p = m.key.split('-'), y = +p[0], mo = +p[1], last = new Date(y, mo, 0).getDate();
+  const end = m.current ? new Date() : new Date(y, mo - 1, last);
+  const dd = function (d) { return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear(); };
+  return '01-' + p[1] + '-' + y + ' to ' + dd(end);
+}
+function cbPnbLoginHtml_(r, next) {
+  const url = r.pnbLoginUrl || 'https://ibanking.pnb.bank.in/';
+  return '<div class="cb-wide" id="cb-pnb-login"><p><button type="button" class="secondary-action-button" id="cb-pnb-open" data-url="' + escapeHtml(url) + '" data-month="' + escapeHtml(next ? next.label : '') + '">Open PNB corporate login</button></p>' +
+    '<ol class="cb-note"><li>Log in to PNB corporate internet banking (it opens in a new tab).</li>' +
+    '<li>Download the account statement' + (next ? ' for <strong>' + escapeHtml(cbMonthRange_(next)) + '</strong>' : '') + ' as Excel (.xls / .xlsx) or CSV.</li>' +
+    '<li>Log out and close the PNB tab. This page then asks you for the downloaded file below.</li></ol></div>';
+}
+function cbWirePnbLogin_(body) {
+  const b = body.querySelector('#cb-pnb-open');
+  if (!b) return;
+  b.onclick = function () {
+    const w = window.open(b.getAttribute('data-url'), '_blank', 'noopener');
+    window.cbPnbAway_ = b.getAttribute('data-month') || '1';
+    try { sessionStorage.setItem('epfPnbAway', b.getAttribute('data-month') || '1'); } catch (e) {}
+    if (!w) { const n = body.querySelector('.cb-upload-note'); if (n) { n.className = 'inline-message cb-upload-note'; n.textContent = 'If PNB did not open, allow pop-ups for this page, or open ' + b.getAttribute('data-url') + ' yourself.'; } }
+  };
+  if (!window.cbPnbBackWired_) {
+    window.cbPnbBackWired_ = true;
+    const back = function () {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      let month = window.cbPnbAway_ || ''; try { month = month || sessionStorage.getItem('epfPnbAway') || ''; } catch (e) {}
+      if (!month) return;
+      const form = document.getElementById('cb-upload');
+      if (!form) return;
+      window.cbPnbAway_ = ''; try { sessionStorage.removeItem('epfPnbAway'); } catch (e) {}
+      const d = form.closest('details'); if (d) d.open = true;
+      const n = form.querySelector('.cb-upload-note');
+      if (n) { n.className = 'inline-message cb-upload-note success-note'; n.textContent = 'Welcome back. Choose the statement file you downloaded' + (month !== '1' ? ' for ' + month : '') + ', then press Upload this month.'; }
+      if (form.file) { form.file.scrollIntoView({ block: 'center', behavior: 'smooth' }); try { form.file.focus(); } catch (e) {} }
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+  }
 }
 
 // Start again: reset every PNB record from 01-10-2026 (two administrators).
@@ -1090,6 +1133,7 @@ function cbWirePutBack_(body, rows) {
 
 function cbWireUpload_(form) {
   if (!form) return;
+  cbWirePnbLogin_(form);
   let encoded = '';
   form.file.onchange = function () {
     const f = form.file.files[0], select = form.sheet;

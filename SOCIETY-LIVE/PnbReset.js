@@ -84,6 +84,15 @@ function epfPrRegisterTable_() {
 }
 
 // When the last reset was carried out (uploads before it do not count).
+// PNB corporate internet banking login, opened from the statement upload step
+// (owner, 21-12-2026). Settings row PNB_LOGIN_URL may give another https address.
+const EPF_PNB_LOGIN_DEFAULT_ = 'https://ibanking.pnb.bank.in/';
+function epfPnbLoginUrl_() {
+  const s = epfSafeCall_(function () { return epfSettingRecord_(['PNB_LOGIN_URL']); }, null);
+  const v = s && s.value ? String(s.value).trim() : '';
+  return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : EPF_PNB_LOGIN_DEFAULT_;
+}
+
 function epfPnbResetAt_() {
   const s = epfSafeCall_(function () { return epfSettingRecord_([EPF_PR_SETTING_]); }, null);
   const v = s && s.value ? new Date(s.value) : null;

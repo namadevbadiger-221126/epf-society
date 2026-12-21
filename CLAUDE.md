@@ -800,6 +800,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **Clean-up Audit** (Finance and Registers): every request with preparer,
     approver, change and result; Checked / Open again with notes; CSV.
   Tested with made-up data (stub + browser); not yet tested in Apps Script.
+  Same day (owner: no correction / reverification email; show the member on
+  their phone what happened): My Loan Account shows **Corrections made in
+  your account** (`epfGetMyAccountChanges`, member read function, also in
+  `EPF_VIEW_AS_ALLOWED_`; `hubLoadAccountChanges_` in MemberHubUI): every
+  DONE clean-up request of the member, plus their "Penalty Waiver" rows from
+  an all-members cancel (matched by `(MCR-…)` in Remarks), with date, plain
+  words, amount and the change; the admin's reason is not shown.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

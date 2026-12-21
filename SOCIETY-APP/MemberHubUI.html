@@ -250,10 +250,31 @@ function renderLoanHub_(r) {
   html.push('<section class="hub-card" aria-labelledby="hub-ways-title"><h3 id="hub-ways-title">Ways to do more for the Society</h3><div class="hub-ways">' +
     (r.ways || []).map(function (w) { return '<button class="hub-way" type="button" ' + (w.action ? 'data-go="' + hubEsc_(w.action) + '"' : 'disabled') + '><strong>' + hubEsc_(w.title) + '</strong><span class="hub-dim">' + hubEsc_(w.text) + '</span></button>'; }).join('') +
     '</div></section>');
+  html.push('<section class="hub-card" id="hub-changes" aria-labelledby="hub-changes-title" hidden></section>');
   html.push('</div>');
   content.innerHTML = html.join('');
   content.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { hubCopy_(b, b.dataset.copy); }; });
   content.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { hubGo_(b.dataset.go, HUB_TITLES_[b.dataset.go] || b.textContent.trim()); }; });
+  hubLoadAccountChanges_();
+}
+
+// Corrections the Society office made in this member's account (no email is
+// sent for them; they are shown here instead).
+function hubLoadAccountChanges_() {
+  const box = document.getElementById('hub-changes');
+  if (!box || typeof google === 'undefined') return;
+  google.script.run.withSuccessHandler(function (r) {
+    const list = r && r.success ? (r.changes || []) : [];
+    if (!list.length) return;
+    box.hidden = false;
+    box.innerHTML = '<h3 id="hub-changes-title">Corrections made in your account</h3>' +
+      '<p class="hub-dim">The Society office checked your payments against the bank statement and corrected the records below. You do not need to do anything. If something looks wrong, raise it in Enquiry / Grievance.</p>' +
+      '<ul class="hub-list">' + list.map(function (c) {
+        return '<li><div class="hub-loan-head"><strong>' + hubEsc_(c.title) + '</strong><span class="hub-chip is-dim">' + hubEsc_(c.date) + '</span></div>' +
+          (c.amount ? '<p>' + hubMoney_(c.amount) + (c.loan ? ' · ' + hubEsc_(c.loan) : '') + '</p>' : (c.loan ? '<p>' + hubEsc_(c.loan) + '</p>' : '')) +
+          '<p class="hub-dim">' + hubEsc_(c.detail) + '</p><p class="hub-dim">Reference ' + hubEsc_(c.ref) + '</p></li>';
+      }).join('') + '</ul>';
+  }).epfGetMyAccountChanges(memberSessionToken);
 }
 
 /* ================= Upload-first payment ================= */

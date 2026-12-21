@@ -921,3 +921,55 @@ function epfAdminAuditCleanup(token, requestId, status, note) {
     return { success: true, message: 'Request ' + requestId + (s === 'AUDITED' ? ' marked as checked.' : ' opened again for audit.') };
   } catch (error) { return { success: false, message: error.message || 'The audit note could not be saved.' }; }
 }
+
+/* ------------------------------------------------------------------ */
+/* What the member sees (owner, 21-12-2026)                            */
+/* ------------------------------------------------------------------ */
+// No email is sent for a clean-up correction; instead the member sees in
+// their own portal (My Loan Account, also on the phone) what was changed in
+// their account, when, and why. Read-only.
+const EPF_MT_MEMBER_WORDS_ = {
+  REMOVE_ENTRY: 'A payment recorded twice (or wrongly) was taken out of your account',
+  REJECT_PAYMENT: 'A payment you submitted twice was closed; the first one is kept',
+  REORDER_EMI: 'Your EMI receipts were put in date order (the earliest payment now counts for the oldest month)',
+  MOVE_PENALTY: 'Late penalty taken from your payment was moved to your loan EMI',
+  CANCEL_PENALTY: 'Late penalty on your loan was cancelled',
+  SET_PENALTY_START: ''
+};
+
+function epfGetMyAccountChanges(token) {
+  try {
+    const session = validateMemberSession(token);
+    if (!session || !session.success) return session || { success: false, message: 'Please sign in again.' };
+    const memberId = String(session.memberId || '').trim();
+    const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+    const day = function (v) { const d = v instanceof Date ? v : (v ? new Date(v) : null); return d && !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+    const out = [];
+    if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [] };
+    const reqs = epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; });
+    reqs.forEach(function (r) {
+      if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
+      const action = String(epfReadCell_(r, 'Action'));
+      if (!EPF_MT_MEMBER_WORDS_[action]) return;
+      out.push({ date: day(epfReadCell_(r, 'Reviewed At')), title: EPF_MT_MEMBER_WORDS_[action], amount: Number(epfReadCell_(r, 'Amount')) || 0,
+        loan: String(epfReadCell_(r, 'Loan Account ID') || ''), detail: String(epfReadCell_(r, 'What Will Change') || ''), ref: String(epfReadCell_(r, 'Request ID') || ''), sort: epfReadCell_(r, 'Reviewed At') });
+    });
+    // Penalty cancelled for all members at once: one waiver row per loan.
+    epfSafeCall_(function () {
+      const allIds = Object.create(null);
+      reqs.forEach(function (r) { if (String(epfReadCell_(r, 'Member ID')) === 'ALL MEMBERS') allIds[String(epfReadCell_(r, 'Request ID'))] = r; });
+      if (!Object.keys(allIds).length) return;
+      epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records.forEach(function (row) {
+        if (!epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), memberId) || String(epfReadCell_(row, 'Transaction Type')) !== 'Penalty Waiver') return;
+        const m = String(epfReadCell_(row, 'Remarks') || '').match(/\((MCR-[^)]+)\)/);
+        const req = m && allIds[m[1]];
+        if (!req) return;
+        const amount = Math.abs(Number(epfReadCell_(row, 'Penalty Amount')) || 0);
+        out.push({ date: day(epfReadCell_(row, 'Transaction Date')), title: EPF_MT_MEMBER_WORDS_.CANCEL_PENALTY, amount: amount, loan: String(epfReadCell_(row, 'Loan Account ID') || ''),
+          detail: 'Late penalty of ₹' + amount.toLocaleString('en-IN') + ' on ' + epfReadCell_(row, 'Loan Account ID') + ' is now 0.', ref: m[1], sort: epfReadCell_(row, 'Transaction Date') });
+      });
+    }, null);
+    out.sort(function (a, b) { return new Date(b.sort || 0) - new Date(a.sort || 0); });
+    return { success: true, changes: out.slice(0, 30).map(function (x) { delete x.sort; return x; }) };
+  } catch (error) { return { success: false, message: error.message || 'Your account changes could not be loaded.' }; }
+}

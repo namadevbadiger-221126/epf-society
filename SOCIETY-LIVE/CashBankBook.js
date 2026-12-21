@@ -694,7 +694,7 @@ function epfCbBankTwin_(admin, entry) {
   epfSafeCall_(function () {
     epfFinanceBankQueueTables_(admin.userId, false).records.forEach(function (r) {
       const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
-      if (st === 'PENDING' || st === 'DUPLICATE') return;
+      if (st === 'PENDING' || st === 'DUPLICATE' || st === 'RESET') return;
       String(epfReadCell_(r, 'Matched Portal Intimation ID') || '').split(/[,\s]+/).forEach(function (id) { if (id) linked[id] = true; });
     });
   }, null);
@@ -724,7 +724,8 @@ function epfCbOtherCopyProblem_(tables, row) {
   const other = (tables.records || []).find(function (r) {
     if (String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id || String(epfReadCell_(r, 'Import Batch') || '').trim() === batch) return false;
     const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
-    return st !== 'PENDING' && st !== 'DUPLICATE' && epfBankLineSame_(mine, facts(r));
+    // Lines set aside by the PNB reset are no longer bank lines (their entries are reversed).
+    return st !== 'PENDING' && st !== 'DUPLICATE' && st !== 'RESET' && epfBankLineSame_(mine, facts(r));
   });
   if (!other) return '';
   const linked = String(epfReadCell_(other, 'Matched Portal Intimation ID') || '').trim();

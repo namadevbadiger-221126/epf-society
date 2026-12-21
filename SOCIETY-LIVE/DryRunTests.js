@@ -676,6 +676,14 @@ function epfDryScPnbReset_(t) {
   t.refused(jump, /Dates missing: the saved statement ends on 20-10-2026 with balance ₹800\.00/);
   const novOk = t.step('November file that carries on from ₹800 is accepted', function () { return epfCbUploadRange(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000']), 'dryrun-nov.csv', 'CSV', '2026-11-01', '2026-11-30'); });
   t.ok(novOk);
+  const again = t.step('The same EMI bank line, uploaded again after the reset, can be recorded', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3000, ref: '690000000901', narration: 'UPI/CR/690000000901/DRYRUN BETA/MADEUPBANK/9000000002@ybl', batch: 'DRYRUN-BATCH-AGAIN' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: id, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] }] });
+  });
+  t.ok(again);
+  t.check('not refused as "uploaded twice" (the old copy was set aside by the reset)', !/uploaded twice/.test(JSON.stringify(again.result || {})), JSON.stringify(again.result || {}).slice(0, 300));
+  t.check('recorded once: one new Journal entry for ₹3,000 into PNB', t.added(again, EPF_PORTAL_SHEETS.JOURNAL).some(function (a) { return a.fields['Account Name'] === 'Bank' && Number(a.fields['Debit']) === 3000; }));
   // The payout's bank line comes again in the re-uploaded statement.
   const back = t.step('Re-uploaded payout line → "Put back the loan payout"', function () {
     const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 25), amount: 50000, dir: 'DEBIT', ref: 'DRYRUN-NEFT-RA', narration: 'NEFT DR DRYRUN ALPHA LOAN', batch: 'DRYRUN-BATCH-R' });

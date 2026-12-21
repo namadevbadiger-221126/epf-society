@@ -873,7 +873,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   on that day its first day's opening balance must equal the saved closing
   balance (`epfPnbClosingBefore_`, `opts.prevClosing` checked in
   `epfFinanceImportBankStatementBridge` before anything is written; skipped
-  when a day's order cannot be told). Dry run 39 checks. Not done yet: the reset leaves kept loan rows' "balance after"
+  when a day's order cannot be told). Dry run 39 checks.
+  Fix (owner, after the real reset: October's first line was refused as
+  "uploaded twice … already recorded as PI-…"): `epfCbOtherCopyProblem_` and
+  `epfCbBankTwin_` now ignore lines with Status RESET (they only skipped
+  PENDING/DUPLICATE). The refusal happened before posting, so nothing was
+  counted twice. Dry run 42 checks. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

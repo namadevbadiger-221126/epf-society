@@ -86,7 +86,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   last in each `Index.html`) gives every font name the portal uses a
   Kannada-only face per weight pointing to the installed Nudi Unicode 06
   font (`local("NudiUni06e")` and variants), so Kannada letters use Nudi
-  wherever it is installed; elsewhere the earlier font shows. Tested in
+  wherever it is installed. Owner chose "all phones too": where Nudi is
+  not installed each face falls back to
+  `fonts/nudi-uni-06e-kannada.woff2` on GitHub Pages (Kannada-only subset
+  of NUDI UNI 06E.ttf, 37 KB; Nudi has no bold, so bold Kannada shows
+  regular). Tested in
   Chromium: the local face wins over web fonts at 400 and 700, and falls
   back when missing. A weight range (100 900) on these faces made Chrome
   ignore them, so keep one face per weight.

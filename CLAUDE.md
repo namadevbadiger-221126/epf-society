@@ -899,7 +899,24 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`epfCbLinkedStillLive_`: no unreversed Journal entry moving PNB for those
   numbers). The Guided restart card shows "(code of …)" from
   `EPF_CODE_STAMP_` (PnbReset.js) so the owner can see which code is live;
-  bump it with each change to these screens. Dry run 43 checks. Not done yet: the reset leaves kept loan rows' "balance after"
+  bump it with each change to these screens. Dry run 43 checks.
+  Fix (owner, 21-12-2026: after the 23:05 code, Accept on the 01-10-2026 line
+  was refused "payment date is earlier than this loan account's recorded
+  balance date"): the reset set principal back but left each loan's
+  `Outstanding As Of Date` (and October interest) at its last reset payment
+  (e.g. 27-10-2026). Now `epfPnbLoanBefore_` gives a loan's state just before
+  its first reset entry (last kept verified Loan Transactions row before that
+  date with its New Outstanding figures, else Opening Balance Date / Opening
+  Principal / Opening Interest); the reset sets date, interest and penalty to
+  it (principal must agree within ₹1, else a warning). For the reset already
+  carried out: the Guided restart card first shows **Set n loan balances back
+  to before the reset** (`loanFix` in the guide state, `epfPnbLoanDatePlan_`;
+  Accept = action `LOAN_DATE_FIX`, `epfPnbLoanDateFix_`: only As Of date,
+  Outstanding Interest / Penalty change; register Kind LOAN_DATE_FIX; loans
+  with kept entries on/after that date or a principal difference are listed
+  to check by hand). Put back payout now moves the loan's date to the payout
+  date, adding interest on the old principal up to it. Code stamp
+  22-12-2026 00:00. Dry run 51 checks. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

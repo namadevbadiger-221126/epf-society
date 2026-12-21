@@ -670,6 +670,7 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
   if (action === 'BANK_REPEATS') return epfCbSetAsideRepeats_(admin, req);
   if (action === 'RESTORE_PAYOUT') return epfPnbRestorePayout_(admin, req);
+  if (action === 'LOAN_DATE_FIX') return epfPnbLoanDateFix_(admin, req);
   throw new Error('Choose a valid action.');
 }
 

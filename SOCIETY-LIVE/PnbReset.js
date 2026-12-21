@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '21-12-2026 23:05';
+const EPF_CODE_STAMP_ = '22-12-2026 00:00';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -229,7 +229,14 @@ function epfPnbResetPlan_(adminUserId) {
         epfPrStatus_(r) === 'verified' && d.earliest && (epfCbDate_(epfReadCell_(r, 'Transaction Date')) || 0) >= d.earliest;
     }).length;
     if (later) warnings.push(d.account + ': ' + later + ' kept loan entr' + (later === 1 ? 'y' : 'ies') + ' (cash or adjustment) dated after the first reset entry keep their own "balance after" figures.');
-    loans.push({ row: row, account: d.account, member: d.member, before: before, after: { principal: p, interest: i, penalty: pen, status: status }, cancel: cancel, reopen: reopen,
+    // Balance date and interest back to the loan's state before its first reset entry.
+    let asOf = null;
+    if (!cancel && d.earliest) {
+      const b = epfPnbLoanBefore_(row, ltxTable.records, function (r) { return !!ltxIds[String(epfReadCell_(r, 'Transaction ID') || '').trim()] || epfPrDone_(epfPrStatus_(r)); }, d.earliest);
+      if (!b.skip && Math.abs(b.principal - p) <= 1) { asOf = b.date; i = b.interest; pen = b.penalty; }
+      else warnings.push(d.account + ' (' + d.member + '): balance date not set back (' + (b.skip || 'principal ₹' + p + ' differs from ₹' + b.principal + ' before ' + epfPrDay_(d.earliest)) + ').');
+    }
+    loans.push({ row: row, account: d.account, member: d.member, before: before, after: { principal: p, interest: i, penalty: pen, status: status, asOf: asOf }, cancel: cancel, reopen: reopen,
       payouts: d.payouts, repayments: d.repayments, ltxIds: d.ids });
   });
 
@@ -389,6 +396,7 @@ function epfPnbResetApply_(token, admin, reason, requestId, expectedKey) {
     epfPrBulkSet_(plan.credits, plan.creditRows.map(function (row) { return { row: row, fields: { 'Remaining Credit Amount': 0, 'Credit Status': 'VOIDED', 'Remarks': tag(row) } }; }));
     epfPrBulkSet_(plan.loanTable, plan.loans.map(function (l) {
       const f = { 'Outstanding Principal': l.after.principal, 'Outstanding Interest': l.after.interest, 'Outstanding Penalty': l.after.penalty, 'Loan Status': l.after.status };
+      if (l.after.asOf) f['Outstanding As Of Date'] = l.after.asOf;
       if (l.cancel) Object.assign(f, { 'Loan Closure Date': now, 'Loan Closure Reason': 'Cancelled by the PNB reset (' + requestId + '): its payout is to be recorded again from the bank statement', 'Loan Closed By': admin.userId });
       if (l.reopen) Object.assign(f, { 'Loan Closure Date': '', 'Loan Closure Transaction ID': '', 'Loan Closure Reason': '', 'Loan Closed By': '' });
       return { row: l.row, fields: f };
@@ -511,10 +519,19 @@ function epfPnbRestorePayout_(admin, req) {
     // Portal loan: the payout goes back on the loan row.
     let loanText = '';
     if (info.sourceType === 'LOAN_DISBURSEMENT' && loan) {
-      const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Outstanding Principal', 'Loan Status', 'Loan Closure Date', 'Loan Closure Reason', 'Loan Closed By']);
+      const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding As Of Date', 'Loan Status', 'Loan Closure Date', 'Loan Closure Reason', 'Loan Closed By']);
       const lr = loans.records.find(function (r) { return epfLoanAccountIdMatches_(epfReadCell_(r, 'Loan Account ID'), loan) && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId); });
       if (lr) {
         const f = { 'Outstanding Principal': epfPrRound_((Number(epfReadCell_(lr, 'Outstanding Principal')) || 0) + amount) };
+        // The balance moves to the payout date: interest on the old principal
+        // up to that day is added first, so nothing is charged twice or missed.
+        const asOf = epfCbDate_(epfReadCell_(lr, 'Outstanding As Of Date'));
+        if (date && (!asOf || asOf.getTime() < date.getTime())) {
+          const days = asOf ? Math.round((date.getTime() - asOf.getTime()) / 86400000) : 0;
+          const rate = Number(epfReadCell_(lr, 'Annual Interest Rate')) || 0;
+          f['Outstanding Interest'] = epfPrRound_((Number(epfReadCell_(lr, 'Outstanding Interest')) || 0) + (Number(epfReadCell_(lr, 'Outstanding Principal')) || 0) * rate / 100 / 365 * days);
+          f['Outstanding As Of Date'] = date;
+        }
         if (/cancel/i.test(String(epfReadCell_(lr, 'Loan Status') || ''))) Object.assign(f, { 'Loan Status': 'ACTIVE', 'Loan Closure Date': '', 'Loan Closure Reason': '', 'Loan Closed By': '' });
         epfSetRecordFields_(loans, lr, f);
         loanText = ' Loan ' + loan + ' principal is ₹' + f['Outstanding Principal'].toLocaleString('en-IN') + ' again' + (f['Loan Status'] ? ' and the loan is active' : '') + '.';
@@ -524,6 +541,108 @@ function epfPnbRestorePayout_(admin, req) {
     epfSetRecordFields_(reg, line, { 'Status': 'RESTORED', 'Restored By': admin.userId, 'Restored At': new Date(), 'Restored Journal ID': journalId, 'Restored Bank Line': String(req.bankRowId) });
     epfCbWriteLog_(admin.userId, { 'Action': 'PNB_RESET_PAYOUT_BACK', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': -amount, 'Received From / Paid To': memberId, 'Result Journal ID': journalId });
     return { success: true, message: 'Loan payout of ₹' + amount.toLocaleString('en-IN') + ' to ' + memberId + ' put back (' + journalId + ').' + loanText };
+  } finally { lock.releaseLock(); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Loan balance date after the reset (owner, 21-12-2026: Accept on the */
+/* 01-10-2026 line was refused "payment date is earlier than this loan */
+/* account's recorded balance date"). The reset put the balances back  */
+/* but left "Outstanding As Of Date" at the date of the last reset      */
+/* payment (e.g. 27-10-2026), with October's interest still in          */
+/* Outstanding Interest. A loan's state just before its first reset     */
+/* entry is: the last kept verified loan entry before that date (its    */
+/* "New Outstanding …" figures), else the loan's opening (Opening       */
+/* Balance Date / Opening Principal / Opening Interest). Tally history  */
+/* is only read, never changed.                                         */
+/* ------------------------------------------------------------------ */
+function epfPnbLoanBefore_(loanRow, ltxRecords, isReset, firstDate) {
+  const acc = epfReadCell_(loanRow, 'Loan Account ID'), mem = epfReadCell_(loanRow, 'Member ID');
+  const kept = ltxRecords.filter(function (r) {
+    if (isReset(r)) return false;
+    const st = epfPrStatus_(r);
+    return (!st || st === 'verified') && epfLoanAccountIdMatches_(epfReadCell_(r, 'Loan Account ID'), acc) && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), mem);
+  });
+  const dayOf = function (r) { return epfCbDate_(epfReadCell_(r, 'Transaction Date')); };
+  const later = kept.filter(function (r) { const d = dayOf(r); return d && d.getTime() >= firstDate.getTime(); });
+  if (later.length) return { skip: later.length + ' kept loan entr' + (later.length === 1 ? 'y' : 'ies') + ' dated on or after ' + epfPrDay_(firstDate) + ' (' + later.slice(0, 3).map(function (r) { return epfReadCell_(r, 'Transaction ID'); }).join(', ') + ')' };
+  let best = null, bestDate = null;
+  kept.forEach(function (r) {
+    const d = dayOf(r);
+    if (!d || d.getTime() >= firstDate.getTime() || String(epfReadCell_(r, 'New Outstanding Principal')) === '') return;
+    if (!bestDate || d.getTime() >= bestDate.getTime()) { best = r; bestDate = d; }
+  });
+  if (best) return { date: bestDate, principal: epfPrRound_(epfReadCell_(best, 'New Outstanding Principal')), interest: epfPrRound_(epfReadCell_(best, 'New Outstanding Interest')),
+    penalty: epfPrRound_(epfReadCell_(best, 'New Outstanding Penalty')), from: 'loan entry ' + epfReadCell_(best, 'Transaction ID') };
+  const open = epfCbDate_(epfReadCell_(loanRow, 'Opening Balance Date'));
+  if (open && open.getTime() <= firstDate.getTime() && String(epfReadCell_(loanRow, 'Opening Principal')) !== '') {
+    const oi = String(epfReadCell_(loanRow, 'Opening Interest')) !== '' ? epfReadCell_(loanRow, 'Opening Interest') : epfReadCell_(loanRow, 'Legacy Interest Balance at Opening');
+    return { date: open, principal: epfPrRound_(epfReadCell_(loanRow, 'Opening Principal')), interest: epfPrRound_(oi), penalty: epfPrRound_(epfReadCell_(loanRow, 'Opening Penalty')), from: 'opening balance' };
+  }
+  return { skip: 'no balance before ' + epfPrDay_(firstDate) + ' was found' };
+}
+
+// Loans whose balance date is still later than their state before the reset.
+function epfPnbLoanDatePlan_() {
+  const out = { items: [], skipped: [], key: '' };
+  if (!epfPnbResetAt_()) return out;
+  const ltx = epfPrTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Verification Status', 'Remarks']);
+  const isReset = function (r) { return /PNB RESET/i.test(String(epfReadCell_(r, 'Remarks') || '')) && epfPrDone_(epfPrStatus_(r)); };
+  const groups = Object.create(null);
+  ltx.records.filter(isReset).forEach(function (r) {
+    const acc = String(epfReadCell_(r, 'Loan Account ID') || '').trim(), mem = String(epfReadCell_(r, 'Member ID') || '').trim(), d = epfCbDate_(epfReadCell_(r, 'Transaction Date'));
+    if (!acc || !d) return;
+    const k = acc.toUpperCase() + '|' + epfNormalize_(mem);
+    const g = groups[k] = groups[k] || { account: acc, member: mem, first: d };
+    if (d < g.first) g.first = d;
+  });
+  const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Member ID', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Loan Status']);
+  Object.keys(groups).sort().forEach(function (k) {
+    const g = groups[k];
+    const row = loans.records.find(function (r) { return epfLoanAccountIdMatches_(epfReadCell_(r, 'Loan Account ID'), g.account) && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), g.member); });
+    if (!row || /cancel/i.test(String(epfReadCell_(row, 'Loan Status') || ''))) return;
+    const asOf = epfCbDate_(epfReadCell_(row, 'Outstanding As Of Date'));
+    const now = { principal: epfPrRound_(epfReadCell_(row, 'Outstanding Principal')), interest: epfPrRound_(epfReadCell_(row, 'Outstanding Interest')), penalty: epfPrRound_(epfReadCell_(row, 'Outstanding Penalty')) };
+    const b = epfPnbLoanBefore_(row, ltx.records, isReset, g.first);
+    const label = g.account + ' (' + g.member + ')';
+    if (b.skip) { if (asOf && asOf >= g.first) out.skipped.push(label + ': ' + b.skip + '; left as it is, check by hand.'); return; }
+    if (asOf && asOf.getTime() === b.date.getTime() && Math.abs(now.interest - b.interest) < 0.01) return;   // already right
+    if (Math.abs(now.principal - b.principal) > 1) { out.skipped.push(label + ': principal now ₹' + now.principal + ' but ₹' + b.principal + ' before ' + epfPrDay_(g.first) + ' (' + b.from + '); left as it is, check by hand.'); return; }
+    out.items.push({ row: row, account: g.account, member: g.member, first: epfPrDay_(g.first), from: b.from,
+      before: { asOf: asOf ? epfPrDay_(asOf) : '', principal: now.principal, interest: now.interest, penalty: now.penalty },
+      after: { asOf: epfPrDay_(b.date), date: b.date, principal: now.principal, interest: b.interest, penalty: b.penalty } });
+  });
+  out.key = epfPrHash_(out.items.map(function (i) { return i.account + i.member + i.before.asOf + i.after.asOf + i.after.interest + i.after.penalty; }).join('|'));
+  return out;
+}
+
+function epfPnbLoanDateSummary_() {
+  const p = epfPnbLoanDatePlan_();
+  return { count: p.items.length, key: p.key, skipped: p.skipped,
+    items: p.items.map(function (i) { return { account: i.account, member: i.member, text: i.account + ' (' + i.member + '): balance date ' + (i.before.asOf || 'blank') + ' → ' + i.after.asOf +
+      ', interest ₹' + i.before.interest + ' → ₹' + i.after.interest + (i.before.penalty !== i.after.penalty ? ', penalty ₹' + i.before.penalty + ' → ₹' + i.after.penalty : '') + ' (from ' + i.from + ')' }; }) };
+}
+
+function epfPnbLoanDateFix_(admin, req) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    epfCacheDirty_();
+    const p = epfPnbLoanDatePlan_();
+    if (!p.items.length) return { success: true, message: 'Every loan balance date is already right.' };
+    if (req.key && req.key !== p.key) throw new Error('The loans changed since this list was shown. Reload Cash & Bank and accept again.');
+    const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Outstanding As Of Date']);
+    epfPrBulkSet_(loans, p.items.map(function (i) { return { row: i.row, fields: { 'Outstanding As Of Date': i.after.date, 'Outstanding Interest': i.after.interest, 'Outstanding Penalty': i.after.penalty } }; }));
+    const reg = epfPrRegisterTable_(), now = new Date();
+    const rows = p.items.map(function (i) {
+      const v = { 'Reset Line ID': epfNewId_('PRS'), 'Reset At': now, 'Kind': 'LOAN_DATE_FIX', 'Record ID': i.account, 'Member ID': i.member, 'Loan Account ID': i.account,
+        'What': 'Balance date ' + i.before.asOf + ' → ' + i.after.asOf + ', interest ' + i.before.interest + ' → ' + i.after.interest + ' (state before ' + i.first + ', from ' + i.from + '; by ' + admin.userId + ')',
+        'Before': JSON.stringify(i.before), 'After': JSON.stringify({ asOf: i.after.asOf, principal: i.after.principal, interest: i.after.interest, penalty: i.after.penalty }), 'Status': 'DONE' };
+      return reg.headers.map(function (h) { const k = Object.keys(v).find(function (c) { return epfNormalize_(c) === epfNormalize_(h); }); return k ? v[k] : ''; });
+    });
+    reg.sheet.getRange(reg.sheet.getLastRow() + 1, 1, rows.length, reg.headers.length).setValues(rows);
+    epfCbWriteLog_(admin.userId, { 'Action': 'PNB_RESET_LOAN_DATES', 'Account': 'Loans', 'Amount': p.items.length, 'Note': p.items.map(function (i) { return i.account + ' ' + i.before.asOf + '→' + i.after.asOf; }).join('; ').slice(0, 1500) });
+    epfCacheDirty_();
+    return { success: true, message: p.items.length + ' loan balance date(s) set back to before the reset. Bank lines can now be recorded from 01-10-2026.' + (p.skipped.length ? ' Left for checking: ' + p.skipped.join(' ') : '') };
   } finally { lock.releaseLock(); }
 }
 
@@ -672,5 +791,6 @@ function epfPnbGuideState_(admin) {
     const b = epfReadTable_(EPF_PR_REGISTER_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Kind')) === 'BACKUP'; }).pop();
     if (b) backup = String(epfReadCell_(b, 'What') || '').split(' · ').filter(function (u) { return /^https:\/\//.test(u); });
   }, null);
-  return { stage: 'DONE', request: out(done), backup: backup };
+  const loanFix = epfSafeCall_(epfPnbLoanDateSummary_, null);
+  return { stage: 'DONE', request: out(done), backup: backup, loanFix: loanFix };
 }

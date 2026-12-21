@@ -666,6 +666,31 @@ function epfDryScPnbReset_(t) {
   t.check('the PNB book from 01-10-2026 now holds only the Tally opening entry', after.success && after.pnb.rows.every(function (x) { return /TALLY/i.test(x.sourceType || ''); }), JSON.stringify(after.pnb.rows.map(function (x) { return x.sourceType; })));
   t.check('guide moves on to the check and month upload', after.guide && after.guide.stage === 'DONE', JSON.stringify(after.guide && after.guide.stage));
   t.check('the statement asks for October 2026 first', after.months && after.months.next === '2026-10', JSON.stringify(after.months && after.months.next));
+  const asOfOf = function () {
+    const lt = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Outstanding As Of Date']);
+    const lr = lt.records.find(function (x) { return String(epfReadCell_(x, 'Loan Account ID')) === plan; });
+    return { table: lt, row: lr, day: epfPrDay_(epfCbDate_(epfReadCell_(lr, 'Outstanding As Of Date'))), interest: Number(epfReadCell_(lr, 'Outstanding Interest')) || 0 };
+  };
+  t.check('BETA\'s loan balance date is set back to before the reset (01-10-2026)', asOfOf().day === '01-10-2026', JSON.stringify(asOfOf().day));
+  t.check('guide: no loan balance date left to fix', !(after.guide.loanFix && after.guide.loanFix.count), JSON.stringify(after.guide.loanFix));
+  // A reset done by the older code left the date of the last October payment.
+  const stuck = asOfOf();
+  epfSetRecordFields_(stuck.table, stuck.row, { 'Outstanding As Of Date': epfDryDate_(2026, 11, 10), 'Outstanding Interest': 57.34 });
+  epfCacheDirty_();
+  const lf = epfAdminCashBankBook(t.token, '', '').guide.loanFix || {};
+  t.check('guide offers to set 1 loan balance date back', lf.count === 1 && /10-11-2026 → 01-10-2026/.test((lf.items[0] || {}).text || ''), JSON.stringify(lf));
+  const fix = t.step('Guide → Accept: set the loan balance dates back', function () { return epfAdminCashBankAction(t.token, { action: 'LOAN_DATE_FIX', key: lf.key }); });
+  t.ok(fix);
+  t.check('only the loan row and the register change (principal untouched)', fix.changes.every(function (c) { return ['Loans', EPF_PORTAL_SHEETS.LOANS, 'PNB Reset Register', 'Cash Bank Review Log'].indexOf(c.sheet) >= 0 || (!c.added.length && !c.changed.length); }) &&
+    !t.changed(fix, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').length, JSON.stringify(fix.changes.filter(function (c) { return c.added.length || c.changed.length; }).map(function (c) { return c.sheet; })));
+  t.check('balance date 01-10-2026 and interest 0 again', asOfOf().day === '01-10-2026' && asOfOf().interest === 0, JSON.stringify(asOfOf().day + ' ' + asOfOf().interest));
+  const earlyLine = t.step('An early-October EMI line (05-10-2026) for BETA is recorded', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 10, 5), amount: 3000, ref: '690000000905', narration: 'UPI/CR/690000000905/DRYRUN BETA/MADEUPBANK/9000000002@ybl', batch: 'DRYRUN-BATCH-OCT5' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: id, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] }] });
+  });
+  t.ok(earlyLine);
+  t.check('not refused for the loan balance date', !/recorded balance date/.test(JSON.stringify(earlyLine.result || {})), JSON.stringify(earlyLine.result || {}).slice(0, 300));
   const nov = t.step('Refused: upload November before October', function () { return epfCbUploadMonth(t.token, 'eA==', 'dryrun-nov.csv', 'Sheet1', '2026-11'); });
   t.refused(nov, /Upload October 2026 first/);
   const gap = t.step('Refused: upload by dates leaving 01-10 to 04-10 out', function () { return epfCbUploadRange(t.token, csv64(['05-10-2026,DRYRUN MADEUP,,100,1100']), 'dryrun-oct.csv', 'CSV', '2026-10-05', '2026-10-31'); });

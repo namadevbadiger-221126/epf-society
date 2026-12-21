@@ -1185,7 +1185,7 @@
       : (currentPortal === 'RECOVERY' ? 'Recovery Officer Portal' : 'Administrator Portal');
     renderPortalTiles();
     if (!isPreviewMode) installPortalDraftObserver_();
-    ['admin-payment-alert','admin-action-alert','admin-loan-alert','admin-pending-summary','member-action-alert','member-pending-alert'].forEach(function (id) {
+    ['admin-payment-alert','admin-action-alert','admin-loan-alert','admin-mapping-actions','admin-pending-summary','member-action-alert','member-pending-alert'].forEach(function (id) {
       portalAlertTargets_(id).forEach(function (node) {
         const roleMismatch = id.indexOf('member-') === 0 ? currentPortal !== 'MEMBER' : currentPortal !== 'ADMIN';
         if (roleMismatch || isPreviewMode) { node.hidden = true; node.replaceChildren(); }
@@ -1795,7 +1795,7 @@
     google.script.run.withFailureHandler(e=>el.textContent=e.message).withSuccessHandler(data=>{
       el.innerHTML='<h2>Member details awaiting action</h2><p>Report dated '+escapeHtml(data.date)+'</p><label>WhatsApp group form link<input readonly style="width:100%"></label>';
       el.querySelector('input').value=data.url;
-      const toggle=document.createElement('button');toggle.textContent=waiting===true?'Show actionable cases':'View cases awaiting member';toggle.onclick=()=>openIntakeQueue(waiting!==true);el.append(toggle);
+      const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary-action-button';toggle.textContent=waiting===true?'Show actionable cases':'View cases awaiting member';toggle.onclick=()=>openIntakeQueue(waiting!==true);el.append(toggle);
       if(!data.rows.length){
         const empty=document.createElement('p');empty.textContent='No new-member intake cases are awaiting Society action in this queue. Profile, nominee, and correction requests are reviewed in Requests & Grievances.';el.append(empty);
         const requests=document.createElement('button');requests.type='button';requests.className='secondary-action-button';requests.textContent='Open profile and nominee requests';requests.onclick=()=>showPage('admin-requests','Requests & Grievances');el.append(requests);
@@ -2621,6 +2621,8 @@
       '<button class="secondary-action-button" type="submit">Apply report filters</button></form>';
   }
 
+  // The register list and the balances are separate services. If the list
+  // fails, the balances are still shown from their own service.
   function showLoanFundsLoadError(container, message) {
     container.innerHTML = '<h2>Loan Disbursement Funds</h2><p>' +
       escapeHtml(message || 'The fund balances could not be loaded. Check the fund service or spreadsheet access, then retry.') +
@@ -7788,6 +7790,8 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       const possibleMatches = String(row['Possible Earlier Payments'] || '');
       const duplicateNotice = possibleMatches && possibleMatches !== 'No likely match found'
         ? '<div role="status" style="background:#fff7e3;border-left:4px solid #c5911f;padding:8px;margin-top:6px"><strong>Possible earlier payment match (information only):</strong> ' + escapeHtml(possibleMatches) + '<br>Member confirmation: ' + escapeHtml(row['Duplicate Match Acknowledged'] || 'Not recorded') + '</div>' : '';
+      const memberNoteText = String(row['Member Note'] || '');
+      const memberNote = memberNoteText ? '<div class="payment-member-note' + (/SPLIT REQUESTED/.test(memberNoteText) ? ' is-split' : '') + '"><strong>' + (/SPLIT REQUESTED/.test(memberNoteText) ? 'Split requested. ' : 'From the uploaded receipt. ') + '</strong>' + escapeHtml(memberNoteText).replace(/ \| /g, '<br>') + '</div>' : '';
       let action = '<span class="success-note">Approved / recorded</span>';
       if (status === 'PENDING') {
         const categoryId = 'payment-category-' + safe, amountId = 'payment-applied-' + safe;
@@ -7800,7 +7804,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       } else if (status === 'PENDING') {
         action = '<button class="action-button" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">Review and edit payment</button><button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject</button>';
       }
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small></td><td>' + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small></td><td>' + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
     }).join('');
     const table = '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Intimation / request</th><th>Member ID</th><th>Category</th><th>Payment step</th><th>Amount</th><th>Mode / UTR</th><th>Status / remarks</th><th>Review action</th></tr></thead><tbody>' + (body || '<tr><td colspan="9">No matching payment intimations.</td></tr>') + '</tbody></table></div>';
     if (historyOnly) return '<section class="data-record"><p>Confirmed, rejected, and previously recorded payment intimations are retained here for audit and download.</p><button class="secondary-action-button" type="button" onclick="downloadPaymentVerificationHistory()">Download history CSV</button>' + table + '</section>';
@@ -7843,7 +7847,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
 
 
 
-/* Member view: show account facts without exposing eligibility ceilings. */
+/* V60 parity: renderLoanEligibilityBreakdown */
   function renderLoanEligibilityBreakdown(eligibility) {
     const panel=document.getElementById('loan-eligibility-panel');
     if(!panel)return;

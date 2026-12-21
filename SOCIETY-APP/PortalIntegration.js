@@ -966,7 +966,7 @@ function epfRowsResult_(records, fields, note) {
 
 function epfLoanApplicationNumericCell_(field, value) {
   const name = epfNormalize_(field);
-  const dateOrPeriodField = /date|time|month|year|period/.test(name);
+  const dateOrPeriodField = /date|time|month|year|period|(?:decided|approved|created|verified|accepted)at$|availedat/.test(name);
   const amountField = /amount|principal|balance|outstanding|interest|penalty|emi|sharecredit|eligible|eligibility|fee|salary|credit|cap|disbursed|paid/.test(name);
   if (!amountField || dateOrPeriodField || value === '' || value == null) return value;
   if (value instanceof Date && !isNaN(value.getTime())) {

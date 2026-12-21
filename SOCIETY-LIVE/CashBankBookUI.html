@@ -1025,14 +1025,14 @@ function cbUploadHtml_(r, rows) {
   const allowed = m.months.filter(function (x, k) { return m.months.slice(0, k).every(function (y) { return y.state === 'DONE'; }); });
   const ask = next ? '<p class="cb-wide"><strong>Please upload the PNB statement for ' + escapeHtml(next.label) + '</strong>' + (next.current ? ' (this month so far, up to today)' : ' (1st to last day of the month)') + '.</p>'
     : '<p class="cb-wide cb-note">Every month up to today is uploaded. At the end of this month, upload it again for the remaining days.</p>';
-  return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask +
+  return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask + cbPnbLoginHtml_(r, next) +
     '<ul class="cb-note cb-wide cb-months">' + chips + '</ul>' +
     '<div class="cb-wide"><label><input type="radio" name="how" value="MONTH" checked> By month</label> &nbsp; <label><input type="radio" name="how" value="DATES"> By dates</label></div>' +
     '<label class="portal-field cb-by-dates" hidden><span>From date (saved up to ' + escapeHtml(m.coveredTo || 'nothing yet') + ')</span><input type="date" name="from" value="' + escapeHtml(m.nextFrom || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
     '<label class="portal-field cb-by-dates" hidden><span>To date</span><input type="date" name="to" value="' + escapeHtml(m.today || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
     '<p class="cb-note cb-wide cb-by-dates" hidden>By dates: the From date must be the day after the last saved date (' + escapeHtml(m.nextFrom ? m.nextFrom.split('-').reverse().join('-') : '01-10-2026') + '). A later From date is refused and the missing dates are named; the file\'s opening balance must also follow the saved closing balance.</p>' +
     '<label class="portal-field cb-by-month"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
-    cbPnbLoginHtml_(r, next) + fileBoxes + '<button class="action-button" type="submit">Upload the statement</button><p class="inline-message cb-upload-note"></p>' +
+    fileBoxes + '<button class="action-button" type="submit">Upload the statement</button><p class="inline-message cb-upload-note"></p>' +
     '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
     (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
 }
@@ -1072,7 +1072,7 @@ function cbWirePnbLogin_(body) {
       window.cbPnbAway_ = ''; try { sessionStorage.removeItem('epfPnbAway'); } catch (e) {}
       const d = form.closest('details'); if (d) d.open = true;
       const n = form.querySelector('.cb-upload-note');
-      if (n) { n.className = 'inline-message cb-upload-note success-note'; n.textContent = 'Welcome back. Choose the statement file you downloaded' + (month !== '1' ? ' for ' + month : '') + ', then press Upload this month.'; }
+      if (n) { n.className = 'inline-message cb-upload-note success-note'; n.textContent = 'Welcome back. Choose the statement file you downloaded' + (month !== '1' ? ' for ' + month : '') + ', then press Upload the statement.'; }
       if (form.file) { form.file.scrollIntoView({ block: 'center', behavior: 'smooth' }); try { form.file.focus(); } catch (e) {} }
     };
     document.addEventListener('visibilitychange', back);

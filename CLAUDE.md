@@ -19,6 +19,10 @@ finished, update the relevant section in the same commit.
   `irm https://raw.githubusercontent.com/namadevbadiger-221126/epf-society/main/update-portal.ps1 | iex`
   and press Enter; (3) if the script says so, Apps Script editor → Deploy →
   Manage deployments → Edit → New version → Deploy; (4) paste any error back.
+  Since 21-12-2026 step 4 is automatic: the script runs `clasp update-deployment`
+  on the live deployment (the ID in the launcher link, …uCuUa46g; override with
+  `%USERPROFILE%\epf.deployment.txt`) and prints the code stamp
+  (`EPF_CODE_STAMP_`) that the Guided restart card should show.
   The owner's PC: Windows, no D: drive; clasp 3.4.1 is logged in; the project
   link is kept in `%USERPROFILE%\epf.clasp.json` (not in GitHub).
 - **One session at a time**, so two sessions do not edit the same files.

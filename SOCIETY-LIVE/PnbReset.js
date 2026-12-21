@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '22-12-2026 01:55';
+const EPF_CODE_STAMP_ = '22-12-2026 02:05';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -843,11 +843,16 @@ function epfPnbClosingBefore_(tables, uptoIso) {
   if (!upto) return null;
   const rows = epfCbStatementRows_(tables).filter(function (s) { return s.date <= upto && s.balance != null && isFinite(s.balance); });
   if (!rows.length) return null;
-  const lastDay = rows.reduce(function (m, s) { return s.date > m ? s.date : m; }, rows[0].date);
-  const day = rows.filter(function (s) { return s.date.getTime() === lastDay.getTime(); });
+  // Bank order, oldest first (PNB lists the newest first); the closing is the
+  // balance after the last line, used only when that day's balances follow
+  // each other line by line (otherwise the order cannot be told).
+  const ordered = epfCbBankOrder_(rows);
+  const last = ordered[ordered.length - 1];
+  const lastDay = last.date;
+  const day = ordered.filter(function (s) { return s.date.getTime() === lastDay.getTime(); });
   const before = function (s) { return epfCbRound_(s.balance + (s.direction === 'DEBIT' ? s.amount : -s.amount)); };
-  const ends = day.filter(function (s) { return !day.some(function (o) { return o !== s && Math.abs(before(o) - s.balance) < 0.5; }); });
-  return ends.length === 1 ? { balance: epfCbRound_(ends[0].balance), date: epfPrDay_(lastDay) } : null;
+  for (let i = 1; i < day.length; i++) if (Math.abs(before(day[i]) - day[i - 1].balance) >= 0.5) return null;
+  return { balance: epfCbRound_(last.balance), date: epfPrDay_(lastDay) };
 }
 
 // Upload by dates (owner, 21-12-2026): From must carry straight on from the

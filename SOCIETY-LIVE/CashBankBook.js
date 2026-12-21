@@ -402,10 +402,78 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
 // Every figure comes with its items, and two checks find what is left:
 // the statement's own balance at 30-09-2026 against Tally, and statement
 // lines whose amount differs from the portal entries linked to them.
+// Bank order of statement lines (owner, 22-12-2026: PNB statements list the
+// newest transaction first, so the file's line numbers run backwards inside a
+// day). Lines are put oldest first: by date, then inside each day in the order
+// the running balance follows (balance before a line = balance after the line
+// before it). For each day the file order forwards, the file order backwards
+// and the order built from the balance chain are tried, and the one where the
+// balances follow each other best wins (also checked against the previous
+// day's closing). Lines without a balance keep the file's direction.
+function epfCbBankOrder_(lines) {
+  const list = (lines || []).filter(function (s) { return s && s.date; });
+  const dayKey = function (d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+  const hasBal = function (s) { return s.balance != null && isFinite(s.balance); };
+  const before = function (s) { return epfCbRound_(Number(s.balance) + (s.direction === 'DEBIT' ? s.amount : -s.amount)); };
+  const near = function (a, b) { return Math.abs(a - b) < 0.5; };
+  // Direction of the files: do line numbers run with the dates or against them?
+  let forward = 0, backward = 0;
+  const byFile = Object.create(null);
+  list.forEach(function (s) { const k = (s.batch || '') + '|' + (s.file || ''); (byFile[k] = byFile[k] || []).push(s); });
+  Object.keys(byFile).forEach(function (k) {
+    const f = byFile[k].slice().sort(function (a, b) { return (a.statementRow || 0) - (b.statementRow || 0); });
+    for (let i = 1; i < f.length; i++) {
+      if (f[i].date > f[i - 1].date) forward++;
+      else if (f[i].date < f[i - 1].date) backward++;
+    }
+  });
+  const newestFirst = backward > forward;
+  const rowCmp = function (a, b) { return newestFirst ? (b.statementRow || 0) - (a.statementRow || 0) : (a.statementRow || 0) - (b.statementRow || 0); };
+  const days = Object.create(null), keys = [];
+  list.forEach(function (s) { const k = dayKey(s.date); if (!days[k]) { days[k] = []; keys.push(k); } days[k].push(s); });
+  keys.sort(function (a, b) { return a - b; });
+  const out = [];
+  let prevClose = null;
+  keys.forEach(function (k) {
+    const day = days[k];
+    const score = function (order) {
+      let n = 0, last = prevClose;
+      order.forEach(function (s) {
+        if (!hasBal(s)) return;
+        if (last != null && near(before(s), last)) n++;
+        last = Number(s.balance);
+      });
+      return n;
+    };
+    const def = day.slice().sort(rowCmp);
+    const candidates = [def, def.slice().reverse()];
+    if (day.every(hasBal) && day.length > 1) {
+      // Build the chain from the balances themselves.
+      const left = def.slice(), chain = [];
+      let start = null;
+      if (prevClose != null) start = left.filter(function (s) { return near(before(s), prevClose); })[0] || null;
+      if (!start) start = left.filter(function (s) { return !left.some(function (o) { return o !== s && near(Number(o.balance), before(s)); }); })[0] || left[0];
+      let cur = start;
+      while (cur) {
+        chain.push(cur); left.splice(left.indexOf(cur), 1);
+        const c = cur;
+        cur = left.filter(function (s) { return near(before(s), Number(c.balance)); })[0] || null;
+      }
+      candidates.push(chain.concat(left));
+    }
+    let best = candidates[0], bestScore = score(best);
+    candidates.slice(1).forEach(function (c) { const sc = score(c); if (sc > bestScore) { best = c; bestScore = sc; } });
+    best.forEach(function (s) { out.push(s); });
+    const withBal = best.filter(hasBal);
+    if (withBal.length) prevClose = Number(withBal[withBal.length - 1].balance);
+  });
+  return out;
+}
+
 function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBalance, proposed, fmt, nameOf) {
   const d = lastWithBalance.date;
-  const order = function (a, b) { return a.date - b.date || a.statementRow - b.statementRow; };
-  const lines = statement.slice().sort(order);
+  // Oldest first in the bank's own order (statements may list newest first).
+  const lines = epfCbBankOrder_(statement);
   const usedOn = Object.create(null);
   lines.forEach(function (s) {
     if (s.status === 'PENDING' || !s.linked || s.date > d) return;
@@ -436,6 +504,9 @@ function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBala
     Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
     return o;
   };
+  const rank = Object.create(null);
+  lines.forEach(function (s, i) { rank[s.id] = i; });
+  const order = function (a, b) { return a.date - b.date || (rank[a.id] != null && rank[b.id] != null ? rank[a.id] - rank[b.id] : a.statementRow - b.statementRow); };
   const openLines = pendingRows.filter(function (s) { return !s.match && s.date <= d; }).sort(order);
   const creditItems = openLines.filter(function (s) { return s.direction === 'CREDIT'; }).map(function (s) { return lineItem(s); });
   const debitItems = openLines.filter(function (s) { return s.direction === 'DEBIT'; }).map(function (s) { return lineItem(s); });
@@ -613,10 +684,11 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   });
 
   // Statement view and bank reconciliation statement.
-  const lastWithBalance = statement.filter(function (s) { return s.balance != null && isFinite(s.balance) && s.date <= to; })
-    .sort(function (a, b) { return a.date - b.date || a.statementRow - b.statementRow; }).pop();
-  const stmt = statement.filter(function (s) { return s.date >= from && s.date <= to; })
-    .sort(function (a, b) { return a.date - b.date || a.statementRow - b.statementRow; })
+  // Closing = the balance after the LAST transaction in the bank's order
+  // (PNB files list the newest first, so file line numbers cannot be used).
+  const bankOrder = epfCbBankOrder_(statement);
+  const lastWithBalance = bankOrder.filter(function (s) { return s.balance != null && isFinite(s.balance) && s.date <= to; }).pop();
+  const stmt = bankOrder.filter(function (s) { return s.date >= from && s.date <= to; })
     .map(function (s) {
       return { id: s.id, date: fmt(s.date), iso: Utilities.formatDate(s.date, tz, 'yyyy-MM-dd'), direction: s.direction, amount: s.amount, reference: s.reference, narration: s.narration,
         balance: s.balance, status: s.status, decision: s.decision, linked: s.linked, notes: s.notes, repeatOf: repeatIds[s.id] || '', file: s.file, line: s.statementRow,

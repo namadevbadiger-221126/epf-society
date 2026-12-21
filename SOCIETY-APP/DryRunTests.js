@@ -32,6 +32,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
+  { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
   { fn: 'epfDryRunClosureLegacyInterest', title: 'Loan closure from a bank line with the legacy interest balance the member paid (recorded as in Payment Verification)', run: function (t) { epfDryScClosureLegacy_(t); } },
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
@@ -44,6 +45,7 @@ const EPF_DRY_SCENARIOS_ = [
 /* ---------- editor entry points ---------- */
 function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
+function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
 function epfDryRunClosureLegacyInterest() { return epfDryRunOne_('epfDryRunClosureLegacyInterest'); }
 function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
 function epfDryRunAuditReallocation() { return epfDryRunOne_('epfDryRunAuditReallocation'); }
@@ -1049,6 +1051,33 @@ function epfDryScClosureLegacy_(t) {
   t.check('the bank line is linked to the payment', t.changed(rec, 'Reconciliation Queue', 'Matched Portal Intimation ID').some(function (c) { return /^PI-/.test(c.to); }), JSON.stringify(t.changed(rec, 'Reconciliation Queue')).slice(0, 300));
   const b2 = epfAdminCashBankBook(t.token, '', '');
   t.check('reconciliation: the closure counts as in the statement', b2.brs && !((b2.brs.items && b2.brs.items.receipts) || []).length, JSON.stringify(b2.brs && b2.brs.items).slice(0, 300));
+}
+
+// Owner, 22-12-2026: PNB statements list the newest transaction first. Made-up
+// file: 01-10 opens at ₹10,00,000; in bank order +5,000, -2,000, +700 (01-10),
+// -300, +1,000 (02-10); the file lists them backwards (line 2 = newest).
+function epfDryScBankOrder_(t) {
+  epfDrySetup_(t, function () {});
+  const bank = [
+    { date: epfDryDate_(2026, 10, 1), dir: 'CREDIT', amount: 5000, balance: 1005000 },
+    { date: epfDryDate_(2026, 10, 1), dir: 'DEBIT', amount: 2000, balance: 1003000 },
+    { date: epfDryDate_(2026, 10, 1), dir: 'CREDIT', amount: 700, balance: 1003700 },
+    { date: epfDryDate_(2026, 10, 2), dir: 'DEBIT', amount: 300, balance: 1003400 },
+    { date: epfDryDate_(2026, 10, 2), dir: 'CREDIT', amount: 1000, balance: 1004400 }
+  ];
+  const ids = bank.map(function (x, i) { return epfDryBankLine_(Object.assign({ line: 2 + (bank.length - 1 - i), file: 'dryrun-newest-first.xlsx', narration: 'DRYRUN MADEUP LINE ' + (i + 1) }, x)); });
+  const b = epfAdminCashBankBook(t.token, '', '');
+  const brs = b.brs || {};
+  t.check('statement balance = balance after the newest line (₹10,04,400), not the first line of the file\'s last day', brs.statementBalance === 1004400, JSON.stringify({ bal: brs.statementBalance, date: brs.statementDate }));
+  t.check('statement balance at 30-09-2026 = before the oldest 01-10-2026 line (₹10,00,000)', brs.opening && brs.opening.statement === 1000000, JSON.stringify(brs.opening));
+  const shown = (b.statement || []).map(function (x) { return x.id; });
+  t.check('PNB Statement tab lists the lines oldest first in the bank\'s order', JSON.stringify(shown.filter(function (id) { return ids.indexOf(id) >= 0; })) === JSON.stringify(ids), JSON.stringify(shown));
+  const close = epfPnbClosingBefore_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', true), '2026-10-02');
+  t.check('closing used by the next upload\'s check = ₹10,04,400 on 02-10-2026', close && close.balance === 1004400 && close.date === '02-10-2026', JSON.stringify(close));
+  const close1 = epfPnbClosingBefore_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', true), '2026-10-01');
+  t.check('closing of 01-10-2026 = ₹10,03,700 (after its last transaction)', close1 && close1.balance === 1003700, JSON.stringify(close1));
+  const order = epfCbBankOrder_(bank.slice().reverse().map(function (x, i) { return Object.assign({ statementRow: i + 2, file: 'f' }, x); }));
+  t.check('bank order helper puts the made-up lines back in time order', order.map(function (x) { return x.balance; }).join(',') === bank.map(function (x) { return x.balance; }).join(','), order.map(function (x) { return x.balance; }).join(','));
 }
 
 // Owner's decision 21-12-2026: an old payment dated before a later loan

@@ -1028,6 +1028,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfCbReconcile_` had doubled backslashes in two regexes, so split
   payments (PI-…-S01) were still counted as not in the statement. Dry run
   `epfDryRunClosureLegacyInterest` (9 checks). Code stamp 22-12-2026 01:45.
+  Same day (owner: PNB statements list the newest transaction first, so the
+  bank opening was taken partway through 01-10-2026 and the statement
+  closing from the wrong end; difference −₹63,325): `epfCbBankOrder_`
+  (CashBankBook.js) puts statement lines in the bank's own order, oldest
+  first: by date, then inside a day the order the running balances follow
+  (file order forwards, backwards or the chain built from the balances,
+  whichever fits best, also against the previous day's closing; the files'
+  direction is read from their line numbers against the dates). Used for the
+  reconciliation (opening at 30-09-2026 = before the first 01-10-2026 line,
+  statement balance = after the last line), the PNB Statement list and
+  `epfPnbClosingBefore_` (closing for the next upload's opening check). Dry
+  run `epfDryRunBankOrder` (6 checks, made-up newest-first file). Code stamp
+  22-12-2026 02:05.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -164,7 +164,7 @@ function epfMismatchDuplicateReceipts_() {
   const piInfo = {};
   (piTable.records || []).forEach(function (r) {
     const id = String(epfReadCell_(r, 'Intimation ID') || '').trim();
-    if (id) piInfo[id] = { status: String(epfReadCell_(r, 'Verification Status') || '').trim(), notice: String(epfReadCell_(r, 'Member Notice Status') || '').trim() };
+    if (id) piInfo[id] = { status: String(epfReadCell_(r, 'Verification Status') || '').trim(), notice: String(epfReadCell_(r, 'Member Notice Status') || (String(epfReadCell_(r, 'Member Correction Closure Status') || '').trim().toUpperCase() === 'CLOSED_CORRECTED_SEPARATELY' ? 'CLOSED_BY_MEMBER' : '')).trim() };
   });
   const piOf = function (r) {
     const m = String(epfReadCell_(r, 'Remarks') || '').match(/Intimation ID:\s*([A-Za-z0-9-]+)/);

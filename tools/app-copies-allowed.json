@@ -1,5 +1,5 @@
 {
- "_about": "Differences between SOCIETY-APP and SOCIETY-LIVE. \"allowed\" = different on purpose; \"knownDrift\" = found 21-12-2026, still to fix. Keys: file name, then function name / \"help topic: <question>\" / \"(top of file)\"; a string instead of a list of pieces covers the whole file. Checked by tools/check-app-copies.py.",
+ "_about": "Differences between SOCIETY-APP and SOCIETY-LIVE. \"allowed\" = different on purpose; \"knownDrift\" = found 21-12-2026, still to check or fix. Keys: file name, then function name / \"help topic: <question>\" / \"(top of file)\"; a string instead of a list of pieces covers the whole file. Checked by tools/check-app-copies.py.",
  "allowed": {
   "FormDraftsUI.html": "Society app has its own unfinished-form drafts (*PortalFormDraft*); personal portal uses FormDraftsUI.html",
   "MemberHomeUI.html": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
@@ -120,31 +120,19 @@
    "completeMemberDetailsReview": "Society app version of nominee and member-details review kept (owner's decision 20-12-2026)",
    "memberReviewUpdateFollowUpPreview": "Society app version of nominee and member-details review kept (owner's decision 20-12-2026)",
    "portalIsMinorOnDate_": "Society app version of nominee and member-details review kept (owner's decision 20-12-2026)",
-   "renderPortalData": "Society app pending-actions list and \"Remove this notice\" for rejected payments kept; incomplete loan details on Track Loan Application"
-  }
+   "renderPortalData": "Society app pending-actions list and \"Remove this notice\" for rejected payments kept; incomplete loan details on Track Loan Application",
+   "loadPortalDashboard": "Society drafts observer and bottom-bar highlight instead of the personal portal greeting"
+  },
+  "FoldTopUI.html": "Personal portal look (Version 45 restore, 21-12-2026): the owner said the Society app is not to be touched for it"
  },
  "knownDrift": {
-  "LoanReminderIntegration.js": {
-   "add": "Copy SOCIETY-LIVE -> SOCIETY-APP: also skip a rejected payment closed with the Society app's \"Remove this notice\" (Member Correction Closure Status). CLAUDE.md says both closure columns are read everywhere."
-  },
-  "MismatchReview.js": {
-   "epfMismatchDuplicateReceipts_": "Copy SOCIETY-LIVE -> SOCIETY-APP: same reason (both closure columns)."
-  },
-  "PortalIntegration.js": {
-   "epfLoanApplicationNumericCell_": "Copy SOCIETY-LIVE -> SOCIETY-APP probably: LIVE also treats \"...At\" columns (DecidedAt, VerifiedAt, AvailedAt) as dates, not money."
-  },
   "Scripts.html": {
-   "paymentVerificationTableHtml": "Copy SOCIETY-APP -> SOCIETY-LIVE: the personal portal shows the member's note (\"Split requested\") on Payment Verification; the Society edition does not.",
    "show": "SOCIETY-LIVE keeps condition-hidden fields hidden when a form step changes; SOCIETY-APP can show them again. Copy LIVE -> APP together with the fieldConditionVisible line from renderPortalForm.",
-   "openIntakeQueue": "Copy SOCIETY-APP -> SOCIETY-LIVE: the \"View cases awaiting member\" button gets the normal button style.",
-   "loadMyShares": "Copy SOCIETY-APP -> SOCIETY-LIVE: Shares Details leads with the share figures and leaves out empty sections.",
-   "loadPortalDashboard": "SOCIETY-LIVE does not reset the admin-mapping-actions alert on sign-in (rest is drafts / greeting, on purpose). Add the id back in LIVE.",
+   "loadMyShares": "The personal portal leads with the share figures and leaves out empty sections; the Society app keeps its own Shares Details layout. Copy APP -> LIVE only if the owner asks.",
    "finish": "Page address parameters (?recovery=1, ?newMember=1, email links) are read differently: APP gets them from doGet, LIVE from the page address. Test both apps' email links before syncing.",
    "showNewMemberAccess": "Same as finish (page address parameters).",
    "epfUrlParams_": "Same as finish (page address parameters).",
-   "epfClearRouteParams_": "Same as finish (page address parameters).",
-   "reportFilterHtml": "Comments only; copy either way.",
-   "pendingActionsTableHtml": "Comment only; copy either way."
+   "epfClearRouteParams_": "Same as finish (page address parameters)."
   }
  }
 }

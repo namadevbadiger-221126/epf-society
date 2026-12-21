@@ -1296,8 +1296,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Run it before every commit that touches `SOCIETY-APP/` or `SOCIETY-LIVE/`;
   `--show <file> <function>` prints the lines. First run: 43 of 56 shared
   files identical, 14 known drift items (e.g. Payment Verification member
-  note only in APP; second closure column read only in LIVE). Which copy to
-  keep long-term was put to the owner the same day (not yet answered).
+  note only in APP; second closure column read only in LIVE).
+  **Decision 21-12-2026 (owner left it to Claude): keep BOTH copies.** The
+  owner is still developing the personal portal's own looks (Light / Dark /
+  Crystal restored the same day, "Society app not to be touched" for them),
+  so neither copy is retired; features go into both, looks stay separate,
+  and the check guards it. Same day 7 drift items were synced: Payment
+  Verification member note, intake-queue button style, mapping-alert reset
+  and two comments into LIVE; second closure column (loan reminders,
+  Mismatch Review) and "…At" date columns in loan applications into APP.
+  Left: page-address parameters (test email links in both apps first),
+  wizard `show` in APP, and Shares Details layout (looks).
 - Update: `update-society-app.ps1` (backup with clasp pull into
   `%USERPROFILE%\society-app-backup-<date>`, clasp push of SOCIETY-LIVE,
   a separate TEST deployment; the members' live deployment is changed only

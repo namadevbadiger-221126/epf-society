@@ -505,6 +505,7 @@ function epfAdminReminderCandidates_(memberFilter) {
   intimations.forEach(function (row) {
     if (['rejected','correctionrequested','returned'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return;
     if (epfNormalize_(epfReadCell_(row, 'Member Notice Status')) === 'closedbymember') return;
+    if (String(epfReadCell_(row, 'Member Correction Closure Status') || '').trim().toUpperCase() === 'CLOSED_CORRECTED_SEPARATELY') return;
     const memberId = String(epfReadCell_(row, 'Member ID') || '').trim();
     const member = memberById[memberId];
     if (!member) return;

@@ -39,6 +39,7 @@
 </style>
 <script>
 // Cash & Bank Book: administrator screen (server: CashBankBook.js).
+let cbGuideOpened_ = false, cbGuideHasUpload_ = false, cbGuideSkip_ = {};
 let cbData_ = null, cbTab_ = 'BAL', cbFilter_ = 'TODO', cbQuick_ = false, cbStale_ = false, cbMemberOpts_ = {};
 
 function loadCashBankBook_() {
@@ -63,6 +64,7 @@ function cbLoad_(message) {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { note.className = 'inline-message is-error'; note.textContent = (r && r.message) || 'The book could not load.'; return; }
     cbData_ = r; note.className = 'inline-message' + (message ? ' success-note' : ''); note.textContent = message || '';
+    if (!cbGuideOpened_ && cbGuideActive_()) { cbGuideOpened_ = true; cbTab_ = 'BANK'; }
     cbRender_();
     if (message) note.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }).withFailureHandler(function (e) { note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'The book could not load.'; })
@@ -424,7 +426,7 @@ function cbRenderBank_() {
     return true;
   });
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
-    cbUploadHtml_(r, rows) + cbResetHtml_(r) +
+    cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
@@ -435,7 +437,7 @@ function cbRenderBank_() {
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
-  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireReset_(body); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireGuide_(body, rows); cbWireReset_(body); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
   const rowHtml = function (s) {
     const i = rows.indexOf(s);
@@ -480,7 +482,7 @@ function cbRenderBank_() {
   html += cbNotInBankHtml_(r.pnb.rows);
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
-  cbWireReset_(body); cbWirePutBack_(body, rows);
+  cbWireGuide_(body, rows); cbWireReset_(body); cbWirePutBack_(body, rows);
   cbWireBankCommon_(body, rows);
   cbWireNotInBank_(body, r.pnb.rows);
   cbWireRepeats_(body);
@@ -874,6 +876,124 @@ function cbQuickRun_(body, rows, items, button) {
     }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_BATCH', items: batch.map(function (x) { return { bankRowId: x.bankRowId, lines: x.lines, note: x.note }; }) });
   };
   next(0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Guided PNB restart (owner, 21-12-2026: "make it automatic           */
+/* navigation in the app and only for accept or deny be allowed me").  */
+/* The card shows the next step only: reset → approval → check →       */
+/* month upload → each bank line with the portal's proposal.           */
+/* ------------------------------------------------------------------ */
+function cbGuideNo_() { try { return localStorage.getItem('epfPnbGuideNo') === '1'; } catch (e) { return false; } }
+function cbGuidePending_(rows) {
+  return (rows || []).filter(function (s) { return s.status === 'PENDING' && !s.repeatOf; })
+    .sort(function (a, b) { return (a.iso || '').localeCompare(b.iso || ''); });
+}
+function cbGuideActive_() {
+  const g = cbData_ && cbData_.guide;
+  if (!g) return false;
+  if (g.stage === 'START') return !cbGuideNo_();
+  if (g.stage !== 'DONE') return true;
+  const m = cbData_.months;
+  return !!((m && m.next) || cbGuidePending_(cbData_.statement).length);
+}
+// What Accept does for a line, or null when it must be recorded by hand.
+function cbGuideProposal_(s) {
+  const back = cbPutBackCandidates_(s)[0];
+  if (back) return { text: 'Put back the loan payout reset on ' + back.date + ' (' + back.memberId + (back.loan ? ' ' + back.loan : '') + ')', input: { action: 'RESTORE_PAYOUT', bankRowId: s.id, resetId: back.id } };
+  if (s.match) return { text: 'Same as the portal entry ' + s.match.label + (s.match.name ? ' · ' + s.match.name : '') + ' · ' + s.match.date + (s.match.kind === 'INTIMATION' ? ' (payment waiting – it is verified now)' : '') + '. Nothing new is posted.', input: { action: 'MATCH_CONFIRM', bankRowIds: [s.id] } };
+  if (cbBulkable_(s)) return { text: 'Record as suggested: ' + s.suggestion.text + ' (' + s.suggestion.confidence + ' confidence' + (s.suggestion.reason ? '; ' + s.suggestion.reason : '') + ')', input: { action: 'BANK_BULK', bankRowIds: [s.id] } };
+  return null;
+}
+function cbGuideStep_(n, title, body) {
+  return '<div class="cb-guide data-record" id="cb-guide"><p class="cb-note"><strong>Guided restart · step ' + n + ' of 5</strong> · Accept or Deny; the next step opens by itself.</p><h4 class="cb-group">' + escapeHtml(title) + '</h4>' + body + '<p class="inline-message" id="cb-guide-note"></p></div>';
+}
+function cbGuideButtons_(acceptLabel, denyLabel) {
+  return '<p><button type="button" class="action-button" id="cb-guide-yes">' + escapeHtml(acceptLabel || 'Accept') + '</button> <button type="button" class="secondary-action-button" id="cb-guide-no">' + escapeHtml(denyLabel || 'Deny') + '</button></p>';
+}
+function cbGuideHtml_(r, rows) {
+  cbGuideHasUpload_ = false;
+  const g = r.guide;
+  if (!g || !cbGuideActive_()) return '';
+  if (g.stage === 'START') return cbGuideStep_(1, 'Reset all PNB records from 01-10-2026?', '<div id="cb-guide-plan"><p class="inline-message">Checking what would be cleared… please wait</p></div>' +
+    '<p class="cb-note">Accept prepares the reset; a second administrator then accepts or denies it. Nothing changes before that. A backup copy is made first; Tally history and cash entries are not touched.</p>' + cbGuideButtons_('Accept – prepare the reset', 'Deny – not now'));
+  if (g.stage === 'WAITING') return cbGuideStep_(2, 'Waiting for a second administrator', '<p>You prepared the reset (' + escapeHtml(g.request.id) + ', ' + escapeHtml(g.request.at) + '). When another administrator opens Cash & Bank, this card asks them to accept or deny it.</p><p class="cb-note">' + escapeHtml(g.request.change) + '</p>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-guide-no">Deny – withdraw my request</button></p>');
+  if (g.stage === 'APPROVE') return cbGuideStep_(2, 'Accept the PNB reset prepared by ' + g.request.by + '?', '<p>' + escapeHtml(g.request.change) + '</p><p class="cb-note">Reason: ' + escapeHtml(g.request.reason) + '</p>' + cbGuideButtons_('Accept – carry out the reset', 'Deny – reject it'));
+  // DONE: check, then months and lines.
+  const pnb = (r.accounts || []).find(function (a) { return a.key === 'PNB'; }) || {};
+  const check = '<details><summary>Step 3 · check: reset done ' + escapeHtml(g.request.approvedAt || '') + ' by ' + escapeHtml(g.request.by) + ' and ' + escapeHtml(g.request.approvedBy) + ' ✓</summary><p class="cb-note">' + escapeHtml(g.request.result) + '</p>' +
+    '<p class="cb-note">PNB opening on 01-10-2026 = Tally closing ' + cbMoney_(pnb.tallyClosing) + '; PNB book now ' + cbMoney_(pnb.closing) + '.' + (g.backup && g.backup.length ? ' Backup: ' + g.backup.map(function (u, k) { return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">copy ' + (k + 1) + '</a>'; }).join(', ') : '') + '</p></details>';
+  const pending = cbGuidePending_(rows).filter(function (s) { return !cbGuideSkip_[s.id]; });
+  const skipped = cbGuidePending_(rows).length - pending.length;
+  if (pending.length) {
+    const s = pending[0], i = rows.indexOf(s), p = cbGuideProposal_(s);
+    const line = '<p><strong>' + escapeHtml(s.date) + ' · ' + (s.direction === 'CREDIT' ? 'Money in ' : 'Money out ') + cbMoney_(s.amount) + '</strong><br>' + escapeHtml(s.narration) + (s.reference ? ' <small>' + escapeHtml(s.reference) + '</small>' : '') + '</p>' + cbMemberHtml_(s.member);
+    const body = check + '<p class="cb-note">Line 1 of ' + pending.length + ' still to do' + (skipped ? ' (' + skipped + ' denied for now, left in the list below)' : '') + ', oldest first.</p>' + line +
+      (p ? '<p><strong>Proposal:</strong> ' + escapeHtml(p.text) + '</p>' + cbGuideButtons_('Accept', 'Deny – skip, I will do it by hand')
+         : '<p><strong>No proposal</strong>: the portal cannot tell what this line is.</p><p><button type="button" class="action-button" id="cb-guide-hand" data-i="' + i + '">Record it by hand…</button> <button type="button" class="secondary-action-button" id="cb-guide-no">Deny – skip for now</button></p>');
+    return cbGuideStep_(5, 'Reconcile the bank lines', body);
+  }
+  const m = r.months;
+  if (m && m.next) {
+    cbGuideHasUpload_ = true;
+    return cbGuideStep_(4, 'Upload the next month’s PNB statement', check + (skipped ? '<p class="cb-note">' + skipped + ' line(s) you denied are left in the list below.</p>' : '') + cbUploadHtml_(r, rows));
+  }
+  return '';
+}
+function cbWireGuide_(body, rows) {
+  const card = body.querySelector('#cb-guide');
+  if (!card) return;
+  const g = cbData_.guide, yes = card.querySelector('#cb-guide-yes'), no = card.querySelector('#cb-guide-no'), note = card.querySelector('#cb-guide-note');
+  const say = function (text, bad) { note.className = 'inline-message' + (bad ? ' is-error' : ' success-note'); note.textContent = text; };
+  const run = function (fn, args, button, done) {
+    button.disabled = true; say('Working… please wait');
+    google.script.run.withSuccessHandler(function (r) {
+      button.disabled = false;
+      if (!r || r.success === false) { say((r && r.message) || 'Not done.', true); return; }
+      done(r);
+    }).withFailureHandler(function (e) { button.disabled = false; say((e && e.message) || 'Not done.', true); })[fn].apply(null, [adminSessionToken].concat(args));
+  };
+  if (g.stage === 'START') {
+    const plan = card.querySelector('#cb-guide-plan');
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { plan.innerHTML = '<p class="inline-message is-error">' + escapeHtml((r && r.message) || 'Not available.') + '</p>'; return; }
+      plan.innerHTML = '<p>' + escapeHtml(r.text) + '</p>' + (r.warnings && r.warnings.length ? '<ul class="cb-note">' + r.warnings.map(function (w) { return '<li>' + escapeHtml(w) + '</li>'; }).join('') + '</ul>' : '');
+      if (!(r.entries || r.pending || r.lines) && yes) { yes.disabled = true; plan.innerHTML += '<p class="cb-note">There is nothing to reset.</p>'; }
+    }).withFailureHandler(function (e) { plan.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Not available.') + '</p>'; }).epfAdminPnbResetPreview(adminSessionToken);
+    yes.onclick = function () { run('epfAdminPrepareCleanup', [{ action: 'PNB_RESET', memberId: '*ALL*', target: 'PNB', reason: 'Duplicate and out-of-order PNB entries; statements to be uploaded again month by month from October 2026.' }], yes, function (r) { cbLoad_(r.message); }); };
+    no.onclick = function () { try { localStorage.setItem('epfPnbGuideNo', '1'); } catch (e) {} card.remove(); };
+    return;
+  }
+  if (g.stage === 'WAITING') { no.onclick = function () { if (window.confirm('Withdraw your reset request? Nothing has been changed.')) run('epfAdminDecideCleanup', [g.request.id, 'WITHDRAW', 'Withdrawn from the guide'], no, function (r) { cbLoad_(r.message); }); }; return; }
+  if (g.stage === 'APPROVE') {
+    yes.onclick = function () { if (window.confirm('Carry out the PNB reset now? A backup copy is made first.')) run('epfAdminDecideCleanup', [g.request.id, 'APPROVE', 'Accepted from the guided restart'], yes, function (r) { cbLoad_(r.message); }); };
+    no.onclick = function () { run('epfAdminDecideCleanup', [g.request.id, 'REJECT', 'Denied from the guided restart'], no, function (r) { cbLoad_(r.message); }); };
+    return;
+  }
+  const pending = cbGuidePending_(rows).filter(function (s) { return !cbGuideSkip_[s.id]; });
+  const s = pending[0];
+  if (!s) return;
+  if (no) no.onclick = function () { cbGuideSkip_[s.id] = true; cbRenderBankKeep_(); };
+  const hand = card.querySelector('#cb-guide-hand');
+  if (hand) hand.onclick = function () {
+    cbGuideSkip_[s.id] = true; cbFilter_ = 'TODO'; cbRenderBankKeep_();
+    const b = document.querySelector('[data-post="' + hand.getAttribute('data-i') + '"]');
+    if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.click(); }
+  };
+  const p = cbGuideProposal_(s);
+  if (yes && p) yes.onclick = function () {
+    yes.disabled = true; no.disabled = true; say('Recording… please wait');
+    google.script.run.withSuccessHandler(function (r) {
+      yes.disabled = false; no.disabled = false;
+      const failed = r && r.failed && r.failed.length ? r.failed[0].message : '';
+      const ok = r && r.success !== false && !failed && !(p.input.action === 'MATCH_CONFIRM' && !(r.doneIds || []).length);
+      if (!ok) { say(failed || (r && r.message) || 'Not recorded.', true); return; }
+      cbMarkDone_(s, { linked: r.journalId || (s.match ? s.match.id : ''), notes: r.message, decision: p.input.action === 'MATCH_CONFIRM' ? 'MATCHED_BOOK' : 'POSTED_FROM_BANK' }, true);
+      cbRenderBankKeep_();
+      const n = document.getElementById('cb-guide-note'); if (n) { n.className = 'inline-message success-note'; n.textContent = 'Done: ' + (r.message || 'recorded') + ' Next line:'; }
+    }).withFailureHandler(function (e) { yes.disabled = false; no.disabled = false; say((e && e.message) || 'Not recorded.', true); }).epfAdminCashBankAction(adminSessionToken, p.input);
+  };
 }
 
 // Month-by-month PNB statements (owner, 21-12-2026): from October 2026, in

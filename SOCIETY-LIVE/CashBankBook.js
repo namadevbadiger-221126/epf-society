@@ -617,7 +617,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
     months: epfSafeCall_(function () { return epfPnbStatementMonths_(tables); }, null),
-    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
+    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), guide: epfSafeCall_(function () { return epfPnbGuideState_(admin); }, null), resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }

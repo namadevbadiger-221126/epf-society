@@ -863,7 +863,14 @@ function epfAdminDecideCleanup(token, requestId, decision, note) {
     if (!row) throw new Error('Request ' + requestId + ' was not found.');
     if (String(epfReadCell_(row, 'Status')) !== 'PENDING_APPROVAL') throw new Error('Request ' + requestId + ' is ' + epfReadCell_(row, 'Status') + ', not waiting for approval.');
     const preparedBy = String(epfReadCell_(row, 'Prepared By') || '').trim();
-    if (preparedBy && preparedBy.toUpperCase() === String(admin.userId || '').toUpperCase()) throw new Error('You prepared this change. A different administrator must approve or reject it.');
+    const own = preparedBy && preparedBy.toUpperCase() === String(admin.userId || '').toUpperCase();
+    // The administrator who prepared it may withdraw it (nothing was changed yet).
+    if (String(decision || '').toUpperCase() === 'WITHDRAW') {
+      if (!own) throw new Error('Only the administrator who prepared it can withdraw it; you can reject it instead.');
+      epfSetRecordFields_(table, row, { 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': 'Withdrawn by the administrator who prepared it. ' + String(note || ''), 'Result': 'Not carried out.' });
+      return { success: true, message: 'Request ' + requestId + ' withdrawn. Nothing was changed.' };
+    }
+    if (own) throw new Error('You prepared this change. A different administrator must approve or reject it.');
     const reviewNote = String(note || '').trim();
     if (reviewNote.length < 5) throw new Error('Enter a short note (at least 5 characters).');
     const d = String(decision || '').toUpperCase();

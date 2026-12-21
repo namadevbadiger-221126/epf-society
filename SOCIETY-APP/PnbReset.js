@@ -576,3 +576,30 @@ function epfCbUploadMonth(token, encoded, fileName, sheetName, monthKey) {
   if (res && res.success) res.message = month.label + ': ' + res.message + (month.current ? ' This month is still running: upload it again at month end for the remaining days (lines already uploaded are skipped).' : '');
   return res;
 }
+
+/* ------------------------------------------------------------------ */
+/* Guide (owner, 21-12-2026: "make it automatic navigation in the app  */
+/* and only for accept or deny be allowed me")                         */
+/* ------------------------------------------------------------------ */
+// Where the PNB restart stands, so Cash & Bank can open on the next step:
+// START (no reset yet) → WAITING (prepared by me) / APPROVE (prepared by
+// another administrator) → DONE (reset carried out; then months and lines).
+function epfPnbGuideState_(admin) {
+  const reqs = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Action')) === 'PNB_RESET'; }) : [];
+  const open = reqs.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'PENDING_APPROVAL'; }).pop();
+  const done = reqs.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; }).pop();
+  const out = function (r) { return r ? { id: String(epfReadCell_(r, 'Request ID')), by: String(epfReadCell_(r, 'Prepared By') || ''), at: epfPrDay_(epfCbDate_(epfReadCell_(r, 'Prepared At'))),
+    change: String(epfReadCell_(r, 'What Will Change') || ''), reason: String(epfReadCell_(r, 'Reason') || ''), result: String(epfReadCell_(r, 'Result') || ''),
+    approvedBy: String(epfReadCell_(r, 'Reviewed By') || ''), approvedAt: epfPrDay_(epfCbDate_(epfReadCell_(r, 'Reviewed At'))) } : null; };
+  if (open) {
+    const mine = String(epfReadCell_(open, 'Prepared By') || '').toUpperCase() === String(admin.userId || '').toUpperCase();
+    return { stage: mine ? 'WAITING' : 'APPROVE', request: out(open), last: out(done) };
+  }
+  if (!done || !epfPnbResetAt_()) return { stage: 'START', last: out(done) };
+  let backup = [];
+  epfSafeCall_(function () {
+    const b = epfReadTable_(EPF_PR_REGISTER_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Kind')) === 'BACKUP'; }).pop();
+    if (b) backup = String(epfReadCell_(b, 'What') || '').split(' · ').filter(function (u) { return /^https:\/\//.test(u); });
+  }, null);
+  return { stage: 'DONE', request: out(done), backup: backup };
+}

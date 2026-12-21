@@ -630,6 +630,7 @@ function epfDryScPnbReset_(t) {
   });
   const before = epfAdminCashBankBook(t.token, '', '');
   t.check('set-up: the PNB book has the November entries', before && before.success && before.pnb.rows.length >= 4, JSON.stringify(before && before.pnb && before.pnb.rows.length));
+  t.check('guide starts at step 1 (reset not prepared)', before.guide && before.guide.stage === 'START', JSON.stringify(before.guide));
   const pv = t.step('Cash & Bank → PNB Statement → Start again → Preview', function () { return epfAdminPnbResetPreview(t.token); });
   t.ok(pv);
   const r = pv.result || {};
@@ -640,6 +641,8 @@ function epfDryScPnbReset_(t) {
   t.ok(prep);
   const reqId = (prep.result || {}).requestId;
   t.check('only the request row is written', prep.changes.every(function (c) { return c.sheet === 'Member Cleanup Requests' || (!c.added.length && !c.changed.length); }), JSON.stringify(prep.changes.filter(function (c) { return c.added.length || c.changed.length; }).map(function (c) { return c.sheet; })));
+  const stageOf = function (tok) { const b = epfAdminCashBankBook(tok, '', ''); return b && b.guide ? b.guide.stage : ''; };
+  t.check('guide: the preparer sees "waiting", the other administrator is asked to accept or deny', stageOf(t.token) === 'WAITING' && stageOf(token2) === 'APPROVE', stageOf(t.token) + ' / ' + stageOf(token2));
   const self = t.step('Refused: the same administrator approves it', function () { return epfAdminDecideCleanup(t.token, reqId, 'APPROVE', 'Looks right'); });
   t.refused(self, /different administrator/);
   const go = t.step('A second administrator approves: the reset is carried out', function () { return epfAdminDecideCleanup(token2, reqId, 'APPROVE', 'Checked the preview'); });
@@ -658,6 +661,7 @@ function epfDryScPnbReset_(t) {
   t.check('no email to members', !(go.emails || []).length);
   const after = epfAdminCashBankBook(t.token, '', '');
   t.check('the PNB book from 01-10-2026 now holds only the Tally opening entry', after.success && after.pnb.rows.every(function (x) { return /TALLY/i.test(x.sourceType || ''); }), JSON.stringify(after.pnb.rows.map(function (x) { return x.sourceType; })));
+  t.check('guide moves on to the check and month upload', after.guide && after.guide.stage === 'DONE', JSON.stringify(after.guide && after.guide.stage));
   t.check('the statement asks for October 2026 first', after.months && after.months.next === '2026-10', JSON.stringify(after.months && after.months.next));
   const nov = t.step('Refused: upload November before October', function () { return epfCbUploadMonth(t.token, 'eA==', 'dryrun-nov.csv', 'Sheet1', '2026-11'); });
   t.refused(nov, /Upload October 2026 first/);

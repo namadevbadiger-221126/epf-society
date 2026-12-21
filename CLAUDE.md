@@ -845,7 +845,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (uploads before the last reset do not count); the running month is uploaded
   again at month end. Members see a note in My Loan Account (Corrections).
   Dry-run scenario `epfDryRunPnbReset` (28 checks); not yet run in Apps
-  Script. Not done yet: the reset leaves kept loan rows' "balance after"
+  Script.
+  Same day (owner: "make it automatic navigation … only accept or deny"):
+  **Guided restart** card at the top of Cash & Bank (opens on the PNB
+  Statement tab by itself; `epfPnbGuideState_` → book `guide`; UI
+  `cbGuideHtml_` / `cbWireGuide_`). Stages: START (preview, Accept =
+  prepare, Deny = hide on this device, localStorage `epfPnbGuideNo`),
+  WAITING (preparer can only withdraw: decision `WITHDRAW` in
+  `epfAdminDecideCleanup`), APPROVE (second admin Accept / Deny), DONE
+  (check, then each pending bank line oldest first with its proposal:
+  Put back payout / confirm match / record suggestion; Deny skips; no
+  proposal → Record it by hand…; when none left, the next month's upload).
+  No theme change (existing classes only). Dry run 31 checks. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

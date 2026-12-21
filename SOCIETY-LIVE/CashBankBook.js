@@ -432,7 +432,7 @@ function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBala
     if (!inStatement(e)) (m > 0 ? recItems : payItems).push(item(e, m));
   });
   const lineItem = function (s, extra) {
-    const o = { date: fmt(s.date), amount: money(s.amount), direction: s.direction, reference: s.reference || '', narration: s.narration || '', file: s.file || '', line: s.statementRow };
+    const o = { id: s.id, date: fmt(s.date), amount: money(s.amount), direction: s.direction, reference: s.reference || '', narration: s.narration || '', file: s.file || '', line: s.statementRow };
     Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
     return o;
   };

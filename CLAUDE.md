@@ -967,6 +967,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   statement's own balance at 30-09-2026 (first line from 01-10-2026) against
   Tally, (2) lines marked done whose linked portal entries add up to another
   amount, (3) one entry linked to two lines. Code stamp 22-12-2026 01:00.
+  Same day (owner: "clicking option on error … routed to spreadsheet also and
+  help icon"): `epfAdminLocateRecord` (HelpLocate.js) also finds BANKREC-
+  bank lines (bank statement archive, Reconciliation Queue; also the
+  fallback for an unknown number), BANKROW-/CBL- (Journal Source ID, prefix),
+  SHR-, MCR- (Member Cleanup Requests), PRS- (PNB Reset Register). In
+  HelpAssistantUI, any element with `data-eh-loc="<number>"` opens that row
+  (one delegated click handler, `epfHelpLocate_`) and any button with
+  `data-eh-ask="<text>"` shows the help answer in place (`epfHelpExplain_`,
+  also used by "? What to do"). Red errors watched now include
+  `.legacy-status-error`, `.member-record-error`, `.error-message`
+  (`EPF_HELP_ERROR_SELECTOR_`). The Balances reconciliation uses both: every
+  entry / bank line number is a link, each figure has "? What this means"
+  (new help topics). Code stamp 22-12-2026 01:15.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

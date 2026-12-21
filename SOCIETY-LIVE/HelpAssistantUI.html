@@ -280,6 +280,20 @@ const EPF_HELP_TOPICS_ = [
     steps: ['Confirm each cash receipt (received from whom) or Remove a wrong one.', 'Use "Record cash deposited into PNB" for a deposit.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'CASH', k: 'cash book cash in hand deposit received confirm' },
   { who: 'admin', q: 'Bank balance does not agree with the book', path: 'Cash & Bank Book → Balances',
     steps: ['The Balances tab compares the statement with the book on the same date: the last statement date (the book balance there is worked out to that date, not today).', 'Open each figure (receipts not in the statement, bank credits not recorded, …) to see its items. A receipt recorded from a bank line counts as in the statement.', 'Under "Where the difference comes from": 1 compares the statement balance at 30-09-2026 with Tally; 2 lists statement lines marked done whose portal entries add up to another amount (entry removed later, wrong amount); 3 lists one entry linked to two lines.', 'Clear the PNB Statement to-do list and "In portal, not in bank" first.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'balance brs reconciliation difference mismatch bank book agree not tallying statement against book receipts not yet in the statement' },
+  { who: 'admin', q: 'Receipts in the portal not yet in the bank statement', path: 'Cash & Bank Book → Balances → statement against book',
+    steps: ['These receipts are in the portal books (dated up to the last statement date) but no statement line is linked to them.', 'Click a number to open its row in the spreadsheet and check it.', 'If the money is in the bank: PNB Statement → the bank line → "Already in the portal – link…".', 'If it is not in the bank (member submitted twice, wrong entry): PNB Statement → filter "In portal, not in bank" → Remove.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'NIB', k: 'receipts portal not yet statement not in bank brs' },
+  { who: 'admin', q: 'Payments in the portal not yet in the bank statement', path: 'Cash & Bank Book → Balances → statement against book',
+    steps: ['Money paid out in the portal (loan payout, expense) with no statement line linked to it.', 'A cheque not yet presented is normal; it clears when the next statement is uploaded.', 'Otherwise open the bank line of that payment and link it, or check the entry in the spreadsheet (click its number).'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'payments portal not yet statement payout cheque brs' },
+  { who: 'admin', q: 'Bank credits or debits not yet recorded in the portal', path: 'Cash & Bank Book → PNB Statement',
+    steps: ['These statement lines are still open (no portal entry).', 'Record each one: Guided restart card → Accept, or the line\'s Record… / Quick entry / Already in the portal – link….', 'Click the bank line number to see the line in the bank statement archive.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'bank credits debits not recorded open lines brs' },
+  { who: 'admin', q: 'Statement balance at 30-09-2026 differs from Tally', path: 'Cash & Bank Book → Balances → Where the difference comes from',
+    steps: ['The statement\'s balance before its first October line is not the Tally PNB closing at 30-09-2026.', 'This part of the difference is from before October: check Tally\'s bank reconciliation for September (cheques issued but not presented, deposits not yet credited).', 'Do not change Tally history in the portal; tell the auditor the amount.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'opening balance 30-09-2026 tally statement differs before october' },
+  { who: 'admin', q: 'Statement line marked done but its portal entries total another amount', path: 'Cash & Bank Book → Balances → Where the difference comes from',
+    steps: ['The bank line is marked recorded/linked, but the portal entries named on it were removed later or total a different amount.', 'Click the bank line and each linked number to open them in the spreadsheet.', 'Entry removed later: Audit of Accounted Records or PNB Statement → record the line again. Wrong amount: record or remove the difference.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'marked done linked different amount removed reversed mismatch line' },
+  { who: 'admin', q: 'One portal entry linked to two bank statement lines', path: 'Cash & Bank Book → Balances → Where the difference comes from',
+    steps: ['The same portal entry is counted against two bank lines, so one line has no money of its own in the book.', 'Usually the same bank line uploaded twice: set the copy aside (red box "Same bank line uploaded twice").', 'If both lines are real, record the second one separately.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'entry linked two lines twice duplicate' },
+  { who: 'admin', q: 'Open the spreadsheet row of a record', path: 'Any red error or record number',
+    steps: ['Click the red error message (or "? What to do" under it): the Help box shows the answer and "Check the records in the spreadsheet" with one button per number in the message.', 'In Cash & Bank → Balances, every entry and bank line number is a link that opens its row.', 'Numbers known: PI-, LTX-, RCP-, JRN-, LA-/PLAN-/FLAN-, CS…/CLM-, BANKREC- (bank line, in the bank statement archive), BANKROW-/CBL-, SHR-, MCR-, PRS-.', 'The row opens in a new tab to read and check; change data only through the portal screens.'], k: 'spreadsheet row open record number click error sheet' },
 
   // ---------- Administrators: members and loans ----------
   { who: 'admin', q: 'See a member\'s accounts and balances', path: 'Member Records → Member Portfolio',
@@ -376,9 +390,12 @@ function epfHelpRender_(query) {
 // Members never get these.
 function epfHelpRecordIds_(text) {
   const ids = [];
-  (String(text || '').match(/\b(?:PI|LTX|RCP|JRN|JE|LA|PLAN|FLAN)-[A-Za-z0-9-]*\d[A-Za-z0-9-]*|\bCS\d{10}\b|\bCLM-?\d{3,}\b/g) || []).forEach(function (x) {
-    x = x.replace(/[-.,;:)]+$/, '');
-    if (ids.indexOf(x) < 0) ids.push(x);
+  const add = function (x) { x = x.replace(/[-.,;:)]+$/, ''); if (x && ids.indexOf(x) < 0) ids.push(x); };
+  (String(text || '').match(/\b(?:PI|LTX|RCP|JRN|JE|LA|PLAN|FLAN|BANKREC|BANKROW|CBL|SHR|MCR|PRS)-[A-Za-z0-9-]*\d[A-Za-z0-9-]*|\bCS\d{10}\b|\bCLM-?\d{3,}\b/g) || []).forEach(function (x) {
+    add(x);
+    // BANKROW-BANKREC-…-M1: the bank line itself too.
+    const line = x.match(/BANKREC-[A-Za-z0-9]+-?[A-Za-z0-9]*/);
+    if (line && line[0] !== x) add(line[0].replace(/-(?:M\d+|L|R\d+)$/, ''));
   });
   return ids.slice(0, 8);
 }
@@ -392,20 +409,48 @@ function epfHelpRecordsHtml_(text) {
     '</div><div data-eh-loc-out class="eh-note"></div></div>';
 }
 
+// Opens the spreadsheet row of a record number in a new tab (administrators
+// only; read-only). Used by the Help box, the "? What to do" answers and any
+// element with data-eh-loc="<number>" anywhere in the portal (delegated, so
+// screens only need the attribute). The result goes in the nearest
+// [data-eh-loc-out], else in a small line right after the element.
+function epfHelpLocate_(el) {
+  const id = el.getAttribute('data-eh-loc');
+  let msg = el.closest('.eh-card') ? el.closest('.eh-card').querySelector('[data-eh-loc-out]') : null;
+  if (!msg) {
+    msg = el.nextElementSibling && el.nextElementSibling.hasAttribute('data-eh-loc-out') ? el.nextElementSibling : null;
+    if (!msg) { msg = document.createElement('small'); msg.setAttribute('data-eh-loc-out', ''); msg.style.display = 'block'; el.insertAdjacentElement('afterend', msg); }
+  }
+  if (typeof adminSessionToken === 'undefined' || !adminSessionToken) { msg.textContent = 'Only an administrator can open the spreadsheet.'; return; }
+  const tab = window.open('about:blank', '_blank'); // opened now, so the browser does not block it
+  msg.textContent = 'Finding ' + id + '… please wait';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { if (tab) tab.close(); msg.textContent = (r && r.message) || 'Not found.'; return; }
+    if (tab) tab.location.href = r.rows[0].url;
+    msg.innerHTML = escapeHtml(id) + ' is in: ' + r.rows.map(function (x) { return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.sheet + ' row ' + x.row) + '</a>'; }).join(' · ');
+  }).withFailureHandler(function (e) { if (tab) tab.close(); msg.textContent = (e && e.message) || 'Not found.'; })
+    .epfAdminLocateRecord(adminSessionToken, id);
+}
+
 function epfHelpWireRecords_(out) {
-  out.querySelectorAll('[data-eh-loc]').forEach(function (b) {
-    b.onclick = function () {
-      const id = b.getAttribute('data-eh-loc'), msg = b.closest('.eh-card').querySelector('[data-eh-loc-out]');
-      const tab = window.open('about:blank', '_blank'); // opened now, so the browser does not block it
-      msg.textContent = 'Finding ' + id + '… please wait';
-      google.script.run.withSuccessHandler(function (r) {
-        if (!r || !r.success) { if (tab) tab.close(); msg.textContent = (r && r.message) || 'Not found.'; return; }
-        if (tab) tab.location.href = r.rows[0].url;
-        msg.innerHTML = escapeHtml(id) + ' is in: ' + r.rows.map(function (x) { return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.sheet + ' row ' + x.row) + '</a>'; }).join(' · ');
-      }).withFailureHandler(function (e) { if (tab) tab.close(); msg.textContent = (e && e.message) || 'Not found.'; })
-        .epfAdminLocateRecord(adminSessionToken, id);
-    };
-  });
+  // Clicks on [data-eh-loc] are handled once for the whole page (epfHelpInit_).
+}
+
+// The help answer for a text, shown in place right after a button (toggle).
+// Used by "? What to do" under red errors and by any button with
+// data-eh-ask="<question or error text>".
+function epfHelpExplain_(btn, text) {
+  const open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('eh-inline') ? btn.nextElementSibling : null;
+  if (open) { open.remove(); return; }
+  const hits = epfHelpFind_(text, epfHelpRole_());
+  const box = document.createElement('div');
+  box.className = 'eh-inline'; box.setAttribute('role', 'note');
+  box.innerHTML = (hits.length ? hits.map(epfHelpCard_).join('') : epfHelpRole_() === 'member'
+    ? '<p>Please note this message and tell the Society through <strong>Enquiry / Grievance</strong>. Do not submit the same payment again.</p>'
+    : '<p>No ready answer for this message. Open <strong>? Help</strong> and type a few words.</p>') + epfHelpRecordsHtml_(text);
+  btn.insertAdjacentElement('afterend', box);
+  epfHelpWireOpen_(box);
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function epfHelpWireOpen_(out) {
@@ -439,9 +484,13 @@ function epfHelpToggle_(open) {
 
 // A "? What to do" button under every red error message; it shows the help
 // answer for that message right there (also inside pop-up dialogs).
+// Every kind of red error message the portal draws (22-12-2026: the older
+// screens' status strips and record errors were missed).
+const EPF_HELP_ERROR_SELECTOR_ = '.is-error, .pa-err, .legacy-status-error, .member-record-error, .error-message';
+
 function epfHelpWatchErrors_() {
   const scan = function () {
-    document.querySelectorAll('.is-error, .pa-err').forEach(function (el) {
+    document.querySelectorAll(EPF_HELP_ERROR_SELECTOR_).forEach(function (el) {
       if (el.closest('#epfHelp, .eh-inline')) return;
       const text = String(el.textContent || '').trim();
       // Clicking the red message itself opens the Help box with the message
@@ -475,19 +524,7 @@ function epfHelpWatchErrors_() {
       btn.type = 'button'; btn.className = 'eh-why'; btn.setAttribute('data-for', text);
       btn.innerHTML = '<b aria-hidden="true">?</b> What to do';
       btn.title = 'Show what to do for this message';
-      btn.onclick = function () {
-        const open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('eh-inline') ? btn.nextElementSibling : null;
-        if (open) { open.remove(); return; }
-        const hits = epfHelpFind_(text, epfHelpRole_());
-        const box = document.createElement('div');
-        box.className = 'eh-inline'; box.setAttribute('role', 'note');
-        box.innerHTML = (hits.length ? hits.map(epfHelpCard_).join('') : epfHelpRole_() === 'member'
-          ? '<p>Please note this message and tell the Society through <strong>Enquiry / Grievance</strong>. Do not submit the same payment again.</p>'
-          : '<p>No ready answer for this message. Open <strong>? Help</strong> (bottom right) and type a few words.</p>') + epfHelpRecordsHtml_(text);
-        btn.insertAdjacentElement('afterend', box);
-        epfHelpWireOpen_(box);
-        box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      };
+      btn.onclick = function () { epfHelpExplain_(btn, text); };
       el.insertAdjacentElement('afterend', btn);
     });
   };
@@ -517,6 +554,13 @@ function epfHelpWatchErrors_() {
     box.querySelector('input').addEventListener('input', function (e) { clearTimeout(timer); const v = e.target.value; timer = setTimeout(function () { epfHelpRender_(v); }, 150); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) { epfHelpToggle_(false); btn.focus(); } });
     epfHelpWatchErrors_();
+    // Record numbers and "?" buttons anywhere in the portal.
+    document.addEventListener('click', function (e) {
+      const loc = e.target.closest && e.target.closest('[data-eh-loc]');
+      if (loc) { e.preventDefault(); e.stopPropagation(); epfHelpLocate_(loc); return; }
+      const ask = e.target.closest && e.target.closest('[data-eh-ask]');
+      if (ask) { e.preventDefault(); e.stopPropagation(); epfHelpExplain_(ask, ask.getAttribute('data-eh-ask')); }
+    }, true);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

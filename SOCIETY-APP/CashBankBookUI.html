@@ -265,35 +265,41 @@ function cbWireFeeDue_(body) {
 // whose amount differs from the portal entries linked to them).
 function cbBrsDetailsHtml_(b) {
   const it = b.items || {};
+  // A record number that opens its spreadsheet row (Help box, data-eh-loc),
+  // and a "?" button that shows what a figure means (data-eh-ask).
+  const loc = function (id) { return id ? '<a href="#" data-eh-loc="' + escapeHtml(id) + '" title="Open this row in the spreadsheet">' + escapeHtml(id) + '</a>' : ''; };
+  const locs = function (text) { return String(text || '').split(/[,\s]+/).filter(Boolean).map(loc).join(' '); };
+  const ask = function (q) { return '<button type="button" class="eh-why" data-eh-ask="' + escapeHtml(q) + '" title="What this means and what to do"><b aria-hidden="true">?</b> What this means</button>'; };
   const entryTable = function (list) {
     return '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member / entry</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>' +
-      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.name ? x.name + ' · ' : '') + (x.category || '') + ' · ' + (x.sourceId || x.journalId)) + '</td><td>' + escapeHtml(x.reference || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.name ? x.name + ' · ' : '') + (x.category || '') + ' · ') + loc(x.sourceId || x.journalId) + (x.sourceId && x.journalId ? ' · ' + loc(x.journalId) : '') + '</td><td>' + escapeHtml(x.reference || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   };
   const lineTable = function (list) {
-    return '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>' +
-      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.narration || x.reference || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    return '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th>Bank line</th><th class="num">Amount</th></tr></thead><tbody>' +
+      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.narration || x.reference || '') + '</td><td>' + loc(x.id) + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   };
-  const fold = function (title, list, table) {
-    return list && list.length ? '<details><summary>' + escapeHtml(title) + ' (' + list.length + ')</summary>' + table(list) + '</details>' : '';
+  const fold = function (title, list, table, q) {
+    return list && list.length ? '<details><summary>' + escapeHtml(title) + ' (' + list.length + ')</summary>' + ask(q) + table(list) + '</details>' : '';
   };
-  let html = fold('Receipts in the portal not yet in the statement', it.receipts, entryTable) +
-    fold('Payments in the portal not yet in the statement', it.payments, entryTable) +
-    fold('Bank credits not yet recorded in the portal', it.credits, lineTable) +
-    fold('Bank debits not yet recorded in the portal', it.debits, lineTable);
+  let html = fold('Receipts in the portal not yet in the statement', it.receipts, entryTable, 'Receipts in the portal not yet in the bank statement') +
+    fold('Payments in the portal not yet in the statement', it.payments, entryTable, 'Payments in the portal not yet in the bank statement') +
+    fold('Bank credits not yet recorded in the portal', it.credits, lineTable, 'Bank credits or debits not yet recorded in the portal') +
+    fold('Bank debits not yet recorded in the portal', it.debits, lineTable, 'Bank credits or debits not yet recorded in the portal');
   if (Math.abs(b.difference) < 0.01) return html;
-  html += '<h4>Where the difference comes from</h4>';
+  html += '<h4>Where the difference comes from</h4>' + ask('Bank balance does not agree with the book');
   if (b.opening) {
     const off = Math.abs(b.opening.difference) >= 0.01;
     html += '<p class="cb-note">1. Balance at 30-09-2026: the statement (worked out from its first line, ' + escapeHtml(b.opening.firstDate) + ') shows ' + cbMoney_(b.opening.statement) +
-      ', Tally shows ' + cbMoney_(b.opening.tally) + '. ' + (off ? '<strong class="cb-out">They differ by ' + cbMoney_(b.opening.difference) + '.</strong> This part of the difference comes from before October, not from the portal entries.' : 'They agree.') + '</p>';
+      ', Tally shows ' + cbMoney_(b.opening.tally) + '. ' + (off ? '<strong class="cb-out">They differ by ' + cbMoney_(b.opening.difference) + '.</strong> This part of the difference comes from before October, not from the portal entries.' : 'They agree.') + '</p>' +
+      (off ? ask('Statement balance at 30-09-2026 differs from Tally') : '');
   }
   const mm = b.mismatches || [];
   html += '<p class="cb-note">2. Statement lines marked done whose portal entries add up to a different amount: ' + (mm.length ? '<strong class="cb-out">' + mm.length + '</strong>' : 'none') + '.</p>';
-  if (mm.length) html += '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th class="num">Bank</th><th class="num">Portal</th><th>Why</th></tr></thead><tbody>' +
-    mm.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.direction === 'CREDIT' ? 'In · ' : 'Out · ') + (x.narration || x.reference || '')) + '<br><small>' + escapeHtml(x.linked || '') + '</small></td><td class="num">' + cbMoney_(x.amount) + '</td><td class="num">' + cbMoney_(x.portal) + '</td><td>' + escapeHtml(x.why) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  if (mm.length) html += ask('Statement line marked done but its portal entries total another amount') + '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th class="num">Bank</th><th class="num">Portal</th><th>Why</th></tr></thead><tbody>' +
+    mm.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.direction === 'CREDIT' ? 'In · ' : 'Out · ') + (x.narration || x.reference || '')) + '<br><small>Bank line ' + loc(x.id) + (x.linked ? ' · linked: ' + locs(x.linked) : '') + '</small></td><td class="num">' + cbMoney_(x.amount) + '</td><td class="num">' + cbMoney_(x.portal) + '</td><td>' + escapeHtml(x.why) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   const tw = b.twice || [];
-  if (tw.length) html += '<p class="cb-note">3. One portal entry linked to two statement lines: <strong class="cb-out">' + tw.length + '</strong>.</p><div class="cb-wrap"><table class="report-table"><thead><tr><th>Portal entry</th><th>Statement lines</th></tr></thead><tbody>' +
-    tw.map(function (x) { return '<tr><td>' + escapeHtml((x.entry.date || '') + ' · ' + (x.entry.name || '') + ' · ' + (x.entry.sourceId || x.entry.journalId) + ' · ') + cbMoney_(x.entry.amount || 0) + '</td><td>' + x.lines.map(function (l) { return escapeHtml(l.date + ' · ' + (l.narration || '')) + ' · ' + cbMoney_(l.amount); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  if (tw.length) html += '<p class="cb-note">3. One portal entry linked to two statement lines: <strong class="cb-out">' + tw.length + '</strong>.</p>' + ask('One portal entry linked to two bank statement lines') + '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Portal entry</th><th>Statement lines</th></tr></thead><tbody>' +
+    tw.map(function (x) { return '<tr><td>' + escapeHtml((x.entry.date || '') + ' · ' + (x.entry.name || '') + ' · ') + loc(x.entry.sourceId || x.entry.journalId) + ' · ' + cbMoney_(x.entry.amount || 0) + '</td><td>' + x.lines.map(function (l) { return escapeHtml(l.date + ' · ' + (l.narration || '')) + ' · ' + loc(l.id) + ' · ' + cbMoney_(l.amount); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   return html;
 }
 

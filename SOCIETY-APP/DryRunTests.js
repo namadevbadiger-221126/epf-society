@@ -931,6 +931,8 @@ function epfDryScPnbLegacyInterest_(t) {
     JSON.stringify(b3.brs && { rec: brs.bookReceiptsNotInBank, items: notIn }).slice(0, 500));
   t.check('reconciliation: the open line is listed under bank credits not yet recorded', (brs.items && brs.items.credits || []).some(function (x) { return Math.abs(x.amount - (Math.round(payoff) + 1000)) < 0.01; }), String(JSON.stringify(brs.items && brs.items.credits)).slice(0, 300));
   t.check('reconciliation: no statement line differs from its portal entries', b3.brs && !(brs.mismatches || []).length && !(brs.twice || []).length, String(JSON.stringify(brs.mismatches)).slice(0, 400));
+  const where = epfAdminLocateRecord(t.token, line);
+  t.check('a bank line number opens its row (bank statement archive and the Journal posting)', where.success && where.rows.some(function (r) { return /Reconciliation Queue/.test(r.sheet); }), JSON.stringify(where).slice(0, 400));
   // A bank line removed and recorded again must post a new entry, not reuse the reversed one.
   const lines2 = [{ accountName: 'Bank', debit: 100, credit: 0 }, { accountName: 'Suspense Account', debit: 0, credit: 100 }];
   const j1 = epfJournalPost_({ sourceType: 'CASHBANK_RECEIPT', sourceId: 'BANKROW-DRYRUN-RE', date: epfDryDate_(2026, 10, 2), lines: lines2 });

@@ -1,0 +1,183 @@
+<!-- Folding at the top of every page (owner, 20-12-2026): announcements, the picture
+     banner and the pending-work boxes sit behind two small buttons, so the member or
+     administrator sees the page itself without scrolling. Long help notes and empty
+     "(0)" sections inside a page fold too. Same file in both portals. -->
+<style>
+.epf-fold{display:block;margin:10px 0 14px}
+.epf-fold[hidden],.epf-fold-btn[hidden]{display:none!important}
+#detail-portal-context>.epf-fold.epf-fold{display:block!important}
+#detail-portal-context>.epf-fold.epf-fold[hidden]{display:none!important}
+#detail-portal-context[data-focus="1"] .epf-fold-btn[data-fold="pending"],#detail-portal-context[data-focus="1"] .epf-fold-panel[data-fold="pending"]{display:none!important}
+.epf-fold-bar{display:flex;flex-wrap:wrap;gap:8px}
+/* Closed panels take no height, cannot be focused and are not read aloud. They stay
+   laid out (not display:none) because the pending counters skip boxes with no layout. */
+.epf-fold-panel{height:0;overflow:hidden;visibility:hidden;margin:0}
+.epf-fold-panel *{animation-play-state:paused!important}
+.epf-fold-panel.is-open{height:auto;overflow:visible;visibility:visible;margin-top:10px}
+.epf-fold-panel.is-open *{animation-play-state:running!important}
+html:root body .epf-fold .epf-fold-bar button.epf-fold-btn.epf-fold-btn{
+  --f-bg:#23292F;--f-ink:#F5EFE6;--f-line:rgba(255,255,255,.28);--f-badge:#F1CF77;--f-badge-ink:#2B2023;
+  flex:1 1 124px;display:flex;align-items:center;gap:8px;width:auto;min-width:0;min-height:46px;margin:0;padding:8px 12px;
+  border:1px solid var(--f-line)!important;border-radius:14px!important;background:var(--f-bg)!important;color:var(--f-ink)!important;
+  box-shadow:0 3px 8px rgba(0,0,0,.16)!important;font:700 15px/1.25 "Nunito","DM Sans",Arial,sans-serif!important;
+  text-align:left;text-shadow:none!important;letter-spacing:0;text-transform:none;cursor:pointer}
+html:root[data-theme="light"] body .epf-fold .epf-fold-bar button.epf-fold-btn.epf-fold-btn{--f-bg:#FFFDF7;--f-ink:#303741;--f-line:#C9A95C;--f-badge:#744D59;--f-badge-ink:#FFFFFF}
+html:root body .epf-fold button.epf-fold-btn.epf-fold-btn:focus-visible{outline:3px solid #D99147!important;outline-offset:2px}
+.epf-fold-btn::before,.epf-fold-btn::after{content:none!important}
+.epf-fold-btn .epf-fold-name{flex:1;min-width:0;color:inherit!important;font:inherit!important;text-shadow:none!important}
+html:root body:not(#f-x):not(#f-y):not(#f-z):not(#f-w) .epf-fold-btn .epf-fold-count.epf-fold-count{flex:none;min-width:24px;padding:3px 7px;border-radius:999px;background:var(--f-badge);color:var(--f-badge-ink)!important;font:800 13px/1.35 "Nunito","DM Sans",Arial,sans-serif!important;text-align:center;text-shadow:none!important}
+html:root body .epf-fold-btn .epf-fold-count[hidden]{display:none!important}
+.epf-fold-arrow{flex:none;width:9px;height:9px;margin:-4px 3px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.epf-fold-btn[aria-expanded="true"] .epf-fold-arrow{transform:rotate(225deg);margin-top:5px}
+/* The Pending work button already gives the count that the greeting repeated. */
+.epf-has-pending .greeting-pending{display:none!important}
+/* Long help text inside a page: first two lines, press to read the rest. */
+.epf-note{position:relative;cursor:pointer;padding-right:34px!important}
+.epf-note:not(.is-open){display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:0!important;text-align:left!important}
+ol.epf-note:not(.is-open),ul.epf-note:not(.is-open){display:block!important;max-height:3.1em}
+.epf-note::after{content:"";position:absolute;right:11px;top:9px;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.epf-note.is-open::after{transform:rotate(225deg);top:14px}
+.epf-note:focus-visible{outline:3px solid #D99147;outline-offset:2px}
+.epf-empty:not(.is-open)>:not(:first-child){display:none!important}
+.epf-empty>:first-child{position:relative;margin-bottom:0;padding-right:30px;cursor:pointer}
+.epf-empty>:first-child::after{content:"";position:absolute;right:8px;top:.35em;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.epf-empty.is-open>:first-child::after{transform:rotate(225deg)}
+@media (prefers-reduced-motion:reduce){.epf-fold-arrow{transition:none}}
+@media print{.epf-fold-bar{display:none}.epf-note:not(.is-open){display:block!important;-webkit-line-clamp:none;max-height:none!important}.epf-empty:not(.is-open)>:not(:first-child){display:revert!important}}
+</style>
+<script>
+(function () {
+  const ALERTS = ['admin-action-alert', 'admin-payment-alert', 'admin-loan-alert', 'admin-pending-summary', 'admin-mapping-actions', 'member-action-alert', 'member-pending-alert'];
+  const folds = [];
+
+  function build(prefix, anchor, updates) {
+    const pending = ALERTS.map(function (id) { return document.getElementById(prefix + id); }).filter(Boolean);
+    updates = updates.filter(Boolean);
+    if (!anchor || !pending.length) return null;
+    const box = document.createElement('section');
+    box.className = 'epf-fold';
+    box.setAttribute('aria-label', 'Society updates and pending work');
+    const bar = document.createElement('div'); bar.className = 'epf-fold-bar'; box.appendChild(bar);
+    const fold = { box: box, pending: pending, parts: {} };
+    [['updates', 'Society updates', updates], ['pending', 'Pending work', pending]].forEach(function (d) {
+      const id = 'epf-fold-' + (prefix || 'home-') + d[0];
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'epf-fold-btn'; button.dataset.fold = d[0];
+      button.setAttribute('aria-controls', id);
+      button.innerHTML = '<span class="epf-fold-name"></span><span class="epf-fold-count" hidden></span><span class="epf-fold-arrow" aria-hidden="true"></span>';
+      button.firstChild.textContent = d[1];
+      const panel = document.createElement('div');
+      panel.className = 'epf-fold-panel'; panel.id = id; panel.dataset.fold = d[0];
+      bar.appendChild(button); box.appendChild(panel);
+      fold.parts[d[0]] = { button: button, panel: panel, count: button.children[1] };
+      button.addEventListener('click', function () { set(fold, d[0], !panel.classList.contains('is-open')); });
+    });
+    anchor.parentNode.insertBefore(box, anchor);
+    updates.forEach(function (n) { fold.parts.updates.panel.appendChild(n); });
+    pending.forEach(function (n) { fold.parts.pending.panel.appendChild(n); });
+    set(fold, 'updates', false); set(fold, 'pending', false);
+    new MutationObserver(function () { refresh(fold); }).observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    folds.push(fold);
+    refresh(fold);
+    return fold;
+  }
+  function set(fold, name, open) {
+    const part = fold.parts[name];
+    part.panel.classList.toggle('is-open', open);
+    part.button.setAttribute('aria-expanded', String(open));
+  }
+  function number(node) {
+    const strong = node.querySelector('strong');
+    const text = strong ? strong.textContent.trim() : '';
+    const m = text.match(/\((\d+)\)\s*$/) || text.match(/^(\d+)\b/);
+    return m ? Number(m[1]) : null;
+  }
+  function put(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function show(node, on) { if (node.hidden === on) node.hidden = !on; }
+  function refresh(fold) {
+    const live = fold.pending.filter(function (n) { return !n.hidden && n.textContent.trim(); });
+    let total = 0, summary = null, failed = false, checking = false;
+    live.forEach(function (n) {
+      const text = n.textContent.trim();
+      if (/^(Checking|Loading)\b/i.test(text)) { checking = true; return; }
+      if (n.querySelector('.is-error') && /could not/i.test(text) && !n.querySelector('strong')) { failed = true; return; }
+      // Mapping records are a separate long-running list, shown inside the panel only.
+      if (/admin-mapping-actions$/.test(n.id)) return;
+      const count = number(n);
+      // The "Society actions" total already includes the payment, member and loan boxes.
+      if (/admin-pending-summary$/.test(n.id) && count !== null) summary = count;
+      else total += count === null ? 1 : count;
+    });
+    const n = Math.max(summary || 0, total);
+    const p = fold.parts.pending;
+    put(p.button.firstChild, checking && !n ? 'Checking pending work…' : (failed && !n ? 'Pending work could not load' : 'Pending work'));
+    put(p.count, n ? String(n) : ''); show(p.count, n > 0);
+    show(p.button, live.length > 0);
+    if (!live.length) set(fold, 'pending', false);
+    const card = document.getElementById('greeting-card');
+    if (card && fold === folds[0]) card.classList.toggle('epf-has-pending', live.length > 0);
+    const u = fold.parts.updates;
+    const run = u.panel.querySelector('.announcement-run');
+    const news = run ? Math.round(run.querySelectorAll('.announcement-item').length / 2) : 0; // each item is printed twice for the running text
+    put(u.count, news ? String(news) : ''); show(u.count, news > 0);
+  }
+
+  const home = build('', document.getElementById('announcement-strip'),
+    [document.querySelector('#portal-screen .welcome-card'), document.getElementById('announcement-strip')]);
+  build('detail-', document.getElementById('detail-announcement-strip'), [document.getElementById('detail-announcement-strip')]);
+
+  // "Show me" in the greeting opens the folded boxes before scrolling to them.
+  document.addEventListener('click', function (event) {
+    if (home && event.target.closest && event.target.closest('.greeting-pending-link')) set(home, 'pending', true);
+  }, true);
+
+  // Every sign-in starts folded, and so does every newly opened page.
+  const portal = document.getElementById('portal-screen'), detail = document.getElementById('detail-screen');
+  const baseLoad = window.loadPortalDashboard;
+  if (typeof baseLoad === 'function') window.loadPortalDashboard = function () {
+    folds.forEach(function (f) { set(f, 'updates', false); set(f, 'pending', false); });
+    return baseLoad.apply(this, arguments);
+  };
+  if (detail) new MutationObserver(function () {
+    if (!detail.classList.contains('is-active') && folds[1]) { set(folds[1], 'updates', false); set(folds[1], 'pending', false); }
+  }).observe(detail, { attributes: true, attributeFilter: ['class'] });
+
+  /* ---- Inside a page: long help notes and empty "(0)" sections ---- */
+  const content = document.getElementById('app-content');
+  const LONG = 170;
+  function toggleable(node) { node.setAttribute('role', 'button'); node.tabIndex = 0; node.setAttribute('aria-expanded', 'false'); }
+  function plain(node) {
+    // Never hide a message, an amount to confirm, a form or anything that can be pressed.
+    return !node.matches('.is-error,.inline-message,[role],[aria-live],[id]') && !node.querySelector('a,button,input,select,textarea,label,[id],.is-error') && !node.closest('form,dialog,[role="dialog"],[role="alert"]');
+  }
+  function foldInside() {
+    if (!content) return;
+    content.querySelectorAll(':scope > section.data-record').forEach(function (s) {
+      const head = s.firstElementChild;
+      const empty = head && /^H[2-4]$/.test(head.tagName) && /\(0\)\s*$/.test(head.textContent) && !s.querySelector('form,input,select,textarea,.is-error');
+      if (empty && !s.dataset.epfEmpty) { s.dataset.epfEmpty = '1'; s.classList.add('epf-empty'); head.tabIndex = 0; head.setAttribute('role', 'button'); head.setAttribute('aria-expanded', 'false'); }
+      else if (!empty && s.classList.contains('epf-empty')) { s.classList.remove('epf-empty', 'is-open'); delete s.dataset.epfEmpty; ['tabindex', 'role', 'aria-expanded'].forEach(function (a) { head && head.removeAttribute(a); }); }
+    });
+    content.querySelectorAll(':scope > p, :scope > section > p, :scope > section > ol, :scope > section > ul').forEach(function (n) {
+      if (n.closest('.epf-empty') || n.classList.contains('epf-note') || n.dataset.epfNote || n.textContent.trim().length < LONG || !plain(n)) return;
+      n.dataset.epfNote = '1'; n.classList.add('epf-note'); toggleable(n);
+    });
+  }
+  function press(event) {
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    const t = event.target.closest ? event.target : null; if (!t) return;
+    const head = t.closest('.epf-empty > :first-child'), note = t.closest('.epf-note');
+    const box = head ? head.parentNode : note;
+    if (!box) return;
+    if (event.type === 'click' && String(window.getSelection && window.getSelection()) !== '') return; // selecting text, not pressing
+    event.preventDefault();
+    (head || note).setAttribute('aria-expanded', String(box.classList.toggle('is-open')));
+  }
+  if (content) {
+    let waiting = 0;
+    new MutationObserver(function () { if (waiting) return; waiting = window.setTimeout(function () { waiting = 0; foldInside(); }, 30); }).observe(content, { childList: true, subtree: true, characterData: true });
+    content.addEventListener('click', press); content.addEventListener('keydown', press);
+    foldInside();
+  }
+})();
+</script>

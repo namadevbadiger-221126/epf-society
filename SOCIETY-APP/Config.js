@@ -1,5 +1,5 @@
 const APP_CONFIG = {
-  APP_NAME: 'EPF Society - Unified Member App',
+  APP_NAME: "ಸಹಕಾರಿ – The EPF Employees' Co-operative Credit Society",
   SOCIETY_NAME: 'The EPF Employees’ Co-operative Credit Society Limited',
   SOCIETY_LOCATION: 'Navanagar, Hubballi – 580025',
   /* Separate Google Sheet containing the imported Tally bridge workbook. */

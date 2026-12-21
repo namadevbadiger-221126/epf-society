@@ -4,9 +4,9 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#070E16">
+  <meta name="theme-color" content="#0B1730">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="EPF Society">
+  <meta name="apple-mobile-web-app-title" content="ಸಹಕಾರಿ">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <? if (APP_CONFIG.APP_ICON_URL) { ?><link rel="apple-touch-icon" href="<?= APP_CONFIG.APP_ICON_URL ?>"><? } ?>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,17 +24,20 @@
     (function () {
       var KEY = 'epfTheme';
       function applyTheme(theme) {
-        var dark = theme !== 'light';
+        var look = theme === 'light' || theme === 'crystal' ? theme : 'dark';
+        var dark = look !== 'light';
         var root = document.documentElement;
         // Swap in one step: with colour transitions left on, cards and text
         // would slide between the two palettes for a moment.
         root.classList.add('theme-switching');
         root.setAttribute('data-theme', dark ? 'dark' : 'light');
+        root.setAttribute('data-look', look);
+        Array.prototype.forEach.call(document.querySelectorAll('#lookPick button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-look-set') === look)); });
         void window.getComputedStyle(root).color;
         if (document.body) void document.body.offsetHeight;
         root.classList.remove('theme-switching');
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#070E16' : '#0E2236');
+        if (meta) meta.setAttribute('content', look === 'light' ? '#0B1F3A' : look === 'crystal' ? '#101319' : '#0B1220');
         var toggle = document.getElementById('themeSwitch');
         if (toggle) {
           toggle.setAttribute('aria-checked', dark ? 'true' : 'false');
@@ -45,15 +48,22 @@
       try { saved = window.localStorage.getItem(KEY) || 'dark'; } catch (e) {}
       applyTheme(saved);
       window.toggleColourTheme = function () {
-        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        var now = document.documentElement.getAttribute('data-look');
+        window.epfSetLook(now === 'light' ? 'dark' : now === 'dark' ? 'crystal' : 'light');
+      };
+      window.epfSetLook = function (next) {
+        var at = document.documentElement.getAttribute('data-look');
+        if (next === at && !window.matchMedia('(min-width:1024px)').matches) next = at === 'light' ? 'dark' : at === 'dark' ? 'crystal' : 'light';
         try { window.localStorage.setItem(KEY, next); } catch (e) {}
         applyTheme(next);
       };
       document.addEventListener('DOMContentLoaded', function () {
-        applyTheme(document.documentElement.getAttribute('data-theme'));
+        applyTheme(document.documentElement.getAttribute('data-look'));
       });
     })();
   </script>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Mysuru:wght@400;500;600;700&family=Kalam:wght@400;700&family=Baloo+Tamma+2:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Grenze:wght@700&family=Fredoka:wght@700&display=swap" rel="stylesheet">
 </head>
 <body>
   <!-- Wheel of light: shown from the first moment until the page is ready, and while the portal is working. -->
@@ -84,7 +94,7 @@
           </div>
         </div>
         <div class="brand-copy">
-          <h1 class="brand-society-name">THE EPF EMPLOYEES' <span class="nowrap">CO-OPERATIVE</span> CREDIT SOCIETY LIMITED (R)</h1>
+          <h1 class="brand-society-name">The EPF Employees’ Co‑operative Credit Society Limited (R)</h1>
           <p class="brand-location"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>Navanagar, Hubballi – 580025</p>
         </div>
         <!-- Wide screens: the four tabs and a service search sit in the
@@ -100,6 +110,7 @@
           <input id="headerSearchInput" type="search" placeholder="Search services" autocomplete="off" role="combobox" aria-label="Search services" aria-autocomplete="list" aria-expanded="false" aria-controls="headerSearchResults">
           <div class="header-search-results" id="headerSearchResults" role="listbox" aria-label="Matching services" hidden></div>
         </div>
+        <div id="lookPick" role="group" aria-label="Colour style"><button type="button" data-look-set="light" aria-pressed="false" aria-label="Light" title="Light" onclick="epfSetLook('light')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg></button><button type="button" data-look-set="dark" aria-pressed="false" aria-label="Dark" title="Dark" onclick="epfSetLook('dark')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></svg></button><button type="button" data-look-set="crystal" aria-pressed="false" aria-label="3D crystal" title="3D crystal" onclick="epfSetLook('crystal')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 6-9 11L3 10ZM3 10h18M9 10l3 11 3-11-3-6Z"/></svg></button></div>
         <button class="theme-switch" id="themeSwitch" type="button" role="switch" aria-checked="true" aria-label="Dark mode" title="Switch to light mode" onclick="toggleColourTheme()">
           <span class="theme-switch-track" aria-hidden="true">
             <span class="theme-switch-thumb">
@@ -329,5 +340,6 @@
   <?!= include('GatewayUI'); ?>
   <?!= include('HelpAssistantUI'); ?>
   <?!= include('ModernTheme'); ?>
+  <?!= include('FoldTopUI'); ?>
 </body>
 </html>

@@ -54,14 +54,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
-- **Light mode = crystal glass on pink** (owner, 21-12-2026: "restore the
-  previous version with crystal and pink"): page
-  `linear-gradient(45deg,#E3AEB4,#EFC9CD 35%,#F7E1E3 65%,#FCF1F2)` on the login
-  screen and inside the portal, light pink login card (#FBEDEE → #EBC0C5 →
-  #F7E1E3), glass cards, light-mode headings dark sky blue (#0B3D6B) with 3D
-  depth, login welcome gold-brown. This is the look as it was before the
-  20-12-2026 afternoon tries (beige-blue, gold-silver, mauve-taupe), which were
-  undone; only the colours changed back, no feature was removed.
+- **Three looks: Light / Dark / Crystal** (owner, 21-12-2026: "restore the
+  version with 3 themes"). Brought back from Apps Script **Version 45**
+  (21-12-2026 00:30), which another session had sent straight to Apps Script
+  without GitHub: `ModernTheme.html` (Aqua crystal + "Three looks" block,
+  `html[data-look=light|dark|crystal]`), `FoldTopUI.html` (folding at the top
+  of every page), `GatewayUI.html` (Light / Dark / Crystal buttons on the
+  login page), `MemberHomeUI.html`, the look switch in `Index.html`
+  (`epfSetLook`, `#lookPick`, key `epfTheme`, `data-theme` stays light/dark
+  for older styles) and the app name in `Config.js`. Every feature added
+  after Version 45 (Member-wise Transactions, clean-up, dry run) is kept.
+  Personal portal only: the accounts@ Society app is not to be touched.
+  The bullets below describe the earlier two-mode look and are partly
+  replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
     rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **light pink**

@@ -61,6 +61,8 @@ function epfNomineeFamilyExceptionRequired_(maritalStatus, relationship) {
 }
 
 function epfSendSocietyEmail_(toOrOptions, subject, body) {
+  // Member clean-up (Member-wise Transactions) runs with emails switched off (owner, 21-12-2026).
+  if (typeof EPF_SUPPRESS_EMAIL_ !== 'undefined' && EPF_SUPPRESS_EMAIL_) return { suppressed: true };
   const options = toOrOptions && typeof toOrOptions === 'object'
     ? Object.assign({}, toOrOptions)
     : { to:toOrOptions, subject:subject, body:body };

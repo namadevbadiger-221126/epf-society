@@ -773,6 +773,33 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   confirmed, bank lines with no member (loan paid without a name). Also the
   EMI months recorded per loan in date order (month twice, out of order,
   missing). Tested with made-up data; not yet tested in Apps Script.
+  Same day (owner: read-only is not enough; EMI due date moved only recently
+  from the last week of the month to the 5th, so late penalty must not apply
+  yet; clean duplicates without emailing members; two-level review; audit):
+  - **Late penalty is off** unless the Settings row `LATE_PENALTY_START_DATE`
+    holds a date (then only EMIs due on or after it). `epfLatePenaltyApplies_`
+    (MemberTransactions.js) gates the 3 penalty calculations in
+    PortalIntegration (schedule, projected, per payment) and the reminder
+    late fee. Changed from the Late penalty box on Member-wise Transactions.
+  - Actions on the member page, each only **prepared** by one administrator
+    with a reason and carried out when a **different** administrator approves
+    (sheet **Member Cleanup Requests**, `epfAdminPrepareCleanup` /
+    `epfAdminDecideCleanup`; the "what will change" text is worked out again
+    on approval and must be the same): Remove a duplicate / wrong booking not
+    in the bank (`epfCbCashRemove_`), Reject a payment submitted twice,
+    **Put EMI months in date order** (`epfAdminReorderEmiMonths`: earliest
+    receipt pays the oldest month from the start month; only EMI Month /
+    EMI Months / EMI Month Allocation Details change; Verified EMI Allocation
+    Audit), Move penalty taken to the loan EMI (PenaltyMove), **Cancel
+    pending late penalty** (one loan or all members: Outstanding Penalty 0,
+    "Penalty Waiver" rows in Loan Transactions and the loan ledger, no
+    Journal), Set the penalty start date. Approval runs with
+    `EPF_SUPPRESS_EMAIL_` (checked at the top of `epfSendSocietyEmail_`), so
+    no email goes to the member; apply paths refuse to run outside an
+    approval (`EPF_MT_APPROVING_`).
+  - **Clean-up Audit** (Finance and Registers): every request with preparer,
+    approver, change and result; Checked / Open again with notes; CSV.
+  Tested with made-up data (stub + browser); not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

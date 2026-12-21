@@ -165,7 +165,7 @@ function epfSendDueLoanReminders_() {
     // from the day after the 5th. The user has specified a ₹100/day EMI late
     // fee; this is distinct from the post-disbursement document delay charge.
     const lateFeePerDay = 100;
-    const lateFee = lateDays * lateFeePerDay;
+    const lateFee = (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(dueDate)) ? lateDays * lateFeePerDay : 0;
     const lateInterest = lateDays ? Math.round(principal * annualRate / 100 / 365 * lateDays * 100) / 100 : 0;
     const arrearsInterest = Math.max(0, Number(epfReadCell_(loan, 'Outstanding Interest')) || 0);
     const arrearsPenalty = Math.max(0, Number(epfReadCell_(loan, 'Outstanding Penalty')) || 0);

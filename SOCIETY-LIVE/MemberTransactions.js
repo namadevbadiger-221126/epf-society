@@ -463,6 +463,8 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         : (sug && sug.kind ? 'Suggested: ' + sug.text + '.' : 'Payer not found. Choose the member by hand in Cash & Bank (Record… → Member payment), or a ledger (interest, cash deposit, suspense).');
       return o;
     }),
+    penaltyStart: epfSafeCall_(function () { const d = epfLatePenaltyStart_(); return d ? fmt(d) : ''; }, ''),
+    penaltyStartIso: epfSafeCall_(function () { const d = epfLatePenaltyStart_(); return d ? iso(d) : ''; }, ''),
     warnings: warnings
   };
   if (wantedId) {
@@ -474,6 +476,448 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
     try { balances = epfCbBalanceBook_(dir, epfCbJournalEntries_())(m ? m.id : wantedId); } catch (ignore) {}
     result.member = { id: m ? m.id : wantedId, name: m ? m.name : '', plan: m ? m.plan : '', span: m ? m.span : '', status: m ? m.status : '', balances: balances };
     result.groups = built.groups; result.emi = built.emi; result.totals = built.totals; result.counts = built.counts;
+    result.penalty = epfMtMemberPenalty_(m ? m.id : wantedId);
   }
   return result;
+}
+
+/* ------------------------------------------------------------------ */
+/* Late penalty start date (owner, 21-12-2026)                         */
+/* ------------------------------------------------------------------ */
+// The EMI due date moved from the last week of the month to the 5th only
+// recently, and the Society has not yet introduced the late penalty. So no
+// late penalty is worked out for any EMI unless the Settings row
+// LATE_PENALTY_START_DATE holds a date; then only EMIs due on or after that
+// date can carry a penalty. Blank / missing = no late penalty at all.
+const EPF_LATE_PENALTY_SETTING_ = 'LATE_PENALTY_START_DATE';
+let EPF_LATE_PENALTY_START_CACHE_;
+
+function epfLatePenaltyStart_() {
+  if (EPF_LATE_PENALTY_START_CACHE_ !== undefined) return EPF_LATE_PENALTY_START_CACHE_;
+  let start = null;
+  try {
+    const s = epfSettingRecord_([EPF_LATE_PENALTY_SETTING_, 'Late Penalty Start Date']);
+    const d = s ? epfCbDate_(s.value) : null;
+    if (d) start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  } catch (ignore) { start = null; }
+  EPF_LATE_PENALTY_START_CACHE_ = start;
+  return start;
+}
+
+// True when an EMI due on dueDate may carry a late penalty.
+function epfLatePenaltyApplies_(dueDate) {
+  const start = epfLatePenaltyStart_();
+  if (!start || !dueDate) return false;
+  const d = dueDate instanceof Date ? dueDate : epfCbDate_(dueDate);
+  return !!d && d.getTime() >= start.getTime();
+}
+
+function epfAdminSetLatePenaltyStart(token, dateValue, reasonValue) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    if (!EPF_MT_APPROVING_) throw new Error('This change needs a second administrator: prepare it, then another administrator approves it.');
+    const reason = String(reasonValue || '').trim();
+    if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters (for example the Society meeting decision).');
+    const d = dateValue ? epfCbDate_(dateValue) : null;
+    if (dateValue && !d) throw new Error('Enter a valid date, or leave it blank for no late penalty.');
+    const settings = epfEnsureColumns_(EPF_PORTAL_SHEETS.SETTINGS, ['Setting ID', 'Setting Name', 'Setting Value', 'Description', 'Effective From', 'Effective To', 'Status', 'Last Updated By', 'Last Updated Date']);
+    const existing = settings.records.find(function (row) { return epfNormalize_(epfReadCell_(row, 'Setting Name')) === epfNormalize_(EPF_LATE_PENALTY_SETTING_); });
+    const value = d ? Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '';
+    const fields = { 'Setting Value': value, 'Status': 'ACTIVE', 'Last Updated By': admin.userId, 'Last Updated Date': new Date(),
+      'Description': 'Late penalty only for EMIs due on or after this date; blank = no late penalty. ' + reason };
+    if (existing) epfSetRecordFields_(settings, existing, fields);
+    else epfAppendRecord_(EPF_PORTAL_SHEETS.SETTINGS, Object.assign({ 'Setting ID': epfNewId_('SET'), 'Setting Name': EPF_LATE_PENALTY_SETTING_, 'Effective From': new Date() }, fields));
+    EPF_LATE_PENALTY_START_CACHE_ = undefined;
+    return { success: true, message: d ? 'Late penalty will be worked out only for EMIs due on or after ' + Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + '.' : 'Late penalty is off: no penalty is worked out for any EMI.' };
+  } catch (error) { return { success: false, message: error.message || 'The setting could not be saved.' }; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reorder EMI months on verified receipts                            */
+/* ------------------------------------------------------------------ */
+// Receipts were recorded out of order (a November EMI verified before the
+// October one). This puts the EMI months back in date order: the earliest
+// receipt pays the oldest month. Each receipt keeps its amount; only the
+// months it is counted for change (EMI Month / EMI Months / EMI Month
+// Allocation Details on Loan Transactions). Money, principal and interest
+// are not changed. Every change goes to "Verified EMI Allocation Audit".
+function epfMtNextMonth_(key) {
+  const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+  return m === 12 ? (y + 1) + '-01' : y + '-' + ('0' + (m + 1)).slice(-2);
+}
+
+function epfMtReorderPlan_(memberId, accountId, startMonth) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const loans = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.filter(function (r) {
+    return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId;
+  });
+  if (loans.length !== 1) throw new Error('The member and loan account must match exactly one loan record (found ' + loans.length + ').');
+  const loan = loans[0], emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
+  if (!(emi > 0)) throw new Error('The loan record has no monthly EMI amount.');
+  const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
+  const mine = table.records.filter(function (r) {
+    return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId &&
+      epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'verified';
+  });
+  const alloc = function (r) {
+    return epfVerifiedEmiMonthAllocations_(r, emi, Number(epfReadCell_(r, 'Total Amount')) || 0, Number(epfReadCell_(r, 'Penalty Amount')) || 0);
+  };
+  const inSet = [], usedOutside = Object.create(null);
+  mine.forEach(function (r) {
+    const d = epfCbDate_(epfReadCell_(r, 'Transaction Date'));
+    if (!epfVerifiedEmiDesignation_(r, epfNormalize_(epfReadCell_(r, 'Transaction Type')))) return;
+    const a = alloc(r);
+    if (d && d >= EPF_CB_BOOK_START_) { if (Object.keys(a).length) inSet.push({ row: r, date: d, old: a }); }
+    else Object.keys(a).forEach(function (k) { usedOutside[k] = (usedOutside[k] || 0) + a[k]; });
+  });
+  if (!inSet.length) throw new Error('No verified EMI receipts from 01-10-2026 on ' + accountId + '.');
+  inSet.sort(function (a, b) { return a.date - b.date || String(epfReadCell_(a.row, 'Transaction ID')).localeCompare(String(epfReadCell_(b.row, 'Transaction ID'))); });
+  const minOld = inSet.reduce(function (m, x) { return Object.keys(x.old).reduce(function (mm, k) { return !mm || k < mm ? k : mm; }, m); }, '');
+  const first = epfCbDate_(epfReadCell_(loan, 'First EMI Date'));
+  const baseline = epfLoanEmiScheduleBaseline_(loan);
+  let lower = baseline ? epfMtNextMonth_(Utilities.formatDate(baseline, tz, 'yyyy-MM')) : '2026-10';
+  if (first) { const f = Utilities.formatDate(first, tz, 'yyyy-MM'); if (f > lower) lower = f; }
+  let start = String(startMonth || '').trim();
+  if (start && !/^\d{4}-\d{2}$/.test(start)) throw new Error('Start month must be yyyy-mm (for example 2026-10).');
+  if (!start) start = minOld && minOld < lower ? minOld : lower;
+  let cursor = start, room = Math.max(0, emi - (usedOutside[cursor] || 0)), guard = 0;
+  const plan = inSet.map(function (x) {
+    let left = Math.round(Object.keys(x.old).reduce(function (t, k) { return t + x.old[k]; }, 0) * 100) / 100;
+    const next = {};
+    while (left > 0.005 && guard++ < 2000) {
+      if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emi - (usedOutside[cursor] || 0)); continue; }
+      const take = Math.round(Math.min(room, left) * 100) / 100;
+      next[cursor] = Math.round(((next[cursor] || 0) + take) * 100) / 100;
+      left = Math.round((left - take) * 100) / 100; room = Math.round((room - take) * 100) / 100;
+    }
+    const sig = function (o) { return JSON.stringify(Object.keys(o).sort().map(function (k) { return [k, o[k]]; })); };
+    return { row: x.row, date: x.date, old: x.old, next: next, changed: sig(x.old) !== sig(next) };
+  });
+  return { table: table, loan: loan, emi: emi, start: start, plan: plan };
+}
+
+function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reasonValue, apply, expected) {
+  let lock = null;
+  try {
+    const admin = epfRequireAdmin_(token);
+    memberId = String(memberId || '').trim(); accountId = String(accountId || '').trim();
+    const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+    const label = function (o) { return Object.keys(o).sort().map(function (k) { return epfMtMonthLabel_(k) + (Math.abs(o[k] - 0) > 0 ? ' ₹' + Number(o[k]).toLocaleString('en-IN') : ''); }).join(', '); };
+    if (apply === true && !EPF_MT_APPROVING_) throw new Error('This change needs a second administrator: prepare it, then another administrator approves it.');
+    if (apply === true) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
+    const p = epfMtReorderPlan_(memberId, accountId, startMonth);
+    const rows = p.plan.map(function (x) {
+      return { id: String(epfReadCell_(x.row, 'Transaction ID') || ''), date: Utilities.formatDate(x.date, tz, 'dd-MM-yyyy'), type: String(epfReadCell_(x.row, 'Transaction Type') || ''),
+        amount: Number(epfReadCell_(x.row, 'Total Amount')) || 0, before: label(x.old), after: label(x.next), changed: x.changed };
+    });
+    const signature = JSON.stringify(rows.map(function (r) { return [r.id, r.before, r.after]; }));
+    const changed = rows.filter(function (r) { return r.changed; }).length;
+    if (apply !== true) return { success: true, start: p.start, emi: p.emi, rows: rows, changed: changed, signature: signature };
+    const reason = String(reasonValue || '').trim();
+    if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
+    if (expected !== signature) throw new Error('The receipts changed after the preview. Press Preview again.');
+    if (!changed) return { success: true, message: 'The EMI months are already in date order. Nothing was changed.' };
+    const auditName = 'Verified EMI Allocation Audit';
+    const auditHeaders = ['Audit ID', 'Recorded At', 'Administrator', 'Member ID', 'Loan Account ID', 'Transaction ID', 'Previous Allocation', 'New Allocation', 'Reason', 'Status'];
+    if (!epfFindSheet_(auditName)) {
+      const sheet = epfGetSpreadsheet_().insertSheet(auditName);
+      sheet.getRange(1, 1, 1, auditHeaders.length).setValues([auditHeaders]).setFontWeight('bold'); sheet.setFrozenRows(1);
+    }
+    epfEnsureColumns_(auditName, auditHeaders);
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['EMI Month', 'EMI Months', 'EMI Month Allocation Details']);
+    const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
+    p.plan.forEach(function (x) {
+      if (!x.changed) return;
+      const id = String(epfReadCell_(x.row, 'Transaction ID') || '');
+      const fresh = table.records.find(function (r) { return String(epfReadCell_(r, 'Transaction ID') || '') === id; });
+      if (!fresh) throw new Error('Loan transaction ' + id + ' was not found while saving.');
+      const months = Object.keys(x.next).sort();
+      epfAppendRecordUnlocked_(auditName, { 'Audit ID': epfNewId_('EMIA'), 'Recorded At': new Date(), 'Administrator': admin.userId, 'Member ID': memberId,
+        'Loan Account ID': accountId, 'Transaction ID': id,
+        'Previous Allocation': JSON.stringify(['EMI Month', 'EMI Months', 'EMI Month Allocation Details'].reduce(function (o, k) { o[k] = epfReadCell_(fresh, k); return o; }, {})),
+        'New Allocation': JSON.stringify(x.next), 'Reason': 'REORDER IN DATE ORDER · ' + reason, 'Status': 'APPLIED' });
+      epfSetRecordFields_(table, fresh, { 'EMI Month': months[0], 'EMI Months': JSON.stringify(months), 'EMI Month Allocation Details': JSON.stringify(x.next) });
+    });
+    return { success: true, message: changed + ' receipt(s) now count for the EMI months in date order (from ' + epfMtMonthLabel_(p.start) + '). Amounts, principal and interest were not changed; each change is in Verified EMI Allocation Audit.' };
+  } catch (error) { return { success: false, message: error.message || 'The EMI months could not be reordered.' }; }
+  finally { if (lock) lock.releaseLock(); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cancel (nullify) the late penalty                                   */
+/* ------------------------------------------------------------------ */
+// Pending late penalty recorded on the loan (Outstanding Penalty) is set to
+// 0 with a "Penalty Waiver" row in Loan Transactions and the Loan Account
+// Ledger, so the member's balance shows it. No Journal is posted: a pending
+// penalty was never income. Penalty already TAKEN from a payment is moved to
+// the loan EMI with "Move penalty to loan EMI" (PenaltyMove.js).
+function epfMtPenaltyLoans_(memberId) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  return epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.filter(function (r) {
+    return (!memberId || epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) && epfLoanIsOpen_(r) && (Number(epfReadCell_(r, 'Outstanding Penalty')) || 0) > 0.005;
+  }).map(function (r) {
+    const asOf = epfCbDate_(epfReadCell_(r, 'Outstanding As Of Date'));
+    return { row: r, memberId: String(epfReadCell_(r, 'Member ID') || '').trim(), account: String(epfReadCell_(r, 'Loan Account ID') || '').trim(),
+      penalty: Math.round((Number(epfReadCell_(r, 'Outstanding Penalty')) || 0) * 100) / 100, asOf: asOf ? Utilities.formatDate(asOf, tz, 'dd-MM-yyyy') : '' };
+  });
+}
+
+function epfAdminCancelLatePenalty(token, memberId, accountId, reasonValue, apply, expected) {
+  let lock = null;
+  try {
+    const admin = epfRequireAdmin_(token);
+    memberId = String(memberId || '').trim(); accountId = String(accountId || '').trim();
+    const all = memberId === '*ALL*';
+    if (!all && !memberId) throw new Error('Choose a member.');
+    if (apply === true && !EPF_MT_APPROVING_) throw new Error('This change needs a second administrator: prepare it, then another administrator approves it.');
+    if (apply === true) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
+    const items = epfMtPenaltyLoans_(all ? '' : memberId).filter(function (x) { return !accountId || x.account === accountId; });
+    const names = Object.create(null);
+    epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.forEach(function (r) { names[String(epfReadCell_(r, 'Member ID') || '').trim().toUpperCase()] = String(epfReadCell_(r, 'Full Name') || '').trim(); });
+    const rows = items.map(function (x) { return { memberId: x.memberId, name: names[x.memberId.toUpperCase()] || '', account: x.account, penalty: x.penalty, asOf: x.asOf }; });
+    const total = Math.round(rows.reduce(function (t, x) { return t + x.penalty; }, 0) * 100) / 100;
+    const signature = JSON.stringify(rows.map(function (x) { return [x.memberId, x.account, x.penalty]; }));
+    if (apply !== true) return { success: true, rows: rows, total: total, signature: signature };
+    const reason = String(reasonValue || '').trim();
+    if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters (for example the Society decision).');
+    if (expected !== signature) throw new Error('The penalties changed after the preview. Press Preview again.');
+    if (!items.length) return { success: true, message: 'No pending late penalty was found. Nothing was changed.' };
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Principal Amount', 'Interest Amount', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks', 'Accounting Status', 'Accounting Reference', 'New Outstanding Principal', 'New Outstanding Interest', 'New Outstanding Penalty']);
+    const loanTable = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true);
+    let done = 0;
+    items.forEach(function (x) {
+      const fresh = loanTable.records.find(function (r) { return r._rowNumber === x.row._rowNumber; });
+      if (!fresh || Math.abs((Number(epfReadCell_(fresh, 'Outstanding Penalty')) || 0) - x.penalty) > 0.01) throw new Error('The penalty on ' + x.account + ' changed while saving. Press Preview again. ' + done + ' loan(s) were already done.');
+      const principal = Number(epfReadCell_(fresh, 'Outstanding Principal')) || Number(epfReadCell_(fresh, 'Principal Outstanding')) || 0;
+      const interest = Number(epfReadCell_(fresh, 'Outstanding Interest')) || 0;
+      const txId = epfNewId_('LTX'), now = new Date();
+      const remarks = 'Late penalty cancelled ₹' + x.penalty.toLocaleString('en-IN') + ' (not yet introduced by the Society) · ' + reason;
+      epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, { 'Transaction ID': txId, 'Loan Account ID': x.account, 'Member ID': x.memberId, 'Transaction Date': now,
+        'Transaction Type': 'Penalty Waiver', 'Principal Amount': 0, 'Interest Amount': 0, 'Penalty Amount': -x.penalty, 'Penalty Due': 0, 'Total Amount': 0,
+        'Receipt Number': '', 'Payment Mode': 'Administrator adjustment', 'Bank/UPI Reference': '', 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
+        'Accounting Status': 'NOT_REQUIRED', 'Accounting Reference': '', 'New Outstanding Principal': principal, 'New Outstanding Interest': interest, 'New Outstanding Penalty': 0, 'Remarks': remarks });
+      epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': txId, 'Loan Account ID': x.account, 'Application ID': epfReadCell_(fresh, 'Application ID') || '', 'Member ID': x.memberId,
+        'Loan Type': epfReadCell_(fresh, 'Loan Type') || '', 'Entry Type': 'PENALTY_WAIVER', 'Transaction Date': now, 'Principal Disbursed': 0, 'Principal Repaid': 0, 'Interest Paid': 0,
+        'Penalty Assessed': -x.penalty, 'Penalty Paid': 0, 'Total Amount': 0, 'Outstanding Principal After': principal, 'Outstanding Interest After': interest, 'Outstanding Penalty After': 0,
+        'Receipt Number': '', 'Payment Mode': 'Administrator adjustment', 'Bank/UPI Reference': '', 'Verification Status': 'VERIFIED', 'Verified By': admin.userId, 'Remarks': remarks }, true);
+      epfSetRecordFields_(loanTable, fresh, { 'Outstanding Penalty': 0 });
+      done += 1;
+    });
+    return { success: true, message: 'Late penalty cancelled on ' + done + ' loan(s), ₹' + total.toLocaleString('en-IN') + ' in all. Each is a "Penalty Waiver" row in Loan Transactions and the loan ledger; no Journal entry (the penalty was never income).' };
+  } catch (error) { return { success: false, message: error.message || 'The penalty could not be cancelled.' }; }
+  finally { if (lock) lock.releaseLock(); }
+}
+
+// Penalty of one member: pending on each loan, and penalty already taken
+// from payments (still in Penalty Income), for the Member-wise page.
+function epfMtMemberPenalty_(memberId) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const start = epfLatePenaltyStart_();
+  const pending = epfSafeCall_(function () { return epfMtPenaltyLoans_(memberId).map(function (x) { return { account: x.account, penalty: x.penalty, asOf: x.asOf }; }); }, []) || [];
+  const taken = epfSafeCall_(function () {
+    return epfPenaltyMoveEntries_().filter(function (x) { return epfMemberIdMatches_(x.entry.memberId, memberId); }).map(function (x) {
+      return { journalId: x.entry.id, date: x.entry.date ? Utilities.formatDate(x.entry.date, tz, 'dd-MM-yyyy') : '', source: x.entry.sourceId, reference: x.entry.reference,
+        loanAccountId: x.entry.loanAccountId, taken: x.taken, left: x.penalty, movedBy: x.movedBy };
+    });
+  }, []) || [];
+  return { start: start ? Utilities.formatDate(start, tz, 'dd-MM-yyyy') : '', startIso: start ? Utilities.formatDate(start, tz, 'yyyy-MM-dd') : '', pending: pending, taken: taken };
+}
+
+/* ------------------------------------------------------------------ */
+/* Two-level review and audit of clean-up actions (owner, 21-12-2026)  */
+/* ------------------------------------------------------------------ */
+// Every clean-up change made from Member-wise Transactions is first PREPARED
+// by one administrator and carried out only when a SECOND administrator
+// approves it. While it is carried out, no email goes to the member
+// (EPF_SUPPRESS_EMAIL_, checked in epfSendSocietyEmail_). Every request stays
+// in the sheet "Member Cleanup Requests" and can be opened again for audit
+// (Finance and Registers → Clean-up Audit).
+const EPF_MT_REQ_SHEET_ = 'Member Cleanup Requests';
+const EPF_MT_REQ_HEADERS_ = ['Request ID', 'Prepared At', 'Prepared By', 'Member ID', 'Member Name', 'Action', 'Target', 'Loan Account ID', 'Amount',
+  'Details', 'What Will Change', 'Reason', 'Status', 'Reviewed By', 'Reviewed At', 'Review Note', 'Result', 'Audit Status', 'Audit Note', 'Audited By', 'Audited At'];
+const EPF_MT_ACTIONS_ = {
+  REMOVE_ENTRY: 'Remove a duplicate or wrong booking',
+  REJECT_PAYMENT: 'Reject a payment submitted twice',
+  REORDER_EMI: 'Put EMI months in date order',
+  MOVE_PENALTY: 'Move penalty taken to the loan EMI',
+  CANCEL_PENALTY: 'Cancel pending late penalty',
+  SET_PENALTY_START: 'Set the late penalty start date'
+};
+let EPF_SUPPRESS_EMAIL_ = false;
+// Set only while a second administrator's approval is being carried out.
+let EPF_MT_APPROVING_ = false;
+
+function epfMtReqTable_() {
+  if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) {
+    const sheet = epfGetSpreadsheet_().insertSheet(EPF_MT_REQ_SHEET_);
+    sheet.getRange(1, 1, 1, EPF_MT_REQ_HEADERS_.length).setValues([EPF_MT_REQ_HEADERS_]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return epfEnsureColumns_(EPF_MT_REQ_SHEET_, EPF_MT_REQ_HEADERS_);
+}
+
+function epfMtReqOut_(row) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const when = function (v) { const d = v instanceof Date ? v : (v ? new Date(v) : null); return d && !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, 'dd-MM-yyyy HH:mm') : ''; };
+  const o = {};
+  EPF_MT_REQ_HEADERS_.forEach(function (h) { const v = epfReadCell_(row, h); o[h] = v instanceof Date ? when(v) : (v == null ? '' : v); });
+  o.actionLabel = EPF_MT_ACTIONS_[o['Action']] || o['Action'];
+  return o;
+}
+
+// What the change will do, worked out when it is prepared (shown to the
+// approver) and checked again when it is approved.
+function epfMtReqPreview_(token, action, input) {
+  const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+  if (action === 'REMOVE_ENTRY') {
+    const e = epfCbJournalEntries_().find(function (x) { return x.id === input.target; });
+    if (!e) throw new Error('Entry ' + input.target + ' was not found or is already removed.');
+    if (!(e.move.CASH || e.move.PNB)) throw new Error('Entry ' + input.target + ' moved no cash or bank money; remove it from its own screen.');
+    if (e.sourceType !== 'PAYMENT_INTIMATION' && e.sourceType !== 'ADMIN_RECEIPT' && !/^LOAN_FUND_|^CASHBANK_/i.test(e.sourceType)) throw new Error('This entry comes from ' + e.sourceType + ' and cannot be removed here.');
+    const amount = epfCbRound_(e.move.PNB || e.move.CASH);
+    return { memberId: e.memberId, amount: Math.abs(amount), loan: e.loanAccountId,
+      text: (e.sourceType === 'PAYMENT_INTIMATION' ? 'Void payment ' + epfMtBaseId_(e.sourceId) : (e.sourceType === 'ADMIN_RECEIPT' ? 'Void office receipt ' + e.sourceId : 'Reverse entry ' + e.id)) +
+        ' of ' + money(Math.abs(amount)) + ' (' + epfCbCategory_(e) + ', ' + (e.move.CASH ? 'cash' : 'PNB') + ', ' + Utilities.formatDate(e.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + '). Its Journal entry is reversed; the member\'s share / loan balance goes back by the same amount.', key: e.id };
+  }
+  if (action === 'REJECT_PAYMENT') {
+    const row = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, true).records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === input.target; });
+    if (!row) throw new Error('Payment ' + input.target + ' was not found.');
+    const st = String(epfReadCell_(row, 'Verification Status') || '').toUpperCase();
+    if (st !== 'PENDING') throw new Error('Payment ' + input.target + ' is ' + (st || 'not pending') + '; only a payment waiting for verification can be rejected here.');
+    const amount = Number(epfReadCell_(row, 'Total Amount')) || 0;
+    return { memberId: String(epfReadCell_(row, 'Member ID') || '').trim(), amount: amount, loan: '', key: st,
+      text: 'Reject payment ' + input.target + ' of ' + money(amount) + ' (submitted twice). Nothing was in the books for it, so no balance changes.' };
+  }
+  if (action === 'REORDER_EMI') {
+    const p = epfAdminReorderEmiMonths(token, input.memberId, input.loan, input.start, '', false);
+    if (!p.success) throw new Error(p.message);
+    const ch = p.rows.filter(function (r) { return r.changed; });
+    if (!ch.length) throw new Error('The EMI months on ' + input.loan + ' are already in date order.');
+    return { memberId: input.memberId, amount: 0, loan: input.loan, key: p.signature, start: p.start,
+      text: 'On ' + input.loan + ', from ' + epfMtMonthLabel_(p.start) + ': ' + ch.map(function (r) { return r.id + ' (' + r.date + ', ' + money(r.amount) + '): ' + (r.before || '–') + ' → ' + r.after; }).join('; ') + '. Amounts, principal and interest do not change.' };
+  }
+  if (action === 'MOVE_PENALTY') {
+    const r = epfAdminMovePenaltyToLoan(token, input.target, input.amount, input.month || '', 'Preview for clean-up request', false);
+    if (!r || !r.success) throw new Error(r && r.message || 'The penalty move could not be previewed.');
+    const item = epfPenaltyMoveEntries_().find(function (x) { return x.entry.id === input.target; });
+    return { memberId: item ? item.entry.memberId : input.memberId, amount: input.amount === '' || input.amount == null ? (item ? item.penalty : 0) : Number(input.amount), loan: item ? item.entry.loanAccountId : '',
+      key: item ? String(item.penalty) : '', text: (r.summary || ('Move the penalty in ' + input.target + ' to the loan EMI.')) + ' ' + (r.changes || []).join(' ') };
+  }
+  if (action === 'CANCEL_PENALTY') {
+    const r = epfAdminCancelLatePenalty(token, input.memberId, input.loan || '', '', false);
+    if (!r.success) throw new Error(r.message);
+    if (!r.rows.length) throw new Error('No pending late penalty was found.');
+    return { memberId: input.memberId, amount: r.total, loan: input.loan || '', key: r.signature,
+      text: 'Cancel pending late penalty of ' + money(r.total) + ' on ' + r.rows.length + ' loan(s): ' + r.rows.slice(0, 20).map(function (x) { return (x.name || x.memberId) + ' ' + x.account + ' ' + money(x.penalty); }).join('; ') + (r.rows.length > 20 ? '; …' : '') + '. Outstanding penalty becomes 0 (a "Penalty Waiver" row on each loan).' };
+  }
+  if (action === 'SET_PENALTY_START') {
+    const d = input.date ? epfCbDate_(input.date) : null;
+    if (input.date && !d) throw new Error('Enter a valid date, or leave it blank for no late penalty.');
+    return { memberId: '', amount: 0, loan: '', key: d ? Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '',
+      text: d ? 'Late penalty only for EMIs due on or after ' + Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + '.' : 'No late penalty for any EMI until a start date is set.' };
+  }
+  throw new Error('Unknown clean-up action.');
+}
+
+function epfAdminPrepareCleanup(token, input) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    input = input || {};
+    const action = String(input.action || '').trim().toUpperCase();
+    if (!EPF_MT_ACTIONS_[action]) throw new Error('Choose what to do.');
+    const reason = String(input.reason || '').trim();
+    if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
+    input.target = String(input.target || '').trim(); input.memberId = String(input.memberId || '').trim(); input.loan = String(input.loan || '').trim();
+    const pv = epfMtReqPreview_(token, action, input);
+    const table = epfMtReqTable_();
+    const open = table.records.find(function (r) {
+      return String(epfReadCell_(r, 'Status')) === 'PENDING_APPROVAL' && String(epfReadCell_(r, 'Action')) === action &&
+        String(epfReadCell_(r, 'Target')) === (input.target || input.loan || input.memberId) && String(epfReadCell_(r, 'Member ID')) === (pv.memberId || input.memberId);
+    });
+    if (open) throw new Error('The same change is already waiting for approval (' + epfReadCell_(open, 'Request ID') + ').');
+    const memberId = pv.memberId || input.memberId;
+    let name = '';
+    if (memberId && memberId !== '*ALL*') { const m = epfGetMemberRecord_(memberId); name = m ? String(epfReadCell_(m, 'Full Name') || '').trim() : ''; }
+    const id = epfNewId_('MCR');
+    epfAppendRecord_(EPF_MT_REQ_SHEET_, { 'Request ID': id, 'Prepared At': new Date(), 'Prepared By': admin.userId, 'Member ID': memberId === '*ALL*' ? 'ALL MEMBERS' : memberId,
+      'Member Name': name, 'Action': action, 'Target': input.target || input.loan || input.memberId, 'Loan Account ID': pv.loan || input.loan || '', 'Amount': pv.amount || 0,
+      'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', key: pv.key }),
+      'What Will Change': pv.text, 'Reason': reason, 'Status': 'PENDING_APPROVAL', 'Audit Status': 'OPEN' });
+    return { success: true, requestId: id, message: 'Prepared as ' + id + '. A second administrator must approve it (Member-wise Transactions → Waiting for approval). Nothing is changed until then.', text: pv.text };
+  } catch (error) { return { success: false, message: error.message || 'The change could not be prepared.' }; }
+}
+
+function epfAdminDecideCleanup(token, requestId, decision, note) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    const table = epfMtReqTable_();
+    const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === String(requestId || '').trim(); });
+    if (!row) throw new Error('Request ' + requestId + ' was not found.');
+    if (String(epfReadCell_(row, 'Status')) !== 'PENDING_APPROVAL') throw new Error('Request ' + requestId + ' is ' + epfReadCell_(row, 'Status') + ', not waiting for approval.');
+    const preparedBy = String(epfReadCell_(row, 'Prepared By') || '').trim();
+    if (preparedBy && preparedBy.toUpperCase() === String(admin.userId || '').toUpperCase()) throw new Error('You prepared this change. A different administrator must approve or reject it.');
+    const reviewNote = String(note || '').trim();
+    if (reviewNote.length < 5) throw new Error('Enter a short note (at least 5 characters).');
+    const d = String(decision || '').toUpperCase();
+    if (d === 'REJECT') {
+      epfSetRecordFields_(table, row, { 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': reviewNote, 'Result': 'Not carried out.' });
+      return { success: true, message: 'Request ' + requestId + ' rejected. Nothing was changed.' };
+    }
+    if (d !== 'APPROVE') throw new Error('Choose Approve or Reject.');
+    const action = String(epfReadCell_(row, 'Action'));
+    const details = JSON.parse(String(epfReadCell_(row, 'Details') || '{}'));
+    const reason = String(epfReadCell_(row, 'Reason') || '') + ' · prepared by ' + preparedBy + ', approved by ' + admin.userId + ' (' + requestId + ')';
+    // Check that what was prepared is still what would happen.
+    const again = epfMtReqPreview_(token, action, Object.assign({}, details));
+    if (String(again.key) !== String(details.key)) throw new Error('The records changed since this was prepared, so it was not carried out. Reject it and prepare it again. Now: ' + again.text);
+    epfSetRecordFields_(table, row, { 'Status': 'APPROVING', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': reviewNote });
+    let result;
+    EPF_SUPPRESS_EMAIL_ = true; EPF_MT_APPROVING_ = true;
+    try {
+      if (action === 'REMOVE_ENTRY') result = epfCbCashRemove_(token, admin, { journalId: details.target, reason: reason });
+      else if (action === 'REJECT_PAYMENT') result = epfReviewPaymentIntimation(token, details.target, 'REJECTED', 'Submitted twice: ' + reason, 'INTIMATION');
+      else if (action === 'REORDER_EMI') result = epfAdminReorderEmiMonths(token, details.memberId, details.loan, details.start, reason, true, details.key);
+      else if (action === 'MOVE_PENALTY') result = epfAdminMovePenaltyToLoan(token, details.target, details.amount, details.month || '', reason, true);
+      else if (action === 'CANCEL_PENALTY') result = epfAdminCancelLatePenalty(token, details.memberId, details.loan || '', reason, true, details.key);
+      else if (action === 'SET_PENALTY_START') result = epfAdminSetLatePenaltyStart(token, details.date || '', reason);
+    } catch (error) {
+      result = { success: false, message: error.message || String(error) };
+    } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
+    const ok = !!(result && result.success !== false);
+    const fresh = epfMtReqTable_().records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === requestId; }) || row;
+    epfSetRecordFields_(epfMtReqTable_(), fresh, { 'Status': ok ? 'DONE' : 'FAILED', 'Result': String(result && result.message || (ok ? 'Done.' : 'Failed.')).slice(0, 2000) });
+    return { success: ok, message: (ok ? 'Approved and carried out (no email to the member). ' : 'Approved, but it could not be carried out: ') + (result && result.message || '') };
+  } catch (error) { return { success: false, message: error.message || 'The decision could not be saved.' }; }
+}
+
+// All requests (newest first), optionally of one member, for the approval
+// list and the audit screen.
+function epfAdminListCleanups(token, memberId) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    const want = String(memberId || '').trim().toUpperCase();
+    const rows = epfMtReqTable_().records.filter(function (r) {
+      return !want || String(epfReadCell_(r, 'Member ID') || '').toUpperCase() === want || String(epfReadCell_(r, 'Member ID')) === 'ALL MEMBERS';
+    }).map(epfMtReqOut_).reverse();
+    return { success: true, me: admin.userId, rows: rows, actions: EPF_MT_ACTIONS_ };
+  } catch (error) { return { success: false, message: error.message || 'The clean-up list could not be read.' }; }
+}
+
+// Audit: mark a finished request as checked, or open it again with a note.
+function epfAdminAuditCleanup(token, requestId, status, note) {
+  try {
+    const admin = epfRequireAdmin_(token);
+    const s = String(status || '').toUpperCase();
+    if (['AUDITED', 'REOPENED'].indexOf(s) < 0) throw new Error('Choose Checked or Open again.');
+    const text = String(note || '').trim();
+    if (text.length < 5) throw new Error('Enter an audit note (at least 5 characters).');
+    const table = epfMtReqTable_();
+    const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === String(requestId || '').trim(); });
+    if (!row) throw new Error('Request ' + requestId + ' was not found.');
+    const before = String(epfReadCell_(row, 'Audit Note') || '');
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy HH:mm');
+    epfSetRecordFields_(table, row, { 'Audit Status': s, 'Audited By': admin.userId, 'Audited At': new Date(),
+      'Audit Note': (before ? before + '\n' : '') + stamp + ' ' + admin.userId + ' – ' + (s === 'AUDITED' ? 'Checked' : 'Opened again') + ': ' + text });
+    return { success: true, message: 'Request ' + requestId + (s === 'AUDITED' ? ' marked as checked.' : ' opened again for audit.') };
+  } catch (error) { return { success: false, message: error.message || 'The audit note could not be saved.' }; }
 }

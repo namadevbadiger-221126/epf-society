@@ -100,6 +100,7 @@ function mtFetch_() {
     document.getElementById('mt-to').value = r.toIso || '';
     mtFillMembers_(r.members || []);
     if (r.member) mtRenderMember_(); else mtRenderSummary_();
+    mtLoadRequests_();
   }).withFailureHandler(function (e) {
     msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The transactions could not be loaded.';
   }).epfAdminMemberTransactions(adminSessionToken, mtMember_, document.getElementById('mt-from').value, document.getElementById('mt-to').value);
@@ -133,7 +134,13 @@ function mtRenderSummary_() {
     nm.map(function (s) {
       return '<tr><td>' + escapeHtml(s.date) + '</td><td class="' + (s.dir === 'IN' ? 'mt-in' : 'mt-out') + '">' + (s.dir === 'IN' ? 'Received' : 'Paid out') + '</td><td class="mt-num">' + mtMoney_(s.amount) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>Ref ' + escapeHtml(s.reference) + '</small>' : '') + '</td><td>' + escapeHtml(s.advice) + '</td></tr>';
     }).join('') + '</tbody></table></div><button type="button" class="secondary-action-button" data-go="CASHBANK">Open Cash &amp; Bank</button></details>' +
-    '<button type="button" class="secondary-action-button" id="mt-csv">Download this list (CSV)</button>';
+    '<button type="button" class="secondary-action-button" id="mt-csv">Download this list (CSV)</button>' +
+    '<section class="mt-card is-info"><h3>Late penalty</h3><p>' + (r.penaltyStart ? 'Late penalty is worked out only for EMIs due on or after <strong>' + escapeHtml(r.penaltyStart) + '</strong>.' : '<strong>Late penalty is off</strong>: no penalty is worked out for any EMI (the Society has not introduced it yet).') + '</p>' +
+    '<p class="mt-note">To change this, prepare it below; a second administrator approves it.</p>' +
+    '<div class="mt-form"><label class="portal-field"><span>Penalty from (blank = off)</span><input type="date" data-pfield="date" value="' + escapeHtml(r.penaltyStartIso || '') + '"></label></div>' +
+    '<button type="button" class="secondary-action-button" data-prep="SET_PENALTY_START">Prepare this setting…</button> ' +
+    '<button type="button" class="secondary-action-button" data-prep="CANCEL_PENALTY" data-member="*ALL*">Cancel pending late penalty of ALL members…</button><div class="mt-prep-box"></div></section>' +
+    '<div id="mt-requests"></div>';
   body.innerHTML = html;
   body.querySelectorAll('[data-open]').forEach(function (b) {
     b.onclick = function () { mtMember_ = rows[Number(b.dataset.open)].id; document.getElementById('mt-member').value = mtMember_; mtFetch_(); };
@@ -143,6 +150,7 @@ function mtRenderSummary_() {
     body.querySelectorAll('#mt-summary tbody tr').forEach(function (tr) { tr.hidden = q && tr.dataset.row.indexOf(q) < 0; });
   };
   mtWireGo_(body);
+  mtWirePrep_(body);
   document.getElementById('mt-csv').onclick = function () {
     mtCsv_('member-transactions-summary.csv', [['Member ID', 'Name', 'PLAN', 'To fix', 'To check', 'Bank in', 'Bank out', 'Portal in (PNB)', 'Portal out (PNB)', 'Cash in', 'Cash out', 'Items']].concat(rows.map(function (s) {
       return [s.id, s.name, s.plan, s.counts.bad, s.counts.warn, s.totals.bankIn, s.totals.bankOut, s.totals.portalIn, s.totals.portalOut, s.totals.cashIn, s.totals.cashOut, s.items];
@@ -185,7 +193,8 @@ function mtRenderMember_() {
     '<div><small>To fix / to check</small><strong>' + (counts.bad || 0) + ' / ' + (counts.warn || 0) + '</strong></div></div>' +
     (Math.abs((t.bankIn || 0) - (t.portalIn || 0)) >= 0.01 ? '<p class="mt-advice">Bank receipts and portal receipts differ by ' + mtMoney_(Math.abs((t.bankIn || 0) - (t.portalIn || 0))) + ' (' + ((t.portalIn || 0) > (t.bankIn || 0) ? 'more in the portal than in the bank: look for entries recorded twice' : 'more in the bank than in the portal: look for lines not yet recorded') + ').</p>' : '') +
     '<div class="mt-chips" role="group" aria-label="Show">' + MT_FILTERS_.map(function (f) { return '<button type="button" class="secondary-action-button" data-filter="' + f[0] + '" aria-pressed="' + (mtFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>' +
-    '<div id="mt-groups"></div>' + mtEmiHtml_(r.emi || []) +
+    '<div id="mt-requests"></div>' +
+    '<div id="mt-groups"></div>' + mtEmiHtml_(r.emi || []) + mtPenaltyHtml_(r.penalty) +
     '<p><button type="button" class="secondary-action-button" id="mt-csv">Download this member\'s list (CSV)</button> <button type="button" class="secondary-action-button" id="mt-reload">Show again</button></p>';
   body.innerHTML = html;
   mtRenderGroups_();
@@ -200,6 +209,8 @@ function mtRenderMember_() {
   });
   document.getElementById('mt-csv').onclick = function () { mtMemberCsv_(); };
   mtWireGo_(body);
+  mtWirePrep_(body);
+  mtWireReorder_(body);
 }
 
 function mtRenderGroups_() {
@@ -208,6 +219,7 @@ function mtRenderGroups_() {
   if (!list.length) { box.innerHTML = '<p class="success-note">Nothing in this view.</p>'; return; }
   box.innerHTML = list.map(mtGroupHtml_).join('');
   mtWireGo_(box);
+  mtWirePrep_(box);
 }
 
 function mtGroupHtml_(g) {
@@ -228,6 +240,10 @@ function mtGroupHtml_(g) {
         if (it.type === 'Portal entry' && (it.inBank || it.account === 'PNB')) status.push(it.inBank ? 'in the bank' : 'not linked to a bank line');
         if (it.keep) status.push('<strong>keep</strong>');
         if (it.remove) status.push('<strong>remove (duplicate)</strong>');
+        let act = '';
+        if (it.type === 'Portal entry' && !it.inBank && !it.keep && (it.account === 'PNB' || it.account === 'Cash')) act = '<br><button type="button" class="secondary-action-button" data-prep="REMOVE_ENTRY" data-target="' + escapeHtml(it.id) + '">' + (it.remove ? 'Remove this duplicate…' : 'Remove (wrong booking)…') + '</button><div class="mt-prep-box"></div>';
+        if (it.type === 'Payment intimation' && it.payment && it.payment.status === 'PENDING') act = '<br><button type="button" class="secondary-action-button" data-prep="REJECT_PAYMENT" data-target="' + escapeHtml(it.id) + '">Reject (submitted twice)…</button><div class="mt-prep-box"></div>';
+        if (act) status.push(act.replace(/^<br>/, ''));
         return '<tr' + (it.remove ? ' class="mt-strike"' : '') + '><td>' + escapeHtml(it.type) + '<br><small>' + escapeHtml(it.sourceId || it.id) + (it.sourceId && it.sourceId !== it.id ? ' · ' + escapeHtml(it.id) : '') + '</small></td>' +
           '<td>' + escapeHtml(it.date) + '</td><td>' + escapeHtml(it.what || '') + (it.months && it.months.length ? '<br><small>EMI ' + escapeHtml(it.months.join(', ')) + '</small>' : '') + '</td>' +
           '<td>' + escapeHtml(it.account || '–') + '</td><td class="mt-num">' + (it.dir === 'OUT' ? '−' : '') + mtMoney_(it.amount) + '</td><td>' + escapeHtml(it.reference || '') + '</td>' +
@@ -268,8 +284,189 @@ function mtEmiHtml_(loans) {
       l.rows.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + '</td><td>' + escapeHtml(x.type) + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>' + escapeHtml(x.monthLabels.join(', ') || '–') + '</td><td>' + escapeHtml(x.payment || x.receipt || '') + '</td></tr>'; }).join('') +
       '</tbody></table></div>' +
       (l.problems.length ? '<ul>' + l.problems.map(function (p) { return '<li>' + mtTag_(p.tone) + ' ' + escapeHtml(p.text) + '</li>'; }).join('') + '</ul>' : '<p class="mt-advice">Months are in date order.</p>') +
+      '<button type="button" class="secondary-action-button" data-reorder="' + escapeHtml(l.account) + '">Put EMI months in date order…</button><div class="mt-reorder-box"></div>' +
       '</section>';
   }).join('');
+}
+
+const MT_ACTION_TEXT_ = {
+  REMOVE_ENTRY: 'Remove this booking', REJECT_PAYMENT: 'Reject this payment', REORDER_EMI: 'Put EMI months in date order',
+  MOVE_PENALTY: 'Move penalty taken to the loan EMI', CANCEL_PENALTY: 'Cancel pending late penalty', SET_PENALTY_START: 'Set the late penalty start date'
+};
+
+function mtPenaltyHtml_(p) {
+  if (!p) return '';
+  const pending = p.pending || [], taken = (p.taken || []).filter(function (t) { return !t.movedBy; });
+  return '<h3>Late penalty</h3><section class="mt-card ' + (pending.length || taken.length ? 'is-warn' : 'is-ok') + '">' +
+    '<p>' + (p.start ? 'Late penalty is worked out only for EMIs due on or after ' + escapeHtml(p.start) + '.' : 'Late penalty is off for all EMIs (not yet introduced by the Society).') + '</p>' +
+    '<ol class="mt-steps"><li>First put the EMI months in date order (above).</li><li>Move any penalty already taken from a payment to the loan EMI (it then shows as pending penalty).</li><li>Cancel the pending penalty. The member\'s loan balance changes accordingly.</li></ol>' +
+    (taken.length ? '<p><strong>Penalty taken from payments</strong></p><div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>Loan</th><th>Taken</th><th>Still to move</th><th></th></tr></thead><tbody>' +
+      taken.map(function (t) {
+        return '<tr><td>' + escapeHtml(t.date) + '</td><td>' + escapeHtml(t.source || t.journalId) + '<br><small>' + escapeHtml(t.journalId) + '</small></td><td>' + escapeHtml(t.loanAccountId || '') + '</td><td class="mt-num">' + mtMoney_(t.taken) + '</td><td class="mt-num">' + mtMoney_(t.left) + '</td>' +
+          '<td><label class="portal-field"><span>EMI month (yyyy-mm, blank = part payment)</span><input data-pfield="month" placeholder="2026-10"></label><button type="button" class="secondary-action-button" data-prep="MOVE_PENALTY" data-target="' + escapeHtml(t.journalId) + '">Move to loan EMI…</button><div class="mt-prep-box"></div></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p>No penalty is held from this member\'s payments.</p>') +
+    (pending.length ? '<p><strong>Pending penalty on the loan</strong></p><ul>' + pending.map(function (x) {
+      return '<li>' + escapeHtml(x.account) + ': ' + mtMoney_(x.penalty) + (x.asOf ? ' (as on ' + escapeHtml(x.asOf) + ')' : '') + ' <button type="button" class="secondary-action-button" data-prep="CANCEL_PENALTY" data-loan="' + escapeHtml(x.account) + '">Cancel this penalty…</button><div class="mt-prep-box"></div></li>';
+    }).join('') + '</ul>' : '<p>No pending penalty on this member\'s loans.</p>') +
+    '</section>';
+}
+
+// Opens a small "reason + Prepare" form beside the button; the change is
+// only prepared, a second administrator approves it.
+function mtWirePrep_(root) {
+  root.querySelectorAll('[data-prep]').forEach(function (b) {
+    b.onclick = function () {
+      const holder = b.closest('td, li, section');
+      const box = (holder && holder.querySelector('.mt-prep-box')) || b.parentNode.querySelector('.mt-prep-box');
+      if (!box) return;
+      if (box.innerHTML) { box.innerHTML = ''; return; }
+      const action = b.dataset.prep;
+      box.innerHTML = '<div class="mt-card is-info"><p><strong>' + escapeHtml(MT_ACTION_TEXT_[action] || action) + '</strong>' + (b.dataset.target ? ' · ' + escapeHtml(b.dataset.target) : '') + (b.dataset.loan ? ' · ' + escapeHtml(b.dataset.loan) : '') + '</p>' +
+        '<label class="portal-field"><span>Reason (at least 10 characters)</span><textarea rows="2" data-reason></textarea></label>' +
+        '<button type="button" class="action-button" data-go-prep>Prepare for approval</button> <button type="button" class="secondary-action-button" data-cancel>Close</button>' +
+        '<p class="inline-message" role="status" data-out></p><p class="mt-note">Nothing changes now. A second administrator approves it; no email goes to the member.</p></div>';
+      box.querySelector('[data-cancel]').onclick = function () { box.innerHTML = ''; };
+      box.querySelector('[data-go-prep]').onclick = function () {
+        const out = box.querySelector('[data-out]'), btn = this;
+        const field = function (name) { const el = holder && holder.querySelector('[data-pfield="' + name + '"]'); return el ? el.value.trim() : ''; };
+        const input = { action: action, reason: box.querySelector('[data-reason]').value, target: b.dataset.target || '', loan: b.dataset.loan || '',
+          memberId: b.dataset.member || (mtData_ && mtData_.member ? mtData_.member.id : ''), month: field('month'), date: field('date'), start: b.dataset.start || '' };
+        btn.disabled = true; out.className = 'inline-message'; out.textContent = 'Preparing… please wait';
+        google.script.run.withSuccessHandler(function (r) {
+          btn.disabled = false;
+          out.className = 'inline-message' + (r && r.success ? ' is-success' : ' is-error');
+          out.textContent = (r && r.message || '') + (r && r.text ? ' What will change: ' + r.text : '');
+          if (r && r.success) { btn.hidden = true; mtLoadRequests_(); }
+        }).withFailureHandler(function (e) { btn.disabled = false; out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not prepare.'; })
+          .epfAdminPrepareCleanup(adminSessionToken, input);
+      };
+      box.scrollIntoView({ block: 'center' });
+    };
+  });
+}
+
+function mtWireReorder_(root) {
+  root.querySelectorAll('[data-reorder]').forEach(function (b) {
+    b.onclick = function () {
+      const box = b.parentNode.querySelector('.mt-reorder-box');
+      if (box.innerHTML) { box.innerHTML = ''; return; }
+      const loan = b.dataset.reorder;
+      box.innerHTML = '<div class="mt-card is-info"><p>The earliest receipt pays the oldest month. Amounts, principal and interest do not change; only the month each receipt counts for.</p>' +
+        '<label class="portal-field"><span>Start from month (blank = worked out)</span><input type="month" data-start></label>' +
+        '<button type="button" class="secondary-action-button" data-preview>Preview</button><p class="inline-message" role="status" data-out></p><div data-table></div></div>';
+      box.querySelector('[data-preview]').onclick = function () {
+        const out = box.querySelector('[data-out]'), table = box.querySelector('[data-table]');
+        out.className = 'inline-message'; out.textContent = 'Working out… please wait'; table.innerHTML = '';
+        google.script.run.withSuccessHandler(function (r) {
+          if (!r || !r.success) { out.className = 'inline-message is-error'; out.textContent = r && r.message || 'Could not preview.'; return; }
+          out.textContent = r.changed ? r.changed + ' receipt(s) would change (starting ' + r.start + ').' : 'Already in date order. Nothing to change.';
+          table.innerHTML = '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th><th>Counts now for</th><th>Will count for</th></tr></thead><tbody>' +
+            r.rows.map(function (x) { return '<tr' + (x.changed ? '' : ' style="opacity:.75"') + '><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>' + escapeHtml(x.before || '–') + '</td><td><strong>' + escapeHtml(x.after) + '</strong></td></tr>'; }).join('') +
+            '</tbody></table></div>' + (r.changed ? '<button type="button" class="secondary-action-button" data-prep="REORDER_EMI" data-loan="' + escapeHtml(loan) + '" data-start="' + escapeHtml(r.start) + '">Prepare this for approval…</button><div class="mt-prep-box"></div>' : '');
+          mtWirePrep_(table);
+        }).withFailureHandler(function (e) { out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not preview.'; })
+          .epfAdminReorderEmiMonths(adminSessionToken, mtData_.member.id, loan, box.querySelector('[data-start]').value, '', false);
+      };
+    };
+  });
+}
+
+// Changes waiting for a second administrator, and the latest done ones.
+function mtLoadRequests_() {
+  const box = document.getElementById('mt-requests');
+  if (!box) return;
+  const memberId = mtData_ && mtData_.member ? mtData_.member.id : '';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r && r.message || 'Waiting changes could not be read.') + '</p>'; return; }
+    const waiting = r.rows.filter(function (x) { return x['Status'] === 'PENDING_APPROVAL'; });
+    const recent = r.rows.filter(function (x) { return x['Status'] !== 'PENDING_APPROVAL'; }).slice(0, 10);
+    box.innerHTML = '<section class="mt-card ' + (waiting.length ? 'is-warn' : 'is-ok') + '"><h3>Waiting for approval (' + waiting.length + ')</h3>' +
+      (waiting.length ? waiting.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') : '<p>No change is waiting.</p>') +
+      (recent.length ? '<details class="mt-fold"><summary>Done recently (' + recent.length + ')</summary>' + recent.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') + '</details>' : '') +
+      '<p><button type="button" class="secondary-action-button" data-audit>Open the Clean-up Audit</button></p></section>';
+    box.querySelector('[data-audit]').onclick = function () { showPage('admin-cleanup-audit', 'Clean-up Audit'); };
+    mtWireDecide_(box);
+  }).withFailureHandler(function (e) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(e && e.message || '') + '</p>'; })
+    .epfAdminListCleanups(adminSessionToken, memberId);
+}
+
+function mtRequestHtml_(x, me) {
+  const mine = String(x['Prepared By'] || '').toUpperCase() === String(me || '').toUpperCase();
+  const st = x['Status'];
+  const tone = st === 'DONE' ? 'is-ok' : (st === 'FAILED' ? 'is-bad' : (st === 'REJECTED' ? 'is-info' : 'is-warn'));
+  return '<div class="mt-card ' + tone + '" data-req="' + escapeHtml(x['Request ID']) + '"><div class="mt-card-head"><strong>' + escapeHtml(x['Request ID']) + ' · ' + escapeHtml(x.actionLabel) + '</strong><span>' + escapeHtml(st) + '</span></div>' +
+    '<p>' + escapeHtml((x['Member Name'] ? x['Member Name'] + ' · ' : '') + x['Member ID']) + (x['Amount'] ? ' · ' + mtMoney_(x['Amount']) : '') + '</p>' +
+    '<p><strong>What will change:</strong> ' + escapeHtml(x['What Will Change']) + '</p><p><strong>Reason:</strong> ' + escapeHtml(x['Reason']) + '</p>' +
+    '<p><small>Prepared by ' + escapeHtml(x['Prepared By']) + ' on ' + escapeHtml(x['Prepared At']) + (x['Reviewed By'] ? ' · reviewed by ' + escapeHtml(x['Reviewed By']) + ' on ' + escapeHtml(x['Reviewed At']) + ': ' + escapeHtml(x['Review Note']) : '') + '</small></p>' +
+    (x['Result'] ? '<p><strong>Result:</strong> ' + escapeHtml(x['Result']) + '</p>' : '') +
+    (st === 'PENDING_APPROVAL' ? (mine ? '<p class="mt-note">You prepared this. Another administrator must approve or reject it.</p>' :
+      '<label class="portal-field"><span>Your note (at least 5 characters)</span><input data-note></label><button type="button" class="action-button" data-decide="APPROVE">Approve and carry out</button> <button type="button" class="secondary-action-button" data-decide="REJECT">Reject</button><p class="inline-message" role="status" data-out></p>') : '') +
+    '</div>';
+}
+
+function mtWireDecide_(root) {
+  root.querySelectorAll('[data-decide]').forEach(function (b) {
+    b.onclick = function () {
+      const card = b.closest('[data-req]'), out = card.querySelector('[data-out]');
+      card.querySelectorAll('[data-decide]').forEach(function (x) { x.disabled = true; });
+      out.className = 'inline-message'; out.textContent = (b.dataset.decide === 'APPROVE' ? 'Carrying out' : 'Saving') + '… please wait';
+      google.script.run.withSuccessHandler(function (r) {
+        out.className = 'inline-message' + (r && r.success ? ' is-success' : ' is-error'); out.textContent = r && r.message || '';
+        if (!(r && r.success)) card.querySelectorAll('[data-decide]').forEach(function (x) { x.disabled = false; });
+      }).withFailureHandler(function (e) {
+        out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not save.';
+        card.querySelectorAll('[data-decide]').forEach(function (x) { x.disabled = false; });
+      }).epfAdminDecideCleanup(adminSessionToken, card.dataset.req, b.dataset.decide, card.querySelector('[data-note]').value);
+    };
+  });
+}
+
+/* ---------------- Clean-up Audit (separate screen) ---------------- */
+let mtAuditRows_ = [];
+function loadCleanupAudit_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<div class="mt-root"><h2>Clean-up Audit</h2><p class="mt-note">Every clean-up change prepared in Member-wise Transactions: who prepared it, who approved or rejected it, what changed and the result. Mark each one as checked, or open it again with a note for the auditor.</p>' +
+    '<div class="mt-form"><label class="portal-field"><span>Search</span><input type="search" id="mta-search" placeholder="Member, request, action"></label>' +
+    '<label class="portal-field"><span>Show</span><select id="mta-filter"><option value="">All</option><option value="PENDING_APPROVAL">Waiting for approval</option><option value="DONE">Done</option><option value="FAILED">Failed</option><option value="REJECTED">Rejected</option><option value="OPEN">Not yet audited</option><option value="REOPENED">Opened again</option><option value="AUDITED">Audited</option></select></label>' +
+    '<button type="button" class="secondary-action-button" id="mta-csv">Download (CSV)</button></div><p class="inline-message" id="mta-msg">Loading… please wait</p><div id="mta-body"></div></div>';
+  google.script.run.withSuccessHandler(function (r) {
+    const msg = document.getElementById('mta-msg');
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = r && r.message || 'Could not load.'; return; }
+    msg.textContent = r.rows.length + ' request(s).';
+    mtAuditRows_ = r.rows;
+    const draw = function () {
+      const q = document.getElementById('mta-search').value.trim().toUpperCase(), f = document.getElementById('mta-filter').value;
+      const list = mtAuditRows_.filter(function (x) {
+        if (f && x['Status'] !== f && (x['Audit Status'] || 'OPEN') !== f) return false;
+        return !q || JSON.stringify(x).toUpperCase().indexOf(q) >= 0;
+      });
+      const body = document.getElementById('mta-body');
+      body.innerHTML = list.map(function (x) {
+        return mtRequestHtml_(x, r.me).replace(/<\/div>$/, '') +
+          '<p><strong>Audit:</strong> ' + escapeHtml(x['Audit Status'] || 'OPEN') + (x['Audit Note'] ? '<br><small style="white-space:pre-line">' + escapeHtml(x['Audit Note']) + '</small>' : '') + '</p>' +
+          '<label class="portal-field"><span>Audit note</span><input data-anote></label><button type="button" class="secondary-action-button" data-audit="AUDITED">Checked</button> <button type="button" class="secondary-action-button" data-audit="REOPENED">Open again</button><p class="inline-message" data-aout></p></div>';
+      }).join('') || '<p>Nothing in this view.</p>';
+      mtWireDecide_(body);
+      body.querySelectorAll('[data-audit]').forEach(function (b) {
+        b.onclick = function () {
+          const card = b.closest('[data-req]'), out = card.querySelector('[data-aout]');
+          out.className = 'inline-message'; out.textContent = 'Saving… please wait';
+          google.script.run.withSuccessHandler(function (res) {
+            out.className = 'inline-message' + (res && res.success ? ' is-success' : ' is-error'); out.textContent = res && res.message || '';
+          }).withFailureHandler(function (e) { out.className = 'inline-message is-error'; out.textContent = e && e.message || ''; })
+            .epfAdminAuditCleanup(adminSessionToken, card.dataset.req, b.dataset.audit, card.querySelector('[data-anote]').value);
+        };
+      });
+    };
+    document.getElementById('mta-search').oninput = draw;
+    document.getElementById('mta-filter').onchange = draw;
+    document.getElementById('mta-csv').onclick = function () {
+      const h = ['Request ID', 'Prepared At', 'Prepared By', 'Member ID', 'Member Name', 'Action', 'Target', 'Loan Account ID', 'Amount', 'What Will Change', 'Reason', 'Status', 'Reviewed By', 'Reviewed At', 'Review Note', 'Result', 'Audit Status', 'Audit Note', 'Audited By', 'Audited At'];
+      mtCsv_('cleanup-audit.csv', [h].concat(mtAuditRows_.map(function (x) { return h.map(function (k) { return x[k]; }); })));
+    };
+    draw();
+  }).withFailureHandler(function (e) { const msg = document.getElementById('mta-msg'); msg.className = 'inline-message is-error'; msg.textContent = e && e.message || 'Could not load.'; })
+    .epfAdminListCleanups(adminSessionToken, '');
 }
 
 function mtCsv_(name, rows) {

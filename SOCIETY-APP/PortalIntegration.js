@@ -5469,7 +5469,8 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
     const unpaid = Math.max(0, emi - paid);
     const penaltyEnd = item.paidDate && unpaid <= 0.01 ? item.paidDate : asOfDate;
     const daysLate = penaltyEnd.getTime() > item.penaltyStart.getTime() ? Math.floor((penaltyEnd.getTime() - item.penaltyStart.getTime()) / 86400000) : 0;
-    const gross = daysLate * 100;
+    // No late penalty unless the Society has set LATE_PENALTY_START_DATE (owner, 21-12-2026).
+    const gross = (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(item.dueDate)) ? daysLate * 100 : 0;
     const taggedAssessed = Math.min(gross, item.assessed);
     const availableForUnassigned = Math.max(0, gross - taggedAssessed);
     const unassignedApplied = Math.min(availableForUnassigned, unassignedAssessed);
@@ -5736,7 +5737,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
         (Number(epfReadCell_(event.row, 'Penalty Due')) || 0) > 0;
     });
     if (firstEmi && firstEmi.getTime() <= selectedMonthDue.getTime() && asOf.getTime() > selectedMonthDue.getTime() && currentMonthPayment < emi && !currentMonthPenaltyRecorded) {
-      grossProjectedPenalty = Math.floor((asOf.getTime() - selectedMonthDue.getTime()) / 86400000) * 100;
+      if (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(selectedMonthDue)) grossProjectedPenalty = Math.floor((asOf.getTime() - selectedMonthDue.getTime()) / 86400000) * 100;
     }
   }
   let approvedEstimatedWaiver = 0;
@@ -6147,7 +6148,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
     } else if (!isFestivalAdvance) {
       const dueDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), 5);
       if (firstEmi && firstEmi.getTime() <= dueDate.getTime() && paymentDate.getTime() > dueDate.getTime()) {
-        penaltyAdded = Math.round((paymentDate.getTime() - dueDate.getTime()) / 86400000) * 100;
+        if (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(dueDate)) penaltyAdded = Math.round((paymentDate.getTime() - dueDate.getTime()) / 86400000) * 100;
       }
     }
   }

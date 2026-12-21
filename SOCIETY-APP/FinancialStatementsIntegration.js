@@ -63,7 +63,7 @@ function epfFinanceExistingBankArchive_() {
   // Speed: open the archive and check its sheets once per server call; the queue rows are still read fresh.
   let spreadsheet = EPF_FINANCE_ARCHIVE_CACHE_ && EPF_FINANCE_ARCHIVE_CACHE_.id === id ? EPF_FINANCE_ARCHIVE_CACHE_.spreadsheet : null;
   if (!spreadsheet) {
-    spreadsheet = SpreadsheetApp.openById(id);
+    spreadsheet = epfOpenById_(id);
     epfFinanceEnsureExternalSheet_(spreadsheet, 'Reconciliation Queue', EPF_FINANCE_BANK_RECON_HEADERS_);
     epfFinanceEnsureExternalSheet_(spreadsheet, 'Statement Upload Log', EPF_FINANCE_BANK_UPLOAD_LOG_HEADERS_);
     EPF_FINANCE_ARCHIVE_CACHE_ = { id:id, spreadsheet:spreadsheet };
@@ -79,7 +79,7 @@ function epfFinanceGetOrCreateBankArchive_(adminUserId) {
   try {
     info = epfFinanceExistingBankArchive_();
     if (info) return info;
-    const spreadsheet = SpreadsheetApp.create('EPF Society Bank Statement Archive & Reconciliation');
+    const spreadsheet = epfCreateSpreadsheet_('EPF Society Bank Statement Archive & Reconciliation');
     epfFinanceEnsureExternalSheet_(spreadsheet, 'Reconciliation Queue', EPF_FINANCE_BANK_RECON_HEADERS_);
     epfFinanceEnsureExternalSheet_(spreadsheet, 'Statement Upload Log', EPF_FINANCE_BANK_UPLOAD_LOG_HEADERS_);
     const settings = epfEnsureColumns_(EPF_PORTAL_SHEETS.SETTINGS, ['Setting ID','Setting Name','Setting Value','Description','Effective From','Effective To','Status','Last Updated By','Last Updated Date']);
@@ -547,7 +547,7 @@ function epfFinanceLinkedSpreadsheetInfo_() {
     const setting = epfSettingRecord_(['TALLY_FINANCE_SPREADSHEET_ID']);
     const id = String(setting && setting.value || '').trim();
     if (!id) return null;
-    const ss = SpreadsheetApp.openById(id);
+    const ss = epfOpenById_(id);
     return { id:id, url:ss.getUrl(), name:ss.getName() };
   } catch (error) {
     return null;
@@ -556,8 +556,8 @@ function epfFinanceLinkedSpreadsheetInfo_() {
 
 function epfFinanceGetOrCreateLinkedSpreadsheet_(adminUserId) {
   const existing = epfFinanceLinkedSpreadsheetInfo_();
-  if (existing) return SpreadsheetApp.openById(existing.id);
-  const ss = SpreadsheetApp.create('EPF Society Tally Finance - Linked Data');
+  if (existing) return epfOpenById_(existing.id);
+  const ss = epfCreateSpreadsheet_('EPF Society Tally Finance - Linked Data');
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.SETTINGS, [
     'Setting ID','Setting Name','Setting Value','Description','Effective From','Effective To','Status','Last Updated By','Last Updated Date'
   ]);
@@ -631,9 +631,9 @@ function epfFinanceReadUploadedTable_(token, encoded, fileName, sheetName, reque
     let tempId = '';
     try {
       const blob = Utilities.newBlob(Utilities.base64Decode(encoded), 'application/vnd.ms-excel', name);
-      const temp = Drive.Files.create({name:'TEMP_XLS_' + epfNewId_('BRIDGE'), mimeType:'application/vnd.google-apps.spreadsheet'}, blob, {fields:'id'});
+      const temp = epfDriveFilesCreate_({name:'TEMP_XLS_' + epfNewId_('BRIDGE'), mimeType:'application/vnd.google-apps.spreadsheet'}, blob, {fields:'id'});
       tempId = temp.id;
-      return { names:SpreadsheetApp.openById(tempId).getSheets().map(function (sheet) { return sheet.getName(); }) };
+      return { names:epfOpenById_(tempId).getSheets().map(function (sheet) { return sheet.getName(); }) };
     } catch (error) {
       throw Error('The .xls file could not be converted. Enable the Apps Script Drive advanced service, or save the file as .xlsx/.csv and retry. ' + epfFinanceHeaderErrorLocation_(name, sheetName || 'worksheet list'));
     } finally {
@@ -643,9 +643,9 @@ function epfFinanceReadUploadedTable_(token, encoded, fileName, sheetName, reque
   let tempId = '';
   try {
     const blob = Utilities.newBlob(Utilities.base64Decode(encoded), 'application/vnd.ms-excel', name);
-    const temp = Drive.Files.create({name:'TEMP_XLS_' + epfNewId_('BRIDGE'), mimeType:'application/vnd.google-apps.spreadsheet'}, blob, {fields:'id'});
+    const temp = epfDriveFilesCreate_({name:'TEMP_XLS_' + epfNewId_('BRIDGE'), mimeType:'application/vnd.google-apps.spreadsheet'}, blob, {fields:'id'});
     tempId = temp.id;
-    const ss = SpreadsheetApp.openById(tempId), sheet = ss.getSheetByName(String(sheetName));
+    const ss = epfOpenById_(tempId), sheet = ss.getSheetByName(String(sheetName));
     if (!sheet) throw Error('Choose an available worksheet. ' + epfFinanceHeaderErrorLocation_(name, sheetName));
     const rows = sheet.getDataRange().getDisplayValues();
     if (rows.length < 2) throw Error('The worksheet needs a heading row and at least one data row. ' + epfFinanceHeaderErrorLocation_(name, sheetName));
@@ -750,7 +750,7 @@ function epfFinanceMemberExistingBalance_(memberId, accountType, ledger, asOf, c
 }
 
 function epfFinanceBuildMemberOpeningRows_(linked, selectedSheetName, options, batch) {
-  const opts = options || {}, openingDate = epfFinanceDate_(opts.openingDate) || new Date(2026, 9, 1), sourceAsOf = epfFinanceDate_(opts.sourceAsOfDate) || new Date(2026, 8, 30), ss = SpreadsheetApp.openById(linked.id);
+  const opts = options || {}, openingDate = epfFinanceDate_(opts.openingDate) || new Date(2026, 9, 1), sourceAsOf = epfFinanceDate_(opts.sourceAsOfDate) || new Date(2026, 8, 30), ss = epfOpenById_(linked.id);
   const cache = { ledgerBalances:{}, members:epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records, shareRows:epfReadTable_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, true).records, loanRows:epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records };
   epfReadTable_(EPF_FINANCE_SHEETS_.OPENING, true).records.forEach(function (row) { const key = epfNormalize_(epfReadCell_(row, 'Ledger Name')); if (!key) return; const date = epfFinanceDate_(epfReadCell_(row, 'Opening Date')); if (date && sourceAsOf && date > sourceAsOf) return; const item = cache.ledgerBalances[key] || (cache.ledgerBalances[key] = {opening:0,movement:0}); item.opening += epfFinanceReviewNumber_(epfReadCell_(row, 'Opening Dr')) - epfFinanceReviewNumber_(epfReadCell_(row, 'Opening Cr')); });
   epfReadTable_(EPF_FINANCE_SHEETS_.VOUCHERS, true).records.forEach(function (row) { const key = epfNormalize_(epfReadCell_(row, 'Ledger Name')); if (!key) return; const date = epfFinanceDate_(epfReadCell_(row, 'Date')); if (!date || (sourceAsOf && date > sourceAsOf)) return; const item = cache.ledgerBalances[key] || (cache.ledgerBalances[key] = {opening:0,movement:0}), amount = epfFinanceReviewNumber_(epfReadCell_(row, 'Amount')); item.movement += String(epfReadCell_(row, 'DrCr') || '').toUpperCase() === 'CR' ? -amount : amount; });
@@ -830,7 +830,7 @@ function epfFinancePreviewTallyImport(token, encoded, fileName, sheetName, kind,
 
 function epfFinanceListLinkedTallySheets(token) {
   epfRequireAdmin_(token); const linked = epfFinanceLinkedSpreadsheetInfo_(); if (!linked) return {success:true, names:[], message:'No linked Tally spreadsheet has been created yet.'};
-  const ss = SpreadsheetApp.openById(linked.id), allNames = ss.getSheets().filter(function (sheet) {
+  const ss = epfOpenById_(linked.id), allNames = ss.getSheets().filter(function (sheet) {
     return sheet.getLastRow() > 0 && sheet.getLastColumn() > 0;
   }).map(function (sheet) { return sheet.getName(); });
   // Repeated previews may leave Raw Member Snapshot / Import Log audit tabs.
@@ -843,7 +843,7 @@ function epfFinanceListLinkedTallySheets(token) {
 
 function epfFinancePreviewLinkedTallySheet(token, sheetName, kind, options) {
   const admin = epfRequireAdmin_(token); epfFinanceEnsure_(); const linked = epfFinanceLinkedSpreadsheetInfo_(); if (!linked) throw new Error('No linked Tally spreadsheet has been created yet.');
-  const ss = SpreadsheetApp.openById(linked.id), sheet = ss.getSheetByName(String(sheetName || '')); if (!sheet) throw new Error('The linked worksheet was not found. Refresh the linked-sheet list.');
+  const ss = epfOpenById_(linked.id), sheet = ss.getSheetByName(String(sheetName || '')); if (!sheet) throw new Error('The linked worksheet was not found. Refresh the linked-sheet list.');
   const rows = sheet.getDataRange().getDisplayValues(), mode = String(kind || '').toLowerCase(); if (rows.length < 2) throw new Error('The linked worksheet has no data rows.');
   const batch = epfNewId_('LINKREVIEW'), built = mode === 'member-openings' ? epfFinanceBuildMemberOpeningRows_(linked, sheet.getName(), options || {}, batch) : epfFinanceBuildReviewRows_(rows, mode, linked.name, sheet.getName(), options || {}, batch); if (!built.rows.length) { const first = built.issues && built.issues[0]; throw new Error('No reviewable rows were found in the linked worksheet.' + (first ? ' ' + first.location + ' — ' + first.message : ' ' + epfFinanceHeaderErrorLocation_(linked.name, sheet.getName()))); }
   const review = epfReadTable_(EPF_FINANCE_SHEETS_.REVIEW, true), values = built.rows.map(function (r) { return [r.reviewId,r.importBatch,r.importType,r.sourceFile,r.worksheet,r.ledgerName,r.groupName,r.memberId,r.date,r.type,r.number,r.amount,r.drcr,r.entryClass,r.category,r.reference,r.narration,r.openingDr,r.openingCr,r.existingOpening,r.existingMovement,r.projectedClosing,'PENDING','YES',new Date(),'','','',r.memberName || '',r.accountType || '',r.sourceAsOfDate || '',r.portalOpeningDate || '',r.sourceBalance == null ? '' : r.sourceBalance,r.mappingStatus || '']; });
@@ -1459,7 +1459,7 @@ function epfFinanceMemberSnapshotLookup_() {
   }
   const linked = epfFinanceLinkedSpreadsheetInfo_();
   if (linked) try {
-    const ss = SpreadsheetApp.openById(linked.id);
+    const ss = epfOpenById_(linked.id);
     ss.getSheets().forEach(function (sheet) {
       const name = epfNormalize_(sheet.getName()); if (name !== epfNormalize_('Member Ledger Map') && name !== epfNormalize_('Member FD Register')) return;
       const values = sheet.getDataRange().getDisplayValues(); if (values.length < 2) return;
@@ -1657,7 +1657,7 @@ function epfFinanceResolveMemberLedgerMappings_(ledgerMap, ledgerNames) {
   const linked = epfFinanceLinkedSpreadsheetInfo_();
   if (!linked) return resolved;
   try {
-    const ss = SpreadsheetApp.openById(linked.id);
+    const ss = epfOpenById_(linked.id);
     ss.getSheets().forEach(function (sheet) {
       const sheetName = epfNormalize_(sheet.getName()); if (sheetName !== epfNormalize_('Member Ledger Map') && sheetName !== epfNormalize_('Member FD Register')) return;
       const values = sheet.getDataRange().getDisplayValues(); if (values.length < 2) return;

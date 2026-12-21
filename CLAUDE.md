@@ -41,6 +41,9 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
+| `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
+| `tests/dryrun-local/` | Node runner for the dry-run scenarios with made-up workbooks (cloud sessions; not sent to Apps Script). |
 | `SOCIETY-LIVE/` | **Society edition**: the Society app (Apps Script project of accounts@) with every feature of `SOCIETY-APP/`, in the Society app's own look. Sent by `update-society-app.ps1`. |
 
 Live portal (Apps Script deployment "Renewed"), opened by the launcher:
@@ -1048,6 +1051,44 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   says so instead of failing.
   After the first push, run `epfCheckSpreadsheetAccess` and
   `epfCheckEmailSender` once in the Society app's editor.
+
+## Dry-run tests (added 21-12-2026)
+
+- Purpose: test the features marked "Not yet tested in Apps Script" without
+  writing anything. `SOCIETY-APP/DryRun.js` (same file in `SOCIETY-LIVE/`):
+  while `EPF_DRY_RUN_` is set, every spreadsheet opened through
+  `epfOpenById_` / `epfCreateSpreadsheet_` (all `SpreadsheetApp.openById` /
+  `.create` calls were switched to these) is an in-memory copy (real file read
+  once per sheet; writes go to the copy; diff reported per step). Emails stop
+  in `epfSendSocietyEmail_`; Google Docs / Drive folders / Drive conversions
+  stop in `epfDocumentCreate_`, `epfDriveCreateFolder_`,
+  `epfDriveFoldersByName_`, `epfDriveFilesCreate_` (all `DocumentApp.create`,
+  `DriveApp.createFolder`, `DriveApp.getFoldersByName`, `Drive.Files.create`
+  calls go through them). Outside a dry run they behave exactly as before.
+  **New code must use these helpers, not the Google services directly.**
+- Made-up mode (default): Master Database and bank archive keep only their
+  header rows (Society Settings, Users & Access, Tally Export Ledger Map in
+  full); the Tally bridge is read in full. `…WithRealRows` copies every row.
+  A made-up admin `DRYRUN-ADMIN` gets a 15-minute session in the script cache.
+- `SOCIETY-APP/DryRunTests.js`: 11 scenarios (`EPF_DRY_SCENARIOS_`), each in a
+  fresh copy: Cash & Bank Quick entry, link + difference, repeat upload,
+  not-in-bank remove, share fee due, portal loan EMI / date order / same
+  reference, Tally Download + mark, PLAN top-up, penalty move, duplicate
+  receipt removal, read-only screens. Editor: `epfDryRunAll`,
+  `epfDryRunAllWithRealRows`, one function per scenario, `epfDryRunTallyXml`
+  (prints the made-up Tally XML for a TEST company import). Made-up IDs
+  `CS9000000001`–`03`, names "DRYRUN … MADEUP".
+- Local runner: `TZ=Asia/Kolkata node tests/dryrun-local/harness.js
+  [function…] [--app=SOCIETY-LIVE]` loads every `.js` of the app into one
+  Node scope with stand-ins for the Google services; all 142 checks passed
+  for both editions on 21-12-2026. **When a feature changes, add or update
+  its scenario and run the local runner.** Not yet run by the owner in Apps
+  Script.
+- Found and fixed by it: payment dates (`epfSubmitPaymentIntimation_`) and
+  loan payout dates (`epfDisburseLoan`) typed as yyyy-mm-dd were saved as
+  05:30 on that day (`new Date('yyyy-MM-dd')` is midnight UTC); now
+  `epfParseLoanDate_` (the day itself). Same pattern left in
+  `GovernanceFinanceIntegration.js`.
 
 ## Known data problems to fix
 

@@ -65,6 +65,8 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   const options = toOrOptions && typeof toOrOptions === 'object'
     ? Object.assign({}, toOrOptions)
     : { to:toOrOptions, subject:subject, body:body };
+  // Dry run (DryRun.js): the email is listed in the report, never sent.
+  if (typeof EPF_DRY_RUN_ !== 'undefined' && EPF_DRY_RUN_) return epfDryEmailSent_(options);
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
   const originalBody = String(options.body == null ? '' : options.body).trim();
@@ -366,7 +368,7 @@ function getDatabaseStatus(token) {
 function authorizeSocietyDocumentAccess_() {
   const spreadsheet = epfGetSpreadsheet_();
   const remainingMailQuota = MailApp.getRemainingDailyQuota();
-  const temporaryDocument = DocumentApp.create('EPF Society authorization check');
+  const temporaryDocument = epfDocumentCreate_('EPF Society authorization check');
   DriveApp.getFileById(temporaryDocument.getId()).setTrashed(true);
   return 'Spreadsheet, email, document and Drive access authorized. Email quota available today: ' + remainingMailQuota + '. The temporary document was moved to Trash.';
 }
@@ -1761,7 +1763,7 @@ function checkLoanConsentCompletion(token, applicationId) {
 
 function epfCreateLoanApplicationConsentPdf_(application, member, nominee, surety) {
   const applicationId = String(epfReadCell_(application, 'Application ID') || '');
-  const doc = DocumentApp.create('Loan Application – ' + applicationId);
+  const doc = epfDocumentCreate_('Loan Application – ' + applicationId);
   const body = doc.getBody();
   const amount = Number(epfReadCell_(application, 'Requested Loan Amount')) || 0;
   const festival = epfNormalize_(epfReadCell_(application, 'Loan Type')) === 'festivaladvance';
@@ -1813,8 +1815,8 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const pdf = folder.createFile(DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName('Loan Application – ' + applicationId + '.pdf'));
   DriveApp.getFileById(doc.getId()).setTrashed(true);
   return pdf;
@@ -2057,7 +2059,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
 
 function epfCreateIncompleteLoanPdf_(applicationId, memberId, details, missing) {
   const member = epfGetMemberRecord_(memberId) || {};
-  const doc = DocumentApp.create('Incomplete Loan Application – ' + applicationId);
+  const doc = epfDocumentCreate_('Incomplete Loan Application – ' + applicationId);
   const body = doc.getBody();
   body.appendParagraph(APP_CONFIG.SOCIETY_NAME).setHeading(DocumentApp.ParagraphHeading.HEADING1);
   body.appendParagraph('Loan application receipt – details pending').setHeading(DocumentApp.ParagraphHeading.HEADING2);
@@ -2072,8 +2074,8 @@ function epfCreateIncompleteLoanPdf_(applicationId, memberId, details, missing) 
   body.appendParagraph('Please provide the above details through the Member Portal or contact the Society office. The Society will verify the information before processing the application.');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const pdf = folder.createFile(DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName('Incomplete Loan Application – ' + applicationId + '.pdf'));
   DriveApp.getFileById(doc.getId()).setTrashed(true);
   const email = epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email');

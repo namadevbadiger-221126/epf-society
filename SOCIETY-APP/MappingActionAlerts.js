@@ -76,7 +76,7 @@ function epfMappingArchiveSpreadsheet_(id) {
   catch(e) {
     if(/not found|permission|forbidden|403|404/i.test(String(e&&e.message||e)))throw new Error('The portal account cannot open the bank statement archive spreadsheet. Its owner must share it with the Google account that runs this portal. The other counts are complete.');
   }
-  return SpreadsheetApp.openById(id);
+  return epfOpenById_(id);
 }
 function epfMappingActionRows_() {
   const rows=[],warnings=[];let alreadyRecorded=0;

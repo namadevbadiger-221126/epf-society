@@ -206,6 +206,10 @@ function epfCbSuggest_(dir, s) {
     // The loan is kept in the portal with EMIs: use the member payment route.
     const shareP = split.parts.find(function (x) { return x.purpose === 'SHARES'; });
     if (split.parts.some(function (x) { return x.purpose === 'PROCFEE'; })) return Object.assign(base, { kind: '', text: 'Member found; loan in the portal, choose the split', confidence: 'low', reason: split.reason });
+    // A loan paid off: interest (legacy interest balance + interest to the
+    // payment date) first, then principal; closed with one Accept.
+    const close = epfCbLoanClosure_(who.member.id, s, loanPart.amount);
+    if (close) return Object.assign(base, close);
     return Object.assign(base, { kind: 'MEMBER_RECEIPT', primary: { purpose: 'LOAN', amount: loanPart.amount }, secondary: shareP ? { purpose: 'SHARES' } : null, parts: split.parts,
       confidence: 'medium', reason: who.how + '; ' + split.reason + '; loan kept in the portal, so EMIs are applied',
       text: split.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan EMI', SHARES: 'shares' })[x.purpose]; }).join(' + ') });
@@ -322,6 +326,32 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
 }
 
 // Ledger heads a bank line (or part of it) can go to, by direction.
+// When a member's loan payment is at least what closes the loan on the bank
+// date, the proposal says so: interest due (legacy interest balance from Tally
+// + interest to the payment date) and principal, and any amount over it.
+function epfCbLoanClosure_(memberId, s, amount) {
+  const loanRows = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+  if (loanRows.length !== 1) return null;
+  const principal = Number(epfReadCell_(loanRows[0], 'Outstanding Principal')) || 0;
+  const iso = s.iso || (s.date instanceof Date ? Utilities.formatDate(s.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '');
+  if (!(principal > 0) || !iso || amount < principal * 0.9) return null;
+  const options = epfSafeCall_(function () { return epfSmartPaymentOptions_(memberId, iso); }, null);
+  const loan = options && (options.loans || []).find(function (l) { return !l.festival; });
+  if (!loan || !(loan.payoff > 0) || amount < loan.payoff - 1) return null;
+  const pay = epfCbRound_(loan.payoff), interest = epfCbRound_(Math.max(0, pay - loan.principal)), over = epfCbRound_(amount - pay);
+  const legacy = Number(epfReadCell_(loanRows[0], 'Legacy Interest Balance at Opening')) || 0;
+  const breakdown = 'interest ₹' + interest.toLocaleString('en-IN') + (legacy > 0.005 ? ' (includes the legacy interest balance ₹' + epfCbRound_(legacy).toLocaleString('en-IN') + ' from Tally)' : '') +
+    ' + principal ₹' + epfCbRound_(loan.principal).toLocaleString('en-IN');
+  const shareOk = function (v) { return v >= 525 && Math.abs(v / 525 - Math.round(v / 525)) < 1e-9; };
+  if (over > 1 && !shareOk(over)) {
+    return { kind: '', text: 'Loan closure: ₹' + pay.toLocaleString('en-IN') + ' closes ' + loan.ref + ' on ' + iso.split('-').reverse().join('-') + ' (' + breakdown + '); ₹' + over.toLocaleString('en-IN') + ' more was paid. Record it by hand (Something else… → split).',
+      confidence: 'low', reason: 'paid more than the loan balance on the bank date', closure: { payoff: pay, over: over } };
+  }
+  return { kind: 'MEMBER_RECEIPT', primary: { purpose: 'LOAN', amount: over > 1 ? pay : epfCbRound_(amount), loanRef: loan.ref }, secondary: over > 1 ? { purpose: 'SHARES' } : null,
+    confidence: 'medium', reason: 'the amount closes the loan on the bank date',
+    text: 'Loan closure of ' + loan.ref + ': ₹' + (over > 1 ? pay : epfCbRound_(amount)).toLocaleString('en-IN') + ' = ' + breakdown + (over > 1 ? ' + ₹' + over.toLocaleString('en-IN') + ' shares' : ''),
+    closure: { payoff: pay, over: over > 1 ? over : 0 } };
+}
 const EPF_CB_IN_LEDGERS_ = ['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Interest on Bank Deposits', 'Other Incomes', 'Share Fee Income', 'Membership Fee Income', 'Loan Processing Fee Income', 'Suspense Account'];
 function epfCbOutLedgers_() { return EPF_CB_EXPENSE_HEADS_.concat(['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Suspense Account']); }
 
@@ -349,6 +379,9 @@ function epfCbSplitLeftover_(plan) {
 // these lines record only the difference.
 function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn, opts) {
   const already = opts && Number(opts.alreadyTotal) > 0 ? epfCbRound_(opts.alreadyTotal) : 0;
+  // opts.idTag: added to the IDs made from the bank line (BANKROW-…-M1, CBL-…, SHR-…) when the
+  // same line is recorded a second time (audit reallocation), so the first, reversed entries are not reused.
+  const idTag = opts && opts.idTag ? String(opts.idTag) : '';
   const row = found.row, tables = found.tables;
   const bankRowId = String(epfReadCell_(row, 'Reconciliation ID') || '').trim();
   if (epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('This statement line is already reconciled.');
@@ -360,7 +393,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(epfReadCell_(row, 'Narration') || '').trim().slice(0, 60) || bankRowId;
   const note = epfLimit_(String(noteText || '').trim(), 300, 'Note');
   const ledgers = credit ? EPF_CB_IN_LEDGERS_ : epfCbOutLedgers_();
-  const lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
+  let lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
       loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim() };
@@ -384,6 +417,20 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   if (Math.abs(total - toRecord) > 0.01) throw new Error(already
     ? 'The difference lines add up to ₹' + total.toLocaleString('en-IN') + '; the difference to record is ₹' + toRecord.toLocaleString('en-IN') + ' (bank ₹' + amount.toLocaleString('en-IN') + ' less ₹' + already.toLocaleString('en-IN') + ' already in the portal).'
     : 'The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
+
+  // Two lines for the same member and the same purpose (same loan, same fee
+  // application) are one payment: join them, so ₹500 + ₹500 to one loan is
+  // recorded exactly like ₹1,000 (owner, 22-12-2026: "Remove line" did not
+  // work, so the amount was split in two lines for the same loan).
+  const joined = [];
+  lines.forEach(function (x) {
+    if (x.type === 'LEDGER') { joined.push(x); return; }
+    const same = joined.find(function (y) {
+      return y.type !== 'LEDGER' && y.memberId.toUpperCase() === x.memberId.toUpperCase() && y.purpose === x.purpose && y.loanRef === x.loanRef && y.applicationId === x.applicationId;
+    });
+    if (same) same.amount = epfCbRound_(same.amount + x.amount); else joined.push(x);
+  });
+  lines = joined;
 
   // Members, grouped in the order entered.
   const groups = [];
@@ -440,7 +487,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const linked = [], posted = [];
   try {
     groups.forEach(function (g, gi) {
-      const suffix = '-M' + (gi + 1), label = (lines.length > 1 ? 'part of this bank line' : '');
+      const suffix = '-M' + (gi + 1) + idTag, label = (lines.length > 1 ? 'part of this bank line' : '');
       if (g.route === 'PORTAL') {
         const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, true);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
@@ -469,7 +516,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
         const jl = credit
           ? [{ accountName: 'Bank', debit: ledgerTotal, credit: 0, description: 'Received in PNB' }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
           : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
-        const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : ''), date: date,
+        const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : '') + idTag, date: date,
           description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' · PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: jl }, true);
         linked.push(journalId); posted.push(ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' ' + journalId);
       } finally { lock.releaseLock(); }
@@ -582,7 +629,7 @@ function epfCbBulkPost_(token, admin, req) {
       if (!row || epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('already reconciled or not found');
       const copy = epfCbOtherCopyProblem_(tables, row);
       if (copy) throw new Error(copy);
-      const s = { direction: epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT', amount: Number(epfReadCell_(row, 'Amount')) || 0, narration: String(epfReadCell_(row, 'Narration') || '') };
+      const s = { direction: epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT', amount: Number(epfReadCell_(row, 'Amount')) || 0, narration: String(epfReadCell_(row, 'Narration') || ''), date: epfCbDate_(epfReadCell_(row, 'Transaction Date')) };
       const g = epfCbSuggest_(dir, s);
       const found = { tables: tables, row: row };
       let res;

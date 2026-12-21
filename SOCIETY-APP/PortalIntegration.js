@@ -38,7 +38,7 @@ const EPF_SECOND_SPELL_WAIT_DAYS_ = 30;
 // the live spreadsheet, so writes made during the call are seen as usual.
 let EPF_SPREADSHEET_CACHE_ = null;
 function epfGetSpreadsheet_() {
-  if (!EPF_SPREADSHEET_CACHE_) EPF_SPREADSHEET_CACHE_ = epfWatchWrites_(SpreadsheetApp.openById('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q'));
+  if (!EPF_SPREADSHEET_CACHE_) EPF_SPREADSHEET_CACHE_ = epfWatchWrites_(epfOpenById_('18ysWWxadLCcOMO9DqyK-BIwGrcZJvQiY61HVW-v3k7Q'));
   return EPF_SPREADSHEET_CACHE_;
 }
 
@@ -660,20 +660,30 @@ function epfJournalPostUntimed_(entry, scriptLockAlreadyHeld) {
   if (lock) lock.waitLock(15000);
   try {
     const table = epfEnsureJournalSheet_();
-    const previous = table.records.filter(function (row) {
-      return String(epfReadCell_(row, 'Source Type')).trim() === sourceType && String(epfReadCell_(row, 'Source ID')).trim() === sourceId;
-    });
-    if (previous.length) {
-      const ids = Array.from(new Set(previous.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')); })));
-      if (ids.length === 1 && previous.length === lines.length && previous.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Posting Status')) === 'posted'; })) return ids[0];
-      throw new Error('A partial or unbalanced journal already exists for ' + sourceType + ' ' + sourceId + '. Reconcile the Journal worksheet before retrying.');
+    // The same source posted again returns the existing entry (safe retries).
+    // An entry that was reversed (e.g. a bank line removed and recorded again)
+    // is never reused: the new entry gets "-R1", "-R2"… on its Source ID, so
+    // the money is not silently left out (21-12-2026).
+    let postSourceId = sourceId;
+    for (let n = 1; n < 100; n++) {
+      const previous = table.records.filter(function (row) {
+        return String(epfReadCell_(row, 'Source Type')).trim() === sourceType && String(epfReadCell_(row, 'Source ID')).trim() === postSourceId;
+      });
+      const live = previous.filter(function (row) { return !String(epfReadCell_(row, 'Reversal Entry ID') || '').trim(); });
+      if (live.length) {
+        const ids = Array.from(new Set(live.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')); })));
+        if (ids.length === 1 && live.length === lines.length && live.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Posting Status')) === 'posted'; })) return ids[0];
+        throw new Error('A partial or unbalanced journal already exists for ' + sourceType + ' ' + postSourceId + '. Reconcile the Journal worksheet before retrying.');
+      }
+      if (!previous.length) break;
+      postSourceId = sourceId + '-R' + n;
     }
     const journalId = epfNewId_('JRN');
     const date = entry.date instanceof Date ? entry.date : (entry.date ? new Date(entry.date) : new Date());
     const rows = lines.map(function (line, index) {
       const values = {
         'Journal Entry ID': journalId, 'Line Number': index + 1, 'Entry Date': date,
-        'Source Type': sourceType, 'Source ID': sourceId, 'Member ID': entry.memberId || '',
+        'Source Type': sourceType, 'Source ID': postSourceId, 'Member ID': entry.memberId || '',
         'Loan Account ID': entry.loanAccountId || '', 'Loan Application ID': entry.loanApplicationId || '',
         'Account Name': String(line.accountName).trim(), 'Description': line.description || entry.description || '',
         'Debit': Number(line.debit) || 0, 'Credit': Number(line.credit) || 0,
@@ -1002,6 +1012,11 @@ function epfMemberIdMatches_(left, right) {
   const a = String(left == null ? '' : left).trim();
   const b = String(right == null ? '' : right).trim();
   if (a && b && a.toLowerCase() === b.toLowerCase()) return true;
+  // Closed members: CLM-0001, CLM0001 and CLM-1 are the same member.
+  if (typeof epfClmKey_ === 'function') {
+    const aClm = epfClmKey_(a), bClm = epfClmKey_(b);
+    if (aClm || bClm) return !!aClm && aClm === bClm;
+  }
   const aKey = epfMemberIdKey_(a), bKey = epfMemberIdKey_(b);
   return !!aKey && !!bKey && aKey === bKey;
 }
@@ -1809,7 +1824,7 @@ function epfTallyBridgeSpreadsheet_() {
   if (!ids.length) throw new Error('The Tally bridge spreadsheet ID is not configured.');
   let lastError = null;
   for (let index = 0; index < ids.length; index += 1) {
-    try { return SpreadsheetApp.openById(ids[index]); }
+    try { return epfOpenById_(ids[index]); }
     catch (error) { lastError = error; }
   }
   throw new Error('The Tally bridge spreadsheet could not be opened. Verify the spreadsheet ID and share the spreadsheet with the Apps Script owner account.');
@@ -3560,8 +3575,8 @@ function epfSaveReferralCertificate_(fileData, applicationId, documentLabel, rec
   const bytes = Utilities.base64Decode(match[2]);
   if (bytes.length > 5 * 1024 * 1024) throw new Error(documentLabel + ' exceeds the 5 MB limit.');
   const originalName = String(fileData.name || 'certificate').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
-  const folderIterator = DriveApp.getFoldersByName('EPF Society Referral Documents');
-  const folder = folderIterator.hasNext() ? folderIterator.next() : DriveApp.createFolder('EPF Society Referral Documents');
+  const folderIterator = epfDriveFoldersByName_('EPF Society Referral Documents');
+  const folder = folderIterator.hasNext() ? folderIterator.next() : epfDriveCreateFolder_('EPF Society Referral Documents');
   const blob = Utilities.newBlob(bytes, match[1], originalName);
   const file = folder.createFile(blob).setName(applicationId + '_' + documentLabel.replace(/[^A-Za-z0-9]/g, '_') + '_' + originalName);
   epfShareSocietyFile_(file, recipientEmail);
@@ -4023,7 +4038,7 @@ function epfFindVerifiedAdmissionReceipt_(receiptNumber, expectedAmount, applica
 }
 
 function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
-  const doc = DocumentApp.create('EPF Society Membership Welcome – ' + memberId);
+  const doc = epfDocumentCreate_('EPF Society Membership Welcome – ' + memberId);
   const body = doc.getBody();
   body.clear();
   body.setMarginTop(50).setMarginBottom(50).setMarginLeft(56).setMarginRight(56);
@@ -4059,8 +4074,8 @@ function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
   epfAppendSignatureBox_(body, 'PRESIDENT / AUTHORISED SIGNATORY', presidentName, 'President', signatureFileId);
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders = DriveApp.getFoldersByName('EPF Society Member Letters');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Member Letters');
+  const folders = epfDriveFoldersByName_('EPF Society Member Letters');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Member Letters');
   const docFile = DriveApp.getFileById(doc.getId());
   const pdf = folder.createFile(docFile.getAs(MimeType.PDF).setName('Membership Welcome Letter - ' + memberId + '.pdf'));
   folder.addFile(docFile);
@@ -4654,8 +4669,8 @@ function epfSavePaymentProof_(fileData, memberId, memberEmail) {
   const bytes = Utilities.base64Decode(match[2]);
   if (bytes.length > 5 * 1024 * 1024) throw new Error('Payment proof exceeds the 5 MB limit.');
   const originalName = String(fileData.name || 'payment-proof').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
-  const folders = DriveApp.getFoldersByName('EPF Society Payment Proofs');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Payment Proofs');
+  const folders = epfDriveFoldersByName_('EPF Society Payment Proofs');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Payment Proofs');
   const memberKey = String(memberId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
   const file = folder.createFile(Utilities.newBlob(bytes, match[1], originalName)).setName(memberKey + '_Payment_Proof_' + originalName);
   let email = String(memberEmail || '').trim();
@@ -4736,7 +4751,9 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     if (documentDelayDays < 1 || amount !== requiredAmount) throw new Error('The delay charge for ' + documentDelayDays + ' delayed day(s) is ₹' + requiredAmount + '.');
   }
   if (!isFinite(amount) || amount <= 0) throw new Error('Enter a payment amount greater than zero.');
-  const paymentDate = payload.paymentDate ? new Date(payload.paymentDate) : new Date();
+  // A date typed as yyyy-MM-dd is the day itself (local midnight); new Date('yyyy-MM-dd')
+  // would be midnight UTC, saved as 05:30 on that day (found by the dry run, 21-12-2026).
+  const paymentDate = payload.paymentDate ? (epfParseLoanDate_(payload.paymentDate) || new Date(payload.paymentDate)) : new Date();
   if (isNaN(paymentDate.getTime())) throw new Error('Enter a valid payment date.');
   if (paymentType === 'Loan Processing Fee') {
     if (!processingFeeDeadline) throw new Error('The processing-fee deadline is missing. Contact the Society to verify the sanction email date before submitting payment intimation.');
@@ -5469,7 +5486,8 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
     const unpaid = Math.max(0, emi - paid);
     const penaltyEnd = item.paidDate && unpaid <= 0.01 ? item.paidDate : asOfDate;
     const daysLate = penaltyEnd.getTime() > item.penaltyStart.getTime() ? Math.floor((penaltyEnd.getTime() - item.penaltyStart.getTime()) / 86400000) : 0;
-    const gross = daysLate * 100;
+    // No late penalty unless the Society has set LATE_PENALTY_START_DATE (owner, 21-12-2026).
+    const gross = (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(item.dueDate)) ? daysLate * 100 : 0;
     const taggedAssessed = Math.min(gross, item.assessed);
     const availableForUnassigned = Math.max(0, gross - taggedAssessed);
     const unassignedApplied = Math.min(availableForUnassigned, unassignedAssessed);
@@ -5708,9 +5726,14 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     }
   }
   const isFestivalAdvance = epfIsFestivalLoan_(loan);
+  // Bulk repayment (BulkRepayment.js): no monthly EMI is expected, so nothing
+  // is overdue and no late EMI penalty is worked out.
+  const isBulkRepayment = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
   let penaltySchedule = {rows:[], totalUnassessed:0};
   let grossProjectedPenalty = 0;
-  if (!isFestivalAdvance) {
+  if (isBulkRepayment) {
+    dueInstallmentCount = 0; scheduledArrears = 0; dueInstallmentMonths.splice(0, dueInstallmentMonths.length);
+  } else if (!isFestivalAdvance) {
     penaltySchedule = epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOf, scheduleBaseline);
     grossProjectedPenalty = penaltySchedule.totalUnassessed;
     // A later balance snapshot already includes posted payments. The schedule
@@ -5736,7 +5759,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
         (Number(epfReadCell_(event.row, 'Penalty Due')) || 0) > 0;
     });
     if (firstEmi && firstEmi.getTime() <= selectedMonthDue.getTime() && asOf.getTime() > selectedMonthDue.getTime() && currentMonthPayment < emi && !currentMonthPenaltyRecorded) {
-      grossProjectedPenalty = Math.floor((asOf.getTime() - selectedMonthDue.getTime()) / 86400000) * 100;
+      if (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(selectedMonthDue)) grossProjectedPenalty = Math.floor((asOf.getTime() - selectedMonthDue.getTime()) / 86400000) * 100;
     }
   }
   let approvedEstimatedWaiver = 0;
@@ -5793,7 +5816,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     verifiedPaymentHistory:verifiedPaymentHistory,
     reconstructedPrincipal:snapshotCanBeUsed ? Math.round(reconstructedPrincipal * 100) / 100 : null,
     missedEmiCount:dueInstallmentCount, missedEmiMonths:dueInstallmentMonths,
-    isFestivalAdvance:isFestivalAdvance, emiPenaltyMonths:penaltySchedule.rows,
+    isFestivalAdvance:isFestivalAdvance, bulkRepayment:isBulkRepayment, emiPenaltyMonths:penaltySchedule.rows,
     scheduledEmiArrears:Math.round(scheduledArrears * 100) / 100,
     interestDays:snapshotCanBeUsed ? interestDays : futureDays, annualInterestRate:rate,
     interestFromSnapshot:snapshotCanBeUsed ? Math.round(accruedInterest * 100) / 100 : 0,
@@ -6142,12 +6165,16 @@ function epfLoanPaymentAllocation_(memberId, details) {
       // A general part-payment or foreclosure is not tied to one selected EMI
       // month. Assess all currently unpaid regular-loan EMI months through
       // the payment date, then apply any approved estimated waiver below.
-      const duePreview = epfLoanDueSnapshot_(memberId, loan, paymentDate);
-      penaltyAdded = Math.max(0, Number(duePreview.projectedPenaltyBeforeWaiver) || 0);
+      // A bulk-repayment loan (BulkRepayment.js) has no monthly EMI, so no
+      // late EMI penalty is assessed on it.
+      if (typeof epfLoanIsBulk_ !== 'function' || !epfLoanIsBulk_(loan)) {
+        const duePreview = epfLoanDueSnapshot_(memberId, loan, paymentDate);
+        penaltyAdded = Math.max(0, Number(duePreview.projectedPenaltyBeforeWaiver) || 0);
+      }
     } else if (!isFestivalAdvance) {
       const dueDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), 5);
       if (firstEmi && firstEmi.getTime() <= dueDate.getTime() && paymentDate.getTime() > dueDate.getTime()) {
-        penaltyAdded = Math.round((paymentDate.getTime() - dueDate.getTime()) / 86400000) * 100;
+        if (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(dueDate)) penaltyAdded = Math.round((paymentDate.getTime() - dueDate.getTime()) / 86400000) * 100;
       }
     }
   }
@@ -6560,7 +6587,7 @@ function epfExtractPaymentProofText(token, intimationId) {
   if(!inSocietyProofFolder)throw new Error('The stored proof is outside the Society payment-proof folder. OCR was not run.');
   let temporaryDocId='';
   try{
-    const converted=Drive.Files.create({name:'TEMP_PAYMENT_OCR_'+epfNewId_('OCR'),mimeType:'application/vnd.google-apps.document'},file.getBlob(),{ocrLanguage:'en',fields:'id'});
+    const converted=epfDriveFilesCreate_({name:'TEMP_PAYMENT_OCR_'+epfNewId_('OCR'),mimeType:'application/vnd.google-apps.document'},file.getBlob(),{ocrLanguage:'en',fields:'id'});
     temporaryDocId=String(converted&&converted.id||'');
     if(!temporaryDocId)throw new Error('Google Drive did not create an OCR document.');
     let extracted='';
@@ -7485,12 +7512,12 @@ function epfAdminSetExtraInterestPeriod(token, paymentId, fromValue, toValue, ap
 }
 
 function epfLoanDocumentFolder_() {
-  const folderIter = DriveApp.getFoldersByName('EPF Society Loan Disbursement Documents');
-  return folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('EPF Society Loan Disbursement Documents');
+  const folderIter = epfDriveFoldersByName_('EPF Society Loan Disbursement Documents');
+  return folderIter.hasNext() ? folderIter.next() : epfDriveCreateFolder_('EPF Society Loan Disbursement Documents');
 }
 
 function epfCreateLoanPdf_(title, fileName, buildBody, memberEmail, returnPrivatePreview) {
-  const doc = DocumentApp.create(title);
+  const doc = epfDocumentCreate_(title);
   const body = doc.getBody();
   body.clear();
   body.setMarginTop(42).setMarginBottom(42).setMarginLeft(48).setMarginRight(48);
@@ -8003,7 +8030,7 @@ function epfReviewLoanPostDisbursementItem(token, applicationId, documentType, d
 
 function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType) {
   const festivalAdvance = loanType === 'Festival Advance';
-  const doc = DocumentApp.create('EPF Society EMI Schedule – ' + loanAccountId);
+  const doc = epfDocumentCreate_('EPF Society EMI Schedule – ' + loanAccountId);
   const body = doc.getBody();
   body.clear();
   body.setMarginTop(44).setMarginBottom(44).setMarginLeft(50).setMarginRight(50);
@@ -8027,8 +8054,8 @@ function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months,
   }
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folderIter = DriveApp.getFoldersByName('EPF Society EMI Statements');
-  const folder = folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('EPF Society EMI Statements');
+  const folderIter = epfDriveFoldersByName_('EPF Society EMI Statements');
+  const folder = folderIter.hasNext() ? folderIter.next() : epfDriveCreateFolder_('EPF Society EMI Statements');
   const source = DriveApp.getFileById(doc.getId());
   const pdf = folder.createFile(source.getAs(MimeType.PDF).setName('EMI Schedule - ' + loanAccountId + '.pdf'));
   folder.addFile(source);
@@ -8045,8 +8072,8 @@ function epfSaveLoanSalarySlip_(fileData, memberId) {
   const bytes = Utilities.base64Decode(match[2]);
   if (bytes.length > 5 * 1024 * 1024) throw new Error('Salary slip exceeds the 5 MB limit.');
   const originalName = String(fileData.name || 'salary-slip').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const blob = Utilities.newBlob(bytes, match[1], originalName);
   const file = folder.createFile(blob).setName('Loan_' + String(memberId).replace(/[^A-Za-z0-9_-]/g, '') + '_SalarySlip_' + originalName);
   const member = epfGetMemberRecord_(memberId);
@@ -8073,8 +8100,8 @@ function epfSubmitHousingUtilisationCertificate(token, applicationId, fileData) 
     const bytes = Utilities.base64Decode(match[2]);
     if (bytes.length > 5 * 1024 * 1024) throw new Error('The certificate exceeds the 5 MB limit.');
     const originalName = String(fileData.name || 'utilisation-certificate').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
-    const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+    const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+    const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
     const file = folder.createFile(Utilities.newBlob(bytes, match[1], originalName)).setName(id + '_Utilisation_Certificate_' + originalName);
     const memberRecord = epfGetMemberRecord_(member.memberId);
     epfShareSocietyFile_(file, String(memberRecord && (epfReadCell_(memberRecord, 'Email ID') || epfReadCell_(memberRecord, 'Email')) || ''));
@@ -8239,8 +8266,8 @@ function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, dela
     const bytes = Utilities.base64Decode(match[2]);
     if (bytes.length > 5 * 1024 * 1024) throw new Error('The combined document file exceeds the 5 MB limit.');
     const originalName = String(fileData.name || 'loan-documents').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
-    const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+    const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+    const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
     const file = folder.createFile(Utilities.newBlob(bytes, match[1], originalName)).setName(id + '_Post_Disbursement_Documents_' + originalName);
     const memberRecord = epfGetMemberRecord_(member.memberId);
     epfShareSocietyFile_(file, String(memberRecord && (epfReadCell_(memberRecord, 'Email ID') || epfReadCell_(memberRecord, 'Email')) || ''));
@@ -8372,7 +8399,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       const fundBalance = epfLoanFundBalances_().find(function (row) { return epfNormalize_(row.account) === epfNormalize_(fundAccount); });
       if (!(amount > 0) || !fundBalance || amount > fundBalance.available) throw new Error('The ' + fundAccount + ' fund balance is insufficient. Record or update that account under Admin → Loan Disbursement Funds before proceeding.');
       const transferReference = epfRequired_(details.transferReference, cashDisbursement ? 'Signed cash voucher / member acknowledgment reference' : 'Cheque / bank transfer reference');
-      const disbursementDate = details.disbursementDate ? new Date(details.disbursementDate) : new Date();
+      const disbursementDate = details.disbursementDate ? (epfParseLoanDate_(details.disbursementDate) || new Date(details.disbursementDate)) : new Date(); // yyyy-MM-dd = that day, not 05:30
       if (isNaN(disbursementDate.getTime())) throw new Error('Enter a valid disbursement date.');
       const actualToday = epfParseLoanDate_(new Date());
       const enteredDisbursementDate = epfParseLoanDate_(disbursementDate);

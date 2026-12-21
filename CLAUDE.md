@@ -19,6 +19,10 @@ finished, update the relevant section in the same commit.
   `irm https://raw.githubusercontent.com/namadevbadiger-221126/epf-society/main/update-portal.ps1 | iex`
   and press Enter; (3) if the script says so, Apps Script editor → Deploy →
   Manage deployments → Edit → New version → Deploy; (4) paste any error back.
+  Since 21-12-2026 step 4 is automatic: the script runs `clasp update-deployment`
+  on the live deployment (the ID in the launcher link, …uCuUa46g; override with
+  `%USERPROFILE%\epf.deployment.txt`) and prints the code stamp
+  (`EPF_CODE_STAMP_`) that the Guided restart card should show.
   The owner's PC: Windows, no D: drive; clasp 3.4.1 is logged in; the project
   link is kept in `%USERPROFILE%\epf.clasp.json` (not in GitHub).
 - **Both app copies:** before committing a change to `SOCIETY-APP/` or
@@ -44,6 +48,11 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
+| `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
+| `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
+| `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
+| `tests/dryrun-local/` | Node runner for the dry-run scenarios with made-up workbooks (cloud sessions; not sent to Apps Script). |
 | `SOCIETY-LIVE/` | **Society edition**: the Society app (Apps Script project of accounts@) with every feature of `SOCIETY-APP/`, in the Society app's own look. Sent by `update-society-app.ps1`. |
 | `tools/check-app-copies.py` | Lists code that differs between `SOCIETY-APP/` and `SOCIETY-LIVE/`; allowed differences in `tools/app-copies-allowed.json`. |
 
@@ -55,18 +64,47 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
-- **Light mode background = mauve-taupe** (owner, 20-12-2026, from a sample
-  picture): page `linear-gradient(125deg,#9A8889,#B8A9AA 25%,#D2C6C6 55%,#E6DFDF)`
-  on the login screen and inside the portal; the light login card follows it
-  (#E6DFDF → #D2C6C6 → #C4B7B8). **Only the background changes: the
-  interface colours stay as they were** (owner refused a full mauve recolour
-  of buttons, cards, tables). Light-mode headings are **black #111111 with a
-  silver shade** (portal headings, login welcome, step-panel headings, name
-  board). Replaces the earlier light pink / beige-blue / gold-silver tries.
+- **Three looks: Light / Dark / Crystal** (owner, 21-12-2026: "restore the
+  version with 3 themes"). Brought back from Apps Script **Version 45**
+  (21-12-2026 00:30), which another session had sent straight to Apps Script
+  without GitHub: `ModernTheme.html` (Aqua crystal + "Three looks" block,
+  `html[data-look=light|dark|crystal]`), `FoldTopUI.html` (folding at the top
+  of every page), `GatewayUI.html` (Light / Dark / Crystal buttons on the
+  login page), `MemberHomeUI.html`, the look switch in `Index.html`
+  (`epfSetLook`, `#lookPick`, key `epfTheme`, `data-theme` stays light/dark
+  for older styles) and the app name in `Config.js`. Every feature added
+  after Version 45 (Member-wise Transactions, clean-up, dry run) is kept.
+  Personal portal only: the accounts@ Society app is not to be touched.
+  Same day (owner: Light "flashes to the eyes, make it dull, don't change
+  colour"): `#lightDim` at the end of `ModernTheme.html` lays a #E0E0E0
+  multiply layer over the whole page in the Light look (white → about 88 %,
+  every colour dimmed equally, clicks pass through; open dialogs get
+  `brightness(.88)`). Dark and Crystal unchanged.
+  Same day (owner: "Light, but the options below like Crystal"):
+  `#lightCrystalOptions` in `ModernTheme.html` gives the Light look the
+  Crystal option cards (cut-glass facets `--lk-cut`, gold edge light
+  `--lk-glint`, thin gold rim), the Crystal hexagon icon art with light-gold
+  glyphs (`--cx-ii`), and the gold tile bars; page, text and buttons stay
+  Light.
+  **Kannada font = Nudi 06** (owner, 21-12-2026, both apps):
+  `NudiFontUI.html` (same file in SOCIETY-APP and SOCIETY-LIVE, included
+  last in each `Index.html`) gives every font name the portal uses a
+  Kannada-only face per weight pointing to the installed Nudi Unicode 06
+  font (`local("NudiUni06e")` and variants), so Kannada letters use Nudi
+  wherever it is installed. Owner chose "all phones too": where Nudi is
+  not installed each face falls back to
+  `fonts/nudi-uni-06e-kannada.woff2` on GitHub Pages (Kannada-only subset
+  of NUDI UNI 06E.ttf, 37 KB; Nudi has no bold, so bold Kannada shows
+  regular). Tested in
+  Chromium: the local face wins over web fonts at 400 and 700, and falls
+  back when missing. A weight range (100 900) on these faces made Chrome
+  ignore them, so keep one face per weight.
+  The bullets below describe the earlier two-mode look and are partly
+  replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
-    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **mauve-taupe**
-    in light mode (deep gold-brown lettering; was light pink until 20-12-2026); the nameplate above it is
+    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **light pink**
+    in light mode (deep gold-brown lettering); the nameplate above it is
     plain steel grey in dark mode and white in light mode; **Algerian** gold lettering (pre-drawn `ART` SVGs:
     Society name plate, "Together We Grow…", "Save Time-ly, Share Time-ly"),
     the wooden "Serve / Secure Digitally" lamp sign, a little **Kalam** for
@@ -74,7 +112,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (Kannada below), gold "Log in" (ಲಾಗಿನ್) and App Preview buttons with the
     Society logo. No User Guide option. Photo banner keeps its 3:1 shape.
   - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
-    mode **mauve-taupe** (see the first bullet). The light/dark switch stays.
+    mode **light pink** (see the first bullet). The light/dark switch stays.
   - **Text colours by mode** (ModernTheme "Mode colours" block; GatewayUI
     `MODERN` for step panels and the inner name board):
     - Light mode: light glass cards, dark ink text; tile/option names in dark
@@ -769,6 +807,246 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (same row, `Member Edit History`). Nominee update: guardian fields only for
   nominees under 18; nominee values that just repeat the record are ignored;
   the administrator can accept nominee changes without the terms flag.
+- 21-12-2026 (owner: transactions mixed up by members submitting twice, two
+  overlapping statement files reconciled out of order, EMI months out of
+  order): **Member-wise Transactions** (`SOCIETY-APP/MemberTransactions.js`,
+  `MemberTransactionsUI.html`; Finance and Registers → Member-wise
+  Transactions; both apps). All members first (most to fix on top, CSV), then
+  one member: every PNB line that belongs to the member (linked entry, Member
+  ID on the line, or payer in the narration), portal entries that moved PNB /
+  Cash, submitted payments, from 01-10-2026, grouped per bank amount, each
+  with To fix / To check / OK and a suggestion + button to Cash & Bank or
+  Payment Verification: recorded twice/thrice (keep the one with the bank
+  reference, remove the rest), copy from the second statement file, already in
+  portal → link, member submitted again while waiting, not in bank, cash not
+  confirmed, bank lines with no member (loan paid without a name). Also the
+  EMI months recorded per loan in date order (month twice, out of order,
+  missing). Tested with made-up data; not yet tested in Apps Script.
+  Same day (owner: read-only is not enough; EMI due date moved only recently
+  from the last week of the month to the 5th, so late penalty must not apply
+  yet; clean duplicates without emailing members; two-level review; audit):
+  - **Late penalty is off** unless the Settings row `LATE_PENALTY_START_DATE`
+    holds a date (then only EMIs due on or after it). `epfLatePenaltyApplies_`
+    (MemberTransactions.js) gates the 3 penalty calculations in
+    PortalIntegration (schedule, projected, per payment) and the reminder
+    late fee. Changed from the Late penalty box on Member-wise Transactions.
+  - Actions on the member page, each only **prepared** by one administrator
+    with a reason and carried out when a **different** administrator approves
+    (sheet **Member Cleanup Requests**, `epfAdminPrepareCleanup` /
+    `epfAdminDecideCleanup`; the "what will change" text is worked out again
+    on approval and must be the same): Remove a duplicate / wrong booking not
+    in the bank (`epfCbCashRemove_`), Reject a payment submitted twice,
+    **Put EMI months in date order** (`epfAdminReorderEmiMonths`: earliest
+    receipt pays the oldest month from the start month; only EMI Month /
+    EMI Months / EMI Month Allocation Details change; Verified EMI Allocation
+    Audit), Move penalty taken to the loan EMI (PenaltyMove), **Cancel
+    pending late penalty** (one loan or all members: Outstanding Penalty 0,
+    "Penalty Waiver" rows in Loan Transactions and the loan ledger, no
+    Journal), Set the penalty start date. Approval runs with
+    `EPF_SUPPRESS_EMAIL_` (checked at the top of `epfSendSocietyEmail_`), so
+    no email goes to the member; apply paths refuse to run outside an
+    approval (`EPF_MT_APPROVING_`).
+  - **Clean-up Audit** (Finance and Registers): every request with preparer,
+    approver, change and result; Checked / Open again with notes; CSV.
+  Tested with made-up data (stub + browser); not yet tested in Apps Script.
+  Same day (owner: no correction / reverification email; show the member on
+  their phone what happened): My Loan Account shows **Corrections made in
+  your account** (`epfGetMyAccountChanges`, member read function, also in
+  `EPF_VIEW_AS_ALLOWED_`; `hubLoadAccountChanges_` in MemberHubUI): every
+  DONE clean-up request of the member, plus their "Penalty Waiver" rows from
+  an all-members cancel (matched by `(MCR-…)` in Remarks), with date, plain
+  words, amount and the change; the admin's reason is not shown.
+- 21-12-2026 (owner: cleaning one by one takes longer than uploading again;
+  chose "Everything, loan payouts too"; "Dont touch tally related historical
+  data"): **PNB reset + month-by-month statements** (`SOCIETY-APP/PnbReset.js`,
+  both apps). Cash & Bank → PNB Statement → **Start again: reset all PNB
+  records from 01-10-2026**: Preview (`epfAdminPnbResetPreview`), Prepare
+  (clean-up request action `PNB_RESET`), a **second administrator** approves
+  in Member-wise Transactions → Waiting for approval, no email. On approval
+  (`epfPnbResetApply_`): a Drive copy of the Master Database and the statement
+  archive first (stops if it fails); every portal Journal entry dated from
+  01-10-2026 that moved PNB gets a `PNB_RESET_REVERSAL` (dated like the entry;
+  penalty moves from those payments too); verified payments VOIDED, waiting
+  bank payments REJECTED, office receipts / loan transactions / loan ledger /
+  share rows / allocations / credits marked, Loans balances set back by what
+  those entries did (a loan opened by a reset payout → CANCELLED), fee
+  applications back to processing-fee pending; PNB statement lines Status
+  **RESET** (no longer bank lines; they no longer block a re-upload). Every
+  record is listed in sheet **PNB Reset Register**; Settings `PNB_RESET_AT`.
+  Never touched: entries before 01-10-2026, Tally sources (TALLY/OPENING/
+  SNAPSHOT/LOAN_ROW/LEGACY/IMPORT/MISMATCH, `TALLY-` IDs), the Tally bridge,
+  PLAN Loan History, "Finance Tally Voucher Import", cash-only entries.
+  Reset loan payouts: their re-uploaded bank line shows **Put back the loan
+  payout** (action `RESTORE_PAYOUT`, `epfPnbRestorePayout_`: same amount within
+  15 days; Journal `PNB_RESTORED_PAYOUT`, rows back to VERIFIED, loan balance
+  back, cancelled loan active). The upload is now **month by month from
+  October 2026** (`epfCbUploadMonth`, `epfPnbStatementMonths_`): the screen
+  asks for the next month; a month needs every earlier month uploaded in full
+  (uploads before the last reset do not count); the running month is uploaded
+  again at month end. Members see a note in My Loan Account (Corrections).
+  Dry-run scenario `epfDryRunPnbReset` (28 checks); not yet run in Apps
+  Script.
+  Same day (owner: "make it automatic navigation … only accept or deny"):
+  **Guided restart** card at the top of Cash & Bank (opens on the PNB
+  Statement tab by itself; `epfPnbGuideState_` → book `guide`; UI
+  `cbGuideHtml_` / `cbWireGuide_`). Stages: START (preview, Accept =
+  prepare, Deny = hide on this device, localStorage `epfPnbGuideNo`),
+  WAITING (preparer can only withdraw: decision `WITHDRAW` in
+  `epfAdminDecideCleanup`), APPROVE (second admin Accept / Deny), DONE
+  (check, then each pending bank line oldest first with its proposal:
+  Put back payout / confirm match / record suggestion; Deny skips; no
+  proposal → Record it by hand…; when none left, the next month's upload).
+  No theme change (existing classes only). Dry run 31 checks.
+  Same day (owner): the monthly upload has **Open PNB corporate login**
+  (`cbPnbLoginHtml_` / `cbWirePnbLogin_`; address = Settings row
+  `PNB_LOGIN_URL` if https, else https://ibanking.pnb.bank.in/,
+  `epfPnbLoginUrl_`), with the month's dates to download; when the owner
+  comes back to the portal tab it opens the upload box and points to the
+  file box. The download itself happens on PNB's site.
+  Same day (owner: upload only after cleaning; upload by dates too; refuse a
+  file that leaves dates out): every statement upload needs the reset done
+  (`epfPnbUploadReady_`; the form shows only the PNB login and a note
+  before it). **By dates** (`epfCbUploadRange`): From must be on or before
+  the day after the last saved date (coverage from 01-10-2026 over the
+  Statement Upload Log after the reset, `coveredTo` / `nextFrom` in the
+  months info), else "Dates missing: … to …"; when the file starts exactly
+  on that day its first day's opening balance must equal the saved closing
+  balance (`epfPnbClosingBefore_`, `opts.prevClosing` checked in
+  `epfFinanceImportBankStatementBridge` before anything is written; skipped
+  when a day's order cannot be told). Dry run 39 checks.
+  Fix (owner, after the real reset: October's first line was refused as
+  "uploaded twice … already recorded as PI-…"): `epfCbOtherCopyProblem_` and
+  `epfCbBankTwin_` now ignore lines with Status RESET (they only skipped
+  PENDING/DUPLICATE). The refusal happened before posting, so nothing was
+  counted twice. Dry run 42 checks.
+  Owner still saw it after deploying: `epfCbOtherCopyProblem_` now also lets
+  a line through when the other copy's linked entries are no longer live
+  (`epfCbLinkedStillLive_`: no unreversed Journal entry moving PNB for those
+  numbers). The Guided restart card shows "(code of …)" from
+  `EPF_CODE_STAMP_` (PnbReset.js) so the owner can see which code is live;
+  bump it with each change to these screens. Dry run 43 checks.
+  Fix (owner, 21-12-2026: after the 23:05 code, Accept on the 01-10-2026 line
+  was refused "payment date is earlier than this loan account's recorded
+  balance date"): the reset set principal back but left each loan's
+  `Outstanding As Of Date` (and October interest) at its last reset payment
+  (e.g. 27-10-2026). Now `epfPnbLoanBefore_` gives a loan's state just before
+  its first reset entry (last kept verified Loan Transactions row before that
+  date with its New Outstanding figures, else Opening Balance Date / Opening
+  Principal / Opening Interest); the reset sets date, interest and penalty to
+  it (principal must agree within ₹1, else a warning). For the reset already
+  carried out: the Guided restart card first shows **Set n loan balances back
+  to before the reset** (`loanFix` in the guide state, `epfPnbLoanDatePlan_`;
+  Accept = action `LOAN_DATE_FIX`, `epfPnbLoanDateFix_`: only As Of date,
+  Outstanding Interest / Penalty change; register Kind LOAN_DATE_FIX; loans
+  with kept entries on/after that date or a principal difference are listed
+  to check by hand). Put back payout now moves the loan's date to the payout
+  date, adding interest on the old principal up to it. Code stamp
+  22-12-2026 00:00. Dry run 51 checks.
+  Then (owner: a 28-10-2026 loan closure could not be recorded, "the interest
+  calculated from the date of latest interest record is missing"; "it is only
+  legacy interest balance", never "extra interest"): the before-reset state of
+  a loan opened from Tally is dated the Tally closing (day before Opening
+  Balance Date, 30-09-2026) and carries its **legacy interest balance**
+  (`epfPnbLegacyInterest_`: stored Opening Interest / Legacy Interest Balance
+  at Opening / Base + Calculated Addition, else worked out by
+  `epfLegacyLoanTallyInterestCalculation_` from Legacy Interest Through Date
+  to 30-09-2026; Tally bridge read once per plan, `epfPrWithBridgeMemo_`).
+  The guide step (now "Put n loan balances right") covers every open loan
+  opened 01-10-2026, not only reset ones: SET (no payment since) or CATCHUP
+  (payments already recorded again without it: left-out legacy interest +
+  01-10-2026's interest added to Outstanding Interest once, register Kind
+  LEGACY_INTEREST_CATCHUP). Legacy fields are stored on the Loans row.
+  Bug fixed: the legacy calculation's group test missed "Loans & Advances"
+  (now `epfIsLoansAndAdvancesGroup_`). Bank line proposal **Loan closure**
+  (`epfCbLoanClosure_` in CashBankSuggest): when the amount is at least the
+  payoff on the bank date, text shows interest (with the legacy interest
+  balance) + principal and BANK_BULK records a foreclosure; more than the
+  payoff → shares if a ₹525 multiple, else no proposal and the card says how
+  much more. Journal: `epfJournalPost_` never reuses a REVERSED entry for the
+  same source (bank line removed and recorded again): the new one gets
+  Source ID `…-R1`, `-R2`. Code stamp 22-12-2026 00:45. Dry run
+  `epfDryRunPnbLegacyInterest` 17 checks; all 254 pass in both apps. Not done yet: the reset leaves kept loan rows' "balance after"
+  figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
+- 22-12-2026 (owner: only two lines left to reconcile but the statement
+  against the book showed ₹3.6 lakh "receipts in the portal not yet in the
+  statement"): the reconciliation counted an entry as in the bank only by its
+  journal ID, but lines recorded by Accept / Record are linked by payment ID
+  (PI-…, journal Source ID PI-…-S01). Now `epfCbReconcile_` (CashBankBook.js)
+  uses journal ID, Source ID or its PI base, only for lines dated up to the
+  statement date; every figure lists its items (folded on the Balances tab,
+  `cbBrsDetailsHtml_`), and "Where the difference comes from" shows (1) the
+  statement's own balance at 30-09-2026 (first line from 01-10-2026) against
+  Tally, (2) lines marked done whose linked portal entries add up to another
+  amount, (3) one entry linked to two lines. Code stamp 22-12-2026 01:00.
+  Same day (owner: "clicking option on error … routed to spreadsheet also and
+  help icon"): `epfAdminLocateRecord` (HelpLocate.js) also finds BANKREC-
+  bank lines (bank statement archive, Reconciliation Queue; also the
+  fallback for an unknown number), BANKROW-/CBL- (Journal Source ID, prefix),
+  SHR-, MCR- (Member Cleanup Requests), PRS- (PNB Reset Register). In
+  HelpAssistantUI, any element with `data-eh-loc="<number>"` opens that row
+  (one delegated click handler, `epfHelpLocate_`) and any button with
+  `data-eh-ask="<text>"` shows the help answer in place (`epfHelpExplain_`,
+  also used by "? What to do"). Red errors watched now include
+  `.legacy-status-error`, `.member-record-error`, `.error-message`
+  (`EPF_HELP_ERROR_SELECTOR_`). The Balances reconciliation uses both: every
+  entry / bank line number is a link, each figure has "? What this means"
+  (new help topics). Code stamp 22-12-2026 01:15.
+  Same day (owner: "Remove line" in the split form did nothing, so ₹1,000 was
+  entered as two ₹500 lines for one loan): Remove line now works down to one
+  line (the last is only cleared); `epfCbPostLines_` joins lines of the same
+  member, purpose, loan and fee application before grouping, so 2 × ₹500 is
+  one ₹1,000 payment (before, the portal-loan route refused it: "Choose a
+  different purpose for the remaining amount", nothing posted). Dry-run check
+  in `epfDryRunPortalLoanEmi`. Code stamp 22-12-2026 01:30.
+- 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
+  with a specific reason … in a professional manner"): **Audit of Accounted
+  Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and
+  Registers → Audit of Accounted Records; both apps). Lists every receipt in
+  the books from 01-10-2026 (PNB and cash, one record per payment; PI-…-S01/
+  -S02 parts together) with its audit status. Opening one shows the complete
+  record: bank line (narration, who reconciled), the member's submission,
+  Journal lines, receipts, share / loan transaction / loan ledger rows, the
+  member's balances now and the audit history. Decisions: **Verified –
+  correct** (4 checks must be ticked + remark), **Raise a query** (the office
+  answers on the record), **Reallocate** (reason category, new allocation in
+  Cash & Bank line form with the same total, justification ≥ 30 chars,
+  evidence). **Test run** = the whole reallocation on an in-memory copy of the
+  books (`epfAuditSandbox_`, DryRun.js, works nested inside a dry run) and
+  shows the net effect per account; then Send for approval = Member Cleanup
+  Requests action `REALLOCATE`, approved by a **different administrator**
+  (no email, member sees it under Corrections). On approval it is tested on a
+  copy again, then the original is reversed through its own routine (payment
+  void / office receipt void / Cash & Bank reversal), the bank line is set
+  back to open and recorded again with `epfCbPostLines_` (other entries on
+  the same line kept via `alreadyIds`; new option `idTag` makes new
+  BANKROW/CBL/SHR IDs so the reversed ones are not reused). Only PNB money
+  linked to a statement line can be reallocated; a loan payment with later
+  payments on the same loan is refused (test run says why). Sheet **Audit
+  Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
+  REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
+  `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
+- 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
+  worked out to the payment date the member chooses): **Bulk repayment
+  loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).
+  Administrator: Member Records → Bulk Repayment Loans (no monthly EMI) →
+  Change… (reason ≥ 10 letters) sets Loans column `Repayment Pattern` = BULK
+  (blank = monthly EMI; also `… Set By / Set At / Reason`, Audit Log row);
+  "Interest to a date…" shows the quote. For a BULK loan
+  (`epfLoanIsBulk_`, never Festival): no EMI months, nothing overdue, no EMI
+  reminder, no late EMI penalty (`epfLoanDueSnapshot_` returns
+  `bulkRepayment`, no penalty schedule; allocation skips penalty). Quote
+  `epfBulkRepaymentQuote_` = `epfLoanPaymentAllocation_` in preview mode
+  (amount 0) at the payment date, so quote and posting agree; future date =
+  today's figures + daily interest; lines: **legacy interest balance (from
+  Tally)** on its own line (`epfReviewLegacyInterest_`), interest from the
+  day after the last verified repayment (or balance date) to the payment
+  date, principal. Member: My Loan Account shows the bulk loan with "Work out
+  the interest to a payment date" (`epfGetMyBulkRepaymentQuote`, in
+  `EPF_VIEW_AS_ALLOWED_`); Upload a Payment / Cash & Bank: `epfPlanLoanPayment_`
+  records a bulk loan payment as Part Payment (Foreclosure when it clears the
+  loan) with the quote text; more than the payoff is refused (choose where
+  the rest goes). Help topics added. Dry run `epfDryRunBulkRepayment`
+  (28 checks; all 285 pass in both apps). Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).
@@ -776,8 +1054,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   number on its last 10 digits (+91, leading 0, spaces); the "password
   sign-in is unavailable" message now says the email/mobile is not an active
   administrator in Users & Access (that is what it always meant).
-- Portal work still to do: show closed members' accounts in the admin view
-  only (CLM account numbers are now accepted).
+- 21-12-2026: **closed members' accounts, administrators only**
+  (both apps, `SOCIETY-APP/` and `SOCIETY-LIVE/`, owner's choice). `epfIsClosedMember_` / `epfClmKey_` in
+  `MemberAccounts.js`: closed = Member ID `CLM-…`, or Membership Status
+  containing closed / withdrawn / resigned / retired / deceased / inactive /
+  ceased / terminated / expelled / removed / left (status words are a guess;
+  "Not a member" is never closed). `epfMemberIdMatches_` treats CLM-0001,
+  CLM0001 and CLM-1 as the same member. Login: closed rows never sign in, and
+  a closed row sharing a mobile with a current membership no longer blocks
+  that member (`epfLoginOpenRows_` in `Main.js`). Member Portfolio register:
+  "Show" list (All / Active / Closed / In Tally not in Members / Not a
+  member), Closed tag, closed totals line (`closedTotals`), "Closed" column
+  in the CSV; "Not a member" rows get no account numbers. Full portfolio of a
+  closed member shows a "Closed member, administrators only" banner. Member
+  pickers (Member Portfolio, View Member Portal) mark "(closed)". Help topic
+  added. Tested with made-up data in a stub and a browser preview; not yet
+  tested in Apps Script.
 
 ## Society edition (merged 20-12-2026)
 
@@ -1020,6 +1312,44 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   says so instead of failing.
   After the first push, run `epfCheckSpreadsheetAccess` and
   `epfCheckEmailSender` once in the Society app's editor.
+
+## Dry-run tests (added 21-12-2026)
+
+- Purpose: test the features marked "Not yet tested in Apps Script" without
+  writing anything. `SOCIETY-APP/DryRun.js` (same file in `SOCIETY-LIVE/`):
+  while `EPF_DRY_RUN_` is set, every spreadsheet opened through
+  `epfOpenById_` / `epfCreateSpreadsheet_` (all `SpreadsheetApp.openById` /
+  `.create` calls were switched to these) is an in-memory copy (real file read
+  once per sheet; writes go to the copy; diff reported per step). Emails stop
+  in `epfSendSocietyEmail_`; Google Docs / Drive folders / Drive conversions
+  stop in `epfDocumentCreate_`, `epfDriveCreateFolder_`,
+  `epfDriveFoldersByName_`, `epfDriveFilesCreate_` (all `DocumentApp.create`,
+  `DriveApp.createFolder`, `DriveApp.getFoldersByName`, `Drive.Files.create`
+  calls go through them). Outside a dry run they behave exactly as before.
+  **New code must use these helpers, not the Google services directly.**
+- Made-up mode (default): Master Database and bank archive keep only their
+  header rows (Society Settings, Users & Access, Tally Export Ledger Map in
+  full); the Tally bridge is read in full. `…WithRealRows` copies every row.
+  A made-up admin `DRYRUN-ADMIN` gets a 15-minute session in the script cache.
+- `SOCIETY-APP/DryRunTests.js`: 11 scenarios (`EPF_DRY_SCENARIOS_`), each in a
+  fresh copy: Cash & Bank Quick entry, link + difference, repeat upload,
+  not-in-bank remove, share fee due, portal loan EMI / date order / same
+  reference, Tally Download + mark, PLAN top-up, penalty move, duplicate
+  receipt removal, read-only screens. Editor: `epfDryRunAll`,
+  `epfDryRunAllWithRealRows`, one function per scenario, `epfDryRunTallyXml`
+  (prints the made-up Tally XML for a TEST company import). Made-up IDs
+  `CS9000000001`–`03`, names "DRYRUN … MADEUP".
+- Local runner: `TZ=Asia/Kolkata node tests/dryrun-local/harness.js
+  [function…] [--app=SOCIETY-LIVE]` loads every `.js` of the app into one
+  Node scope with stand-ins for the Google services; all 142 checks passed
+  for both editions on 21-12-2026 (237 after the audit scenario was added). **When a feature changes, add or update
+  its scenario and run the local runner.** Not yet run by the owner in Apps
+  Script.
+- Found and fixed by it: payment dates (`epfSubmitPaymentIntimation_`) and
+  loan payout dates (`epfDisburseLoan`) typed as yyyy-mm-dd were saved as
+  05:30 on that day (`new Date('yyyy-MM-dd')` is midnight UTC); now
+  `epfParseLoanDate_` (the day itself). Same pattern left in
+  `GovernanceFinanceIntegration.js`.
 
 ## Known data problems to fix
 

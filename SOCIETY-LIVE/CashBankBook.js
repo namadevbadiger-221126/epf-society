@@ -101,7 +101,7 @@ function epfCbJournalEntriesUntimed_() {
     if (!e) {
       e = byId[id] = { id: id, date: epfCbDate_(epfReadCell_(row, 'Entry Date')), sourceType: String(epfReadCell_(row, 'Source Type') || '').trim(),
         sourceId: String(epfReadCell_(row, 'Source ID') || '').trim(), memberId: String(epfReadCell_(row, 'Member ID') || '').trim(),
-        loanAccountId: String(epfReadCell_(row, 'Loan Account ID') || '').trim(), reference: String(epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
+        loanAccountId: String(epfReadCell_(row, 'Loan Account ID') || '').trim(), loanApplicationId: String(epfReadCell_(row, 'Loan Application ID') || '').trim(), reference: String(epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
         mode: String(epfReadCell_(row, 'Payment Mode') || '').trim(), description: String(epfReadCell_(row, 'Description') || '').trim(),
         move: { CASH: 0, PNB: 0, KCC: 0 }, heads: [] };
       order.push(e);
@@ -308,7 +308,8 @@ function epfCbRecentReceipts_(entries, memberId, inBankFn, count) {
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
     // A line set aside as a copy from another upload is not a bank transaction.
-    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB' && String(epfReadCell_(row, 'Status') || '').trim().toUpperCase() !== 'DUPLICATE';
+    const st = String(epfReadCell_(row, 'Status') || '').trim().toUpperCase();
+    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB' && st !== 'DUPLICATE' && st !== 'RESET';
   }).map(function (row) {
     const dir = epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT';
     const bal = epfReadCell_(row, 'Statement Balance');
@@ -389,6 +390,109 @@ function epfAdminCashBankBook(token, fromValue, toValue) {
     }
     throw new Error('While ' + step.name + ': ' + message);
   }
+}
+
+// Bank reconciliation statement, as on the date of the last statement
+// balance: bank balance, adjusted for items on one side only, must equal the
+// book balance on that same date. An entry counts as "in the statement" when
+// a statement line up to that date is linked to it by journal ID, payment ID
+// (PI-…, also its -S01 parts) or receipt number, or is proposed as its match
+// (owner, 21-12-2026: receipts recorded by the guided Accept are linked by
+// payment ID and were all shown as "not yet in the statement").
+// Every figure comes with its items, and two checks find what is left:
+// the statement's own balance at 30-09-2026 against Tally, and statement
+// lines whose amount differs from the portal entries linked to them.
+function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBalance, proposed, fmt, nameOf) {
+  const d = lastWithBalance.date;
+  const order = function (a, b) { return a.date - b.date || a.statementRow - b.statementRow; };
+  const lines = statement.slice().sort(order);
+  const usedOn = Object.create(null);
+  lines.forEach(function (s) {
+    if (s.status === 'PENDING' || !s.linked || s.date > d) return;
+    s.linked.split(/[,\\s]+/).forEach(function (id) { if (id) (usedOn[id] = usedOn[id] || []).push(s); });
+  });
+  const keysOf = function (e) {
+    const base = String(e.sourceId || '').replace(/-S\\d+$/, '');
+    return [e.id, e.sourceId, base].filter(function (k, i, a) { return k && a.indexOf(k) === i; });
+  };
+  const inStatement = function (e) {
+    if (proposed[e.id]) return true;
+    return keysOf(e).some(function (k) { return !!usedOn[k]; });
+  };
+  const money = function (v) { return epfCbRound_(v); };
+  const item = function (e, m) {
+    return { date: fmt(e.date), journalId: e.id, sourceId: e.sourceId, memberId: e.memberId || '', name: nameOf(e.memberId), reference: e.reference || '', amount: money(Math.abs(m)), category: epfCbCategory_(e) };
+  };
+  let book = tallyPnb;
+  const recItems = [], payItems = [];
+  entries.forEach(function (e) {
+    const m = epfCbRound_(e.move.PNB);
+    if (!m || e.date > d) return;
+    book += m;
+    if (!inStatement(e)) (m > 0 ? recItems : payItems).push(item(e, m));
+  });
+  const lineItem = function (s, extra) {
+    const o = { id: s.id, date: fmt(s.date), amount: money(s.amount), direction: s.direction, reference: s.reference || '', narration: s.narration || '', file: s.file || '', line: s.statementRow };
+    Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+    return o;
+  };
+  const openLines = pendingRows.filter(function (s) { return !s.match && s.date <= d; }).sort(order);
+  const creditItems = openLines.filter(function (s) { return s.direction === 'CREDIT'; }).map(function (s) { return lineItem(s); });
+  const debitItems = openLines.filter(function (s) { return s.direction === 'DEBIT'; }).map(function (s) { return lineItem(s); });
+  const sum = function (list) { return money(list.reduce(function (t, x) { return t + x.amount; }, 0)); };
+
+  // Check 1: the statement's balance on 30-09-2026, worked out from its first
+  // line (balance after the line, less the line itself).
+  let opening = null;
+  const first = lines.filter(function (s) { return s.date >= EPF_CB_BOOK_START_ && s.balance != null && isFinite(s.balance); })[0];
+  if (first) {
+    const before = money(first.balance - (first.direction === 'CREDIT' ? first.amount : -first.amount));
+    opening = { firstDate: fmt(first.date), statement: before, tally: money(tallyPnb), difference: money(before - tallyPnb) };
+  }
+  // Check 2: recorded / linked statement lines whose amount differs from the
+  // portal entries linked to them (entry removed later, wrong amount, or the
+  // same entry linked to two lines).
+  const byKey = Object.create(null);
+  entries.forEach(function (e) {
+    if (!epfCbRound_(e.move.PNB)) return;
+    keysOf(e).forEach(function (k) { (byKey[k] = byKey[k] || []).push(e); });
+  });
+  const lineOfEntry = Object.create(null);
+  const mismatches = [];
+  lines.forEach(function (s) {
+    if (s.status === 'PENDING' || s.date > d) return;
+    const ids = String(s.linked || '').split(/[,\\s]+/).filter(Boolean);
+    const seen = Object.create(null);
+    let total = 0;
+    ids.forEach(function (id) {
+      (byKey[id] || []).forEach(function (e) {
+        if (seen[e.id]) return;
+        seen[e.id] = true;
+        total += e.move.PNB;
+        (lineOfEntry[e.id] = lineOfEntry[e.id] || []).push(s);
+      });
+    });
+    const signed = s.direction === 'CREDIT' ? s.amount : -s.amount;
+    const diff = money(signed - total);
+    if (Math.abs(diff) >= 0.01) {
+      mismatches.push(lineItem(s, { status: s.status, linked: s.linked || '', portal: money(Math.abs(total)), difference: diff,
+        why: !ids.length ? 'marked done with no portal entry named' : (Math.abs(total) < 0.005 ? 'the portal entries named here were removed or reversed later' : 'the portal entries add up to a different amount') }));
+    }
+  });
+  const twice = [];
+  Object.keys(lineOfEntry).forEach(function (id) {
+    const ls = lineOfEntry[id];
+    if (ls.length < 2) return;
+    const e = entries.find(function (x) { return x.id === id; });
+    twice.push({ entry: e ? item(e, e.move.PNB) : { journalId: id }, lines: ls.map(function (s) { return lineItem(s); }) });
+  });
+
+  const brs = { statementBalance: lastWithBalance.balance, statementDate: fmt(d), bookReceiptsNotInBank: sum(recItems), bookPaymentsNotInBank: sum(payItems),
+    bankCreditsNotInBook: sum(creditItems), bankDebitsNotInBook: sum(debitItems), bookBalance: money(book),
+    items: { receipts: recItems, payments: payItems, credits: creditItems, debits: debitItems }, opening: opening, mismatches: mismatches, twice: twice };
+  brs.adjustedBalance = money(brs.statementBalance + brs.bookReceiptsNotInBank - brs.bookPaymentsNotInBank - brs.bankCreditsNotInBook + brs.bankDebitsNotInBook);
+  brs.difference = money(brs.adjustedBalance - brs.bookBalance);
+  return brs;
 }
 
 function epfCbBook_(admin, fromValue, toValue, step) {
@@ -574,22 +678,9 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   // balance: bank balance, adjusted for items on one side only, must equal
   // the book balance on that same date.
   let brs = null;
-  if (lastWithBalance) {
-    const d = lastWithBalance.date;
-    let book = tally.PNB, recNot = 0, payNot = 0;
-    entries.forEach(function (e) {
-      const m = epfCbRound_(e.move.PNB);
-      if (!m || e.date > d) return;
-      book += m;
-      if (!inBank(e.id)) { if (m > 0) recNot += m; else payNot -= m; }
-    });
-    const credits = pendingRows.filter(function (s) { return !s.match && s.direction === 'CREDIT' && s.date <= d; }).reduce(function (t, s) { return t + s.amount; }, 0);
-    const debits = pendingRows.filter(function (s) { return !s.match && s.direction === 'DEBIT' && s.date <= d; }).reduce(function (t, s) { return t + s.amount; }, 0);
-    brs = { statementBalance: lastWithBalance.balance, statementDate: fmt(d), bookReceiptsNotInBank: epfCbRound_(recNot), bookPaymentsNotInBank: epfCbRound_(payNot),
-      bankCreditsNotInBook: epfCbRound_(credits), bankDebitsNotInBook: epfCbRound_(debits), bookBalance: epfCbRound_(book) };
-    brs.adjustedBalance = epfCbRound_(brs.statementBalance + brs.bookReceiptsNotInBank - brs.bookPaymentsNotInBank - brs.bankCreditsNotInBook + brs.bankDebitsNotInBook);
-    brs.difference = epfCbRound_(brs.adjustedBalance - brs.bookBalance);
-  }
+  if (lastWithBalance) brs = epfSafeCall_(function () {
+    return epfCbReconcile_(statement, pendingRows, entries, tally.PNB, lastWithBalance, proposed, fmt, nameOf);
+  }, null);
 
   step.name = 'reading the loan fund register';
   // Loan disbursement fund against the book balances.
@@ -615,6 +706,8 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund, repeats: repeats,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
+    months: epfSafeCall_(function () { return epfPnbStatementMonths_(tables); }, null),
+    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), guide: (function () { try { return epfPnbGuideState_(admin); } catch (e) { return { stage: 'ERROR', message: String((e && e.message) || e) }; } })(), pnbLoginUrl: epfSafeCall_(epfPnbLoginUrl_, 'https://ibanking.pnb.bank.in/'), codeStamp: typeof EPF_CODE_STAMP_ === 'string' ? EPF_CODE_STAMP_ : '', resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }
@@ -627,7 +720,7 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   if (!epfGetMemberRecord_(id)) throw new Error('No member was found with Member ID ' + id + '.');
   const date = epfCbDate_(dateValue) || new Date();
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
-  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival }; }),
+  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival, bulk: !!l.bulk, bulkText: l.quote ? l.quote.text : '' }; }),
     fees: options.fees, shares: options.shares, shareFeeDue: epfSafeCall_(function () { return epfShareFeeDueOf_(id); }, 0),
     recent: epfSafeCall_(function () { return epfCbRecentReceipts_(epfCbJournalEntries_(), id, null, 5); }, []) };
 }
@@ -666,6 +759,8 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
   if (action === 'BANK_REPEATS') return epfCbSetAsideRepeats_(admin, req);
+  if (action === 'RESTORE_PAYOUT') return epfPnbRestorePayout_(admin, req);
+  if (action === 'LOAN_DATE_FIX') return epfPnbLoanDateFix_(admin, req);
   throw new Error('Choose a valid action.');
 }
 
@@ -690,7 +785,7 @@ function epfCbBankTwin_(admin, entry) {
   epfSafeCall_(function () {
     epfFinanceBankQueueTables_(admin.userId, false).records.forEach(function (r) {
       const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
-      if (st === 'PENDING' || st === 'DUPLICATE') return;
+      if (st === 'PENDING' || st === 'DUPLICATE' || st === 'RESET') return;
       String(epfReadCell_(r, 'Matched Portal Intimation ID') || '').split(/[,\s]+/).forEach(function (id) { if (id) linked[id] = true; });
     });
   }, null);
@@ -720,12 +815,29 @@ function epfCbOtherCopyProblem_(tables, row) {
   const other = (tables.records || []).find(function (r) {
     if (String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === id || String(epfReadCell_(r, 'Import Batch') || '').trim() === batch) return false;
     const st = String(epfReadCell_(r, 'Status') || '').trim().toUpperCase();
-    return st !== 'PENDING' && st !== 'DUPLICATE' && epfBankLineSame_(mine, facts(r));
+    // Lines set aside by the PNB reset are no longer bank lines (their entries are reversed).
+    return st !== 'PENDING' && st !== 'DUPLICATE' && st !== 'RESET' && epfBankLineSame_(mine, facts(r));
   });
   if (!other) return '';
   const linked = String(epfReadCell_(other, 'Matched Portal Intimation ID') || '').trim();
+  // The other copy no longer counts when everything it was recorded as has
+  // been reversed (e.g. by the PNB reset): a line is blocked only by live money.
+  if (linked && !epfCbLinkedStillLive_(linked)) return '';
   return 'This bank line was uploaded twice and the other copy (' + String(epfReadCell_(other, 'Reconciliation ID') || '') + ', ' + String(epfReadCell_(other, 'Source File') || 'earlier upload') +
     ') is already recorded' + (linked ? ' as ' + linked : '') + '. Recording it again would count the same money twice. Set this copy aside: PNB Statement → "Same bank line uploaded twice" → Preview → Set aside the copies.';
+}
+
+// True when at least one of the linked numbers (PI-, RCP-, JRN-, source IDs)
+// still has a Journal entry that moves PNB and is not reversed.
+function epfCbLinkedStillLive_(linked) {
+  const ids = String(linked || '').split(/[,\s;]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+  if (!ids.length) return false;
+  const base = function (x) { return String(x || '').toUpperCase().replace(/-(S\d+|M\d+|L|PM\d*)$/, ''); };
+  return epfCbJournalEntries_().some(function (e) {
+    if (!(Math.abs(e.move.PNB || 0) > 0.005)) return false;
+    const keys = [String(e.id || '').toUpperCase(), String(e.sourceId || '').toUpperCase(), base(e.sourceId)];
+    return ids.some(function (id) { return keys.indexOf(id) >= 0 || keys.indexOf(base(id)) >= 0; });
+  });
 }
 
 function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {
@@ -1127,7 +1239,7 @@ function epfCbNewArchive_(admin, req) {
     oldId = String(setting && setting.value || '').trim();
     if (oldId) {
       let opens = false;
-      try { SpreadsheetApp.openById(oldId).getName(); opens = true; } catch (ignore) {}
+      try { epfOpenById_(oldId).getName(); opens = true; } catch (ignore) {}
       if (opens) throw new Error('The present archive opens normally, so a new one is not needed. Reload the screen.');
       epfSetRecordFields_(setting.table, setting.record, { 'Setting Value': '', 'Description': 'Previous archive ' + oldId + ' could not be opened by the portal account; replaced on ' +
         Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy') + ' by ' + admin.userId + '. Reason: ' + reason.slice(0, 200), 'Last Updated By': admin.userId, 'Last Updated Date': new Date() });
@@ -1147,7 +1259,7 @@ function epfCheckSpreadsheetAccess() {
     id = String(id || '').trim();
     if (!id) { Logger.log(label + ': no ID set'); return; }
     try {
-      const ss = SpreadsheetApp.openById(id);
+      const ss = epfOpenById_(id);
       let owner = '';
       try { owner = DriveApp.getFileById(id).getOwner().getEmail(); } catch (ignore) {}
       Logger.log(label + ': OK · "' + ss.getName() + '"' + (owner ? ' · owner ' + owner : '') + ' · ' + id);

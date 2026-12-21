@@ -39,6 +39,10 @@
   .pf-reg .pf-acno { display:block; opacity:.7; font-size:.82em; white-space:nowrap; }
   .pf-reg tr.pf-recent td { background:rgba(127,127,127,.08); }
   .pf-reg-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .pf-reg-bar select { padding:8px 12px; border-radius:999px; border:1px solid var(--pf-grid); font:inherit; }
+  .pf-closed-tag { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; background:#5b4636; color:#fff; font-size:.78em; font-weight:600; vertical-align:middle; white-space:nowrap; }
+  .pf-reg tr.pf-is-closed > td { background:rgba(127,127,127,.10); }
+  .pf-closed-banner { border:1px solid #8a6d3b; border-radius:10px; padding:8px 12px; margin:8px 0; text-align:center; }
   .pf-reg-bar input[type=search] { min-width:220px; flex:1; padding:8px 12px; border-radius:999px; border:1px solid var(--pf-grid); font:inherit; }
   @media print { .pf-controls, .pf-tiles button { display:none; } }
 </style>
@@ -67,7 +71,7 @@ function loadMemberPortfolio_(mode) {
     google.script.run.withSuccessHandler(function (r) {
       const list = document.getElementById('pf-member-list');
       if (!list || !r || !r.members) return;
-      r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = m.name || m.id; o.textContent = m.name || m.id; list.appendChild(o); });
+      r.members.forEach(function (m) { const o = document.createElement('option'); const label = (m.name || m.id) + (m.closed ? ' (closed)' : ''); o.value = m.id; o.label = label; o.textContent = label; list.appendChild(o); });
     }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
     pfLoadRegister_();
   } else {
@@ -76,7 +80,14 @@ function loadMemberPortfolio_(mode) {
 }
 
 /* ---------- Administrator: register of every member's accounts ---------- */
-let pfRegister_ = null;
+let pfRegister_ = null, pfRegShow_ = 'ALL';
+// Which rows the register shows: closed members are listed apart, for administrators only.
+function pfRegKind_(m) { return m.notMember ? 'NOTMEMBER' : m.closed ? 'CLOSED' : m.notInMembers ? 'NOTIN' : 'ACTIVE'; }
+function pfRegTotals_(rows) {
+  const t = { share: 0, loan: 0, fd: 0, festival: 0, members: rows.length, withLoan: 0 };
+  rows.forEach(function (m) { t.share += m.share; t.loan += m.loan; t.fd += m.fd; t.festival += m.festival; if (m.loan > 0.5) t.withLoan++; });
+  return t;
+}
 function pfMoney_(n) { return (n < 0 ? '−' : '') + '₹' + Math.abs(Number(n || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function pfLoadRegister_() {
   const box = document.getElementById('pf-register');
@@ -92,18 +103,29 @@ function pfRenderRegister_(filter) {
   const box = document.getElementById('pf-register'), r = pfRegister_;
   if (!box || !r) return;
   const f = String(filter || '').toLowerCase();
-  const rows = r.rows.filter(function (m) { return !f || (m.name + ' ' + m.id + ' ' + m.span + ' ' + m.plan).toLowerCase().indexOf(f) >= 0; });
-  const t = r.totals;
+  const rows = r.rows.filter(function (m) {
+    if (pfRegShow_ !== 'ALL' && pfRegKind_(m) !== pfRegShow_) return false;
+    return !f || (m.name + ' ' + m.id + ' ' + m.span + ' ' + m.plan + ' ' + (m.closed ? 'closed' : '')).toLowerCase().indexOf(f) >= 0;
+  });
+  const t = pfRegShow_ === 'ALL' && !f ? r.totals : pfRegTotals_(rows);
+  const ct = r.closedTotals || pfRegTotals_(r.rows.filter(function (m) { return m.closed; }));
+  const count = function (k) { return r.rows.filter(function (m) { return pfRegKind_(m) === k; }).length; };
+  const showOpt = function (v, label) { return '<option value="' + v + '"' + (pfRegShow_ === v ? ' selected' : '') + '>' + label + '</option>'; };
   const esc = escapeHtml;
   box.innerHTML = '<h3>All members: share, loan, FD and Festival Loan accounts</h3>' +
     '<p class="pf-note">' + esc(r.note) + ' Balances as on ' + esc(r.to) + '.</p>' +
     '<div class="pf-reg-tot"><div><small>Members</small><strong>' + t.members + '</strong></div><div><small>Share capital (SPAN)</small><strong>' + pfMoney_(t.share) + '</strong></div>' +
     '<div><small>Loans due (PLAN) · ' + t.withLoan + ' members</small><strong>' + pfMoney_(t.loan) + '</strong></div><div><small>Fixed deposits (FIXD)</small><strong>' + pfMoney_(t.fd) + '</strong></div>' +
     '<div><small>Festival Loans (FLAN)</small><strong>' + pfMoney_(t.festival) + '</strong></div></div>' +
-    '<div class="pf-reg-bar"><input type="search" id="pf-reg-find" placeholder="Find by name, Member ID, SPAN or PLAN" value="' + esc(filter || '') + '"><button class="secondary-button" type="button" id="pf-reg-csv">Download list (.csv)</button></div>' +
+    (ct.members && pfRegShow_ !== 'CLOSED' ? '<p class="pf-note">Included above: ' + ct.members + ' closed member' + (ct.members === 1 ? '' : 's') + ' (shares ' + pfMoney_(ct.share) + ', loans due ' + pfMoney_(ct.loan) + ', FD ' + pfMoney_(ct.fd) + '). Closed members\' accounts are shown to administrators only; they cannot sign in.</p>' : '') +
+    (pfRegShow_ === 'CLOSED' ? '<p class="pf-note">Closed members keep their share, loan, FD and Festival Loan accounts (CLM numbers). Only administrators see them here; the members themselves cannot sign in.</p>' : '') +
+    '<div class="pf-reg-bar"><select id="pf-reg-show" aria-label="Which members to show">' +
+      showOpt('ALL', 'All (' + r.rows.length + ')') + showOpt('ACTIVE', 'Active members (' + count('ACTIVE') + ')') + showOpt('CLOSED', 'Closed members (' + count('CLOSED') + ')') +
+      (count('NOTIN') ? showOpt('NOTIN', 'In Tally, not in Members sheet (' + count('NOTIN') + ')') : '') + (count('NOTMEMBER') ? showOpt('NOTMEMBER', 'Not a member (' + count('NOTMEMBER') + ')') : '') +
+    '</select><input type="search" id="pf-reg-find" placeholder="Find by name, Member ID, SPAN or PLAN" value="' + esc(filter || '') + '"><button class="secondary-button" type="button" id="pf-reg-csv">Download list (.csv)</button></div>' +
     '<div class="pf-table-wrap"><table class="data-table pf-reg"><thead><tr><th>Member</th><th class="num">Share (SPAN)</th><th class="num">Loan due (PLAN)</th><th class="num">FD (FIXD)</th><th class="num">Festival (FLAN)</th><th>Last entry</th><th></th></tr></thead><tbody>' +
     rows.map(function (m, i) {
-      return '<tr><td><strong>' + esc(m.name || '') + '</strong><span class="pf-acno">' + esc(m.id) + (m.status ? ' · ' + esc(m.status) : '') + '</span></td>' +
+      return '<tr' + (m.closed ? ' class="pf-is-closed"' : '') + '><td><strong>' + esc(m.name || '') + '</strong>' + (m.closed ? '<span class="pf-closed-tag" title="Closed member: visible to administrators only">Closed</span>' : '') + '<span class="pf-acno">' + esc(m.id) + (m.status ? ' · ' + esc(m.status) : '') + '</span></td>' +
         '<td class="num">' + pfMoney_(m.share) + '<span class="pf-acno">' + esc(m.span) + ' · ' + m.shares + ' shares</span></td>' +
         '<td class="num">' + pfMoney_(m.loan) + '<span class="pf-acno">' + esc(m.plan) + '</span>' + (m.overpaid ? '<span class="pf-acno pf-diff">Paid in excess</span>' : '') +
           (m.loanDiff ? '<span class="pf-acno pf-diff">Portal loan record ' + pfMoney_(m.portalLoan) + ' (differs by ' + pfMoney_(m.loanDiff) + ')</span>' : '') + '</td>' +
@@ -115,14 +137,16 @@ function pfRenderRegister_(filter) {
           m.recent.map(function (e) { return '<tr><td class="pf-date">' + esc(e.date) + '</td><td>' + esc(e.account) + '</td><td>' + esc(e.particulars) + '</td><td>' + esc(e.voucher) + '</td><td class="num">' + (e.debit ? pfMoney_(e.debit) : '') + '</td><td class="num">' + (e.credit ? pfMoney_(e.credit) : '') + '</td><td>' + esc(e.source) + '</td></tr>'; }).join('') +
           '</tbody></table>' : '<p class="pf-note">No entries since 01-04-2026; the balance is the Tally opening.</p>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
+  const show = document.getElementById('pf-reg-show');
+  show.onchange = function () { pfRegShow_ = show.value; pfRenderRegister_(document.getElementById('pf-reg-find').value); };
   const find = document.getElementById('pf-reg-find');
   find.oninput = function () { const v = find.value, pos = find.selectionStart; pfRenderRegister_(v); const again = document.getElementById('pf-reg-find'); again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} };
   box.querySelectorAll('[data-recent]').forEach(function (b) { b.onclick = function () { const row = document.getElementById('pf-recent-' + b.getAttribute('data-recent')); row.hidden = !row.hidden; }; });
   box.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { document.getElementById('pf-member').value = b.getAttribute('data-open'); pfFetch_(); document.getElementById('pf-result').scrollIntoView({ behavior: 'smooth' }); }; });
   document.getElementById('pf-reg-csv').onclick = function () {
     const cell = function (v) { const x = String(v == null ? '' : v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-    const lines = [['Member ID', 'Name', 'Status', 'SPAN', 'Share balance', 'Shares', 'PLAN', 'Loan due', 'FIXD', 'FD balance', 'FLAN', 'Festival Loan due', 'Last entry', 'Portal loan record']].concat(rows.map(function (m) {
-      return [m.id, m.name, m.status, m.span, m.share, m.shares, m.plan, m.loan, m.fixd, m.fd, m.flan, m.festival, m.lastDate, m.portalLoanIds.length ? m.portalLoan : ''];
+    const lines = [['Member ID', 'Name', 'Status', 'Closed', 'SPAN', 'Share balance', 'Shares', 'PLAN', 'Loan due', 'FIXD', 'FD balance', 'FLAN', 'Festival Loan due', 'Last entry', 'Portal loan record']].concat(rows.map(function (m) {
+      return [m.id, m.name, m.status, m.closed ? 'Yes' : '', m.span, m.share, m.shares, m.plan, m.loan, m.fixd, m.fd, m.flan, m.festival, m.lastDate, m.portalLoanIds.length ? m.portalLoan : ''];
     }));
     const blob = new Blob(['\ufeff' + lines.map(function (l) { return l.map(cell).join(','); }).join('\r\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'EPF-Society-Member-Accounts-' + r.to + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -172,6 +196,7 @@ function pfRender_() {
   ];
   let html = '<section class="data-record"><div class="pf-head"><h3>' + escapeHtml(m.name || m.id) + '</h3>' +
     '<span class="pf-ids">' + escapeHtml(m.id) + (m.status ? ' · ' + escapeHtml(m.status) : '') + '</span></div>' +
+    (m.closed ? '<p class="pf-closed-banner"><span class="pf-closed-tag">Closed</span> Closed member: these accounts are kept and shown to administrators only. The member cannot sign in.</p>' : '') +
     '<p class="pf-ids" style="text-align:center">' + [m.span, m.plan, m.fixd, m.flan].filter(Boolean).map(escapeHtml).join(' · ') + '</p>' +
     '<p class="pf-ids" style="text-align:center">Closing balances as on ' + escapeHtml(r.to) + (r.from ? ' (period from ' + escapeHtml(r.from) + ')' : '') + '</p>' +
     '<div class="pf-tiles">' + tiles.map(function (t) {

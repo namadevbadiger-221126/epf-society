@@ -121,8 +121,7 @@ function epfPlaceMemberTiles_() {
   const tiles = document.getElementById('portalSidebar'), quick = document.getElementById('portalQuickActions');
   const content = document.querySelector('#portal-screen .portal-content');
   if (!tiles || !quick || !content) return;
-  if (epfWideScreen_.matches) { if (tiles.parentNode !== content) content.appendChild(tiles); }
-  else if (tiles.nextElementSibling !== quick) quick.parentNode.insertBefore(tiles, quick);
+  if (tiles.nextElementSibling !== quick) quick.parentNode.insertBefore(tiles, quick);
 }
 
 /* ---- Greeting: profile and nominee details in place ---- */

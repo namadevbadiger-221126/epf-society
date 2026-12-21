@@ -44,7 +44,7 @@ function epfOcrProofFileText_(fileId) {
   let temporaryDocId = '';
   try {
     const file = DriveApp.getFileById(fileId);
-    const converted = Drive.Files.create({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, file.getBlob(), { ocrLanguage: 'en', fields: 'id' });
+    const converted = epfDriveFilesCreate_({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, file.getBlob(), { ocrLanguage: 'en', fields: 'id' });
     temporaryDocId = String(converted && converted.id || '');
     if (!temporaryDocId) return '';
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -190,6 +190,15 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
     const due = epfSafeCall_(function () { return epfLoanDueSnapshot_(memberId, loan, paymentDate); }, null);
     const months = due && Array.isArray(due.emiPenaltyMonths) ? due.emiPenaltyMonths : [];
     const linkedApp = applications.find(function (app) { return String(epfReadCell_(app, 'Application ID')).trim() === String(epfReadCell_(loan, 'Application ID') || '').trim(); });
+    // Bulk repayment loan (BulkRepayment.js): interest worked out to the payment date.
+    const bulk = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
+    const quote = bulk ? epfSafeCall_(function () { return epfBulkRepaymentQuote_(memberId, loan, paymentDate); }, null) : null;
+    if (bulk) return {
+      ref: ref, label: String(epfReadCell_(loan, 'Loan Type') || 'Loan'), festival: false, bulk: true, quote: quote,
+      emi: 0, payoff: quote ? quote.payoff : (due ? (due.payableWithoutPenalty != null ? due.payableWithoutPenalty : due.totalDue) : epfLoanOutstandingAmount_(loan)),
+      penaltyPending: due ? Number(due.penalty) || 0 : 0, principal: quote ? quote.principal : (due ? due.principal : 0),
+      ecs: false, months: [], memberId: memberId, paymentDate: epfBulkFmt_(paymentDate)
+    };
     return {
       ref: ref, label: String(epfReadCell_(loan, 'Loan Type') || 'Loan'), festival: epfIsFestivalLoan_(loan),
       emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
@@ -217,6 +226,16 @@ function epfPlanLoanPayment_(loan, amount) {
   const amt = Math.round(Number(amount) * 100) / 100;
   if (!(amt > 0)) throw new Error('Enter the amount paid towards the loan.');
   if (loan.festival) return { paymentType: 'Advance EMI', emiMonths: [], text: 'Festival Advance repayment of ₹' + amt.toLocaleString('en-IN') + '.' };
+  if (loan.bulk) {
+    // Interest to the payment date first (legacy interest balance, then the
+    // interest since the last interest date), the rest reduces the principal.
+    const q = loan.quote;
+    if (!q) throw new Error('The interest on ' + loan.ref + ' to ' + (loan.paymentDate || 'the payment date') + ' could not be worked out. Check the payment date: it cannot be before the last payment recorded on this loan.');
+    const loanRow = epfFindOpenMemberLoanByAccount_(epfGetMemberLoans_(loan.memberId), loan.memberId, loan.ref);
+    const sq = epfBulkRepaymentQuote_(loan.memberId, loanRow, q.iso, amt);
+    if (sq.split.over > 0.5) throw new Error('₹' + amt.toLocaleString('en-IN') + ' is more than the ₹' + sq.payoff.toLocaleString('en-IN') + ' that closes ' + loan.ref + ' on ' + sq.date + '. Put ₹' + sq.payoff.toLocaleString('en-IN') + ' to the loan and choose where the rest goes.');
+    return { paymentType: sq.closes ? 'Foreclosure of Loan Account' : 'Part Payment of Loan', emiMonths: [], text: sq.text, bulk: sq };
+  }
   if (loan.payoff > 0 && amt >= loan.payoff - 1) return { paymentType: 'Foreclosure of Loan Account', emiMonths: [], text: 'Full closure of this loan (principal and interest payable now: ₹' + Math.round(loan.payoff).toLocaleString('en-IN') + ')' + (loan.penaltyPending > 0.5 ? '. Late penalty of ₹' + Math.round(loan.penaltyPending).toLocaleString('en-IN') + ' is not included; the Society decides it separately.' : '.') };
   if (loan.ecs) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Your EMIs are collected by ECS, so this is recorded as an extra payment towards the loan balance.' };
   // EMIs are counted by the EMI amount, oldest first. Late penalty for those

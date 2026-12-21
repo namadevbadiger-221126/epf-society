@@ -61,9 +61,13 @@ function epfNomineeFamilyExceptionRequired_(maritalStatus, relationship) {
 }
 
 function epfSendSocietyEmail_(toOrOptions, subject, body) {
+  // Member clean-up (Member-wise Transactions) runs with emails switched off (owner, 21-12-2026).
+  if (typeof EPF_SUPPRESS_EMAIL_ !== 'undefined' && EPF_SUPPRESS_EMAIL_) return { suppressed: true };
   const options = toOrOptions && typeof toOrOptions === 'object'
     ? Object.assign({}, toOrOptions)
     : { to:toOrOptions, subject:subject, body:body };
+  // Dry run (DryRun.js): the email is listed in the report, never sent.
+  if (typeof EPF_DRY_RUN_ !== 'undefined' && EPF_DRY_RUN_) return epfDryEmailSent_(options);
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
   const originalBody = String(options.body == null ? '' : options.body).trim();
@@ -365,7 +369,7 @@ function getDatabaseStatus(token) {
 function authorizeSocietyDocumentAccess_() {
   const spreadsheet = epfGetSpreadsheet_();
   const remainingMailQuota = MailApp.getRemainingDailyQuota();
-  const temporaryDocument = DocumentApp.create('EPF Society authorization check');
+  const temporaryDocument = epfDocumentCreate_('EPF Society authorization check');
   DriveApp.getFileById(temporaryDocument.getId()).setTrashed(true);
   return 'Spreadsheet, email, document and Drive access authorized. Email quota available today: ' + remainingMailQuota + '. The temporary document was moved to Trash.';
 }
@@ -374,7 +378,7 @@ function epfMemberLoginContext_(input) {
   const isMobile = /^(?:CS-?)?\d{10}$/i.test(value);
   const rows = epfReadTable_('Members', true).records;
   const matches = isMobile
-    ? intakeMatches_(rows, 'CS' + intakeDigits_(value))
+    ? epfLoginOpenRows_(intakeMatches_(rows, 'CS' + intakeDigits_(value)))
     : rows.filter(function (row) { return String(epfReadCell_(row, 'Member ID') || '').trim() === value; });
 
   if (matches.length !== 1) {
@@ -388,6 +392,8 @@ function epfMemberLoginContext_(input) {
 
   const status = String(epfReadCell_(member, 'Membership Status') || '').trim().toLowerCase();
   if (status && status !== 'active') return { memberId: memberId, member: null };
+  // Closed members (CLM IDs) are visible to administrators only: never a member login.
+  if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(member)) return { memberId: memberId, member: null };
   if (!status) {
     const mobile = intakeDigits_(epfReadCell_(member, 'Mobile Number')) || intakeDigits_(memberId);
     if (!mobile || intakeMatches_(rows, 'CS' + mobile).length !== 1) {
@@ -401,7 +407,7 @@ function resolveMemberLoginId_(input) {
   const value=String(input||'').trim();
   if (!/^(?:CS-?)?\d{10}$/i.test(value)) return value;
   const canonical='CS'+intakeDigits_(value);
-  const matches=intakeMatches_(epfReadTable_('Members',true).records,canonical);
+  const matches=epfLoginOpenRows_(intakeMatches_(epfReadTable_('Members',true).records,canonical));
   if(matches.length!==1) throw Error('Unable to identify one membership. Please contact the Society.');
   const stored=String(epfReadCell_(matches[0],'Member ID')||'').trim();
   if(!stored) throw Error('The Society must complete your Member ID before login.');
@@ -415,11 +421,20 @@ function loginRecord_(memberId) {
   const row = matches[0];
   const status = String(epfReadCell_(row, 'Membership Status') || '').trim().toLowerCase();
   if (status && status !== 'active') return null;
+  if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(row)) return null;
   if (!status) {
     const mobile = intakeDigits_(epfReadCell_(row, 'Mobile Number')) || intakeDigits_(memberId);
-    if (!mobile || intakeMatches_(rows, 'CS' + mobile).length !== 1) return null;
+    if (!mobile || epfLoginOpenRows_(intakeMatches_(rows, 'CS' + mobile)).length !== 1) return null;
   }
   return row;
+}
+
+// A closed member's old row (CLM ID) that shares a mobile number with a
+// current membership must not block that member's login: when more than one
+// row matches, closed rows are left out.
+function epfLoginOpenRows_(rows) {
+  if (!rows || rows.length < 2 || typeof epfIsClosedMember_ !== 'function') return rows || [];
+  return rows.filter(function (row) { return !epfIsClosedMember_(row); });
 }
 
 function generateMemberEmailOTP(memberId, purpose) {
@@ -1758,7 +1773,7 @@ function checkLoanConsentCompletion(token, applicationId) {
 
 function epfCreateLoanApplicationConsentPdf_(application, member, nominee, surety) {
   const applicationId = String(epfReadCell_(application, 'Application ID') || '');
-  const doc = DocumentApp.create('Loan Application – ' + applicationId);
+  const doc = epfDocumentCreate_('Loan Application – ' + applicationId);
   const body = doc.getBody();
   const amount = Number(epfReadCell_(application, 'Requested Loan Amount')) || 0;
   const festival = epfNormalize_(epfReadCell_(application, 'Loan Type')) === 'festivaladvance';
@@ -1810,8 +1825,8 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const pdf = folder.createFile(DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName('Loan Application – ' + applicationId + '.pdf'));
   DriveApp.getFileById(doc.getId()).setTrashed(true);
   return pdf;
@@ -2054,7 +2069,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
 
 function epfCreateIncompleteLoanPdf_(applicationId, memberId, details, missing) {
   const member = epfGetMemberRecord_(memberId) || {};
-  const doc = DocumentApp.create('Incomplete Loan Application – ' + applicationId);
+  const doc = epfDocumentCreate_('Incomplete Loan Application – ' + applicationId);
   const body = doc.getBody();
   body.appendParagraph(APP_CONFIG.SOCIETY_NAME).setHeading(DocumentApp.ParagraphHeading.HEADING1);
   body.appendParagraph('Loan application receipt – details pending').setHeading(DocumentApp.ParagraphHeading.HEADING2);
@@ -2069,8 +2084,8 @@ function epfCreateIncompleteLoanPdf_(applicationId, memberId, details, missing) 
   body.appendParagraph('Please provide the above details through the Member Portal or contact the Society office. The Society will verify the information before processing the application.');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const pdf = folder.createFile(DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName('Incomplete Loan Application – ' + applicationId + '.pdf'));
   DriveApp.getFileById(doc.getId()).setTrashed(true);
   const email = epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email');

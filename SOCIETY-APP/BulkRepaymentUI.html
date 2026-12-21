@@ -1,0 +1,109 @@
+<style id="bulkRepaymentStyles">
+.br-root .br-note{text-align:justify}
+.br-root .br-steps{margin:6px 0 12px 1.2em;text-align:left}
+.br-root .br-scroll{overflow-x:auto;max-width:100%}
+.br-root .br-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.br-root .br-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#fff;border:1px solid currentColor;white-space:nowrap;color:#30455A}
+.br-root .br-tag.is-bulk{color:#7A4A00}
+.br-root .br-box{border:1px solid rgba(128,128,128,.45);border-radius:12px;padding:10px 12px;margin:8px 0;text-align:left}
+.br-root .br-box .portal-field{min-width:160px;flex:1 1 160px}
+.br-root .br-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+</style>
+<script>
+// Bulk repayment loans (server: BulkRepayment.js). Administrator marks a loan
+// as repaid in lump sums (no monthly EMI) or back to monthly EMI, and can work
+// out the interest to any payment date.
+let brRows_ = [];
+
+function brMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+
+function loadBulkRepayment_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<div class="br-root"><h2>Bulk Repayment Loans</h2>' +
+    '<p class="br-note">Some members repay their loan in lump sums when they can, not as a monthly EMI. Mark such a loan here. For a bulk repayment loan the portal does not expect a monthly EMI: no EMI is shown as overdue, no EMI reminder is sent and no late EMI penalty is worked out. When the member (or the office, from a bank line) gives the payment date, the interest up to that date is worked out: the legacy interest balance from Tally first, then the interest from the last interest date, and the rest of the payment reduces the principal.</p>' +
+    '<ol class="br-steps"><li>Find the member’s loan below and press <strong>Change…</strong>.</li><li>Choose Bulk repayment (or Monthly EMI), write the reason and press Save. The change is kept on the loan row and in the Audit Log.</li><li><strong>Interest to a date…</strong> shows what a payment on any date pays: interest and principal.</li></ol>' +
+    '<label class="portal-field" style="max-width:420px;margin:0 auto 8px;display:block"><span>Search member, name or loan</span><input id="br-search" autocomplete="off"></label>' +
+    '<p class="inline-message" id="br-message" role="status"></p><div id="br-body"><p class="inline-message">Loading…</p></div></div>';
+  document.getElementById('br-search').addEventListener('input', brDraw_);
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { document.getElementById('br-body').innerHTML = '<p class="inline-message is-error">' + escapeHtml(r && r.message || 'The loans could not be loaded.') + '</p>'; return; }
+    brRows_ = r.rows || [];
+    brDraw_();
+  }).withFailureHandler(function (e) {
+    document.getElementById('br-body').innerHTML = '<p class="inline-message is-error">' + escapeHtml(e && e.message || 'The loans could not be loaded.') + '</p>';
+  }).epfAdminBulkRepaymentList(adminSessionToken);
+}
+
+function brDraw_() {
+  const body = document.getElementById('br-body');
+  const q = String((document.getElementById('br-search') || {}).value || '').toLowerCase().trim();
+  const rows = brRows_.filter(function (r) { return !q || [r.memberId, r.name, r.loanRef, r.loanType].join(' ').toLowerCase().indexOf(q) >= 0; });
+  const bulkCount = brRows_.filter(function (r) { return r.bulk; }).length;
+  body.innerHTML = '<p>' + bulkCount + ' of ' + brRows_.length + ' open loans are bulk repayment.</p>' +
+    (rows.length ? '<div class="br-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Loan</th><th scope="col" class="br-num">Principal</th><th scope="col" class="br-num">EMI</th><th scope="col">Repayment</th><th scope="col">Actions</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      const i = brRows_.indexOf(r);
+      return '<tr><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId) + '</small></td>' +
+        '<td>' + escapeHtml(r.loanRef) + '<br><small>' + escapeHtml(r.loanType) + ' · ' + escapeHtml(r.rate) + '%</small></td>' +
+        '<td class="br-num">' + brMoney_(r.principal) + '</td><td class="br-num">' + (r.bulk ? '–' : brMoney_(r.emi)) + '</td>' +
+        '<td>' + (r.bulk ? '<span class="br-tag is-bulk">Bulk repayment</span>' : '<span class="br-tag">Monthly EMI</span>') +
+        (r.setBy ? '<br><small>' + escapeHtml(r.setAt + ' · ' + r.setBy + ' · ' + r.reason) + '</small>' : '') + '</td>' +
+        '<td><button type="button" class="secondary-action-button" data-br-change="' + i + '">Change…</button> <button type="button" class="secondary-action-button" data-br-quote="' + i + '">Interest to a date…</button></td></tr>' +
+        '<tr hidden data-br-panel="' + i + '"><td colspan="6"></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p>No open loan matches.</p>');
+  body.querySelectorAll('[data-br-change]').forEach(function (b) { b.onclick = function () { brChange_(Number(b.dataset.brChange)); }; });
+  body.querySelectorAll('[data-br-quote]').forEach(function (b) { b.onclick = function () { brQuote_(Number(b.dataset.brQuote)); }; });
+}
+
+function brPanel_(i) {
+  const tr = document.querySelector('[data-br-panel="' + i + '"]');
+  tr.hidden = false;
+  return tr.firstElementChild;
+}
+
+function brChange_(i) {
+  const r = brRows_[i], cell = brPanel_(i);
+  const to = r.bulk ? 'MONTHLY' : 'BULK';
+  cell.innerHTML = '<form class="br-box"><p><strong>' + escapeHtml(r.loanRef) + '</strong>: change to <strong>' + (to === 'BULK' ? 'Bulk repayment (no monthly EMI; interest to each payment date)' : 'Monthly EMI of ' + brMoney_(r.emi)) + '</strong>.</p>' +
+    '<div class="br-row"><label class="portal-field"><span>Reason (at least 10 letters)</span><input name="reason" required autocomplete="off"></label>' +
+    '<button class="action-button" type="submit">Save</button> <button class="secondary-action-button" type="button" data-close>Close</button></div><p class="inline-message" role="status" data-msg></p></form>';
+  const form = cell.querySelector('form'), msg = form.querySelector('[data-msg]');
+  form.querySelector('[data-close]').onclick = function () { cell.parentNode.hidden = true; };
+  form.elements.reason.focus();
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true; msg.classList.remove('is-error'); msg.textContent = 'Saving… please wait';
+    google.script.run.withSuccessHandler(function (res) {
+      button.disabled = false;
+      if (!res || !res.success) { msg.textContent = res && res.message || 'Not saved.'; msg.classList.add('is-error'); return; }
+      document.getElementById('br-message').textContent = res.message;
+      loadBulkRepayment_();
+    }).withFailureHandler(function (err) { button.disabled = false; msg.textContent = err && err.message || 'Not saved.'; msg.classList.add('is-error'); })
+      .epfAdminSetRepaymentPattern(adminSessionToken, { memberId: r.memberId, loanRef: r.loanRef, pattern: to, reason: form.elements.reason.value });
+  };
+}
+
+function brQuote_(i) {
+  const r = brRows_[i], cell = brPanel_(i);
+  const d = new Date(), iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  cell.innerHTML = '<form class="br-box"><div class="br-row"><label class="portal-field"><span>Payment date</span><input name="date" type="date" required value="' + iso + '"></label>' +
+    '<label class="portal-field"><span>Amount (₹, optional)</span><input name="amount" type="number" min="1" step="0.01"></label>' +
+    '<button class="action-button" type="submit">Work out</button> <button class="secondary-action-button" type="button" data-close>Close</button></div><p class="inline-message" role="status" data-msg></p><div data-out></div></form>';
+  const form = cell.querySelector('form'), msg = form.querySelector('[data-msg]'), out = form.querySelector('[data-out]');
+  form.querySelector('[data-close]').onclick = function () { cell.parentNode.hidden = true; };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    out.innerHTML = ''; msg.classList.remove('is-error'); msg.textContent = 'Working out… please wait';
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res || !res.success) { msg.textContent = res && res.message || 'Not worked out.'; msg.classList.add('is-error'); return; }
+      const q = res.quote;
+      msg.textContent = q.future ? 'Future date: interest counted to that day.' : '';
+      out.innerHTML = '<table class="report-table"><thead><tr><th scope="col">On ' + escapeHtml(q.date) + '</th><th scope="col" class="br-num">Due</th>' + (q.split ? '<th scope="col" class="br-num">From ' + brMoney_(q.amount) + '</th>' : '') + '</tr></thead><tbody>' +
+        q.lines.map(function (x) { return '<tr><td>' + escapeHtml(x.label) + '</td><td class="br-num">' + brMoney_(x.amount) + '</td>' + (q.split ? '<td class="br-num">' + brMoney_(x.paid) + '</td>' : '') + '</tr>'; }).join('') +
+        '<tr><th scope="row">To close the loan</th><th class="br-num">' + brMoney_(q.payoff) + '</th>' + (q.split ? '<th></th>' : '') + '</tr></tbody></table><p>' + escapeHtml(q.text) + '</p>';
+    }).withFailureHandler(function (err) { msg.textContent = err && err.message || 'Not worked out.'; msg.classList.add('is-error'); })
+      .epfAdminBulkRepaymentQuote(adminSessionToken, r.memberId, r.loanRef, form.elements.date.value, form.elements.amount.value);
+  };
+}
+</script>

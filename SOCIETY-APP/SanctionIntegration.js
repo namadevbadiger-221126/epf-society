@@ -84,7 +84,7 @@ function epfSaveSanctionApproverSignature(token, applicationId, data) {
   if (match[1].length > 420000) throw new Error('The signature image is too large. Clear the box and draw a simpler signature.');
   const bytes = Utilities.base64Decode(match[1]);
   if (bytes.length > 300 * 1024) throw new Error('The signature image is too large. Clear the box and draw a simpler signature.');
-  const capturedAt = new Date(), folderName = 'Society Sanction Signatures', folders = DriveApp.getFoldersByName(folderName), folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+  const capturedAt = new Date(), folderName = 'Society Sanction Signatures', folders = epfDriveFoldersByName_(folderName), folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_(folderName);
   const safeName = name.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'administrator';
   const file = folder.createFile(Utilities.newBlob(bytes, 'image/png', 'Sanction_' + app.applicationId + '_' + safeName + '_' + capturedAt.getTime() + '.png'));
   epfSanctionInvalidateApproverSignature_(app.applicationId);
@@ -625,7 +625,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
   const secondSpellAmount = Math.max(0, newMoney - firstSpellAmount);
   const fmt = x => Number(x).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const dateText = Utilities.formatDate(date,EPF_SANCTION_CFG.TZ,'dd-MM-yyyy');
-  const doc = DocumentApp.create('Sanction Letter '+no);
+  const doc = epfDocumentCreate_('Sanction Letter '+no);
   const b = doc.getBody();
   b.clear();
   b.setMarginTop(42).setMarginBottom(42).setMarginLeft(52).setMarginRight(52);
@@ -834,7 +834,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
   epfAppendSanctionApproverSignatureBox_(b, 'APPROVING ADMINISTRATOR', approverSignature);
   epfJustifyDocument_(doc);
   doc.saveAndClose();
-  const folders=DriveApp.getFoldersByName(EPF_SANCTION_CFG.FOLDER), folder=folders.hasNext()?folders.next():DriveApp.createFolder(EPF_SANCTION_CFG.FOLDER);
+  const folders=epfDriveFoldersByName_(EPF_SANCTION_CFG.FOLDER), folder=folders.hasNext()?folders.next():epfDriveCreateFolder_(EPF_SANCTION_CFG.FOLDER);
   const docFile=DriveApp.getFileById(doc.getId());
   const pdf=folder.createFile(docFile.getAs(MimeType.PDF).setName('Sanction Letter - '+no+'.pdf'));
   pdf.setDescription(letterBalanceVersion);
@@ -1130,8 +1130,8 @@ function epfSubmitMemberLoanReply(token, applicationId, response) {
   if (match[2].length > 7 * 1024 * 1024) throw new Error('Signed undertaking exceeds the 5 MB limit.');
   const bytes = Utilities.base64Decode(match[2]);
   if (bytes.length > 5 * 1024 * 1024) throw new Error('Signed undertaking exceeds the 5 MB limit.');
-  const folders = DriveApp.getFoldersByName('EPF Society Loan Applications');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('EPF Society Loan Applications');
+  const folders = epfDriveFoldersByName_('EPF Society Loan Applications');
+  const folder = folders.hasNext() ? folders.next() : epfDriveCreateFolder_('EPF Society Loan Applications');
   const name = String(data.undertakingFile.name || 'undertaking').replace(/[^A-Za-z0-9._-]/g, '_').slice(-100);
   const file = folder.createFile(Utilities.newBlob(bytes, match[1], name)).setName('Loan_' + member.memberId + '_' + applicationId + '_SignedUndertaking_' + name);
   epfShareSocietyFile_(file, record.app.email);

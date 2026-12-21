@@ -28,7 +28,8 @@ if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 Expand-Archive $zip -DestinationPath $HOME -Force
 Remove-Item -Force $zip
 Copy-Item -Force $linkFile (Join-Path $app '.clasp.json')
-Write-Host '  Latest code downloaded.'
+$stamp = Select-String -Path (Join-Path $app 'PnbReset.js') -Pattern "EPF_CODE_STAMP_ = '([^']+)'" | Select-Object -First 1
+if ($stamp) { Write-Host ('  Latest code downloaded (code of ' + $stamp.Matches[0].Groups[1].Value + ').') } else { Write-Host '  Latest code downloaded.' }
 
 Write-Host 'Step 3 of 4: sending the code to Apps Script (clasp push)' -ForegroundColor Cyan
 Set-Location $app
@@ -36,17 +37,21 @@ clasp push --force
 if ($LASTEXITCODE -ne 0) { throw 'clasp push failed. Copy the messages above and paste them to Claude.' }
 
 Write-Host 'Step 4 of 4: making it live' -ForegroundColor Cyan
-if (Test-Path $deployFile) {
-  $deploymentId = (Get-Content $deployFile -Raw).Trim()
+# The live portal is the deployment whose link the launcher opens (...uCuUa46g/exec).
+# Its ID is used unless epf.deployment.txt names another one.
+$deploymentId = 'AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g'
+if (Test-Path $deployFile) { $deploymentId = (Get-Content $deployFile -Raw).Trim() }
+if ($deploymentId) {
   clasp update-deployment $deploymentId --description ("Update " + (Get-Date -Format 'dd-MM-yyyy HH:mm'))
   if ($LASTEXITCODE -eq 0) {
     Write-Host ''
-    Write-Host 'Done. The live portal now runs the latest code.' -ForegroundColor Green
+    Write-Host 'Done. The live portal (link ending uCuUa46g/exec) now runs the latest code.' -ForegroundColor Green
+    if ($stamp) { Write-Host ('  Cash & Bank > Guided restart card should show: (code of ' + $stamp.Matches[0].Groups[1].Value + ')') }
     return
   }
   Write-Host '  Automatic deploy did not work; do it by hand as shown below.' -ForegroundColor Yellow
 }
 Write-Host ''
 Write-Host 'Code is in Apps Script. To make it live for members:' -ForegroundColor Green
-Write-Host '  Apps Script editor > Deploy > Manage deployments > pencil (Edit)'
+Write-Host '  Apps Script editor > Deploy > Manage deployments > pick the one whose link ends uCuUa46g/exec > pencil (Edit)'
 Write-Host '  > Version: New version > Deploy'

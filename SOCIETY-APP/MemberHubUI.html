@@ -191,6 +191,7 @@ function renderLoanHub_(r) {
   if (!loans.length && !r.opening) loanHtml += '<p class="hub-dim">You have no running loan. You can apply for one below.</p>';
   if (r.opening) loanHtml += '<div class="hub-loan"><div class="hub-loan-head"><strong>Opening balance from earlier records</strong><span class="hub-chip is-dim">As of ' + hubEsc_(r.opening.asOf) + '</span></div><p>' + hubMoney_(r.opening.amount) + ' principal outstanding.</p></div>';
   loans.forEach(function (l) {
+    if (l.bulk) { loanHtml += hubBulkLoanHtml_(l); return; }
     const chip = l.overdueCount ? '<span class="hub-chip is-bad">' + l.overdueCount + ' EMI overdue</span>' : '<span class="hub-chip is-good">Up to date</span>';
     loanHtml += '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong>' + chip + '</div>' +
       '<div class="hub-figures">' +
@@ -250,10 +251,74 @@ function renderLoanHub_(r) {
   html.push('<section class="hub-card" aria-labelledby="hub-ways-title"><h3 id="hub-ways-title">Ways to do more for the Society</h3><div class="hub-ways">' +
     (r.ways || []).map(function (w) { return '<button class="hub-way" type="button" ' + (w.action ? 'data-go="' + hubEsc_(w.action) + '"' : 'disabled') + '><strong>' + hubEsc_(w.title) + '</strong><span class="hub-dim">' + hubEsc_(w.text) + '</span></button>'; }).join('') +
     '</div></section>');
+  html.push('<section class="hub-card" id="hub-changes" aria-labelledby="hub-changes-title" hidden></section>');
   html.push('</div>');
   content.innerHTML = html.join('');
   content.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { hubCopy_(b, b.dataset.copy); }; });
   content.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { hubGo_(b.dataset.go, HUB_TITLES_[b.dataset.go] || b.textContent.trim()); }; });
+  content.querySelectorAll('[data-bulk-calc]').forEach(hubWireBulkCalc_);
+  hubLoadAccountChanges_();
+}
+
+// Bulk repayment loan (server: BulkRepayment.js): no monthly EMI; the member
+// picks a payment date and sees the interest to that date and the principal.
+function hubBulkLinesHtml_(q) {
+  return '<table class="hub-table"><thead><tr><th scope="col">On ' + hubEsc_(q.date) + '</th><th scope="col">Due</th>' + (q.split ? '<th scope="col">From your ' + hubMoney_(q.amount) + '</th>' : '') + '</tr></thead><tbody>' +
+    (q.lines || []).map(function (x) { return '<tr><td>' + hubEsc_(x.label) + '</td><td class="num">' + hubMoney_(x.amount) + '</td>' + (q.split ? '<td class="num">' + hubMoney_(x.paid) + '</td>' : '') + '</tr>'; }).join('') +
+    '<tr><th scope="row">To close the loan</th><th class="num">' + hubMoney_(q.payoff) + '</th>' + (q.split ? '<th class="num">' + hubMoney_(q.split.legacyInterest + q.split.interest + q.split.principal) + '</th>' : '') + '</tr></tbody></table>';
+}
+function hubBulkLoanHtml_(l) {
+  const q = l.quote || {};
+  const today = new Date(), iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+  return '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong><span class="hub-chip is-dim">Bulk repayment · no monthly EMI</span></div>' +
+    '<div class="hub-figures">' +
+    '<div class="hub-figure"><small>Principal outstanding</small><strong>' + hubMoney_(l.principal) + '</strong></div>' +
+    (q.legacyInterest > 0.005 ? '<div class="hub-figure"><small>Legacy interest balance (from Tally)</small><strong>' + hubMoney_(q.legacyInterest) + '</strong></div>' : '') +
+    '<div class="hub-figure"><small>Interest to today' + (q.interestFrom ? ' (from ' + hubEsc_(q.interestFrom) + ')' : '') + '</small><strong>' + hubMoney_(q.interest) + '</strong></div>' +
+    '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' +
+    '</div>' +
+    '<p class="hub-dim">You repay this loan in amounts of your choice, when you can. Each payment pays the interest up to the day you pay (the legacy interest balance first, if any), and the rest reduces the principal. Interest is ' + hubEsc_(q.rate || '') + '% a year on the principal, worked out for each day.</p>' +
+    '<form class="hub-card" data-bulk-calc data-ref="' + hubEsc_(l.ref) + '" novalidate style="margin-top:10px"><h3 style="margin:0 0 8px">Work out the interest to a payment date</h3><div class="hub-fields">' +
+    '<label class="hub-field"><span>Payment date</span><input name="date" type="date" required value="' + iso + '"></label>' +
+    '<label class="hub-field"><span>Amount you plan to pay (₹, optional)</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal"></label>' +
+    '</div><div class="hub-actions"><button class="hub-btn is-primary" type="submit">Work out</button><button class="hub-btn" type="button" data-go="upload-payment">Upload a payment</button></div>' +
+    '<p class="hub-status" role="status" aria-live="polite" data-bulk-status></p><div data-bulk-out></div></form>' +
+    '<p class="hub-dim">Internal reference ' + hubEsc_(l.ref) + '.</p></div>';
+}
+function hubWireBulkCalc_(form) {
+  const status = form.querySelector('[data-bulk-status]'), out = form.querySelector('[data-bulk-out]');
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    status.classList.remove('is-error'); out.innerHTML = '';
+    if (!form.elements.date.value) { status.textContent = 'Choose the payment date.'; status.classList.add('is-error'); form.elements.date.focus(); return; }
+    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Working out the interest…';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { status.textContent = r && r.message || 'The interest could not be worked out.'; status.classList.add('is-error'); return; }
+      const q = r.quote;
+      status.textContent = q.future ? 'A plan for a future date: interest is counted to that day if you pay then.' : '';
+      out.innerHTML = hubBulkLinesHtml_(q) + '<p style="margin-top:8px">' + hubEsc_(q.text) + '</p>';
+    }).withFailureHandler(function (err) { status.textContent = err && err.message || 'The interest could not be worked out.'; status.classList.add('is-error'); })
+      .epfGetMyBulkRepaymentQuote(memberSessionToken, form.dataset.ref, form.elements.date.value, form.elements.amount.value);
+  };
+}
+
+// Corrections the Society office made in this member's account (no email is
+// sent for them; they are shown here instead).
+function hubLoadAccountChanges_() {
+  const box = document.getElementById('hub-changes');
+  if (!box || typeof google === 'undefined') return;
+  google.script.run.withSuccessHandler(function (r) {
+    const list = r && r.success ? (r.changes || []) : [];
+    if (!list.length) return;
+    box.hidden = false;
+    box.innerHTML = '<h3 id="hub-changes-title">Corrections made in your account</h3>' +
+      '<p class="hub-dim">The Society office checked your payments against the bank statement and corrected the records below. You do not need to do anything. If something looks wrong, raise it in Enquiry / Grievance.</p>' +
+      '<ul class="hub-list">' + list.map(function (c) {
+        return '<li><div class="hub-loan-head"><strong>' + hubEsc_(c.title) + '</strong><span class="hub-chip is-dim">' + hubEsc_(c.date) + '</span></div>' +
+          (c.amount ? '<p>' + hubMoney_(c.amount) + (c.loan ? ' · ' + hubEsc_(c.loan) : '') + '</p>' : (c.loan ? '<p>' + hubEsc_(c.loan) + '</p>' : '')) +
+          '<p class="hub-dim">' + hubEsc_(c.detail) + '</p><p class="hub-dim">Reference ' + hubEsc_(c.ref) + '</p></li>';
+      }).join('') + '</ul>';
+  }).epfGetMyAccountChanges(memberSessionToken);
 }
 
 /* ================= Upload-first payment ================= */
@@ -373,6 +438,7 @@ function renderSmartPaymentDetails_() {
   const loanSummary = function (l) {
     const due = l.months.filter(function (m) { return m.isDue; });
     if (l.festival) return 'Festival Advance · to close ' + hubMoney_(l.payoff);
+    if (l.bulk) return 'Bulk repayment · to close ' + hubMoney_(l.payoff) + ' on ' + (l.paymentDate || 'the payment date') + ' · interest is worked out to the date you paid';
     if (due.length) return due.length + ' EMI due (' + due.map(function (m) { return m.month; }).join(', ') + ') · ' + hubMoney_(due.reduce(function (s, m) { return s + m.amount; }, 0)) + (due.some(function (m) { return m.penalty > 0; }) ? ' (late penalty ' + hubMoney_(due.reduce(function (s, m) { return s + m.penalty; }, 0)) + ' pending, Society to decide)' : '');
     const next = l.months[0];
     return next ? 'Next EMI ' + next.month + ' · ' + hubMoney_(next.amount) : 'Nothing due now · to close ' + hubMoney_(l.payoff);

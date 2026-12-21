@@ -32,10 +32,12 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
+  { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
 /* ---------- editor entry points ---------- */
+function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunAll() { return epfDryRunScenarios_(EPF_DRY_SCENARIOS_, {}); }
 function epfDryRunAllWithRealRows() { return epfDryRunScenarios_(EPF_DRY_SCENARIOS_, { realRows: true }); }
 function epfDryRunCashBankQuickEntry() { return epfDryRunOne_('epfDryRunCashBankQuickEntry'); }
@@ -597,4 +599,80 @@ function epfDryScReadScreens_(t) {
     t.ok(res, 'opens without an error');
     readOnly(res);
   });
+}
+
+// PNB reset (owner, 21-12-2026): everything that moved PNB from 01-10-2026 is
+// reversed after a second administrator approves; Tally history stays.
+function epfDryScPnbReset_(t) {
+  let plan, lEmi, lShares, lExp, token2;
+  epfDrySetup_(t, function () {
+    token2 = epfDryAdminToken_('DRYRUN-ADMIN-2');
+    epfDryMember_(EPF_DRY_MEMBER_A_, 'DRYRUN ALPHA MADEUP');
+    epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_B_);
+    epfDryLoanApplication_('LA-DRYRUN-NEW-A', EPF_DRY_MEMBER_A_, 50000);
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
+    // Tally history and an older entry: must not be touched.
+    epfDryJournal_('JRN-DRYRUN-TALLY', { date: epfDryDate_(2026, 10, 1), sourceType: 'TALLY_OPENING', sourceId: 'TALLY-OPEN-1', lines: [['Bank', 70000, 0], ['Suspense Account', 0, 70000]] });
+    epfDryJournal_('JRN-DRYRUN-SEPT', { date: epfDryDate_(2026, 9, 20), sourceType: 'ADMIN_RECEIPT', sourceId: 'RCP-DRYRUN-SEPT', memberId: EPF_DRY_MEMBER_A_, lines: [['Bank', 1050, 0], ['Share Capital', 0, 1000], ['Share Fee Income', 0, 50]] });
+    // A member payment still waiting for verification.
+    epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-WAIT', 'Member ID': EPF_DRY_MEMBER_A_, 'Payment Date': epfDryDate_(2026, 11, 3), 'Payment Mode': 'UPI',
+      'Total Amount': 525, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': '690000000999' });
+    lEmi = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3000, ref: '690000000901', narration: 'UPI/CR/690000000901/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    lShares = epfDryBankLine_({ date: epfDryDate_(2026, 11, 12), amount: 525, ref: '690000000902', narration: 'UPI/CR/690000000902/DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis' });
+    lExp = epfDryBankLine_({ date: epfDryDate_(2026, 11, 7), amount: 2000, dir: 'DEBIT', ref: 'DRYCHQ9', narration: 'TO CHQ DRYRUN STATIONERY' });
+    epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [
+      { bankRowId: lEmi, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] },
+      { bankRowId: lShares, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_A_, purpose: 'SHARES', amount: 525 }] },
+      { bankRowId: lExp, lines: [{ type: 'LEDGER', ledger: 'Printing and Stationery', amount: 2000 }] }] });
+    epfDisburseLoan(t.token, 'LA-DRYRUN-NEW-A', { fundAccount: 'Punjab National Bank', transferReference: 'DRYRUN-NEFT-RA', disbursementDate: '2026-11-25' });
+    epfAdminCashBankAction(t.token, { action: 'CASH_DEPOSIT', date: '2026-11-15', amount: 4000, reference: 'DRYRUN-SLIP-R', direction: 'TO_BANK' });
+  });
+  const before = epfAdminCashBankBook(t.token, '', '');
+  t.check('set-up: the PNB book has the November entries', before && before.success && before.pnb.rows.length >= 4, JSON.stringify(before && before.pnb && before.pnb.rows.length));
+  const pv = t.step('Cash & Bank → PNB Statement → Start again → Preview', function () { return epfAdminPnbResetPreview(t.token); });
+  t.ok(pv);
+  const r = pv.result || {};
+  t.check('preview counts the PNB entries from 01-10-2026 only (EMI, shares, expense, payout, cash deposit)', r.entries === 5, r.text);
+  t.check('preview closes the waiting payment and sets aside the 3 statement lines', r.pending === 1 && r.lines === 3, r.text);
+  t.check('preview changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const prep = t.step('Prepare the reset (first administrator)', function () { return epfAdminPrepareCleanup(t.token, { action: 'PNB_RESET', memberId: '*ALL*', target: 'PNB', reason: 'Duplicate PNB entries; upload again month by month (dry run).' }); });
+  t.ok(prep);
+  const reqId = (prep.result || {}).requestId;
+  t.check('only the request row is written', prep.changes.every(function (c) { return c.sheet === 'Member Cleanup Requests' || (!c.added.length && !c.changed.length); }), JSON.stringify(prep.changes.filter(function (c) { return c.added.length || c.changed.length; }).map(function (c) { return c.sheet; })));
+  const self = t.step('Refused: the same administrator approves it', function () { return epfAdminDecideCleanup(t.token, reqId, 'APPROVE', 'Looks right'); });
+  t.refused(self, /different administrator/);
+  const go = t.step('A second administrator approves: the reset is carried out', function () { return epfAdminDecideCleanup(token2, reqId, 'APPROVE', 'Checked the preview'); });
+  t.ok(go);
+  t.balanced(go);
+  const revs = t.added(go, EPF_PORTAL_SHEETS.JOURNAL).filter(function (a) { return a.fields['Source Type'] === 'PNB_RESET_REVERSAL'; });
+  t.check('a reversal for each of the 5 entries', new Set(revs.map(function (a) { return a.fields['Source ID']; })).size === 5, JSON.stringify(revs.map(function (a) { return a.fields['Source ID']; })));
+  t.check('Tally and pre-October entries are not reversed', !revs.some(function (a) { return /TALLY|SEPT/.test(a.fields['Source ID']); }) &&
+    !t.changed(go, EPF_PORTAL_SHEETS.JOURNAL).some(function (c) { return /TALLY|SEPT/.test(JSON.stringify(c)); }));
+  t.check('the waiting payment is closed (rejected)', t.changed(go, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Status').some(function (c) { return c.to === 'REJECTED'; }));
+  t.check('the verified EMI payment is voided', t.changed(go, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Status').some(function (c) { return /VOIDED/.test(c.to); }));
+  t.check('BETA\'s loan principal is back to ₹1,00,000', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) === 100000; }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS)));
+  t.check('ALPHA\'s loan opened by the reset payout is cancelled', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Loan Status').some(function (c) { return c.to === 'CANCELLED'; }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Loan Status')));
+  t.check('statement lines set aside (Status RESET)', t.changed(go, 'Reconciliation Queue', 'Status').filter(function (c) { return c.to === 'RESET'; }).length === 3, JSON.stringify(t.changed(go, 'Reconciliation Queue', 'Status')));
+  t.check('every reset record is listed in PNB Reset Register', t.added(go, 'PNB Reset Register').length >= 8, String(t.added(go, 'PNB Reset Register').length));
+  t.check('no email to members', !(go.emails || []).length);
+  const after = epfAdminCashBankBook(t.token, '', '');
+  t.check('the PNB book from 01-10-2026 now holds only the Tally opening entry', after.success && after.pnb.rows.every(function (x) { return /TALLY/i.test(x.sourceType || ''); }), JSON.stringify(after.pnb.rows.map(function (x) { return x.sourceType; })));
+  t.check('the statement asks for October 2026 first', after.months && after.months.next === '2026-10', JSON.stringify(after.months && after.months.next));
+  const nov = t.step('Refused: upload November before October', function () { return epfCbUploadMonth(t.token, 'eA==', 'dryrun-nov.csv', 'Sheet1', '2026-11'); });
+  t.refused(nov, /Upload October 2026 first/);
+  // The payout's bank line comes again in the re-uploaded statement.
+  const back = t.step('Re-uploaded payout line → "Put back the loan payout"', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 25), amount: 50000, dir: 'DEBIT', ref: 'DRYRUN-NEFT-RA', narration: 'NEFT DR DRYRUN ALPHA LOAN', batch: 'DRYRUN-BATCH-R' });
+    epfDrySnapshot_();
+    const book = epfAdminCashBankBook(t.token, '', '');
+    const p = (book.resetPayouts || []).find(function (x) { return x.amount === 50000; });
+    if (!p) throw new Error('The reset payout is not offered.');
+    return epfAdminCashBankAction(t.token, { action: 'RESTORE_PAYOUT', bankRowId: id, resetId: p.id });
+  });
+  t.ok(back);
+  t.balanced(back);
+  t.check('ALPHA\'s loan is active again with ₹50,000', t.changed(back, EPF_PORTAL_SHEETS.LOANS, 'Loan Status').some(function (c) { return c.to === 'ACTIVE'; }) &&
+    t.changed(back, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) === 50000; }), JSON.stringify(t.changed(back, EPF_PORTAL_SHEETS.LOANS)));
+  t.check('the register line is marked RESTORED', t.changed(back, 'PNB Reset Register', 'Status').some(function (c) { return c.to === 'RESTORED'; }));
 }

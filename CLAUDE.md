@@ -41,6 +41,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
 | `tests/dryrun-local/` | Node runner for the dry-run scenarios with made-up workbooks (cloud sessions; not sent to Apps Script). |
@@ -815,6 +816,37 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   DONE clean-up request of the member, plus their "Penalty Waiver" rows from
   an all-members cancel (matched by `(MCR-…)` in Remarks), with date, plain
   words, amount and the change; the admin's reason is not shown.
+- 21-12-2026 (owner: cleaning one by one takes longer than uploading again;
+  chose "Everything, loan payouts too"; "Dont touch tally related historical
+  data"): **PNB reset + month-by-month statements** (`SOCIETY-APP/PnbReset.js`,
+  both apps). Cash & Bank → PNB Statement → **Start again: reset all PNB
+  records from 01-10-2026**: Preview (`epfAdminPnbResetPreview`), Prepare
+  (clean-up request action `PNB_RESET`), a **second administrator** approves
+  in Member-wise Transactions → Waiting for approval, no email. On approval
+  (`epfPnbResetApply_`): a Drive copy of the Master Database and the statement
+  archive first (stops if it fails); every portal Journal entry dated from
+  01-10-2026 that moved PNB gets a `PNB_RESET_REVERSAL` (dated like the entry;
+  penalty moves from those payments too); verified payments VOIDED, waiting
+  bank payments REJECTED, office receipts / loan transactions / loan ledger /
+  share rows / allocations / credits marked, Loans balances set back by what
+  those entries did (a loan opened by a reset payout → CANCELLED), fee
+  applications back to processing-fee pending; PNB statement lines Status
+  **RESET** (no longer bank lines; they no longer block a re-upload). Every
+  record is listed in sheet **PNB Reset Register**; Settings `PNB_RESET_AT`.
+  Never touched: entries before 01-10-2026, Tally sources (TALLY/OPENING/
+  SNAPSHOT/LOAN_ROW/LEGACY/IMPORT/MISMATCH, `TALLY-` IDs), the Tally bridge,
+  PLAN Loan History, "Finance Tally Voucher Import", cash-only entries.
+  Reset loan payouts: their re-uploaded bank line shows **Put back the loan
+  payout** (action `RESTORE_PAYOUT`, `epfPnbRestorePayout_`: same amount within
+  15 days; Journal `PNB_RESTORED_PAYOUT`, rows back to VERIFIED, loan balance
+  back, cancelled loan active). The upload is now **month by month from
+  October 2026** (`epfCbUploadMonth`, `epfPnbStatementMonths_`): the screen
+  asks for the next month; a month needs every earlier month uploaded in full
+  (uploads before the last reset do not count); the running month is uploaded
+  again at month end. Members see a note in My Loan Account (Corrections).
+  Dry-run scenario `epfDryRunPnbReset` (28 checks); not yet run in Apps
+  Script. Not done yet: the reset leaves kept loan rows' "balance after"
+  figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -943,19 +943,22 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
   const reconciliationRows = [], issues = [];
   const priorBankKeys = {};
   const queueTables = epfFinanceBankQueueTables_(admin.userId, true);
-  queueTables.records.forEach(function (r) { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
+  // Lines set aside by the PNB reset (Status RESET) do not block uploading the same statement again.
+  queueTables.records.forEach(function (r) { if (String(epfReadCell_(r,'Status')||'').trim().toUpperCase() === 'RESET') return; const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
   // Lines already in the archive from ANY earlier file, by what the bank line
   // says (not by file name and row): each may absorb one repeated line.
   const priorLines = {};
   queueTables.records.forEach(function (r) {
-    if (String(epfReadCell_(r,'Status')||'').trim().toUpperCase() === 'DUPLICATE') return;
+    if (/^(DUPLICATE|RESET)$/.test(String(epfReadCell_(r,'Status')||'').trim().toUpperCase())) return;
     const f = epfBankLineFacts_(epfReadCell_(r,'Bank Ledger Name'), epfReadCell_(r,'Transaction Date'), epfReadCell_(r,'Statement Debit/Credit'), epfReadCell_(r,'Amount'), epfReadCell_(r,'Statement Balance'), epfReadCell_(r,'Reference'), epfReadCell_(r,'Narration'));
     if (!f.dated) return;
     f.source = String(epfReadCell_(r,'Source File')||'') + ' row ' + String(epfReadCell_(r,'Statement Row')||'');
     (priorLines[f.bucket] = priorLines[f.bucket] || []).push(f);
   });
   const repeatedSamples = [];
-  epfReadTable_(EPF_FINANCE_SHEETS_.VOUCHERS, true).records.forEach(function (r) { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
+  const resetKeys = {};
+  queueTables.records.forEach(function (r) { if (String(epfReadCell_(r,'Status')||'').trim().toUpperCase() === 'RESET') { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)resetKeys[k]=true; } });
+  epfReadTable_(EPF_FINANCE_SHEETS_.VOUCHERS, true).records.forEach(function (r) { const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k&&!resetKeys[k.replace(/\|BANK$/,'')])priorBankKeys[k]=true; });
   const bankNumber = function (value) {
     const text=String(value == null ? '' : value).replace(/[₹,\s]/g,'').trim();
     if(!text) return 0;

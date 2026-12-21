@@ -741,7 +741,8 @@ const EPF_MT_ACTIONS_ = {
   REORDER_EMI: 'Put EMI months in date order',
   MOVE_PENALTY: 'Move penalty taken to the loan EMI',
   CANCEL_PENALTY: 'Cancel pending late penalty',
-  SET_PENALTY_START: 'Set the late penalty start date'
+  SET_PENALTY_START: 'Set the late penalty start date',
+  PNB_RESET: 'Reset all PNB records from 01-10-2026 (statements to be uploaded again)'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
 // Set only while a second administrator's approval is being carried out.
@@ -816,6 +817,13 @@ function epfMtReqPreview_(token, action, input) {
     return { memberId: '', amount: 0, loan: '', key: d ? Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '',
       text: d ? 'Late penalty only for EMIs due on or after ' + Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + '.' : 'No late penalty for any EMI until a start date is set.' };
   }
+  if (action === 'PNB_RESET') {
+    const r = epfAdminPnbResetPreview(token);
+    if (!r.success) throw new Error(r.message);
+    if (!r.entries && !r.pending && !r.lines) throw new Error('There is nothing to reset: no PNB entry, waiting payment or uploaded statement line from 01-10-2026.');
+    return { memberId: '*ALL*', amount: Math.round(((r.pnbIn || 0) - (r.pnbOut || 0)) * 100) / 100, loan: '', key: r.key,
+      text: r.text + (r.warnings.length ? ' To check afterwards: ' + r.warnings.slice(0, 8).join(' ') : '') };
+  }
   throw new Error('Unknown clean-up action.');
 }
 
@@ -880,6 +888,7 @@ function epfAdminDecideCleanup(token, requestId, decision, note) {
       else if (action === 'MOVE_PENALTY') result = epfAdminMovePenaltyToLoan(token, details.target, details.amount, details.month || '', reason, true);
       else if (action === 'CANCEL_PENALTY') result = epfAdminCancelLatePenalty(token, details.memberId, details.loan || '', reason, true, details.key);
       else if (action === 'SET_PENALTY_START') result = epfAdminSetLatePenaltyStart(token, details.date || '', reason);
+      else if (action === 'PNB_RESET') result = epfPnbResetApply_(token, admin, reason, requestId, details.key);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
@@ -934,7 +943,8 @@ const EPF_MT_MEMBER_WORDS_ = {
   REORDER_EMI: 'Your EMI receipts were put in date order (the earliest payment now counts for the oldest month)',
   MOVE_PENALTY: 'Late penalty taken from your payment was moved to your loan EMI',
   CANCEL_PENALTY: 'Late penalty on your loan was cancelled',
-  SET_PENALTY_START: ''
+  SET_PENALTY_START: '',
+  PNB_RESET: ''
 };
 
 function epfGetMyAccountChanges(token) {
@@ -967,6 +977,27 @@ function epfGetMyAccountChanges(token) {
         const amount = Math.abs(Number(epfReadCell_(row, 'Penalty Amount')) || 0);
         out.push({ date: day(epfReadCell_(row, 'Transaction Date')), title: EPF_MT_MEMBER_WORDS_.CANCEL_PENALTY, amount: amount, loan: String(epfReadCell_(row, 'Loan Account ID') || ''),
           detail: 'Late penalty of ₹' + amount.toLocaleString('en-IN') + ' on ' + epfReadCell_(row, 'Loan Account ID') + ' is now 0.', ref: m[1], sort: epfReadCell_(row, 'Transaction Date') });
+      });
+    }, null);
+    // PNB reset (all members): one note per reset that touched this member.
+    epfSafeCall_(function () {
+      if (!epfFindSheet_(EPF_PR_REGISTER_)) return;
+      const per = Object.create(null);
+      epfReadTable_(EPF_PR_REGISTER_, false).records.forEach(function (row) {
+        if (!epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), memberId)) return;
+        const kind = String(epfReadCell_(row, 'Kind'));
+        if (['MONEY_IN', 'WAITING_PAYMENT_CLOSED', 'LOAN_PAYOUT'].indexOf(kind) < 0) return;
+        const req = String(epfReadCell_(row, 'Request ID'));
+        const p = per[req] = per[req] || { date: epfReadCell_(row, 'Reset At'), paid: 0, waiting: 0, payout: 0 };
+        const amt = Math.abs(Number(epfReadCell_(row, 'Amount')) || 0);
+        if (kind === 'MONEY_IN') p.paid += amt; else if (kind === 'WAITING_PAYMENT_CLOSED') p.waiting += amt; else p.payout += amt;
+      });
+      Object.keys(per).forEach(function (req) {
+        const p = per[req], rs = function (n) { return '₹' + Math.round(n).toLocaleString('en-IN'); };
+        out.push({ date: day(p.date), title: 'The Society is recording its bank (PNB) entries again from the bank statements, from 01-10-2026', amount: p.paid + p.waiting,
+          detail: 'Your payments made through the bank since 01-10-2026' + (p.paid ? ' (' + rs(p.paid) + ' recorded)' : '') + (p.waiting ? ' and those waiting for verification (' + rs(p.waiting) + ')' : '') +
+            ' are taken out for now and will show again as the Society records each bank statement month. You do not need to submit them again.' + (p.payout ? ' Your loan payout of ' + rs(p.payout) + ' will also show again when it is recorded.' : ''),
+          loan: '', ref: req, sort: p.date });
       });
     }, null);
     out.sort(function (a, b) { return new Date(b.sort || 0) - new Date(a.sort || 0); });

@@ -101,7 +101,7 @@ function epfCbJournalEntriesUntimed_() {
     if (!e) {
       e = byId[id] = { id: id, date: epfCbDate_(epfReadCell_(row, 'Entry Date')), sourceType: String(epfReadCell_(row, 'Source Type') || '').trim(),
         sourceId: String(epfReadCell_(row, 'Source ID') || '').trim(), memberId: String(epfReadCell_(row, 'Member ID') || '').trim(),
-        loanAccountId: String(epfReadCell_(row, 'Loan Account ID') || '').trim(), reference: String(epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
+        loanAccountId: String(epfReadCell_(row, 'Loan Account ID') || '').trim(), loanApplicationId: String(epfReadCell_(row, 'Loan Application ID') || '').trim(), reference: String(epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
         mode: String(epfReadCell_(row, 'Payment Mode') || '').trim(), description: String(epfReadCell_(row, 'Description') || '').trim(),
         move: { CASH: 0, PNB: 0, KCC: 0 }, heads: [] };
       order.push(e);
@@ -308,7 +308,8 @@ function epfCbRecentReceipts_(entries, memberId, inBankFn, count) {
 function epfCbStatementRows_(tables) {
   return tables.records.filter(function (row) {
     // A line set aside as a copy from another upload is not a bank transaction.
-    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB' && String(epfReadCell_(row, 'Status') || '').trim().toUpperCase() !== 'DUPLICATE';
+    const st = String(epfReadCell_(row, 'Status') || '').trim().toUpperCase();
+    return epfCbAccountFor_(epfReadCell_(row, 'Bank Ledger Name')) === 'PNB' && st !== 'DUPLICATE' && st !== 'RESET';
   }).map(function (row) {
     const dir = epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT';
     const bal = epfReadCell_(row, 'Statement Balance');
@@ -615,6 +616,8 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund, repeats: repeats,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
+    months: epfSafeCall_(function () { return epfPnbStatementMonths_(tables); }, null),
+    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }
@@ -666,6 +669,7 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
   if (action === 'BANK_REPEATS') return epfCbSetAsideRepeats_(admin, req);
+  if (action === 'RESTORE_PAYOUT') return epfPnbRestorePayout_(admin, req);
   throw new Error('Choose a valid action.');
 }
 

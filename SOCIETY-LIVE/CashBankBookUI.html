@@ -424,13 +424,7 @@ function cbRenderBank_() {
     return true;
   });
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
-    '<details' + (rows.length ? '' : ' open') + '><summary>Upload a statement</summary><form class="cb-form" id="cb-upload">' +
-    '<label class="portal-field"><span>Statement file (.xls, .xlsx or .csv)</span><input type="file" name="file" accept=".xls,.xlsx,.csv" required></label>' +
-    '<label class="portal-field"><span>Worksheet</span><select name="sheet" required><option value="">Choose the file first</option></select></label>' +
-    '<label class="portal-field"><span>From date</span><input type="date" name="from" value="2026-10-01" required></label>' +
-    '<label class="portal-field"><span>To date</span><input type="date" name="to" required></label>' +
-    '<button class="action-button" type="submit">Upload statement</button>' +
-    '<p class="cb-note cb-wide">Lines already uploaded are skipped, also when they come in another file with overlapping dates (same date, amount and bank balance or reference), so a statement can be uploaded again safely. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>' +
+    cbUploadHtml_(r, rows) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
@@ -441,7 +435,7 @@ function cbRenderBank_() {
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
-  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireReset_(body); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
   const rowHtml = function (s) {
     const i = rows.indexOf(s);
@@ -458,7 +452,7 @@ function cbRenderBank_() {
         : '<span class="cb-tag bad">Not in portal</span>') + cbSuggestionHtml_(s, i) + linkBtn +
         ' <button type="button" class="secondary-action-button" data-post="' + i + '">' + (cbHasSuggestion_(s) ? 'Something else…' : 'Record…') + '</button>' +
         (s.direction === 'CREDIT' ? ' <button type="button" class="secondary-action-button" data-split="' + i + '">Split between members…</button>'
-          : ' <button type="button" class="secondary-action-button" data-loanpaid="' + i + '">Loan paid to a member…</button>');
+          : ' <button type="button" class="secondary-action-button" data-loanpaid="' + i + '">Loan paid to a member…</button>' + cbPutBackHtml_(s, i));
     }
     const tick = s.status === 'PENDING' && s.match ? '<input type="checkbox" data-tick="' + i + '" checked aria-label="Confirm this match">'
       : cbBulkable_(s) ? '<input type="checkbox" data-sug="' + i + '"' + (s.suggestion.confidence === 'high' ? ' checked' : '') + ' aria-label="Record as suggested">' : '';
@@ -486,6 +480,7 @@ function cbRenderBank_() {
   html += cbNotInBankHtml_(r.pnb.rows);
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
+  cbWireReset_(body); cbWirePutBack_(body, rows);
   cbWireBankCommon_(body, rows);
   cbWireNotInBank_(body, r.pnb.rows);
   cbWireRepeats_(body);
@@ -881,6 +876,98 @@ function cbQuickRun_(body, rows, items, button) {
   next(0);
 }
 
+// Month-by-month PNB statements (owner, 21-12-2026): from October 2026, in
+// order; the next month to upload is chosen for you.
+function cbUploadHtml_(r, rows) {
+  const m = r.months;
+  const fileBoxes = '<label class="portal-field"><span>Statement file (.xls, .xlsx or .csv)</span><input type="file" name="file" accept=".xls,.xlsx,.csv" required></label>' +
+    '<label class="portal-field"><span>Worksheet</span><select name="sheet" required><option value="">Choose the file first</option></select></label>';
+  if (!m || !m.months) {
+    return '<details' + (rows.length ? '' : ' open') + '><summary>Upload a statement</summary><form class="cb-form" id="cb-upload">' + fileBoxes +
+      '<label class="portal-field"><span>From date</span><input type="date" name="from" value="2026-10-01" required></label>' +
+      '<label class="portal-field"><span>To date</span><input type="date" name="to" required></label>' +
+      '<button class="action-button" type="submit">Upload statement</button><p class="inline-message cb-upload-note"></p></form></details>';
+  }
+  const label = { DONE: ['ok', 'Uploaded'], TO_DATE: ['ok', 'Uploaded to date'], PART: ['warn', 'Part'], MISSING: ['bad', 'Not uploaded'] };
+  const next = m.months.find(function (x) { return x.key === m.next; });
+  const chips = m.months.map(function (x) {
+    const l = label[x.state] || ['warn', x.state];
+    return '<li><strong>' + escapeHtml(x.label) + '</strong> <span class="cb-tag ' + l[0] + '">' + l[1] + (x.state === 'PART' || x.state === 'TO_DATE' ? ' up to ' + escapeHtml(x.coveredTo) : '') + '</span>' + (x.key === m.next ? ' <strong>← upload this next</strong>' : '') + '</li>';
+  }).join('');
+  const allowed = m.months.filter(function (x, k) { return m.months.slice(0, k).every(function (y) { return y.state === 'DONE'; }); });
+  const ask = next ? '<p class="cb-wide"><strong>Please upload the PNB statement for ' + escapeHtml(next.label) + '</strong>' + (next.current ? ' (this month so far, up to today)' : ' (1st to last day of the month)') + '.</p>'
+    : '<p class="cb-wide cb-note">Every month up to today is uploaded. At the end of this month, upload it again for the remaining days.</p>';
+  return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask +
+    '<ul class="cb-note cb-wide cb-months">' + chips + '</ul>' +
+    '<label class="portal-field"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
+    fileBoxes + '<button class="action-button" type="submit">Upload this month</button><p class="inline-message cb-upload-note"></p>' +
+    '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
+    (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
+}
+
+// Start again: reset every PNB record from 01-10-2026 (two administrators).
+function cbResetHtml_(r) {
+  return '<details class="cb-reset"><summary>Start again: reset all PNB records from 01-10-2026' + (r.resetAt ? ' · last reset ' + escapeHtml(r.resetAt) : '') + '</summary><div class="cb-form" style="display:block">' +
+    '<ol class="cb-note"><li>Press <strong>Preview</strong> to see what would be cleared: every portal entry from 01-10-2026 that moved the PNB account (member payments, office receipts, Cash & Bank entries, loan payouts), member payments still waiting for verification, and the uploaded PNB statement lines.</li>' +
+    '<li>Nothing is deleted: entries are reversed and marked, and a full copy of the Master Database and the statement archive is made in Google Drive first. Tally history (up to 30-09-2026, openings, the Tally bridge) is not touched. Cash-only entries stay.</li>' +
+    '<li>Write the reason and press <strong>Prepare</strong>. A <strong>second administrator</strong> approves it in Member-wise Transactions → Waiting for approval. No email goes to members; they see a note in My Loan Account.</li>' +
+    '<li>Then upload the statements month by month from October 2026 and reconcile them as before. A loan payout that was reset gets a <strong>Put back the loan payout</strong> button on its bank line.</li></ol>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-reset-preview">Preview</button></p><div id="cb-reset-plan"></div>' +
+    '<label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><textarea id="cb-reset-reason" rows="2" maxlength="500" style="width:100%">Duplicate and out-of-order PNB entries; statements to be uploaded again month by month from October 2026.</textarea></label>' +
+    '<p><button type="button" class="action-button" id="cb-reset-prepare" disabled>Prepare the reset (a second administrator approves)</button></p><p class="inline-message" id="cb-reset-note"></p></div></details>';
+}
+
+function cbWireReset_(body) {
+  const prev = body.querySelector('#cb-reset-preview'), prep = body.querySelector('#cb-reset-prepare');
+  if (!prev) return;
+  const plan = body.querySelector('#cb-reset-plan'), note = body.querySelector('#cb-reset-note');
+  prev.onclick = function () {
+    prev.disabled = true; plan.innerHTML = '<p class="inline-message">Checking… please wait</p>';
+    google.script.run.withSuccessHandler(function (r) {
+      prev.disabled = false;
+      if (!r || !r.success) { plan.innerHTML = '<p class="inline-message is-error">' + escapeHtml((r && r.message) || 'Not available.') + '</p>'; return; }
+      plan.innerHTML = '<p>' + escapeHtml(r.text) + '</p>' + (r.warnings && r.warnings.length ? '<p class="cb-note"><strong>To check afterwards:</strong></p><ul class="cb-note">' + r.warnings.map(function (w) { return '<li>' + escapeHtml(w) + '</li>'; }).join('') + '</ul>' : '') +
+        (r.sample && r.sample.length ? '<details><summary>First ' + r.sample.length + ' of ' + r.entries + ' entries</summary><div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>What</th><th>Member</th><th class="num">PNB</th></tr></thead><tbody>' +
+          r.sample.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + '</td><td>' + escapeHtml(x.what) + '</td><td>' + escapeHtml(x.member || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' : '');
+      prep.disabled = !(r.entries || r.pending || r.lines);
+    }).withFailureHandler(function (e) { prev.disabled = false; plan.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Not available.') + '</p>'; })
+      .epfAdminPnbResetPreview(adminSessionToken);
+  };
+  prep.onclick = function () {
+    const reason = body.querySelector('#cb-reset-reason').value;
+    if (!window.confirm('Prepare the PNB reset? Nothing changes until a second administrator approves it.')) return;
+    prep.disabled = true; note.className = 'inline-message'; note.textContent = 'Preparing… please wait';
+    google.script.run.withSuccessHandler(function (r) {
+      note.className = 'inline-message' + (r && r.success ? ' success-note' : ' is-error'); note.textContent = (r && r.message) || 'Not prepared.';
+      if (!(r && r.success)) prep.disabled = false;
+    }).withFailureHandler(function (e) { prep.disabled = false; note.className = 'inline-message is-error'; note.textContent = (e && e.message) || 'Not prepared.'; })
+      .epfAdminPrepareCleanup(adminSessionToken, { action: 'PNB_RESET', memberId: '*ALL*', target: 'PNB', reason: reason });
+  };
+}
+
+// A money-out line that is a loan payout reset by the PNB reset: same amount, within 15 days.
+function cbPutBackCandidates_(s) {
+  if (s.direction !== 'DEBIT' || s.status !== 'PENDING') return [];
+  const day = function (iso) { return iso ? new Date(iso + 'T00:00:00').getTime() : 0; };
+  return ((cbData_ && cbData_.resetPayouts) || []).filter(function (p) {
+    return Math.abs(p.amount - s.amount) < 0.01 && Math.abs(day(p.iso) - day(s.iso)) <= 15 * 86400000;
+  });
+}
+function cbPutBackHtml_(s, i) {
+  return cbPutBackCandidates_(s).map(function (p) {
+    return ' <button type="button" class="action-button" data-putback="' + i + '" data-reset="' + escapeHtml(p.id) + '">Put back the loan payout reset on ' + escapeHtml(p.date) + ' · ' + escapeHtml(p.memberId) + (p.loan ? ' ' + escapeHtml(p.loan) : '') + '</button>';
+  }).join('');
+}
+function cbWirePutBack_(body, rows) {
+  body.querySelectorAll('[data-putback]').forEach(function (b) {
+    b.onclick = function () {
+      const s = rows[Number(b.getAttribute('data-putback'))];
+      if (!window.confirm('Put back this loan payout (' + cbMoney_(s.amount) + ')? Its Journal entry is posted again and the loan balance goes back up.')) return;
+      cbAction_({ action: 'RESTORE_PAYOUT', bankRowId: s.id, resetId: b.getAttribute('data-reset') }, function (r) { cbLoad_(r.message); }, b);
+    };
+  });
+}
+
 function cbWireUpload_(form) {
   if (!form) return;
   let encoded = '';
@@ -904,9 +991,12 @@ function cbWireUpload_(form) {
     if (!encoded) return;
     const button = form.querySelector('button'), note = document.getElementById('cb-message');
     button.disabled = true; note.className = 'inline-message'; note.textContent = 'Uploading the statement…';
-    google.script.run.withSuccessHandler(function (res) { button.disabled = false; cbFilter_ = 'TODO'; cbLoad_(res && res.message); })
-      .withFailureHandler(function (err) { button.disabled = false; note.className = 'inline-message is-error'; note.textContent = (err && err.message) || 'Upload failed.'; })
-      .epfFinanceImportBankStatementBridge(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, 'Bank', { fromDate: form.from.value, toDate: form.to.value });
+    const local = form.querySelector('.cb-upload-note');
+    if (local) { local.className = 'inline-message cb-upload-note'; local.textContent = 'Uploading the statement… please wait'; }
+    const runner = google.script.run.withSuccessHandler(function (res) { button.disabled = false; cbFilter_ = 'TODO'; cbLoad_(res && res.message); })
+      .withFailureHandler(function (err) { button.disabled = false; note.className = 'inline-message is-error'; note.textContent = (err && err.message) || 'Upload failed.'; if (local) { local.className = 'inline-message is-error cb-upload-note'; local.textContent = note.textContent; local.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
+    if (form.month) runner.epfCbUploadMonth(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, form.month.value);
+    else runner.epfFinanceImportBankStatementBridge(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, 'Bank', { fromDate: form.from.value, toDate: form.to.value });
   };
 }
 

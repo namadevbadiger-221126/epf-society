@@ -426,8 +426,8 @@ function epfDryEmailSent_(options) {
 }
 
 // A short-lived administrator session for the dry run (made-up admin, only in the copy).
-function epfDryAdminToken_() {
-  const userId = 'DRYRUN-ADMIN';
+function epfDryAdminToken_(otherUserId) {
+  const userId = otherUserId || 'DRYRUN-ADMIN';
   epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': userId, 'Email ID': 'dryrun.admin@example.invalid', 'User Name': 'Dry Run Administrator', 'User Role': 'Admin', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Admin' });
   const token = 'DRYRUN-' + Utilities.getUuid();
   const key = 'EPF_ADMIN_SESSION_' + token;

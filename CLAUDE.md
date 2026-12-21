@@ -21,6 +21,9 @@ finished, update the relevant section in the same commit.
   Manage deployments → Edit → New version → Deploy; (4) paste any error back.
   The owner's PC: Windows, no D: drive; clasp 3.4.1 is logged in; the project
   link is kept in `%USERPROFILE%\epf.clasp.json` (not in GitHub).
+- **Both app copies:** before committing a change to `SOCIETY-APP/` or
+  `SOCIETY-LIVE/`, run `python3 tools/check-app-copies.py` and fix any NEW
+  DRIFT (or list it as on purpose, with the reason).
 - **One session at a time**, so two sessions do not edit the same files.
 - **This repository is PUBLIC** (it serves the launcher through GitHub Pages).
   Never commit member data, bank statements, Tally exports, real Excel/CSV
@@ -42,6 +45,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-LIVE/` | **Society edition**: the Society app (Apps Script project of accounts@) with every feature of `SOCIETY-APP/`, in the Society app's own look. Sent by `update-society-app.ps1`. |
+| `tools/check-app-copies.py` | Lists code that differs between `SOCIETY-APP/` and `SOCIETY-LIVE/`; allowed differences in `tools/app-copies-allowed.json`. |
 
 Live portal (Apps Script deployment "Renewed"), opened by the launcher:
 `https://script.google.com/macros/s/AKfycbxy7fZAskM0aEsoZaHgDebpsnuQpCDqtBoUcctnnJfEwbK7271zi7X4ULlj2i9CuUa46g/exec`
@@ -528,8 +532,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   date"): the rule stays (loan payments must go in date order), but the
   message now lists the later entries (date, type, amount, LTX ID, payment
   ID) and says when one of them is a later loan payout / top-up whose carried
-  balance left this payment out. How to handle such old payments after a
-  top-up is for the owner to decide.
+  balance left this payment out. **Open decision** (set out for the owner
+  21-12-2026, not yet answered): what to do with an old payment dated
+  before a later top-up. Options: (a) record it after the latest entry as
+  a principal reduction (real payment date in the remarks; the interest
+  charged meanwhile on that amount shown for the admin to credit or
+  leave); (b) put it in at its real date and rework every later entry
+  (like `EPF_VOID_DUPLICATE_SHIFT_` does for a removed duplicate);
+  (c) keep refusing (the payment is rejected and handled outside the
+  portal). Recommended: (a).
 - 20-12-2026 (owner's rule: **the bank record is final**; a member may submit
   the same money twice with different dates, one matched to the bank and one
   not; accepted payments not in the bank are to be listed separately and
@@ -985,6 +996,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - **Changes from now on:** a change made in `SOCIETY-APP/` must also be
   made in `SOCIETY-LIVE/` (same file, unless it is one of the Society
   versions listed above) until the owner decides which copy to keep.
+- **Copies check** (21-12-2026): `python3 tools/check-app-copies.py` compares
+  the two folders function by function (and Help topic by topic), ignoring
+  line endings and the Society font/ink swaps. Differences on purpose and
+  known drift still to fix are listed with the reason in
+  `tools/app-copies-allowed.json`; anything else is NEW DRIFT (exit 1).
+  Run it before every commit that touches `SOCIETY-APP/` or `SOCIETY-LIVE/`;
+  `--show <file> <function>` prints the lines. First run: 43 of 56 shared
+  files identical, 14 known drift items (e.g. Payment Verification member
+  note only in APP; second closure column read only in LIVE). Which copy to
+  keep long-term was put to the owner the same day (not yet answered).
 - Update: `update-society-app.ps1` (backup with clasp pull into
   `%USERPROFILE%\society-app-backup-<date>`, clasp push of SOCIETY-LIVE,
   a separate TEST deployment; the members' live deployment is changed only

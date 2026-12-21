@@ -550,7 +550,8 @@
         { icon: '👥', title: 'Member Directory', action: 'admin-directory' },
         { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
         { icon: '👁', title: 'View Member Portal', action: 'admin-view-member' },
-        { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' }
+        { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' },
+        { icon: '💵', title: 'Bulk Repayment Loans (no monthly EMI)', action: 'admin-bulk-repayment' }
       ]
     },
     {
@@ -1585,6 +1586,7 @@
     else if (action === 'admin-mismatch-review') loadMismatchReview_();
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();
     else if (action === 'admin-member-transactions') loadMemberTransactions_();
+    else if (action === 'admin-bulk-repayment') loadBulkRepayment_();
     else if (action === 'admin-cleanup-audit') loadCleanupAudit_();
     else if (action === 'admin-audit-review') loadAuditReview_();
     else if (action === 'admin-tally-export') loadTallyExport_();

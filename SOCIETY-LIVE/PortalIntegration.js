@@ -5760,9 +5760,14 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     }
   }
   const isFestivalAdvance = epfIsFestivalLoan_(loan);
+  // Bulk repayment (BulkRepayment.js): no monthly EMI is expected, so nothing
+  // is overdue and no late EMI penalty is worked out.
+  const isBulkRepayment = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
   let penaltySchedule = {rows:[], totalUnassessed:0};
   let grossProjectedPenalty = 0;
-  if (!isFestivalAdvance) {
+  if (isBulkRepayment) {
+    dueInstallmentCount = 0; scheduledArrears = 0; dueInstallmentMonths.splice(0, dueInstallmentMonths.length);
+  } else if (!isFestivalAdvance) {
     penaltySchedule = epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOf, scheduleBaseline);
     grossProjectedPenalty = penaltySchedule.totalUnassessed;
     // A later balance snapshot already includes posted payments. The schedule
@@ -5845,7 +5850,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     verifiedPaymentHistory:verifiedPaymentHistory,
     reconstructedPrincipal:snapshotCanBeUsed ? Math.round(reconstructedPrincipal * 100) / 100 : null,
     missedEmiCount:dueInstallmentCount, missedEmiMonths:dueInstallmentMonths,
-    isFestivalAdvance:isFestivalAdvance, emiPenaltyMonths:penaltySchedule.rows,
+    isFestivalAdvance:isFestivalAdvance, bulkRepayment:isBulkRepayment, emiPenaltyMonths:penaltySchedule.rows,
     scheduledEmiArrears:Math.round(scheduledArrears * 100) / 100,
     interestDays:snapshotCanBeUsed ? interestDays : futureDays, annualInterestRate:rate,
     interestFromSnapshot:snapshotCanBeUsed ? Math.round(accruedInterest * 100) / 100 : 0,
@@ -6194,8 +6199,12 @@ function epfLoanPaymentAllocation_(memberId, details) {
       // A general part-payment or foreclosure is not tied to one selected EMI
       // month. Assess all currently unpaid regular-loan EMI months through
       // the payment date, then apply any approved estimated waiver below.
-      const duePreview = epfLoanDueSnapshot_(memberId, loan, paymentDate);
-      penaltyAdded = Math.max(0, Number(duePreview.projectedPenaltyBeforeWaiver) || 0);
+      // A bulk-repayment loan (BulkRepayment.js) has no monthly EMI, so no
+      // late EMI penalty is assessed on it.
+      if (typeof epfLoanIsBulk_ !== 'function' || !epfLoanIsBulk_(loan)) {
+        const duePreview = epfLoanDueSnapshot_(memberId, loan, paymentDate);
+        penaltyAdded = Math.max(0, Number(duePreview.projectedPenaltyBeforeWaiver) || 0);
+      }
     } else if (!isFestivalAdvance) {
       const dueDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), 5);
       if (firstEmi && firstEmi.getTime() <= dueDate.getTime() && paymentDate.getTime() > dueDate.getTime()) {

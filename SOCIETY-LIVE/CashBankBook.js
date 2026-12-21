@@ -720,7 +720,7 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   if (!epfGetMemberRecord_(id)) throw new Error('No member was found with Member ID ' + id + '.');
   const date = epfCbDate_(dateValue) || new Date();
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
-  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival }; }),
+  return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival, bulk: !!l.bulk, bulkText: l.quote ? l.quote.text : '' }; }),
     fees: options.fees, shares: options.shares, shareFeeDue: epfSafeCall_(function () { return epfShareFeeDueOf_(id); }, 0),
     recent: epfSafeCall_(function () { return epfCbRecentReceipts_(epfCbJournalEntries_(), id, null, 5); }, []) };
 }

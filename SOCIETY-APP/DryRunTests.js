@@ -35,12 +35,14 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
   { fn: 'epfDryRunAuditReallocation', title: 'Audit of accounted records: verify, query, reallocate shares → loan EMI and a wrong split (test run, two administrators, no email)', run: function (t) { epfDryScAuditRealloc_(t); } },
+  { fn: 'epfDryRunBulkRepayment', title: 'Bulk repayment loan (no monthly EMI): set by an administrator, interest to the chosen payment date (legacy interest balance first), part payment from a bank line, closure', run: function (t) { epfDryScBulkRepayment_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
 /* ---------- editor entry points ---------- */
 function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
+function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
 function epfDryRunAuditReallocation() { return epfDryRunOne_('epfDryRunAuditReallocation'); }
 function epfDryRunAll() { return epfDryRunScenarios_(EPF_DRY_SCENARIOS_, {}); }
 function epfDryRunAllWithRealRows() { return epfDryRunScenarios_(EPF_DRY_SCENARIOS_, { realRows: true }); }
@@ -940,4 +942,67 @@ function epfDryScPnbLegacyInterest_(t) {
   const j2 = epfJournalPost_({ sourceType: 'CASHBANK_RECEIPT', sourceId: 'BANKROW-DRYRUN-RE', date: epfDryDate_(2026, 10, 2), lines: lines2 });
   const j3 = epfJournalPost_({ sourceType: 'CASHBANK_RECEIPT', sourceId: 'BANKROW-DRYRUN-RE', date: epfDryDate_(2026, 10, 2), lines: lines2 });
   t.check('recording a removed bank line again posts a new entry (not the reversed one); a retry returns it', j2 && j2 !== j1 && j3 === j2, j1 + ' / ' + j2 + ' / ' + j3);
+}
+
+// Bulk repayment (BulkRepayment.js): a member who repays in lump sums.
+function epfDryScBulkRepayment_(t) {
+  const E = 'CS9000000005';
+  let plan, l1, l2;
+  epfDrySetup_(t, function () {
+    epfDryMember_(E, 'DRYRUN EPSILON MADEUP');
+    plan = epfDryPortalLoan_(E, { 'Outstanding Interest': 1200, 'Legacy Interest Balance at Opening': 1200, 'Opening Interest': 1200 });
+    l1 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 30), amount: 30000, ref: '690000000951', narration: 'UPI/CR/690000000951/DRYRUN EPSILON/MADEUPBANK/9000000005@ybl' });
+  });
+  const day = 100000 * 0.08 / 365;
+  const list = t.step('Bulk Repayment Loans: list of open loans', function () { return epfAdminBulkRepaymentList(t.token); });
+  t.ok(list);
+  t.check('the loan is listed as monthly EMI', (list.result.rows || []).some(function (r) { return r.loanRef === plan && !r.bulk; }), JSON.stringify(list.result.rows).slice(0, 300));
+  const short = t.step('Refused: change without a reason', function () { return epfAdminSetRepaymentPattern(t.token, { memberId: E, loanRef: plan, pattern: 'BULK', reason: 'x' }); });
+  t.refused(short, /reason/);
+  const set = t.step('Mark the loan as bulk repayment', function () { return epfAdminSetRepaymentPattern(t.token, { memberId: E, loanRef: plan, pattern: 'BULK', reason: 'Member repays in lump sums (made-up)' }); });
+  t.ok(set);
+  t.check('Loans row: Repayment Pattern = BULK, with who and why', t.changed(set, EPF_PORTAL_SHEETS.LOANS, 'Repayment Pattern').some(function (c) { return c.to === 'BULK'; }) &&
+    t.changed(set, EPF_PORTAL_SHEETS.LOANS, 'Repayment Pattern Reason').length === 1, JSON.stringify(t.changed(set, EPF_PORTAL_SHEETS.LOANS)).slice(0, 400));
+  t.check('Audit Log row written', t.added(set, 'Audit Log').length === 1);
+  t.check('nothing posted to the Journal', !t.added(set, EPF_PORTAL_SHEETS.JOURNAL).length);
+  const qt = t.step('Interest to 30-11-2026 for ₹30,000', function () { return epfAdminBulkRepaymentQuote(t.token, E, plan, '2026-11-30', 30000); });
+  t.ok(qt);
+  const q = qt.result.quote || {}, interest = Math.round(61 * day * 100) / 100;
+  t.check('legacy interest balance ₹1,200 on its own line', q.legacyInterest === 1200 && /Legacy interest balance/.test(JSON.stringify(q.lines)), JSON.stringify(q).slice(0, 500));
+  t.check('interest 01-10-2026 to 30-11-2026 (61 days at 8%) = ₹' + interest, Math.abs(q.interest - interest) < 0.02 && q.interestFrom === '01-10-2026' && q.interestDays === 61, JSON.stringify(q).slice(0, 500));
+  t.check('split: legacy ₹1,200 + interest + rest to principal', q.split && q.split.legacyInterest === 1200 && Math.abs(q.split.principal - (30000 - 1200 - interest)) < 0.02, JSON.stringify(q.split));
+  t.check('the text never says extra interest', !/extra interest/i.test(q.text));
+  const opts = epfSmartPaymentOptions_(E, '2026-11-30');
+  const lo = (opts.loans || [])[0] || {};
+  t.check('member payment options: bulk, no EMI months', lo.bulk && !lo.months.length && Math.abs(lo.payoff - (100000 + 1200 + interest)) < 0.05, JSON.stringify(lo).slice(0, 300));
+  const plan1 = epfSmartPaymentPlan_(opts, { amount: 30000, primary: { purpose: 'LOAN', amount: 30000, loanRef: plan } });
+  t.check('member plan: part payment with the interest to the date', plan1.parts[0].paymentType === 'Part Payment of Loan' && /Bulk repayment on 30-11-2026/.test(plan1.parts[0].text), JSON.stringify(plan1.parts[0]).slice(0, 300));
+  const due = epfLoanDueSnapshot_(E, epfFindOpenMemberLoanByAccount_(epfGetMemberLoans_(E), E, plan), epfDryDate_(2026, 12, 20));
+  t.check('no EMI overdue and no late penalty for a bulk loan', due.missedEmiCount === 0 && !due.emiPenaltyMonths.length && !due.projectedPenalty, JSON.stringify({ m: due.missedEmiCount, p: due.projectedPenalty }));
+  const rem = epfReminderEmiDue_(epfFindOpenMemberLoanByAccount_(epfGetMemberLoans_(E), E, plan), epfDryDate_(2026, 12, 20), { transactions: [], allocations: [], intimations: [] }, null, []);
+  t.check('no monthly EMI reminder for a bulk loan', !rem.months.length);
+  const go = t.step('Cash & Bank: record the ₹30,000 bank line to the loan', function () {
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: l1, splits: [{ type: 'MEMBER', memberId: E, purpose: 'LOAN', amount: 30000, loanRef: plan }] });
+  });
+  t.ok(go);
+  t.balanced(go);
+  const lt = t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0];
+  t.check('posted as the quote said: interest ₹' + Math.round((1200 + interest) * 100) / 100 + ', principal ₹' + Math.round((30000 - 1200 - interest) * 100) / 100 + ', no penalty, no EMI month',
+    lt && Math.abs(Number(lt.fields['Interest Amount']) - (1200 + interest)) < 0.02 && Math.abs(Number(lt.fields['Principal Amount']) - (30000 - 1200 - interest)) < 0.02 &&
+    !Number(lt.fields['Penalty Amount']) && !Number(lt.fields['Penalty Due']) && !lt.fields['EMI Month'], JSON.stringify(lt && lt.fields).slice(0, 600));
+  t.check('legacy interest paid ₹1,200 recorded', lt && Number(lt.fields['Legacy Interest Paid']) === 1200, String(lt && lt.fields['Legacy Interest Paid']));
+  const refused = t.step('Refused: a quote dated before the recorded payment', function () { return epfAdminBulkRepaymentQuote(t.token, E, plan, '2026-11-20', 0); });
+  t.refused(refused, /already recorded on 30-11-2026/);
+  const left = 100000 - (30000 - 1200 - interest), dec = Math.round(left * 0.08 / 365 * 15 * 100) / 100;
+  const q2 = epfAdminBulkRepaymentQuote(t.token, E, plan, '2026-12-15', 0).quote || {};
+  t.check('to close on 15-12-2026: principal left + interest 01-12 to 15-12 (15 days)', Math.abs(q2.payoff - (left + dec)) < 0.05 && q2.interestFrom === '01-12-2026' && !q2.legacyInterest, JSON.stringify(q2).slice(0, 400));
+  const closeLine = t.step('Record the closing bank line (15-12-2026)', function () {
+    l2 = epfDryBankLine_({ date: epfDryDate_(2026, 12, 15), amount: q2.payoff, ref: '690000000952', narration: 'UPI/CR/690000000952/DRYRUN EPSILON/MADEUPBANK/9000000005@ybl' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: l2, splits: [{ type: 'MEMBER', memberId: E, purpose: 'LOAN', amount: q2.payoff, loanRef: plan }] });
+  });
+  t.ok(closeLine);
+  t.check('the loan is closed', t.changed(closeLine, EPF_PORTAL_SHEETS.LOANS, 'Loan Status').some(function (c) { return /clos/i.test(c.to); }), JSON.stringify(t.changed(closeLine, EPF_PORTAL_SHEETS.LOANS)).slice(0, 400));
+  const back = t.step('Set the loan back to monthly EMI is refused once it is closed (not open)', function () { return epfAdminSetRepaymentPattern(t.token, { memberId: E, loanRef: plan, pattern: 'MONTHLY', reason: 'Back to monthly EMI (made-up)' }); });
+  t.refused(back, /not found/);
 }

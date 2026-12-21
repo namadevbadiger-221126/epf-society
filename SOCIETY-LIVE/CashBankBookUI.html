@@ -1354,7 +1354,7 @@ function cbPostForm_(cell, s, startKind) {
         if (opt) memberInput.value = opt.value;
         google.script.run.withSuccessHandler(function (o) { memberOpts = o; part.querySelector('[data-p1]').innerHTML = purposeSelect('p1', false); part.querySelector('[data-p2]').innerHTML = purposeSelect('p2', true);
           const bal = part.querySelector('[data-bal]'); if (bal) bal.textContent = 'Now: Shares ' + ((o.shares && o.shares.current) || 0) + ' (' + cbMoney_(((o.shares && o.shares.current) || 0) * 100) + ')' +
-            ((o.loans || []).map(function (l) { return ' · Loan ' + l.ref + ' ' + cbMoney_(l.principal || 0) + ' principal, payable now ' + cbMoney_(l.payoff || 0); }).join('') || ' · No loan in the portal');
+            ((o.loans || []).map(function (l) { return ' · Loan ' + l.ref + ' ' + cbMoney_(l.principal || 0) + ' principal, payable now ' + cbMoney_(l.payoff || 0) + (l.bulk ? ' (bulk repayment, no monthly EMI: ' + (l.bulkText || 'interest to the payment date first, then principal') + ')' : ''); }).join('') || ' · No loan in the portal');
           if (bal) { const rec = bal.nextElementSibling && bal.nextElementSibling.hasAttribute('data-recent') ? bal.nextElementSibling : document.createElement('div'); rec.setAttribute('data-recent', ''); rec.innerHTML = cbRecentHtml_(o.recent); if (!rec.parentNode) bal.insertAdjacentElement('afterend', rec); } })
           .withFailureHandler(function (e) { preview.textContent = (e && e.message) || 'Member not found.'; })
           .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);

@@ -45,6 +45,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -993,6 +994,28 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
   REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
   `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
+- 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
+  worked out to the payment date the member chooses): **Bulk repayment
+  loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).
+  Administrator: Member Records → Bulk Repayment Loans (no monthly EMI) →
+  Change… (reason ≥ 10 letters) sets Loans column `Repayment Pattern` = BULK
+  (blank = monthly EMI; also `… Set By / Set At / Reason`, Audit Log row);
+  "Interest to a date…" shows the quote. For a BULK loan
+  (`epfLoanIsBulk_`, never Festival): no EMI months, nothing overdue, no EMI
+  reminder, no late EMI penalty (`epfLoanDueSnapshot_` returns
+  `bulkRepayment`, no penalty schedule; allocation skips penalty). Quote
+  `epfBulkRepaymentQuote_` = `epfLoanPaymentAllocation_` in preview mode
+  (amount 0) at the payment date, so quote and posting agree; future date =
+  today's figures + daily interest; lines: **legacy interest balance (from
+  Tally)** on its own line (`epfReviewLegacyInterest_`), interest from the
+  day after the last verified repayment (or balance date) to the payment
+  date, principal. Member: My Loan Account shows the bulk loan with "Work out
+  the interest to a payment date" (`epfGetMyBulkRepaymentQuote`, in
+  `EPF_VIEW_AS_ALLOWED_`); Upload a Payment / Cash & Bank: `epfPlanLoanPayment_`
+  records a bulk loan payment as Part Payment (Foreclosure when it clears the
+  loan) with the quote text; more than the payoff is refused (choose where
+  the rest goes). Help topics added. Dry run `epfDryRunBulkRepayment`
+  (28 checks; all 285 pass in both apps). Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

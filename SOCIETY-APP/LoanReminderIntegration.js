@@ -80,7 +80,7 @@ function epfReminderEmail_(key, type, memberId, loanAccountId, dueDate, amount, 
 function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
   const account=String(epfReadCell_(loan,'Loan Account ID')||'').trim();
   const memberId=String(epfReadCell_(loan,'Member ID')||'').trim();
-  if(!account||!memberId)return {months:[],pending:[]};
+  if(!account||!memberId||(typeof epfLoanIsBulk_==='function'&&epfLoanIsBulk_(loan)))return {months:[],pending:[]};
   const events=(sourceData.transactions||[]).filter(function(r){
     return epfLoanAccountIdMatches_(epfReadCell_(r,'Loan Account ID'),account)&&
       epfMemberIdMatches_(epfReadCell_(r,'Member ID'),memberId)&&
@@ -147,6 +147,7 @@ function epfSendDueLoanReminders_() {
   loans.forEach(function (loan) {
     const accountId = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
     if (epfNormalize_(epfReadCell_(loan, 'Loan Status')) !== 'active' || epfIsFestivalLoan_(loan)) return;
+    if (typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan)) return; // bulk repayment: no monthly EMI
     const firstDue = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
     const dueDate = new Date(today.getFullYear(), today.getMonth(), 5);
     if (!firstDue || firstDue.getTime() > dueDate.getTime()) return;

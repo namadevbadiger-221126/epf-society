@@ -304,7 +304,10 @@ function epfGetMemberLoanHub(token) {
     const lines = loans.map(function (loan) {
       const id = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
       const due = epfSafeCall_(function () { return epfLoanDueSnapshot_(memberId, loan, new Date()); }, null);
-      dueByLoan[id] = due;
+      // Bulk repayment loan (BulkRepayment.js): no monthly EMI, nothing overdue.
+      const bulk = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
+      const quote = bulk ? epfSafeCall_(function () { return epfBulkRepaymentQuote_(memberId, loan, new Date()); }, null) : null;
+      dueByLoan[id] = bulk ? null : due;
       const months = due && Array.isArray(due.emiPenaltyMonths) ? due.emiPenaltyMonths : [];
       const overdue = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); });
       const next = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() >= today.getTime(); })[0] || null;
@@ -316,12 +319,13 @@ function epfGetMemberLoanHub(token) {
         principal: due ? due.principal : (Number(epfReadCell_(loan, 'Outstanding Principal')) || 0),
         interest: due ? due.interest : 0,
         penalty: due ? due.penalty : 0,
-        payoff: due ? due.totalDue : epfLoanOutstandingAmount_(loan),
+        payoff: quote ? quote.payoff : (due ? due.totalDue : epfLoanOutstandingAmount_(loan)),
+        bulk: bulk, quote: quote,
         emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
         disbursedOn: epfToClientValue_(epfReadCell_(loan, 'Disbursement Date')),
-        overdueCount: overdue.length,
+        overdueCount: bulk ? 0 : overdue.length,
         overdueAmount: Math.round(overdue.reduce(function (sum, item) { return sum + (Number(item.unpaidAmount) || 0) + (Number(item.pendingPenalty) || 0); }, 0) * 100) / 100,
-        nextDue: next ? { month: next.month, date: next.dueDate, amount: next.unpaidAmount } : null,
+        nextDue: next && !bulk ? { month: next.month, date: next.dueDate, amount: next.unpaidAmount } : null,
         lastPaid: due && due.lastEmiPaidDate ? { date: due.lastEmiPaidDate, amount: due.lastEmiPaidAmount } : null
       };
     });

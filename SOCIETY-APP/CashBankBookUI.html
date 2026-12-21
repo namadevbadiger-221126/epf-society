@@ -589,7 +589,7 @@ function cbRenderBank_() {
 }
 
 /* ------------------------- Bank line suggestions ---------------------- */
-const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'LOAN_PAID', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST'];
+const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'LOAN_PAID', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST', 'LOAN_CLOSURE_LEGACY'];
 const CB_OWN_ACCOUNTS_ = ['PNB FD Account', 'KCC Bank Account'];
 
 // The payer or the bank reference is already in the portal, but for a
@@ -943,6 +943,7 @@ function cbGuideActive_() {
   return !!((g.loanFix && g.loanFix.count) || (m && m.next) || cbGuidePending_(cbData_.statement).length);
 }
 // What Accept does for a line, or null when it must be recorded by hand.
+let cbGuideLoanFixLater_ = false;
 function cbGuideProposal_(s) {
   const back = cbPutBackCandidates_(s)[0];
   if (back) return { text: 'Put back the loan payout reset on ' + back.date + ' (' + back.memberId + (back.loan ? ' ' + back.loan : '') + ')', input: { action: 'RESTORE_PAYOUT', bankRowId: s.id, resetId: back.id } };
@@ -971,14 +972,14 @@ function cbGuideHtml_(r, rows) {
   const check = '<details><summary>Step 3 · check: reset done ' + escapeHtml(g.request.approvedAt || '') + ' by ' + escapeHtml(g.request.by) + ' and ' + escapeHtml(g.request.approvedBy) + ' ✓</summary><p class="cb-note">' + escapeHtml(g.request.result) + '</p>' +
     '<p class="cb-note">PNB opening on 01-10-2026 = Tally closing ' + cbMoney_(pnb.tallyClosing) + '; PNB book now ' + cbMoney_(pnb.closing) + '.' + (g.backup && g.backup.length ? ' Backup: ' + g.backup.map(function (u, k) { return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">copy ' + (k + 1) + '</a>'; }).join(', ') : '') + '</p></details>';
   // Loan balance dates first: a payment dated before a loan's balance date is refused.
-  if (g.loanFix && g.loanFix.count) {
+  if (g.loanFix && g.loanFix.count && !cbGuideLoanFixLater_) {
     const lf = g.loanFix;
     return cbGuideStep_(5, 'Put ' + lf.count + ' loan balance' + (lf.count === 1 ? '' : 's') + ' right before recording',
       check + '<p>Before the bank lines are recorded, each loan must start from how it stood on 30-09-2026: the Tally closing principal and its <strong>legacy interest balance</strong> (interest from the last Tally interest entry to 30-09-2026, worked out from the Tally vouchers). Accept sets the balance date and interest; principal does not change.' +
       (lf.catchup ? ' For ' + lf.catchup + ' loan' + (lf.catchup === 1 ? '' : 's') + ' already recorded again, the interest those payments left out is added to the interest now due.' : '') + ' Then every bank line is recorded once, in date order.</p>' +
       '<details><summary>See the ' + lf.count + ' loan' + (lf.count === 1 ? '' : 's') + '</summary><ul class="cb-note">' + lf.items.map(function (x) { return '<li>' + escapeHtml(x.text) + '</li>'; }).join('') + '</ul></details>' +
       (lf.skipped && lf.skipped.length ? '<p class="cb-note">Left as they are, to check by hand:</p><ul class="cb-note">' + lf.skipped.map(function (x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' : '') +
-      cbGuideButtons_('Accept – put the loan balances right', 'Deny – not now'));
+      cbGuideButtons_('Accept – put the loan balances right', 'Deny – go on to the bank lines'));
   }
   const pending = cbGuidePending_(rows).filter(function (s) { return !cbGuideSkip_[s.id]; });
   const skipped = cbGuidePending_(rows).length - pending.length;
@@ -1028,9 +1029,11 @@ function cbWireGuide_(body, rows) {
     no.onclick = function () { run('epfAdminDecideCleanup', [g.request.id, 'REJECT', 'Denied from the guided restart'], no, function (r) { cbLoad_(r.message); }); };
     return;
   }
-  if (g.loanFix && g.loanFix.count) {
+  if (g.loanFix && g.loanFix.count && !cbGuideLoanFixLater_) {
     if (yes) yes.onclick = function () { run('epfAdminCashBankAction', [{ action: 'LOAN_DATE_FIX', key: g.loanFix.key }], yes, function (r) { cbLoad_(r.message); }); };
-    if (no) no.onclick = function () { say('Not changed. Payments dated before a loan\'s balance date will still be refused.', true); };
+    // Deny moves on to the bank lines (owner: a closure can carry the legacy
+    // interest balance the member paid, as recorded before); shown again next time.
+    if (no) no.onclick = function () { cbGuideLoanFixLater_ = true; cbRender_(); };
     return;
   }
   const pending = cbGuidePending_(rows).filter(function (s) { return !cbGuideSkip_[s.id]; });

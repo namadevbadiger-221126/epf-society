@@ -987,6 +987,26 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   one ₹1,000 payment (before, the portal-loan route refused it: "Choose a
   different purpose for the remaining amount", nothing posted). Dry-run check
   in `epfDryRunPortalLoanEmi`. Code stamp 22-12-2026 01:30.
+  Same day (owner: "Yesterday option was good and it was recorded properly as
+  extra interest … change as legacy interest only"): the Payment
+  Verification "Extra interest" is now labelled **Legacy interest balance**
+  everywhere (allocation dialog, new Loan Transactions / Receipts / Journal
+  texts, Interest period…, help); older saved texts are shown with the new
+  words by `epfLegacyInterestLabel_` in `epfRowsResult_` (display only) and
+  every parser accepts both. The same recording is offered on bank lines:
+  when a Tally loan without its legacy interest balance is closed with more
+  than the payoff (not a ₹525 multiple, at most a year's interest), the
+  proposal is `LOAN_CLOSURE_LEGACY` ("Loan closure … + legacy interest
+  balance ₹… for <day after Legacy Interest Through Date> to <balance
+  date>"); Accept (`epfCbClosureLegacy_`, CashBankSuggest.js) makes a
+  Foreclosure payment and runs `epfAdminPreviewPaymentAllocation` /
+  `epfAdminAcceptPaymentAllocation` with that amount as the allocation's
+  extra interest, i.e. exactly the Payment Verification route; withdraws
+  the payment if it cannot be posted. The guide's "Put loan balances right"
+  Deny now goes on to the bank lines (`cbGuideLoanFixLater_`). Also fixed:
+  `epfCbReconcile_` had doubled backslashes in two regexes, so split
+  payments (PI-…-S01) were still counted as not in the statement. Dry run
+  `epfDryRunClosureLegacyInterest` (9 checks). Code stamp 22-12-2026 01:45.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -945,11 +945,21 @@ function epfPick_(record, fields) {
   return result;
 }
 
+// Owner, 21-12-2026: interest for a period never charged is the "legacy
+// interest balance", never "extra interest". Rows saved earlier with the old
+// words are shown with the new ones (display only; the sheet is not changed).
+function epfLegacyInterestLabel_(row) {
+  Object.keys(row || {}).forEach(function (k) {
+    if (typeof row[k] === 'string' && /extra interest/i.test(row[k])) row[k] = row[k].replace(/Extra interest/g, 'Legacy interest balance').replace(/extra interest/g, 'legacy interest balance');
+  });
+  return row;
+}
+
 function epfRowsResult_(records, fields, note) {
   return {
     success: true,
     columns: fields,
-    rows: records.slice(0, 500).map(function (record) { return epfPick_(record, fields); }),
+    rows: records.slice(0, 500).map(function (record) { return epfLegacyInterestLabel_(epfPick_(record, fields)); }),
     message: records.length ? '' : (note || 'No matching records were found.')
   };
 }
@@ -3263,9 +3273,9 @@ function epfAdminAction_(admin, action, payload) {
     const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note']);
     const extraInterest={};
     epfSafeCall_(function(){epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,false).records.forEach(function(r){
-      const rem=String(epfReadCell_(r,'Remarks')||'');if(rem.indexOf('Extra interest')<0)return;
+      const rem=String(epfReadCell_(r,'Remarks')||'');if(!/Extra interest|Legacy interest balance/.test(rem))return;
       const m=rem.match(/Payment Intimation: (\S+?)(?:-S\d+)?(?:\s|\||$)/);if(!m)return;
-      const p=rem.match(/Extra interest[^|]*?(for [\d-]+ to [\d-]+)/);extraInterest[m[1]]=p?p[1]:'period not recorded';
+      const p=rem.match(/(?:Extra interest|Legacy interest balance)[^|]*?(for [\d-]+ to [\d-]+)/);extraInterest[m[1]]=p?p[1]:'period not recorded';
     });},null);
     result.recentTransactions=allTransactions.slice(0,100).map(function(row){
       const rkey=String(row.source||'').toUpperCase()+'|'+String(row.id||''),latest=latestReverification[rkey],check=latestCheck[rkey];
@@ -5035,7 +5045,7 @@ function epfReceiptFromIntimation_(intimationId, memberId, details, verifiedBy) 
       if (!oldReceipt) epfAppendRecord_(EPF_PORTAL_SHEETS.RECEIPTS, Object.assign({}, common, {
         'Receipt Number': componentReceipt, 'Account Head': component.head,
         'Particulars': category + ' – ' + component.head + (details.loanAccountId ? ' – ' + details.loanAccountId : '') +
-          (component.head === 'Interest on Loan' && Number(breakdown.extraInterest) > 0 ? ' (incl. ₹' + Number(breakdown.extraInterest).toLocaleString('en-IN') + ' interest ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ')' : ''),
+          (component.head === 'Interest on Loan' && Number(breakdown.extraInterest) > 0 ? ' (incl. ₹' + Number(breakdown.extraInterest).toLocaleString('en-IN') + ' legacy interest balance ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ')' : ''),
         'Amount': component.amount,
         'Remarks': marker + ' | ' + component.head + (details.proofUrl ? ' | Proof: ' + details.proofUrl : '')
       }));
@@ -6260,7 +6270,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
     estimatedWaiverApplied:Math.round(estimatedWaiverApplications.reduce(function (sum, item) { return sum + item.amount; }, 0) * 100) / 100
   };
   const unappliedAmount = amount - allocation.interestPaid - allocation.penaltyPaid - allocation.principalPaid;
-  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Extra interest" on this loan component (Foreclosure, Part payment or Administrator allocation).' + (penaltyDue > 0.01 ? ' If it is the late penalty (₹' + (Math.round(penaltyDue * 100) / 100).toLocaleString('en-IN') + ' pending) and the Society has decided to collect it, choose "Administrator split" and enter it as penalty; penalty is never taken automatically.' : '') : '. Submit a foreclosure request for the exact current amount due.'));
+  if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Legacy interest balance" on this loan component (Foreclosure, Part payment or Administrator allocation).' + (penaltyDue > 0.01 ? ' If it is the late penalty (₹' + (Math.round(penaltyDue * 100) / 100).toLocaleString('en-IN') + ' pending) and the Society has decided to collect it, choose "Administrator split" and enter it as penalty; penalty is never taken automatically.' : '') : '. Submit a foreclosure request for the exact current amount due.'));
   if (details.paymentType === 'Foreclosure of Loan Account' && (allocation.outstandingPrincipal > 0 || allocation.outstandingInterest > 0)) {
     throw new Error('Foreclosure amount is short. Principal and interest remaining after allocation: ₹' + (allocation.outstandingPrincipal + allocation.outstandingInterest).toLocaleString('en-IN') + (allocation.outstandingPenalty > 0 ? ' (late penalty ₹' + allocation.outstandingPenalty.toLocaleString('en-IN') + ' is kept separately and is not needed to close the loan).' : '.'));
   }
@@ -6367,7 +6377,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
         'Verification Status': 'PENDING', 'Verified By': verifiedBy,
         'Accounting Status': 'POSTING', 'New Outstanding Principal': allocation.outstandingPrincipal,
         'New Outstanding Interest': allocation.outstandingInterest, 'New Outstanding Penalty': allocation.outstandingPenalty,
-        'Remarks': marker + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Extra interest ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
+        'Remarks': marker + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Legacy interest balance ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
       });
       allocation.transactionId = transactionId;
       transaction = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Transaction ID')) === transactionId; });
@@ -7465,22 +7475,22 @@ function epfAdminSetExtraInterestPeriod(token, paymentId, fromValue, toValue, ap
     const isMine = function (text, prefix) { const t = String(text || ''); const i = t.indexOf(prefix + id); if (i < 0) return false; const next = t.charAt(i + prefix.length + id.length); return !next || next === '-' || /[\s|,.]/.test(next); };
     const changes = [];
     const txTable = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
-    const oldPattern = /Extra interest(?: \(worked out outside the portal\))? ₹([\d.]+)(?: for [\d-]+ to [\d-]+, not charged earlier)?/;
+    const oldPattern = /(?:Extra interest|Legacy interest balance)(?: \(worked out outside the portal\))? ₹([\d.]+)(?: for [\d-]+ to [\d-]+, not charged earlier)?/;
     const txs = txTable.records.filter(function (r) { const rem = String(epfReadCell_(r, 'Remarks') || ''); return isMine(rem, 'Payment Intimation: ') && oldPattern.test(rem); });
-    if (!txs.length) throw new Error('No extra interest was found on payment ' + id + '.');
+    if (!txs.length) throw new Error('No legacy interest balance was found on payment ' + id + '.');
     const children = [], txIds = [];
     txs.forEach(function (r) {
       const rem = String(epfReadCell_(r, 'Remarks') || ''), amt = rem.match(oldPattern)[1];
       const m = rem.match(/Payment Intimation: (\S+?)(?:\s|\||$)/); if (m) children.push(m[1]);
       txIds.push(String(epfReadCell_(r, 'Transaction ID') || '').trim());
-      changes.push({ sheet: 'Loan Transactions', row: r, table: txTable, field: 'Remarks', from: rem, to: rem.replace(oldPattern, 'Extra interest ₹' + amt + ' ' + period) });
+      changes.push({ sheet: 'Loan Transactions', row: r, table: txTable, field: 'Remarks', from: rem, to: rem.replace(oldPattern, 'Legacy interest balance ₹' + amt + ' ' + period) });
     });
     const ledger = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER, false);
     (ledger.records || []).forEach(function (r) {
       if (txIds.indexOf(String(epfReadCell_(r, 'Ledger Entry ID') || '').trim()) < 0) return;
       const rem = String(epfReadCell_(r, 'Remarks') || '');
-      const add = ' | Includes extra interest ' + period;
-      changes.push({ sheet: 'Loan Account Ledger', row: r, table: ledger, field: 'Remarks', from: rem, to: rem.replace(/ \| Includes extra interest for .*$/, '') + add });
+      const add = ' | Includes legacy interest balance ' + period;
+      changes.push({ sheet: 'Loan Account Ledger', row: r, table: ledger, field: 'Remarks', from: rem, to: rem.replace(/ \| Includes (?:extra interest|legacy interest balance) for .*$/, '') + add });
     });
     const receipts = epfReadTable_(EPF_PORTAL_SHEETS.RECEIPTS, true);
     receipts.records.forEach(function (r) {
@@ -7489,23 +7499,23 @@ function epfAdminSetExtraInterestPeriod(token, paymentId, fromValue, toValue, ap
       if (!children.some(function (c) { return rem.indexOf('Intimation ID: ' + c) >= 0 && !/[A-Za-z0-9]/.test(rem.charAt(rem.indexOf('Intimation ID: ' + c) + 15 + c.length) || ''); })) return;
       const part = String(epfReadCell_(r, 'Particulars') || '').replace(/ \(incl\. ₹[\d,.]+ interest .*\)$/, '');
       const amt = (String(txs[0] && epfReadCell_(txs[0], 'Remarks')).match(oldPattern) || [])[1] || '';
-      changes.push({ sheet: 'Receipts', row: r, table: receipts, field: 'Particulars', from: String(epfReadCell_(r, 'Particulars') || ''), to: part + ' (incl. ₹' + Number(amt).toLocaleString('en-IN') + ' interest ' + period + ')' });
+      changes.push({ sheet: 'Receipts', row: r, table: receipts, field: 'Particulars', from: String(epfReadCell_(r, 'Particulars') || ''), to: part + ' (incl. ₹' + Number(amt).toLocaleString('en-IN') + ' legacy interest balance ' + period + ')' });
     });
     const journal = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);
     journal.records.forEach(function (r) {
       if (children.indexOf(String(epfReadCell_(r, 'Source ID') || '').trim()) < 0) return;
       if (String(epfReadCell_(r, 'Account Name') || '').trim() !== 'Interest Income') return;
       const desc = String(epfReadCell_(r, 'Description') || '');
-      const base = desc.replace(/ \(incl\. ₹[\d,.]+ interest .*\)$/, '').replace(/ · extra interest for .*$/, '');
-      changes.push({ sheet: 'Journal', row: r, table: journal, field: 'Description', from: desc, to: base + ' · extra interest ' + period });
+      const base = desc.replace(/ \(incl\. ₹[\d,.]+ interest .*\)$/, '').replace(/ · (?:extra interest|legacy interest balance) for .*$/, '');
+      changes.push({ sheet: 'Journal', row: r, table: journal, field: 'Description', from: desc, to: base + ' · legacy interest balance ' + period });
     });
     const list = changes.filter(function (c) { return c.from !== c.to; }).map(function (c) { return { sheet: c.sheet, field: c.field, from: c.from, to: c.to }; });
     if (!apply) return { success: true, preview: true, changes: list, message: list.length ? list.length + ' description(s) will change. Amounts stay the same.' : 'Nothing to change: the period is already recorded.' };
     changes.forEach(function (c) { if (c.from !== c.to) { const u = {}; u[c.field] = c.to; epfSetRecordFields_(c.table, c.row, u); } });
     epfEnsurePaymentReverificationLog_();
     epfAppendRecord_('Payment Reverification Log', { 'Log ID': epfNewId_('PRV'), 'Record ID': id, 'Record Source': 'INTIMATION',
-      'Member ID': epfReadCell_(txs[0], 'Member ID') || '', 'Payment Purpose': 'Extra interest period',
-      'Reverification Decision': 'INTEREST PERIOD SET', 'Administrator Remarks': 'Extra interest ' + period + ' (' + list.length + ' description(s) updated; amounts unchanged)',
+      'Member ID': epfReadCell_(txs[0], 'Member ID') || '', 'Payment Purpose': 'Legacy interest balance period',
+      'Reverification Decision': 'INTEREST PERIOD SET', 'Administrator Remarks': 'Legacy interest balance ' + period + ' (' + list.length + ' description(s) updated; amounts unchanged)',
       'Reviewed By': admin.userId, 'Reviewed At': new Date() });
     return { success: true, message: 'Interest period recorded on payment ' + id + ': ' + period + '. ' + list.length + ' description(s) updated; amounts unchanged.' };
   } catch (error) { return { success: false, message: error.message || 'The interest period could not be recorded.' }; }

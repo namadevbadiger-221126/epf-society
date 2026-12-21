@@ -409,10 +409,10 @@ function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBala
   const usedOn = Object.create(null);
   lines.forEach(function (s) {
     if (s.status === 'PENDING' || !s.linked || s.date > d) return;
-    s.linked.split(/[,\\s]+/).forEach(function (id) { if (id) (usedOn[id] = usedOn[id] || []).push(s); });
+    s.linked.split(/[,\s]+/).forEach(function (id) { if (id) (usedOn[id] = usedOn[id] || []).push(s); });
   });
   const keysOf = function (e) {
-    const base = String(e.sourceId || '').replace(/-S\\d+$/, '');
+    const base = String(e.sourceId || '').replace(/-S\d+$/, '');
     return [e.id, e.sourceId, base].filter(function (k, i, a) { return k && a.indexOf(k) === i; });
   };
   const inStatement = function (e) {
@@ -461,7 +461,7 @@ function epfCbReconcile_(statement, pendingRows, entries, tallyPnb, lastWithBala
   const mismatches = [];
   lines.forEach(function (s) {
     if (s.status === 'PENDING' || s.date > d) return;
-    const ids = String(s.linked || '').split(/[,\\s]+/).filter(Boolean);
+    const ids = String(s.linked || '').split(/[,\s]+/).filter(Boolean);
     const seen = Object.create(null);
     let total = 0;
     ids.forEach(function (id) {

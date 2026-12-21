@@ -1012,6 +1012,11 @@ function epfMemberIdMatches_(left, right) {
   const a = String(left == null ? '' : left).trim();
   const b = String(right == null ? '' : right).trim();
   if (a && b && a.toLowerCase() === b.toLowerCase()) return true;
+  // Closed members: CLM-0001, CLM0001 and CLM-1 are the same member.
+  if (typeof epfClmKey_ === 'function') {
+    const aClm = epfClmKey_(a), bClm = epfClmKey_(b);
+    if (aClm || bClm) return !!aClm && aClm === bClm;
+  }
   const aKey = epfMemberIdKey_(a), bKey = epfMemberIdKey_(b);
   return !!aKey && !!bKey && aKey === bKey;
 }

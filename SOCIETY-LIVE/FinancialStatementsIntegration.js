@@ -310,7 +310,8 @@ function epfFinanceGetMemberLedgerMembers(token) {
     const id = String(epfReadCell_(record, 'Member ID') || '').trim();
     if (!id || seen[epfNormalize_(id)]) return null;
     seen[epfNormalize_(id)] = true;
-    return { id:id, name:epfFinanceMemberLabel_(record) };
+    // closed: shown to administrators as "(closed)" in member pickers.
+    return { id:id, name:epfFinanceMemberLabel_(record), closed:typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(record) };
   }).filter(Boolean);
   rows.sort(function (a, b) { return String(a.name || a.id).localeCompare(String(b.name || b.id)); });
   return { success:true, members:rows };

@@ -1044,8 +1044,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   sign-in is unavailable" message now says the email/mobile is not an active
   administrator in Users & Access (that is what it always meant).
 - 21-12-2026: **closed members' accounts, administrators only**
-  (`SOCIETY-APP/`; not yet copied to `SOCIETY-LIVE/`, the same patch
-  applies there cleanly). `epfIsClosedMember_` / `epfClmKey_` in
+  (both apps, `SOCIETY-APP/` and `SOCIETY-LIVE/`, owner's choice). `epfIsClosedMember_` / `epfClmKey_` in
   `MemberAccounts.js`: closed = Member ID `CLM-…`, or Membership Status
   containing closed / withdrawn / resigned / retired / deceased / inactive /
   ceased / terminated / expelled / removed / left (status words are a guess;

@@ -36,6 +36,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
   { fn: 'epfDryRunAuditReallocation', title: 'Audit of accounted records: verify, query, reallocate shares → loan EMI and a wrong split (test run, two administrators, no email)', run: function (t) { epfDryScAuditRealloc_(t); } },
   { fn: 'epfDryRunBulkRepayment', title: 'Bulk repayment loan (no monthly EMI): set by an administrator, interest to the chosen payment date (legacy interest balance first), part payment from a bank line, closure', run: function (t) { epfDryScBulkRepayment_(t); } },
+  { fn: 'epfDryRunPaymentAfterTopUp', title: 'Old payment dated before a loan top-up: refused, then recorded after the top-up as a principal reduction (bank date kept, interest meanwhile shown)', run: function (t) { epfDryScAfterTopUp_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -53,6 +54,7 @@ function epfDryRunCashBankNotInBank() { return epfDryRunOne_('epfDryRunCashBankN
 function epfDryRunShareFeeDue() { return epfDryRunOne_('epfDryRunShareFeeDue'); }
 function epfDryRunPortalLoanEmi() { return epfDryRunOne_('epfDryRunPortalLoanEmi'); }
 function epfDryRunTallyDownload() { return epfDryRunOne_('epfDryRunTallyDownload'); }
+function epfDryRunPaymentAfterTopUp() { return epfDryRunOne_('epfDryRunPaymentAfterTopUp'); }
 function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
@@ -1016,4 +1018,53 @@ function epfDryScBulkRepayment_(t) {
   t.check('the loan is closed', t.changed(closeLine, EPF_PORTAL_SHEETS.LOANS, 'Loan Status').some(function (c) { return /clos/i.test(c.to); }), JSON.stringify(t.changed(closeLine, EPF_PORTAL_SHEETS.LOANS)).slice(0, 400));
   const back = t.step('Set the loan back to monthly EMI is refused once it is closed (not open)', function () { return epfAdminSetRepaymentPattern(t.token, { memberId: E, loanRef: plan, pattern: 'MONTHLY', reason: 'Back to monthly EMI (made-up)' }); });
   t.refused(back, /not found/);
+}
+
+// Owner's decision 21-12-2026: an old payment dated before a later loan
+// payout / top-up is recorded after the latest entry as a principal reduction.
+function epfDryScAfterTopUp_(t) {
+  let plan;
+  const pi = 'PI-DRYRUN-OLDEMI';
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_C_, 'DRYRUN GAMMA MADEUP');
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_C_, { 'Outstanding Principal': 150000, 'Outstanding As Of Date': epfDryDate_(2026, 11, 25) });
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, { 'Transaction ID': 'LTX-DRYRUN-TOPUP', 'Loan Account ID': plan, 'Member ID': EPF_DRY_MEMBER_C_,
+      'Transaction Date': epfDryDate_(2026, 11, 25), 'Transaction Type': 'Top-up Disbursement', 'Principal Amount': 50000, 'Interest Amount': 0,
+      'Total Amount': 50000, 'Verification Status': 'VERIFIED', 'Accounting Status': 'POSTED', 'New Outstanding Principal': 150000, 'Remarks': 'Made-up top-up' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': pi, 'Member ID': EPF_DRY_MEMBER_C_, 'Payment Date': epfDryDate_(2026, 11, 15), 'Payment Mode': 'UPI',
+      'Total Amount': 3000, 'Payment Category': 'Loan EMI', 'Loan Account ID': plan, 'EMI Month': '2026-11', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': '690000000701' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, { 'Intimation ID': pi, 'Member ID': EPF_DRY_MEMBER_C_ });
+  });
+  const input = function (afterTopUp) {
+    return { paymentDate: '2026-11-15', amount: 3000, paymentMode: 'UPI', reference: '690000000701', reason: 'Made-up review of an old payment',
+      lines: [{ kind: 'LOAN_BALANCE', amount: 3000, loanAccountId: plan, afterTopUp: afterTopUp }] };
+  };
+  const refused = t.step('Without the choice: the 15-11-2026 payment is refused (a top-up on 25-11-2026 is later)', function () {
+    const r = epfAdminPreviewPaymentAllocation(t.token, pi, 'INTIMATION', input(false));
+    if (r.success) return r; throw new Error(r.message);
+  });
+  t.refused(refused, /payout \/ top-up is among them/);
+  const pv = t.step('"Record it after the top-up": preview', function () {
+    const r = epfAdminPreviewPaymentAllocation(t.token, pi, 'INTIMATION', input(true));
+    if (!r.success) throw new Error(r.message); return r;
+  });
+  t.ok(pv);
+  const d = (((pv.result || {}).plan || {}).lines || [])[0] ? pv.result.plan.lines[0].details : {};
+  const b = d.previewBreakdown || {};
+  t.check('whole ₹3,000 reduces principal, no interest', Number(b.principal) === 3000 && Number(b.interest) === 0, JSON.stringify(b));
+  t.check('loan rows dated after the top-up (25-11-2026)', d.loanPostingDate === '2026-11-25', String(d.loanPostingDate));
+  t.check('bank date kept as the payment date', d.paymentDate === '2026-11-15', String(d.paymentDate));
+  t.check('interest charged meanwhile shown (₹3,000 × 8 % × 10 days ≈ ₹6.58)', d.previewAfterTopUp && Math.abs(Number(d.previewAfterTopUp.interestMeanwhile) - 6.58) < 0.01, JSON.stringify(d.previewAfterTopUp || {}));
+  t.check('preview changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const go = t.step('Accept', function () {
+    const i = input(true); i.previewFingerprint = pv.result.fingerprint;
+    const r = epfAdminAcceptPaymentAllocation(t.token, pi, 'INTIMATION', i);
+    if (!r.success) throw new Error(r.message); return r;
+  });
+  t.ok(go);
+  const tx = t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS).filter(function (a) { return a.fields['Loan Account ID'] === plan; });
+  t.check('loan transaction dated 25-11-2026 with the note', tx.length === 1 && epfDryIso_(new Date(tx[0].fields['Transaction Date'])) === '2026-11-25' && /recorded on 25-11-2026 as a principal reduction/.test(tx[0].fields['Remarks']),
+    JSON.stringify(tx.map(function (a) { return [a.fields['Transaction Date'], a.fields['Remarks']]; })));
+  t.check('Loans row principal 150,000 → 147,000', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) === 147000; }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS)));
+  t.check('no late penalty assessed', !t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Penalty').some(function (c) { return Number(c.to) > 0; }));
 }

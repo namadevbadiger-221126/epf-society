@@ -117,6 +117,14 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
         d.reviewCustomAllocation={interest:interest,penalty:penalty,principal:principal,
           override:line.override===true,reason:reason,authorizedBy:adminId};
       }
+      if(line.afterTopUp===true){
+        // Owner's decision 21-12-2026: an old payment dated before a later loan
+        // payout / top-up is recorded after the latest entry as a principal
+        // reduction (epfAfterTopUpPlacement_ in PortalIntegration.js).
+        if(kind!=='LOAN_BALANCE')throw new Error('"Record after the top-up" is for a Part payment of loan balance line.');
+        if(Number(line.extraInterest)>0)throw new Error('Extra interest cannot be added to a payment recorded after the top-up.');
+        d.reviewAfterTopUpBy=adminId;
+      }
       const extra=epfAllocationMoney_(line.extraInterest||0,'extra interest',true);
       if(extra>0){
         if(['FORECLOSURE','LOAN_BALANCE','CUSTOM'].indexOf(kind)<0)throw new Error('Extra interest can be added only to a Foreclosure, Part payment or Administrator allocation line.');
@@ -132,6 +140,7 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
       d.previewBreakdown={interest:a.interestPaid,legacyInterest:a.legacyInterestPaid,penalty:a.penaltyPaid,
         principal:a.principalPaid,penaltyAdded:a.penaltyAdded};
       if(extra>0)d.previewExtraInterest=extra;
+      if(a.afterTopUp)d.previewAfterTopUp=a.afterTopUp;
       if(kind==='EMI'&&Object.keys(a.emiMonthAllocations||{}).length===0)throw new Error('The payment leaves no amount for the selected EMI after interest and penalty. Choose legacy interest or a part payment.');
     }else if(kind==='SHARE'){
       if(seen.share)throw new Error('Use one share contribution line.');seen.share=true;

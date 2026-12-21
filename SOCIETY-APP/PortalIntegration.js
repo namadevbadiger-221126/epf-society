@@ -6027,11 +6027,21 @@ function epfLoanPaymentAllocation_(memberId, details) {
   const isFestivalAdvance = loanProductType === 'Festival Advance';
   const rate = Number(epfReadCell_(loan, 'Annual Interest Rate'));
   if (!isFinite(rate) || (isFestivalAdvance ? rate !== 0 : rate <= 0) || rate > 100) throw new Error('The loan interest rate is invalid. The Society administrator must reconcile this account before posting the payment.');
-  const paymentDate = epfParseLoanDate_(details.paymentDate);
+  let paymentDate = epfParseLoanDate_(details.paymentDate);
   if (!paymentDate) throw new Error('Loan payment date is invalid.');
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   if (paymentDate.getTime() > today.getTime()) throw new Error('Loan payment date cannot be in the future.');
+  // Owner's decision 21-12-2026: a payment dated before a later loan payout /
+  // top-up is recorded after the loan's latest entry, as a principal
+  // reduction. Only an administrator's payment review can ask for it. The
+  // bank date stays the payment date; only the loan rows use the later date.
+  let afterTopUp = null;
+  if (details.reviewAfterTopUpBy) {
+    afterTopUp = epfAfterTopUpPlacement_(memberId, accountId, loan, paymentDate);
+    paymentDate = afterTopUp.postingDate;
+    details.loanPostingDate = Utilities.formatDate(paymentDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
+  }
   if(!details.reviewPreview)epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'EMI Month', 'Principal Amount', 'Interest Amount', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks','Legacy Interest Paid','Administrator Allocation Reason']);
   const txTable = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
   const marker = 'Payment Intimation: ' + details.intimationId;
@@ -6133,7 +6143,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
   const loanPaymentType = epfNormalize_(details.paymentType);
   let selectedEmiMonths = [];
   let emiPenaltyAllocations = {};
-  if (details.reviewAllocationMode !== 'LEGACY_INTEREST_ONLY' && ['loanemi', 'advanceemi', 'partpaymentofloan', 'foreclosureofloanaccount'].indexOf(loanPaymentType) >= 0) {
+  if (!afterTopUp && details.reviewAllocationMode !== 'LEGACY_INTEREST_ONLY' && ['loanemi', 'advanceemi', 'partpaymentofloan', 'foreclosureofloanaccount'].indexOf(loanPaymentType) >= 0) {
     const firstEmi = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
     if (isFestivalAdvance && firstEmi) {
       const graceEnd = new Date(firstEmi.getFullYear(), firstEmi.getMonth(), firstEmi.getDate() + 3);
@@ -6224,6 +6234,16 @@ function epfLoanPaymentAllocation_(memberId, details) {
     if((principalPaid>0||penaltyPaid>0)&&interestPaid+0.005<interestDue&&c.override!==true)
       throw new Error('Clear all interest before principal, or explicitly authorize an administrator exception.');
   }
+  if (afterTopUp) {
+    // The whole amount reduces principal. The balance carried into the top-up
+    // did not count this money, so interest was charged on it meanwhile; that
+    // figure is shown (and written in the remarks) for the Society to credit
+    // as it decides. Nothing else is changed.
+    interestPaid = 0; penaltyPaid = 0; principalPaid = Math.min(amount, currentPrincipal);
+    const days = Math.max(0, Math.round((afterTopUp.postingDate.getTime() - afterTopUp.realDate.getTime()) / 86400000));
+    afterTopUp.days = days;
+    afterTopUp.interestMeanwhile = Math.round(principalPaid * rate / 100 * days / 365 * 100) / 100;
+  }
   const legacyAvailable=epfReviewLegacyInterest_(memberId,loan,paymentDate,{interest:interestDueBase});
   const legacyInterestPaid=legacyAvailable===null?null:Math.round(Math.min(interestPaid,legacyAvailable)*100)/100;
   const emiMonthAllocations = {};
@@ -6257,7 +6277,8 @@ function epfLoanPaymentAllocation_(memberId, details) {
     emiPenaltyAllocations: emiPenaltyAllocations,
     lateDays: penaltyAdded / 100,
     estimatedWaiverApplications:estimatedWaiverApplications,
-    estimatedWaiverApplied:Math.round(estimatedWaiverApplications.reduce(function (sum, item) { return sum + item.amount; }, 0) * 100) / 100
+    estimatedWaiverApplied:Math.round(estimatedWaiverApplications.reduce(function (sum, item) { return sum + item.amount; }, 0) * 100) / 100,
+    afterTopUp: afterTopUp ? epfAfterTopUpSummary_(afterTopUp) : null
   };
   const unappliedAmount = amount - allocation.interestPaid - allocation.penaltyPaid - allocation.principalPaid;
   if (unappliedAmount > 0.01) throw new Error('The payment exceeds the remaining loan balance by ₹' + unappliedAmount.toLocaleString('en-IN') + (details.reviewAllocationMode ? '. If the member paid interest the portal has not charged, enter ₹' + unappliedAmount.toLocaleString('en-IN') + ' in "Extra interest" on this loan component (Foreclosure, Part payment or Administrator allocation).' + (penaltyDue > 0.01 ? ' If it is the late penalty (₹' + (Math.round(penaltyDue * 100) / 100).toLocaleString('en-IN') + ' pending) and the Society has decided to collect it, choose "Administrator split" and enter it as penalty; penalty is never taken automatically.' : '') : '. Submit a foreclosure request for the exact current amount due.'));
@@ -6267,8 +6288,43 @@ function epfLoanPaymentAllocation_(memberId, details) {
   return allocation;
 }
 
+// Where an old payment goes when a later loan payout / top-up was recorded
+// first (owner's decision 21-12-2026): after the loan's latest verified entry
+// (or its recorded balance date), never in the future.
+function epfAfterTopUpPlacement_(memberId, accountId, loan, realDate) {
+  const rows = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true).records.filter(function (row) {
+    if (String(epfReadCell_(row, 'Loan Account ID')).trim() !== accountId || String(epfReadCell_(row, 'Member ID')).trim() !== String(memberId).trim()) return false;
+    const status = epfNormalize_(epfReadCell_(row, 'Verification Status'));
+    return !status || status === 'verified';
+  }).map(function (row) {
+    return { date: epfParseLoanDate_(epfReadCell_(row, 'Transaction Date')), type: String(epfReadCell_(row, 'Transaction Type') || '') };
+  }).filter(function (event) { return event.date; });
+  const payouts = rows.filter(function (event) { return event.date.getTime() > realDate.getTime() && /disburs|top.?up|transfer/i.test(event.type); })
+    .sort(function (a, b) { return a.date - b.date; });
+  if (!payouts.length) throw new Error('"Record after the top-up" is only for a payment dated before a later loan payout / top-up on the same loan. No such payout was found on ' + accountId + ' after this payment date.');
+  let posting = new Date(realDate.getTime());
+  rows.forEach(function (event) { if (event.date.getTime() > posting.getTime()) posting = event.date; });
+  const asOf = epfParseLoanDate_(epfReadCell_(loan, 'Outstanding As Of Date'));
+  if (asOf && asOf.getTime() > posting.getTime()) posting = asOf;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (posting.getTime() > today.getTime()) throw new Error('The latest entry on ' + accountId + ' is dated after today, so this payment cannot be placed after it. Check that entry first.');
+  return { realDate: new Date(realDate.getTime()), postingDate: new Date(posting.getTime()), payoutDate: payouts[0].date, payoutType: payouts[0].type };
+}
+
+function epfAfterTopUpSummary_(a) {
+  const fmt = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'); };
+  return { realDate: fmt(a.realDate), postingDate: fmt(a.postingDate), payoutDate: fmt(a.payoutDate), days: a.days || 0,
+    interestMeanwhile: a.interestMeanwhile || 0,
+    text: 'Paid ' + fmt(a.realDate) + ', before the loan ' + (/top.?up/i.test(a.payoutType) ? 'top-up' : 'payout') + ' of ' + fmt(a.payoutDate) +
+      '; recorded on ' + fmt(a.postingDate) + ' as a principal reduction. Interest charged meanwhile on this amount: about ₹' +
+      Number(a.interestMeanwhile || 0).toLocaleString('en-IN') + ' (' + (a.days || 0) + ' days) – to be credited only if the Society decides.' };
+}
+
 function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, verifiedBy) {
   details.intimationId = intimationId;
+  // An old payment placed after a later top-up (epfAfterTopUpPlacement_) uses
+  // the later date on the loan rows; receipts and the Journal keep the bank date.
+  const loanRowDate = function () { return details.loanPostingDate ? epfParseLoanDate_(details.loanPostingDate) : new Date(details.paymentDate); };
   epfEnsureLoanAccountLedger_();
   epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, [
     'Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'EMI Month', 'EMI Months', 'EMI Month Allocation Details', 'EMI Penalty Allocation Details',
@@ -6355,7 +6411,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
           : (details.paymentType === 'Part Payment of Loan' ? 'Part Payment' : 'Foreclosure Payment'));
       epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, {
         'Transaction ID': transactionId, 'Loan Account ID': details.loanAccountId, 'Member ID': memberId,
-        'Transaction Date': new Date(details.paymentDate), 'Transaction Type': transactionType, 'EMI Month':(allocation.emiMonths||[])[0]||details.emiMonth,
+        'Transaction Date': loanRowDate(), 'Transaction Type': transactionType, 'EMI Month':(allocation.emiMonths||[])[0]||details.emiMonth,
         'EMI Months':(allocation.emiMonths||[]).join(', '), 'EMI Month Allocation Details':JSON.stringify(allocation.emiMonthAllocations||{}),
         'EMI Penalty Allocation Details':JSON.stringify(allocation.emiPenaltyAllocations||{}),
         'Principal Amount': allocation.principalPaid, 'Interest Amount': allocation.interestPaid,
@@ -6367,7 +6423,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
         'Verification Status': 'PENDING', 'Verified By': verifiedBy,
         'Accounting Status': 'POSTING', 'New Outstanding Principal': allocation.outstandingPrincipal,
         'New Outstanding Interest': allocation.outstandingInterest, 'New Outstanding Penalty': allocation.outstandingPenalty,
-        'Remarks': marker + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Extra interest ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
+        'Remarks': marker + (allocation.afterTopUp?' | '+allocation.afterTopUp.text+' Approved by '+details.reviewAfterTopUpBy:'') + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Extra interest ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
       });
       allocation.transactionId = transactionId;
       transaction = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Transaction ID')) === transactionId; });
@@ -6375,7 +6431,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
         'Outstanding Principal': allocation.outstandingPrincipal,
         'Outstanding Interest': allocation.outstandingInterest,
         'Outstanding Penalty': allocation.outstandingPenalty,
-        'Outstanding As Of Date': new Date(details.paymentDate)
+        'Outstanding As Of Date': loanRowDate()
       });
       if (transaction) epfSetRecordFields_(txTable, transaction, { 'Accounting Status': 'POSTED', 'Verification Status': 'VERIFIED' });
     }
@@ -6383,7 +6439,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
     if (epfNormalize_(details.paymentType) === 'foreclosureofloanaccount' &&
         Number(allocation.outstandingPrincipal || 0) <= 0.01 &&
         Number(allocation.outstandingInterest || 0) <= 0.01) {
-      const closedOn=epfParseLoanDate_(details.paymentDate)||new Date();
+      const closedOn=epfParseLoanDate_(details.loanPostingDate||details.paymentDate)||new Date();
       const transactionId=String(allocation.transactionId||epfReadCell_(transaction,'Transaction ID')||'').trim();
       epfSetRecordFields_(loanTable,loan,{'Loan Status':'CLOSED','Loan Closure Date':closedOn,'Loan Closure Transaction ID':transactionId,'Loan Closure Reason':Number(allocation.outstandingPenalty||0)>0.01?'Foreclosure payment verified; principal and interest settled. Late penalty ₹'+Number(allocation.outstandingPenalty).toLocaleString('en-IN')+' kept pending for the Society to decide (collect or waive).':'Foreclosure payment verified; principal, interest and penalty settled.','Loan Closed By':String(verifiedBy||'')});
       allocation.loanClosed=true;
@@ -6401,7 +6457,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
       'Member ID': memberId,
       'Loan Type': allocation.loanType || epfReadCell_(loan, 'Loan Type') || '',
       'Entry Type': 'REPAYMENT',
-      'Transaction Date': new Date(details.paymentDate),
+      'Transaction Date': loanRowDate(),
       'Principal Disbursed': 0,
       'Principal Repaid': Number(allocation.principalPaid) || 0,
       'Interest Paid': Number(allocation.interestPaid) || 0,

@@ -570,15 +570,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   date"): the rule stays (loan payments must go in date order), but the
   message now lists the later entries (date, type, amount, LTX ID, payment
   ID) and says when one of them is a later loan payout / top-up whose carried
-  balance left this payment out. **Open decision** (set out for the owner
-  21-12-2026, not yet answered): what to do with an old payment dated
-  before a later top-up. Options: (a) record it after the latest entry as
-  a principal reduction (real payment date in the remarks; the interest
-  charged meanwhile on that amount shown for the admin to credit or
-  leave); (b) put it in at its real date and rework every later entry
-  (like `EPF_VOID_DUPLICATE_SHIFT_` does for a removed duplicate);
-  (c) keep refusing (the payment is rejected and handled outside the
-  portal). Recommended: (a).
+  balance left this payment out. **Decided by the owner 21-12-2026: an
+  old payment dated before a later loan payout / top-up is recorded after
+  the top-up as a principal reduction** (not reworked at its real date, not
+  refused). Built (both apps): Payment Verification → Review payment
+  allocation → the "What to do" box offers **Record it after the top-up
+  (principal reduction)** when the blocking entry is a payout / top-up; it
+  turns the loan line into a Part payment with `afterTopUp` (server:
+  `d.reviewAfterTopUpBy`, administrator review only, Part payment lines
+  only, no extra interest). `epfAfterTopUpPlacement_` (PortalIntegration)
+  requires a verified payout / top-up after the payment date and places it
+  on the loan's latest verified entry date (or As Of date, never future);
+  `epfLoanPaymentAllocation_` then pays all to principal, assesses no
+  penalty, and works out the interest charged meanwhile (principal × rate ×
+  days / 365, `epfAfterTopUpSummary_`), shown in the preview and written in
+  the Loan Transactions remarks. Loan rows use `details.loanPostingDate`
+  (`loanRowDate()` in `epfPostLoanPayment_`); receipt and Journal keep the
+  bank date. Crediting that interest is left to the Society. Dry run
+  `epfDryRunPaymentAfterTopUp` (12 checks; all 300 pass in both apps).
+  Code stamp 22-12-2026 01:45. Not yet tested in Apps Script.
 - 20-12-2026 (owner's rule: **the bank record is final**; a member may submit
   the same money twice with different dates, one matched to the bank and one
   not; accepted payments not in the bank are to be listed separately and

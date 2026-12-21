@@ -75,6 +75,11 @@ function openPaymentAllocationReview_(id,source) {
     const reject=()=>{dialog.close();reviewPayment(id,source,'REJECTED');};
     const removeOther=o=>{dialog.close();voidAcceptedMemberPayment_(o,'INTIMATION',null,'Same money submitted twice with a different date; '+o+' is not in the PNB statement, '+id+' is kept.');};
     const toBank=()=>{dialog.close();cbTab_='BANK';cbFilter_='NIB';showPage('admin-cash-bank-book','Cash & Bank Book');};
+    const topUp=/payout \/ top-up is among them/.test(m);
+    // Owner's decision 21-12-2026: turn the loan line into a part payment that
+    // is placed after the top-up (server: epfAfterTopUpPlacement_).
+    const afterTopUp=()=>{lines.forEach(l=>{if(['EMI','LOAN_BALANCE','FORECLOSURE'].indexOf(l.kind)>=0){l.kind='LOAN_BALANCE';l.afterTopUp=true;l.emiMonths=[];l.extraInterest=0;}});
+      drawLines();invalidate();box.innerHTML='<h3>What to do</h3><p class="pa-note"><strong>The loan line is now a part payment recorded after the top-up. Press the check button again to see the preview.</strong></p>';};
     const draw=res=>{
       const r=res&&res.results||{},me=r[id]||{};
       const state=x=>!x||!x.found?'<b>not found</b>':x.inBank?'<b class="pa-ok">✓ In the bank statement</b> ('+esc(x.how)+': '+esc(x.line)+')':
@@ -91,11 +96,14 @@ function openPaymentAllocationReview_(id,source) {
       else advice='Neither payment could be confirmed in the bank. Check the statement (Cash & Bank → "In portal, not in bank") before deciding.';
       btns+='<button type="button" class="'+(!me.inBank&&otherIn.length?'action-button':'secondary-action-button')+'" data-oh-reject>Reject this payment ('+esc(id)+')</button> ';
       others.forEach(o=>{btns+='<button type="button" class="'+(me.inBank&&otherOut.indexOf(o)>=0?'action-button':'secondary-action-button')+'" data-oh-remove="'+esc(o)+'">Remove '+esc(o)+(r[o]&&r[o].inBank?' (it is in the bank – only if wrong)':' (accepted, not in the bank)')+'</button> ';});
+      if(topUp){advice+=' If this payment is in the bank and was simply made before the loan payout / top-up, record it after the top-up: the whole amount reduces the principal, the bank date stays, and the interest charged meanwhile on it is shown for the Society to decide.';
+        btns='<button type="button" class="action-button" data-oh-topup>Record it after the top-up (principal reduction)</button> '+btns;}
       btns+='<button type="button" class="secondary-action-button" data-oh-bank>Open Cash & Bank: in portal, not in bank</button>';
       box.innerHTML='<h3>What to do</h3><ul class="pa-note">'+desc(id,me,'(this payment)')+others.map(o=>desc(o,r[o],'(already accepted, dated later)')).join('')+'</ul><p class="pa-note"><strong>'+esc(advice)+'</strong></p><div class="pa-actions">'+btns+'</div>';
       box.querySelector('[data-oh-reject]').onclick=reject;
       box.querySelectorAll('[data-oh-remove]').forEach(b=>b.onclick=()=>removeOther(b.getAttribute('data-oh-remove')));
       box.querySelector('[data-oh-bank]').onclick=toBank;
+      const tb=box.querySelector('[data-oh-topup]');if(tb)tb.onclick=afterTopUp;
       box.scrollIntoView({block:'nearest',behavior:'smooth'});
     };
     google.script.run.withSuccessHandler(res=>{if(res&&!res.success){draw({results:{}});box.insertAdjacentHTML('afterbegin','<p class="pa-note">'+esc(res.message)+'</p>');}else draw(res);})
@@ -267,6 +275,7 @@ function openPaymentAllocationReview_(id,source) {
         const d=l.details,b=d.previewBreakdown;
         return '<li>'+esc(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · '+money(l.amount))+
           (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+(d.previewExtraInterest?' (incl. extra interest '+money(d.previewExtraInterest)+(d.reviewExtraInterestFrom?' for '+d.reviewExtraInterestFrom.split('-').reverse().join('-')+' to '+String(d.reviewExtraInterestTo||'').split('-').reverse().join('-'):'')+')':'')+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
+          (d.previewAfterTopUp?'<br><strong>'+esc(d.previewAfterTopUp.text)+'</strong>':'')+
           (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+'</li>';
       }).join('')+'</ul><p><strong>Reason</strong> '+esc(plan.reason)+'</p></div>'+
       '<details open><summary>Email to member</summary><p data-email-header></p><pre data-email-body style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>'+

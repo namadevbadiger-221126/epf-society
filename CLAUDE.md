@@ -81,6 +81,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `--lk-glint`, thin gold rim), the Crystal hexagon icon art with light-gold
   glyphs (`--cx-ii`), and the gold tile bars; page, text and buttons stay
   Light.
+  **Kannada font = Nudi 06** (owner, 21-12-2026, both apps):
+  `NudiFontUI.html` (same file in SOCIETY-APP and SOCIETY-LIVE, included
+  last in each `Index.html`) gives every font name the portal uses a
+  Kannada-only face per weight pointing to the installed Nudi Unicode 06
+  font (`local("NudiUni06e")` and variants), so Kannada letters use Nudi
+  wherever it is installed; elsewhere the earlier font shows. Tested in
+  Chromium: the local face wins over web fonts at 400 and 700, and falls
+  back when missing. A weight range (100 900) on these faces made Chrome
+  ignore them, so keep one face per weight.
   The bullets below describe the earlier two-mode look and are partly
   replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):

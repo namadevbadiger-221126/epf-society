@@ -206,6 +206,10 @@ function epfCbSuggest_(dir, s) {
     // The loan is kept in the portal with EMIs: use the member payment route.
     const shareP = split.parts.find(function (x) { return x.purpose === 'SHARES'; });
     if (split.parts.some(function (x) { return x.purpose === 'PROCFEE'; })) return Object.assign(base, { kind: '', text: 'Member found; loan in the portal, choose the split', confidence: 'low', reason: split.reason });
+    // A loan paid off: interest (legacy interest balance + interest to the
+    // payment date) first, then principal; closed with one Accept.
+    const close = epfCbLoanClosure_(who.member.id, s, loanPart.amount);
+    if (close) return Object.assign(base, close);
     return Object.assign(base, { kind: 'MEMBER_RECEIPT', primary: { purpose: 'LOAN', amount: loanPart.amount }, secondary: shareP ? { purpose: 'SHARES' } : null, parts: split.parts,
       confidence: 'medium', reason: who.how + '; ' + split.reason + '; loan kept in the portal, so EMIs are applied',
       text: split.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan EMI', SHARES: 'shares' })[x.purpose]; }).join(' + ') });
@@ -322,6 +326,32 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
 }
 
 // Ledger heads a bank line (or part of it) can go to, by direction.
+// When a member's loan payment is at least what closes the loan on the bank
+// date, the proposal says so: interest due (legacy interest balance from Tally
+// + interest to the payment date) and principal, and any amount over it.
+function epfCbLoanClosure_(memberId, s, amount) {
+  const loanRows = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+  if (loanRows.length !== 1) return null;
+  const principal = Number(epfReadCell_(loanRows[0], 'Outstanding Principal')) || 0;
+  const iso = s.iso || (s.date instanceof Date ? Utilities.formatDate(s.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '');
+  if (!(principal > 0) || !iso || amount < principal * 0.9) return null;
+  const options = epfSafeCall_(function () { return epfSmartPaymentOptions_(memberId, iso); }, null);
+  const loan = options && (options.loans || []).find(function (l) { return !l.festival; });
+  if (!loan || !(loan.payoff > 0) || amount < loan.payoff - 1) return null;
+  const pay = epfCbRound_(loan.payoff), interest = epfCbRound_(Math.max(0, pay - loan.principal)), over = epfCbRound_(amount - pay);
+  const legacy = Number(epfReadCell_(loanRows[0], 'Legacy Interest Balance at Opening')) || 0;
+  const breakdown = 'interest ₹' + interest.toLocaleString('en-IN') + (legacy > 0.005 ? ' (includes the legacy interest balance ₹' + epfCbRound_(legacy).toLocaleString('en-IN') + ' from Tally)' : '') +
+    ' + principal ₹' + epfCbRound_(loan.principal).toLocaleString('en-IN');
+  const shareOk = function (v) { return v >= 525 && Math.abs(v / 525 - Math.round(v / 525)) < 1e-9; };
+  if (over > 1 && !shareOk(over)) {
+    return { kind: '', text: 'Loan closure: ₹' + pay.toLocaleString('en-IN') + ' closes ' + loan.ref + ' on ' + iso.split('-').reverse().join('-') + ' (' + breakdown + '); ₹' + over.toLocaleString('en-IN') + ' more was paid. Record it by hand (Something else… → split).',
+      confidence: 'low', reason: 'paid more than the loan balance on the bank date', closure: { payoff: pay, over: over } };
+  }
+  return { kind: 'MEMBER_RECEIPT', primary: { purpose: 'LOAN', amount: over > 1 ? pay : epfCbRound_(amount), loanRef: loan.ref }, secondary: over > 1 ? { purpose: 'SHARES' } : null,
+    confidence: 'medium', reason: 'the amount closes the loan on the bank date',
+    text: 'Loan closure of ' + loan.ref + ': ₹' + (over > 1 ? pay : epfCbRound_(amount)).toLocaleString('en-IN') + ' = ' + breakdown + (over > 1 ? ' + ₹' + over.toLocaleString('en-IN') + ' shares' : ''),
+    closure: { payoff: pay, over: over > 1 ? over : 0 } };
+}
 const EPF_CB_IN_LEDGERS_ = ['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Interest on Bank Deposits', 'Other Incomes', 'Share Fee Income', 'Membership Fee Income', 'Loan Processing Fee Income', 'Suspense Account'];
 function epfCbOutLedgers_() { return EPF_CB_EXPENSE_HEADS_.concat(['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Suspense Account']); }
 
@@ -585,7 +615,7 @@ function epfCbBulkPost_(token, admin, req) {
       if (!row || epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('already reconciled or not found');
       const copy = epfCbOtherCopyProblem_(tables, row);
       if (copy) throw new Error(copy);
-      const s = { direction: epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT', amount: Number(epfReadCell_(row, 'Amount')) || 0, narration: String(epfReadCell_(row, 'Narration') || '') };
+      const s = { direction: epfNormalize_(epfReadCell_(row, 'Statement Debit/Credit')) === 'debit' ? 'DEBIT' : 'CREDIT', amount: Number(epfReadCell_(row, 'Amount')) || 0, narration: String(epfReadCell_(row, 'Narration') || ''), date: epfCbDate_(epfReadCell_(row, 'Transaction Date')) };
       const g = epfCbSuggest_(dir, s);
       const found = { tables: tables, row: row };
       let res;

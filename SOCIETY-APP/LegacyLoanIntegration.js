@@ -459,7 +459,7 @@ function epfLegacyLoanTallyInterestCalculation_(input) {
     return {addition:0,total:carried,carried:carried,appliedMonths:0,skippedMonths:0,appliedDays:0,voucherCount:0,emiReceiptMonths:[],closingPrincipal:closingPrincipal,formula:'Imported Tally historical interest calculation carried through '+mapped.asOfDate+'; no pre-cutoff period was recalculated.'};
   }
   const bridge=epfTallyBridgeRows_('Portal Voucher Import'),all=bridge.records.filter(function(row){
-    return String(row['Member ID']||'').trim()===memberId&&/loan\s*(?:&|and)\s*advances/i.test(String(row['Ledger Group']||row['Group Name']||row['Tally Group']||''));
+    return String(row['Member ID']||'').trim()===memberId&&epfIsLoansAndAdvancesGroup_(row['Ledger Group']||row['Group Name']||row['Tally Group']);
   });
   if(!all.length)throw new Error('No member-mapped Loans & Advances vouchers were found in the Tally import. Map this member’s loan ledger before calculating legacy interest.');
   const throughMonthStart=new Date(through.getFullYear(),through.getMonth(),1);

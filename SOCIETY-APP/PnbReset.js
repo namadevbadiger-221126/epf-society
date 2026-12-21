@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '22-12-2026 00:00';
+const EPF_CODE_STAMP_ = '22-12-2026 00:45';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -556,6 +556,43 @@ function epfPnbRestorePayout_(admin, req) {
 /* Balance Date / Opening Principal / Opening Interest). Tally history  */
 /* is only read, never changed.                                         */
 /* ------------------------------------------------------------------ */
+// Legacy interest balance of a loan opened from Tally (owner, 21-12-2026:
+// "it is only legacy interest balance"): interest from the day after the last
+// Tally interest entry up to the Tally closing (the day before the Opening
+// Balance Date), worked out by the portal's own Tally calculation
+// (epfLegacyLoanTallyInterestCalculation_), on top of any amount already
+// carried on the loan. Tally is only read, never changed.
+function epfPnbLegacyInterest_(loanRow) {
+  const num = function (f) { const v = epfReadCell_(loanRow, f); return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); };
+  const open = epfCbDate_(epfReadCell_(loanRow, 'Opening Balance Date'));
+  const closing = open ? new Date(open.getFullYear(), open.getMonth(), open.getDate() - 1) : null;
+  const through = epfCbDate_(epfReadCell_(loanRow, 'Legacy Interest Through Date'));
+  const addition = num('Legacy Interest Calculated Addition'), base = num('Legacy Interest Base Amount');
+  const stored = epfPrRound_(Math.max(0, num('Opening Interest') || 0, num('Legacy Interest Balance at Opening') || 0, addition != null ? (base || 0) + addition : 0));
+  const out = { amount: stored, stored: stored, through: through, closing: closing, computed: null, error: '' };
+  if (addition != null || !through || !closing || through.getTime() >= closing.getTime()) return out;
+  const rate = num('Annual Interest Rate'), principal = num('Opening Principal');
+  if (!(rate > 0) || principal == null) { out.error = 'the loan has no interest rate or opening principal'; return out; }
+  try {
+    const calc = epfLegacyLoanTallyInterestCalculation_({ memberId: String(epfReadCell_(loanRow, 'Member ID') || '').trim(), loanType: String(epfReadCell_(loanRow, 'Loan Type') || '').trim(),
+      sourceType: 'LOAN_ROW', sourceRowNumber: Number(loanRow._rowNumber) || 0, legacyInterestThroughDate: through, outstandingAsOfDate: closing,
+      outstandingPrincipal: principal, annualInterestRate: rate, legacyInterestBaseAmount: stored });
+    out.computed = calc; out.amount = epfPrRound_(calc.total);
+  } catch (e) { out.error = String(e && e.message || e); }
+  return out;
+}
+
+// Tally bridge tabs are read once while a plan is worked out (one calculation
+// per loan would otherwise read the whole voucher tab each time).
+function epfPrWithBridgeMemo_(fn) {
+  const origRows = epfTallyBridgeRows_, rows = Object.create(null);
+  const origMaps = typeof epfLegacyLoanReferenceMaps_ === 'function' ? epfLegacyLoanReferenceMaps_ : null;
+  let maps = null;
+  epfTallyBridgeRows_ = function (name) { return rows[name] || (rows[name] = origRows(name)); };
+  if (origMaps) epfLegacyLoanReferenceMaps_ = function () { return maps || (maps = origMaps()); };
+  try { return fn(); } finally { epfTallyBridgeRows_ = origRows; if (origMaps) epfLegacyLoanReferenceMaps_ = origMaps; }
+}
+
 function epfPnbLoanBefore_(loanRow, ltxRecords, isReset, firstDate) {
   const acc = epfReadCell_(loanRow, 'Loan Account ID'), mem = epfReadCell_(loanRow, 'Member ID');
   const kept = ltxRecords.filter(function (r) {
@@ -565,7 +602,7 @@ function epfPnbLoanBefore_(loanRow, ltxRecords, isReset, firstDate) {
   });
   const dayOf = function (r) { return epfCbDate_(epfReadCell_(r, 'Transaction Date')); };
   const later = kept.filter(function (r) { const d = dayOf(r); return d && d.getTime() >= firstDate.getTime(); });
-  if (later.length) return { skip: later.length + ' kept loan entr' + (later.length === 1 ? 'y' : 'ies') + ' dated on or after ' + epfPrDay_(firstDate) + ' (' + later.slice(0, 3).map(function (r) { return epfReadCell_(r, 'Transaction ID'); }).join(', ') + ')' };
+  if (later.length) return { skip: later.length + ' kept loan entr' + (later.length === 1 ? 'y' : 'ies') + ' dated on or after ' + epfPrDay_(firstDate) + ' (' + later.slice(0, 3).map(function (r) { return epfReadCell_(r, 'Transaction ID'); }).join(', ') + ')', later: later, kept: kept };
   let best = null, bestDate = null;
   kept.forEach(function (r) {
     const d = dayOf(r);
@@ -576,14 +613,42 @@ function epfPnbLoanBefore_(loanRow, ltxRecords, isReset, firstDate) {
     penalty: epfPrRound_(epfReadCell_(best, 'New Outstanding Penalty')), from: 'loan entry ' + epfReadCell_(best, 'Transaction ID') };
   const open = epfCbDate_(epfReadCell_(loanRow, 'Opening Balance Date'));
   if (open && open.getTime() <= firstDate.getTime() && String(epfReadCell_(loanRow, 'Opening Principal')) !== '') {
-    const oi = String(epfReadCell_(loanRow, 'Opening Interest')) !== '' ? epfReadCell_(loanRow, 'Opening Interest') : epfReadCell_(loanRow, 'Legacy Interest Balance at Opening');
-    return { date: open, principal: epfPrRound_(epfReadCell_(loanRow, 'Opening Principal')), interest: epfPrRound_(oi), penalty: epfPrRound_(epfReadCell_(loanRow, 'Opening Penalty')), from: 'opening balance' };
+    // The opening balance is the Tally closing of the day before (30-09-2026):
+    // October's interest is charged from 01-10-2026 itself.
+    const leg = epfPnbLegacyInterest_(loanRow);
+    return { date: new Date(open.getFullYear(), open.getMonth(), open.getDate() - 1), principal: epfPrRound_(epfReadCell_(loanRow, 'Opening Principal')), interest: leg.amount,
+      penalty: epfPrRound_(epfReadCell_(loanRow, 'Opening Penalty')), from: 'opening balance', legacy: leg };
   }
   return { skip: 'no balance before ' + epfPrDay_(firstDate) + ' was found' };
 }
 
-// Loans whose balance date is still later than their state before the reset.
+function epfPrLegacyText_(leg) {
+  if (!leg || !(leg.amount > 0.005)) return '';
+  return 'legacy interest balance ₹' + leg.amount.toLocaleString('en-IN') + (leg.computed ? ' (Tally interest last posted ' + epfPrDay_(leg.through) + ', worked out to ' + epfPrDay_(leg.closing) +
+    (leg.stored > 0.005 ? ' on top of ₹' + leg.stored.toLocaleString('en-IN') + ' carried' : '') + ')' : '');
+}
+function epfPrLegacyFields_(leg) {
+  const f = {};
+  if (!leg) return f;
+  f['Legacy Interest Balance at Opening'] = leg.amount;
+  if (leg.computed) {
+    f['Legacy Interest Base Amount'] = leg.stored; f['Legacy Interest Calculated Addition'] = leg.computed.addition;
+    f['Legacy Interest Calculation Basis'] = leg.computed.formula; f['Legacy Interest Tally Voucher Count'] = leg.computed.voucherCount;
+    f['Legacy Interest EMI Receipt Months'] = (leg.computed.emiReceiptMonths || []).join(', '); f['Legacy Interest No-Recovery Months'] = leg.computed.skippedMonths;
+  }
+  return f;
+}
+
+// Every open loan opened at 01-10-2026, and every loan with reset entries:
+//  SET     – no payment recorded since: balance date, interest (with the
+//            legacy interest balance) and penalty as they stood before;
+//  CATCHUP – payments already recorded again without the legacy interest
+//            balance (or without 01-10-2026's interest): what was left out
+//            is added to the interest now due, once.
 function epfPnbLoanDatePlan_() {
+  return epfPrWithBridgeMemo_(epfPnbLoanDatePlanRun_);
+}
+function epfPnbLoanDatePlanRun_() {
   const out = { items: [], skipped: [], key: '' };
   if (!epfPnbResetAt_()) return out;
   const ltx = epfPrTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Verification Status', 'Remarks']);
@@ -596,31 +661,71 @@ function epfPnbLoanDatePlan_() {
     const g = groups[k] = groups[k] || { account: acc, member: mem, first: d };
     if (d < g.first) g.first = d;
   });
-  const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Member ID', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Loan Status']);
+  const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Member ID', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Loan Status',
+    'Opening Balance Date', 'Opening Principal', 'Opening Interest', 'Legacy Interest Through Date', 'Legacy Interest Base Amount', 'Legacy Interest Calculated Addition', 'Legacy Interest Balance at Opening']);
+  loans.records.forEach(function (row) {
+    const acc = String(epfReadCell_(row, 'Loan Account ID') || '').trim(), mem = String(epfReadCell_(row, 'Member ID') || '').trim();
+    if (!acc || /cancel/i.test(String(epfReadCell_(row, 'Loan Status') || '')) || epfIsFestivalLoan_(row)) return;
+    const k = acc.toUpperCase() + '|' + epfNormalize_(mem);
+    const open = epfCbDate_(epfReadCell_(row, 'Opening Balance Date'));
+    const fromOpening = open && open.getTime() === EPF_PR_FROM_.getTime();
+    if (!groups[k] && !(fromOpening && epfLoanIsOpen_(row))) return;
+    if (!groups[k]) groups[k] = { account: acc, member: mem, first: new Date(EPF_PR_FROM_.getTime()) };
+  });
+  const reg = epfSafeCall_(function () { return epfReadTable_(EPF_PR_REGISTER_, false).records; }, []) || [];
+  const regFor = function (kind, acc) { return reg.filter(function (r) { return String(epfReadCell_(r, 'Kind')) === kind && epfLoanAccountIdMatches_(epfReadCell_(r, 'Loan Account ID'), acc); }); };
   Object.keys(groups).sort().forEach(function (k) {
     const g = groups[k];
     const row = loans.records.find(function (r) { return epfLoanAccountIdMatches_(epfReadCell_(r, 'Loan Account ID'), g.account) && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), g.member); });
     if (!row || /cancel/i.test(String(epfReadCell_(row, 'Loan Status') || ''))) return;
     const asOf = epfCbDate_(epfReadCell_(row, 'Outstanding As Of Date'));
     const now = { principal: epfPrRound_(epfReadCell_(row, 'Outstanding Principal')), interest: epfPrRound_(epfReadCell_(row, 'Outstanding Interest')), penalty: epfPrRound_(epfReadCell_(row, 'Outstanding Penalty')) };
-    const b = epfPnbLoanBefore_(row, ltx.records, isReset, g.first);
     const label = g.account + ' (' + g.member + ')';
+    const b = epfPnbLoanBefore_(row, ltx.records, isReset, g.first);
+    if (b.skip && b.later) {
+      // Payments already recorded again: catch up what they left out, once.
+      const open = epfCbDate_(epfReadCell_(row, 'Opening Balance Date'));
+      if (!open || open.getTime() !== EPF_PR_FROM_.getTime() || regFor('LEGACY_INTEREST_CATCHUP', g.account).length) return;
+      if (b.kept.some(function (r) { const d = epfCbDate_(epfReadCell_(r, 'Transaction Date')); return d && d.getTime() < open.getTime(); })) return;
+      const leg = epfPnbLegacyInterest_(row);
+      const fix = regFor('LOAN_DATE_FIX', g.account).pop();
+      const num = function (f) { const v = epfReadCell_(row, f); return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); };
+      let startInterest, startDay = '', startPrincipal = now.principal;
+      if (fix) { const a = epfSafeCall_(function () { return JSON.parse(String(epfReadCell_(fix, 'After') || '{}')); }, {}) || {}; startInterest = Number(a.interest) || 0; startDay = String(a.asOf || ''); startPrincipal = Number(a.principal) || now.principal; }
+      else startInterest = num('Legacy Interest Balance at Opening') != null ? num('Legacy Interest Balance at Opening') : (num('Legacy Interest Calculated Addition') != null ? leg.stored : (num('Opening Interest') || 0));
+      const rate = Number(epfReadCell_(row, 'Annual Interest Rate')) || 0;
+      const dayLost = startDay === epfPrDay_(open) ? epfPrRound_(startPrincipal * rate / 100 / 365) : 0;
+      const missing = epfPrRound_(Math.max(0, leg.amount - startInterest) + dayLost);
+      if (leg.error && !(missing > 0.5)) { out.skipped.push(label + ': legacy interest balance could not be worked out (' + leg.error + '); check by hand.'); return; }
+      if (!(missing > 0.5)) return;
+      out.items.push({ kind: 'CATCHUP', row: row, account: g.account, member: g.member, legacy: leg, missing: missing,
+        before: { asOf: asOf ? epfPrDay_(asOf) : '', principal: now.principal, interest: now.interest, penalty: now.penalty },
+        after: { asOf: asOf ? epfPrDay_(asOf) : '', date: asOf, principal: now.principal, interest: epfPrRound_(now.interest + missing), penalty: now.penalty },
+        text: label + ': payments already recorded left out ₹' + missing.toLocaleString('en-IN') + ' (' + [epfPrLegacyText_(leg), dayLost ? 'interest for ' + epfPrDay_(open) + ' ₹' + dayLost : ''].filter(String).join('; ') +
+          '). Added to the interest now due: ₹' + now.interest + ' → ₹' + epfPrRound_(now.interest + missing) + '.' + (leg.error ? ' (Legacy interest not worked out: ' + leg.error + ')' : '') });
+      return;
+    }
     if (b.skip) { if (asOf && asOf >= g.first) out.skipped.push(label + ': ' + b.skip + '; left as it is, check by hand.'); return; }
-    if (asOf && asOf.getTime() === b.date.getTime() && Math.abs(now.interest - b.interest) < 0.01) return;   // already right
+    if (b.legacy && b.legacy.error) out.skipped.push(label + ': legacy interest balance could not be worked out (' + b.legacy.error + '); only ₹' + b.legacy.amount + ' already on the loan is used. Check it in Existing loan details.');
+    if (asOf && asOf.getTime() === b.date.getTime() && Math.abs(now.interest - b.interest) < 0.01 && Math.abs(now.penalty - b.penalty) < 0.01) return;   // already right
     if (Math.abs(now.principal - b.principal) > 1) { out.skipped.push(label + ': principal now ₹' + now.principal + ' but ₹' + b.principal + ' before ' + epfPrDay_(g.first) + ' (' + b.from + '); left as it is, check by hand.'); return; }
-    out.items.push({ row: row, account: g.account, member: g.member, first: epfPrDay_(g.first), from: b.from,
+    const legText = epfPrLegacyText_(b.legacy);
+    out.items.push({ kind: 'SET', row: row, account: g.account, member: g.member, from: b.from, legacy: b.legacy || null,
       before: { asOf: asOf ? epfPrDay_(asOf) : '', principal: now.principal, interest: now.interest, penalty: now.penalty },
-      after: { asOf: epfPrDay_(b.date), date: b.date, principal: now.principal, interest: b.interest, penalty: b.penalty } });
+      after: { asOf: epfPrDay_(b.date), date: b.date, principal: now.principal, interest: b.interest, penalty: b.penalty },
+      text: label + ': balance date ' + (asOf ? epfPrDay_(asOf) : 'blank') + ' → ' + epfPrDay_(b.date) + ', interest ₹' + now.interest + ' → ₹' + b.interest +
+        (Math.abs(now.penalty - b.penalty) > 0.005 ? ', penalty ₹' + now.penalty + ' → ₹' + b.penalty : '') + (legText ? ' (' + legText + ')' : ' (from ' + b.from + ')') });
   });
-  out.key = epfPrHash_(out.items.map(function (i) { return i.account + i.member + i.before.asOf + i.after.asOf + i.after.interest + i.after.penalty; }).join('|'));
+  out.key = epfPrHash_(out.items.map(function (i) { return i.kind + i.account + i.member + i.before.asOf + i.after.asOf + i.after.interest + i.after.penalty; }).join('|'));
   return out;
 }
 
 function epfPnbLoanDateSummary_() {
   const p = epfPnbLoanDatePlan_();
   return { count: p.items.length, key: p.key, skipped: p.skipped,
-    items: p.items.map(function (i) { return { account: i.account, member: i.member, text: i.account + ' (' + i.member + '): balance date ' + (i.before.asOf || 'blank') + ' → ' + i.after.asOf +
-      ', interest ₹' + i.before.interest + ' → ₹' + i.after.interest + (i.before.penalty !== i.after.penalty ? ', penalty ₹' + i.before.penalty + ' → ₹' + i.after.penalty : '') + ' (from ' + i.from + ')' }; }) };
+    legacy: p.items.filter(function (i) { return i.legacy && i.legacy.amount > 0.005; }).length,
+    catchup: p.items.filter(function (i) { return i.kind === 'CATCHUP'; }).length,
+    items: p.items.map(function (i) { return { account: i.account, member: i.member, kind: i.kind, text: i.text }; }) };
 }
 
 function epfPnbLoanDateFix_(admin, req) {
@@ -628,21 +733,29 @@ function epfPnbLoanDateFix_(admin, req) {
   try {
     epfCacheDirty_();
     const p = epfPnbLoanDatePlan_();
-    if (!p.items.length) return { success: true, message: 'Every loan balance date is already right.' };
+    if (!p.items.length) return { success: true, message: 'Every loan balance is already right.' };
     if (req.key && req.key !== p.key) throw new Error('The loans changed since this list was shown. Reload Cash & Bank and accept again.');
-    const loans = epfPrTable_(EPF_PORTAL_SHEETS.LOANS, ['Outstanding As Of Date']);
-    epfPrBulkSet_(loans, p.items.map(function (i) { return { row: i.row, fields: { 'Outstanding As Of Date': i.after.date, 'Outstanding Interest': i.after.interest, 'Outstanding Penalty': i.after.penalty } }; }));
+    const loans = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Outstanding As Of Date', 'Legacy Interest Balance at Opening', 'Legacy Interest Base Amount', 'Legacy Interest Calculated Addition',
+      'Legacy Interest Calculation Basis', 'Legacy Interest Tally Voucher Count', 'Legacy Interest EMI Receipt Months', 'Legacy Interest No-Recovery Months']);
+    epfPrBulkSet_(loans, p.items.map(function (i) {
+      const f = Object.assign(epfPrLegacyFields_(i.legacy), { 'Outstanding Interest': i.after.interest });
+      if (i.kind === 'SET') Object.assign(f, { 'Outstanding As Of Date': i.after.date, 'Outstanding Penalty': i.after.penalty });
+      return { row: i.row, fields: f };
+    }));
     const reg = epfPrRegisterTable_(), now = new Date();
     const rows = p.items.map(function (i) {
-      const v = { 'Reset Line ID': epfNewId_('PRS'), 'Reset At': now, 'Kind': 'LOAN_DATE_FIX', 'Record ID': i.account, 'Member ID': i.member, 'Loan Account ID': i.account,
-        'What': 'Balance date ' + i.before.asOf + ' → ' + i.after.asOf + ', interest ' + i.before.interest + ' → ' + i.after.interest + ' (state before ' + i.first + ', from ' + i.from + '; by ' + admin.userId + ')',
+      const v = { 'Reset Line ID': epfNewId_('PRS'), 'Reset At': now, 'Kind': i.kind === 'SET' ? 'LOAN_DATE_FIX' : 'LEGACY_INTEREST_CATCHUP', 'Record ID': i.account, 'Member ID': i.member, 'Loan Account ID': i.account,
+        'Amount': i.kind === 'CATCHUP' ? i.missing : (i.legacy ? i.legacy.amount : ''), 'What': i.text.slice(0, 900) + ' · by ' + admin.userId,
         'Before': JSON.stringify(i.before), 'After': JSON.stringify({ asOf: i.after.asOf, principal: i.after.principal, interest: i.after.interest, penalty: i.after.penalty }), 'Status': 'DONE' };
       return reg.headers.map(function (h) { const k = Object.keys(v).find(function (c) { return epfNormalize_(c) === epfNormalize_(h); }); return k ? v[k] : ''; });
     });
     reg.sheet.getRange(reg.sheet.getLastRow() + 1, 1, rows.length, reg.headers.length).setValues(rows);
-    epfCbWriteLog_(admin.userId, { 'Action': 'PNB_RESET_LOAN_DATES', 'Account': 'Loans', 'Amount': p.items.length, 'Note': p.items.map(function (i) { return i.account + ' ' + i.before.asOf + '→' + i.after.asOf; }).join('; ').slice(0, 1500) });
+    epfCbWriteLog_(admin.userId, { 'Action': 'PNB_RESET_LOAN_BALANCES', 'Account': 'Loans', 'Amount': p.items.length, 'Note': p.items.map(function (i) { return i.account + ' ' + i.kind + ' interest ' + i.before.interest + '→' + i.after.interest; }).join('; ').slice(0, 1500) });
     epfCacheDirty_();
-    return { success: true, message: p.items.length + ' loan balance date(s) set back to before the reset. Bank lines can now be recorded from 01-10-2026.' + (p.skipped.length ? ' Left for checking: ' + p.skipped.join(' ') : '') };
+    const set = p.items.filter(function (i) { return i.kind === 'SET'; }).length, catchup = p.items.length - set;
+    return { success: true, message: (set ? set + ' loan balance(s) set back to before the reset, with the legacy interest balance' : '') + (set && catchup ? '; ' : '') +
+      (catchup ? catchup + ' loan(s) already re-recorded got the interest they left out added to the interest now due' : '') + '. Bank lines can now be recorded from 01-10-2026.' +
+      (p.skipped.length ? ' Left for checking: ' + p.skipped.join(' ') : '') };
   } finally { lock.releaseLock(); }
 }
 

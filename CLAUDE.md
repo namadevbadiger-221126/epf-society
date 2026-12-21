@@ -916,7 +916,31 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   with kept entries on/after that date or a principal difference are listed
   to check by hand). Put back payout now moves the loan's date to the payout
   date, adding interest on the old principal up to it. Code stamp
-  22-12-2026 00:00. Dry run 51 checks. Not done yet: the reset leaves kept loan rows' "balance after"
+  22-12-2026 00:00. Dry run 51 checks.
+  Then (owner: a 28-10-2026 loan closure could not be recorded, "the interest
+  calculated from the date of latest interest record is missing"; "it is only
+  legacy interest balance", never "extra interest"): the before-reset state of
+  a loan opened from Tally is dated the Tally closing (day before Opening
+  Balance Date, 30-09-2026) and carries its **legacy interest balance**
+  (`epfPnbLegacyInterest_`: stored Opening Interest / Legacy Interest Balance
+  at Opening / Base + Calculated Addition, else worked out by
+  `epfLegacyLoanTallyInterestCalculation_` from Legacy Interest Through Date
+  to 30-09-2026; Tally bridge read once per plan, `epfPrWithBridgeMemo_`).
+  The guide step (now "Put n loan balances right") covers every open loan
+  opened 01-10-2026, not only reset ones: SET (no payment since) or CATCHUP
+  (payments already recorded again without it: left-out legacy interest +
+  01-10-2026's interest added to Outstanding Interest once, register Kind
+  LEGACY_INTEREST_CATCHUP). Legacy fields are stored on the Loans row.
+  Bug fixed: the legacy calculation's group test missed "Loans & Advances"
+  (now `epfIsLoansAndAdvancesGroup_`). Bank line proposal **Loan closure**
+  (`epfCbLoanClosure_` in CashBankSuggest): when the amount is at least the
+  payoff on the bank date, text shows interest (with the legacy interest
+  balance) + principal and BANK_BULK records a foreclosure; more than the
+  payoff → shares if a ₹525 multiple, else no proposal and the card says how
+  much more. Journal: `epfJournalPost_` never reuses a REVERSED entry for the
+  same source (bank line removed and recorded again): the new one gets
+  Source ID `…-R1`, `-R2`. Code stamp 22-12-2026 00:45. Dry run
+  `epfDryRunPnbLegacyInterest` 17 checks; all 254 pass in both apps. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted

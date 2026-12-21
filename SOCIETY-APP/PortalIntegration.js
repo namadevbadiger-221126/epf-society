@@ -660,20 +660,30 @@ function epfJournalPostUntimed_(entry, scriptLockAlreadyHeld) {
   if (lock) lock.waitLock(15000);
   try {
     const table = epfEnsureJournalSheet_();
-    const previous = table.records.filter(function (row) {
-      return String(epfReadCell_(row, 'Source Type')).trim() === sourceType && String(epfReadCell_(row, 'Source ID')).trim() === sourceId;
-    });
-    if (previous.length) {
-      const ids = Array.from(new Set(previous.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')); })));
-      if (ids.length === 1 && previous.length === lines.length && previous.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Posting Status')) === 'posted'; })) return ids[0];
-      throw new Error('A partial or unbalanced journal already exists for ' + sourceType + ' ' + sourceId + '. Reconcile the Journal worksheet before retrying.');
+    // The same source posted again returns the existing entry (safe retries).
+    // An entry that was reversed (e.g. a bank line removed and recorded again)
+    // is never reused: the new entry gets "-R1", "-R2"… on its Source ID, so
+    // the money is not silently left out (21-12-2026).
+    let postSourceId = sourceId;
+    for (let n = 1; n < 100; n++) {
+      const previous = table.records.filter(function (row) {
+        return String(epfReadCell_(row, 'Source Type')).trim() === sourceType && String(epfReadCell_(row, 'Source ID')).trim() === postSourceId;
+      });
+      const live = previous.filter(function (row) { return !String(epfReadCell_(row, 'Reversal Entry ID') || '').trim(); });
+      if (live.length) {
+        const ids = Array.from(new Set(live.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')); })));
+        if (ids.length === 1 && live.length === lines.length && live.every(function (row) { return epfNormalize_(epfReadCell_(row, 'Posting Status')) === 'posted'; })) return ids[0];
+        throw new Error('A partial or unbalanced journal already exists for ' + sourceType + ' ' + postSourceId + '. Reconcile the Journal worksheet before retrying.');
+      }
+      if (!previous.length) break;
+      postSourceId = sourceId + '-R' + n;
     }
     const journalId = epfNewId_('JRN');
     const date = entry.date instanceof Date ? entry.date : (entry.date ? new Date(entry.date) : new Date());
     const rows = lines.map(function (line, index) {
       const values = {
         'Journal Entry ID': journalId, 'Line Number': index + 1, 'Entry Date': date,
-        'Source Type': sourceType, 'Source ID': sourceId, 'Member ID': entry.memberId || '',
+        'Source Type': sourceType, 'Source ID': postSourceId, 'Member ID': entry.memberId || '',
         'Loan Account ID': entry.loanAccountId || '', 'Loan Application ID': entry.loanApplicationId || '',
         'Account Name': String(line.accountName).trim(), 'Description': line.description || entry.description || '',
         'Debit': Number(line.debit) || 0, 'Credit': Number(line.credit) || 0,

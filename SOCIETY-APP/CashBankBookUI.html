@@ -929,11 +929,12 @@ function cbGuideHtml_(r, rows) {
   // Loan balance dates first: a payment dated before a loan's balance date is refused.
   if (g.loanFix && g.loanFix.count) {
     const lf = g.loanFix;
-    return cbGuideStep_(5, 'Set ' + lf.count + ' loan balance' + (lf.count === 1 ? '' : 's') + ' back to before the reset',
-      check + '<p>The reset took the October payments off these loans, but each loan still shows the date and interest of its last October payment, so a payment from early October is refused. Accept puts each loan back exactly as it stood before its first reset payment; principal does not change. Then every bank line is recorded once, in date order.</p>' +
+    return cbGuideStep_(5, 'Put ' + lf.count + ' loan balance' + (lf.count === 1 ? '' : 's') + ' right before recording',
+      check + '<p>Before the bank lines are recorded, each loan must start from how it stood on 30-09-2026: the Tally closing principal and its <strong>legacy interest balance</strong> (interest from the last Tally interest entry to 30-09-2026, worked out from the Tally vouchers). Accept sets the balance date and interest; principal does not change.' +
+      (lf.catchup ? ' For ' + lf.catchup + ' loan' + (lf.catchup === 1 ? '' : 's') + ' already recorded again, the interest those payments left out is added to the interest now due.' : '') + ' Then every bank line is recorded once, in date order.</p>' +
       '<details><summary>See the ' + lf.count + ' loan' + (lf.count === 1 ? '' : 's') + '</summary><ul class="cb-note">' + lf.items.map(function (x) { return '<li>' + escapeHtml(x.text) + '</li>'; }).join('') + '</ul></details>' +
       (lf.skipped && lf.skipped.length ? '<p class="cb-note">Left as they are, to check by hand:</p><ul class="cb-note">' + lf.skipped.map(function (x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' : '') +
-      cbGuideButtons_('Accept – set the balance dates back', 'Deny – not now'));
+      cbGuideButtons_('Accept – put the loan balances right', 'Deny – not now'));
   }
   const pending = cbGuidePending_(rows).filter(function (s) { return !cbGuideSkip_[s.id]; });
   const skipped = cbGuidePending_(rows).length - pending.length;
@@ -942,7 +943,7 @@ function cbGuideHtml_(r, rows) {
     const line = '<p><strong>' + escapeHtml(s.date) + ' · ' + (s.direction === 'CREDIT' ? 'Money in ' : 'Money out ') + cbMoney_(s.amount) + '</strong><br>' + escapeHtml(s.narration) + (s.reference ? ' <small>' + escapeHtml(s.reference) + '</small>' : '') + '</p>' + cbMemberHtml_(s.member);
     const body = check + '<p class="cb-note">Line 1 of ' + pending.length + ' still to do' + (skipped ? ' (' + skipped + ' denied for now, left in the list below)' : '') + ', oldest first.</p>' + line +
       (p ? '<p><strong>Proposal:</strong> ' + escapeHtml(p.text) + '</p>' + cbGuideButtons_('Accept', 'Deny – skip, I will do it by hand')
-         : '<p><strong>No proposal</strong>: the portal cannot tell what this line is.</p><p><button type="button" class="action-button" id="cb-guide-hand" data-i="' + i + '">Record it by hand…</button> <button type="button" class="secondary-action-button" id="cb-guide-no">Deny – skip for now</button></p>');
+         : '<p><strong>No proposal</strong>: ' + (s.suggestion && s.suggestion.closure ? escapeHtml(s.suggestion.text) : 'the portal cannot tell what this line is.') + '</p><p><button type="button" class="action-button" id="cb-guide-hand" data-i="' + i + '">Record it by hand…</button> <button type="button" class="secondary-action-button" id="cb-guide-no">Deny – skip for now</button></p>');
     return cbGuideStep_(5, 'Reconcile the bank lines', body);
   }
   const m = r.months;

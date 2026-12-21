@@ -296,6 +296,9 @@ function epfAdminPnbResetPreview(token) {
     const admin = epfRequireAdmin_(token);
     const plan = epfPnbResetPlan_(admin.userId);
     const s = epfPnbResetSummary_(plan);
+    // Both apps share one Master Database: a reset done from either app is done for both.
+    const last = epfPnbResetAt_();
+    if (last) plan.warnings.unshift('A PNB reset was already carried out on ' + epfPrDay_(last) + ' (from either app: both use the same records). Running it again also clears everything recorded since then from the re-uploaded statements. Prepare it again only if that is what you want.');
     const sample = plan.entries.slice(0, 40).map(function (e) {
       return { date: epfPrDay_(e.date), id: e.sourceId || e.id, journal: e.id, what: epfCbCategory_(e), member: e.memberId, amount: epfCbRound_(e.move.PNB) };
     });

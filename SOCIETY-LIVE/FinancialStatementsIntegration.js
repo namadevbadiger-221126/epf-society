@@ -969,6 +969,7 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
   const typeIsDebit = function (value) { return /^(d|dr|debit|withdrawal|withdraw|payment|outward)$/i.test(String(value||'').trim()) || /\b(dr|debit|withdrawal|withdraw|payment|outward)\b/i.test(String(value||'')); };
   const typeIsCredit = function (value) { return /^(c|cr|credit|deposit|receipt|inward)$/i.test(String(value||'').trim()) || /\b(cr|credit|deposit|receipt|inward)\b/i.test(String(value||'')); };
   let outsideDateRange = 0, duplicateRows = 0;
+  const inRangeLines = [];
   dataRows.forEach(function (row, index) {
     const sourceRow = headerRowIndex + index + 2;
     const date = row[ix.date], type = ix.type >= 0 ? String(row[ix.type] || '') : '';
@@ -990,6 +991,7 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
       issues.push({location:epfFinanceSourceLocation_(name, sheetName, sourceRow, ix.date, headers[ix.date]),message:'Transaction date is blank or invalid.'}); return;
     }
     if ((rangeFrom && parsedDate < rangeFrom) || (rangeTo && parsedDate > rangeTo)) { outsideDateRange++; return; }
+    if (value && ix.balance >= 0 && String(row[ix.balance] == null ? '' : row[ix.balance]).trim() !== '') inRangeLines.push({ date: parsedDate, debit: debit, credit: credit, balance: bankNumber(row[ix.balance]) });
     if (!value) { const amountCol=ix.debit>=0?ix.debit:(ix.credit>=0?ix.credit:ix.amount); issues.push({location:epfFinanceSourceLocation_(name, sheetName, sourceRow, amountCol, headers[amountCol]),message:'Debit or credit amount is blank, zero, or invalid.'}); return; }
     const ref = ix.ref >= 0 ? String(row[ix.ref] || '') : '';
     const narration = ix.note >= 0 ? String(row[ix.note] || '') : (type || (ix.balance >= 0 ? 'Bank statement transaction' : ''));
@@ -1029,6 +1031,17 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
     priorBankKeys[key] = true;
     reconciliationRows.push([epfNewId_('BANKREC'), bridgeBatch, name, String(sheetName || ''), sourceRow, date, ledger, counterLedger, memberId, derivedEntry, category, value, ref, narration, key, 'PENDING', '', '', mappingNotes, loanAccountId, statementBalance, statementDirection]);
   });
+  // Upload by dates (PNB): the first day of this file must open at the balance
+  // the saved statement closed with; otherwise bank lines are missing between.
+  if (opts.prevClosing && inRangeLines.length) {
+    const firstDay = inRangeLines.reduce(function (m, l) { return l.date < m ? l.date : m; }, inRangeLines[0].date);
+    const day = inRangeLines.filter(function (l) { return l.date.getTime() === firstDay.getTime(); });
+    const open = function (l) { return Math.round((l.balance + l.debit - l.credit) * 100) / 100; };
+    const starts = day.filter(function (l) { return !day.some(function (o) { return o !== l && Math.abs(o.balance - open(l)) < 0.5; }); });
+    if (starts.length === 1 && Math.abs(open(starts[0]) - Number(opts.prevClosing.balance)) >= 0.5) {
+      throw new Error('Dates missing: the saved statement ends on ' + opts.prevClosing.date + ' with balance ₹' + Number(opts.prevClosing.balance).toFixed(2) + ', but this file starts on ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' from balance ₹' + open(starts[0]).toFixed(2) + '. Bank lines between ' + opts.prevClosing.date + ' and ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' are missing from this file. Download the statement from the day after ' + opts.prevClosing.date + ' and upload that. Nothing was saved.');
+    }
+  }
   if (!reconciliationRows.length) { const first=issues[0]; throw new Error('No new, valid transactions were found in the selected date range.'+(duplicateRows?' '+duplicateRows+' line(s) were already uploaded earlier (same date, amount and balance / reference), so nothing was added twice.'+(repeatedSamples.length?' For example: '+repeatedSamples.join('; ')+'.':''):'')+(first?' '+first.location+' — '+first.message:' '+epfFinanceHeaderErrorLocation_(name, sheetName))); }
   if (reconciliationRows.length) {
     const review = queueTables.archiveTable;

@@ -631,6 +631,9 @@ function epfDryScPnbReset_(t) {
   const before = epfAdminCashBankBook(t.token, '', '');
   t.check('set-up: the PNB book has the November entries', before && before.success && before.pnb.rows.length >= 4, JSON.stringify(before && before.pnb && before.pnb.rows.length));
   t.check('guide starts at step 1 (reset not prepared)', before.guide && before.guide.stage === 'START', JSON.stringify(before.guide));
+  const csv64 = function (lines) { return Utilities.base64Encode(['Date,Narration,Debit,Credit,Balance'].concat(lines).join('\n')); };
+  const early = t.step('Refused: upload by dates before the reset', function () { return epfCbUploadRange(t.token, csv64(['01-10-2026,DRYRUN MADEUP,,100,1100']), 'dryrun-oct.csv', 'CSV', '2026-10-01', '2026-10-31'); });
+  t.refused(early, /only after the PNB reset/);
   const pv = t.step('Cash & Bank → PNB Statement → Start again → Preview', function () { return epfAdminPnbResetPreview(t.token); });
   t.ok(pv);
   const r = pv.result || {};
@@ -665,6 +668,14 @@ function epfDryScPnbReset_(t) {
   t.check('the statement asks for October 2026 first', after.months && after.months.next === '2026-10', JSON.stringify(after.months && after.months.next));
   const nov = t.step('Refused: upload November before October', function () { return epfCbUploadMonth(t.token, 'eA==', 'dryrun-nov.csv', 'Sheet1', '2026-11'); });
   t.refused(nov, /Upload October 2026 first/);
+  const gap = t.step('Refused: upload by dates leaving 01-10 to 04-10 out', function () { return epfCbUploadRange(t.token, csv64(['05-10-2026,DRYRUN MADEUP,,100,1100']), 'dryrun-oct.csv', 'CSV', '2026-10-05', '2026-10-31'); });
+  t.refused(gap, /Dates missing: 01-10-2026 to 04-10-2026/);
+  const oct = t.step('Upload by dates 01-10 to 31-10 (made-up lines with balances)', function () { return epfCbUploadRange(t.token, csv64(['02-10-2026,DRYRUN MADEUP A,,100,1100', '20-10-2026,DRYRUN MADEUP B,300,,800']), 'dryrun-oct.csv', 'CSV', '2026-10-01', '2026-10-31'); });
+  t.ok(oct);
+  const jump = t.step('Refused: November file whose opening balance does not follow October\'s closing', function () { return epfCbUploadRange(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1500']), 'dryrun-nov.csv', 'CSV', '2026-11-01', '2026-11-30'); });
+  t.refused(jump, /Dates missing: the saved statement ends on 20-10-2026 with balance ₹800\.00/);
+  const novOk = t.step('November file that carries on from ₹800 is accepted', function () { return epfCbUploadRange(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000']), 'dryrun-nov.csv', 'CSV', '2026-11-01', '2026-11-30'); });
+  t.ok(novOk);
   // The payout's bank line comes again in the re-uploaded statement.
   const back = t.step('Re-uploaded payout line → "Put back the loan payout"', function () {
     const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 25), amount: 50000, dir: 'DEBIT', ref: 'DRYRUN-NEFT-RA', narration: 'NEFT DR DRYRUN ALPHA LOAN', batch: 'DRYRUN-BATCH-R' });

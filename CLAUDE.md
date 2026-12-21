@@ -862,7 +862,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `PNB_LOGIN_URL` if https, else https://ibanking.pnb.bank.in/,
   `epfPnbLoginUrl_`), with the month's dates to download; when the owner
   comes back to the portal tab it opens the upload box and points to the
-  file box. The download itself happens on PNB's site. Not done yet: the reset leaves kept loan rows' "balance after"
+  file box. The download itself happens on PNB's site.
+  Same day (owner: upload only after cleaning; upload by dates too; refuse a
+  file that leaves dates out): every statement upload needs the reset done
+  (`epfPnbUploadReady_`; the form shows only the PNB login and a note
+  before it). **By dates** (`epfCbUploadRange`): From must be on or before
+  the day after the last saved date (coverage from 01-10-2026 over the
+  Statement Upload Log after the reset, `coveredTo` / `nextFrom` in the
+  months info), else "Dates missing: … to …"; when the file starts exactly
+  on that day its first day's opening balance must equal the saved closing
+  balance (`epfPnbClosingBefore_`, `opts.prevClosing` checked in
+  `epfFinanceImportBankStatementBridge` before anything is written; skipped
+  when a day's order cannot be told). Dry run 39 checks. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

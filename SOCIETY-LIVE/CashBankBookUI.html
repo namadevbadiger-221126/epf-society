@@ -1017,13 +1017,22 @@ function cbUploadHtml_(r, rows) {
     const l = label[x.state] || ['warn', x.state];
     return '<li><strong>' + escapeHtml(x.label) + '</strong> <span class="cb-tag ' + l[0] + '">' + l[1] + (x.state === 'PART' || x.state === 'TO_DATE' ? ' up to ' + escapeHtml(x.coveredTo) : '') + '</span>' + (x.key === m.next ? ' <strong>← upload this next</strong>' : '') + '</li>';
   }).join('');
+  if (m.ready === false) {
+    return '<details open><summary>Upload the statement</summary><form class="cb-form" id="cb-upload">' + cbPnbLoginHtml_(r, next) +
+      '<p class="inline-message is-error cb-wide">Statements can be uploaded only after the PNB reset is carried out. Use the Guided restart card or "Start again" below; once a second administrator approves the reset, upload opens here from October 2026.</p>' +
+      '<ul class="cb-note cb-wide cb-months">' + chips + '</ul><p class="inline-message cb-upload-note"></p></form></details>';
+  }
   const allowed = m.months.filter(function (x, k) { return m.months.slice(0, k).every(function (y) { return y.state === 'DONE'; }); });
   const ask = next ? '<p class="cb-wide"><strong>Please upload the PNB statement for ' + escapeHtml(next.label) + '</strong>' + (next.current ? ' (this month so far, up to today)' : ' (1st to last day of the month)') + '.</p>'
     : '<p class="cb-wide cb-note">Every month up to today is uploaded. At the end of this month, upload it again for the remaining days.</p>';
   return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask +
     '<ul class="cb-note cb-wide cb-months">' + chips + '</ul>' +
-    '<label class="portal-field"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
-    cbPnbLoginHtml_(r, next) + fileBoxes + '<button class="action-button" type="submit">Upload this month</button><p class="inline-message cb-upload-note"></p>' +
+    '<div class="cb-wide"><label><input type="radio" name="how" value="MONTH" checked> By month</label> &nbsp; <label><input type="radio" name="how" value="DATES"> By dates</label></div>' +
+    '<label class="portal-field cb-by-dates" hidden><span>From date (saved up to ' + escapeHtml(m.coveredTo || 'nothing yet') + ')</span><input type="date" name="from" value="' + escapeHtml(m.nextFrom || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
+    '<label class="portal-field cb-by-dates" hidden><span>To date</span><input type="date" name="to" value="' + escapeHtml(m.today || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
+    '<p class="cb-note cb-wide cb-by-dates" hidden>By dates: the From date must be the day after the last saved date (' + escapeHtml(m.nextFrom ? m.nextFrom.split('-').reverse().join('-') : '01-10-2026') + '). A later From date is refused and the missing dates are named; the file\'s opening balance must also follow the saved closing balance.</p>' +
+    '<label class="portal-field cb-by-month"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
+    cbPnbLoginHtml_(r, next) + fileBoxes + '<button class="action-button" type="submit">Upload the statement</button><p class="inline-message cb-upload-note"></p>' +
     '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
     (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
 }
@@ -1040,7 +1049,7 @@ function cbPnbLoginHtml_(r, next) {
   const url = r.pnbLoginUrl || 'https://ibanking.pnb.bank.in/';
   return '<div class="cb-wide" id="cb-pnb-login"><p><button type="button" class="secondary-action-button" id="cb-pnb-open" data-url="' + escapeHtml(url) + '" data-month="' + escapeHtml(next ? next.label : '') + '">Open PNB corporate login</button></p>' +
     '<ol class="cb-note"><li>Log in to PNB corporate internet banking (it opens in a new tab).</li>' +
-    '<li>Download the account statement' + (next ? ' for <strong>' + escapeHtml(cbMonthRange_(next)) + '</strong>' : '') + ' as Excel (.xls / .xlsx) or CSV.</li>' +
+    '<li>Download the account statement' + (next ? ' for <strong>' + escapeHtml(cbMonthRange_(next)) + '</strong>' : '') + (r.months && r.months.nextFrom && r.months.coveredTo ? ' (or, by dates, from <strong>' + escapeHtml(r.months.nextFrom.split('-').reverse().join('-')) + '</strong>, the day after the last saved date)' : '') + ' as Excel (.xls / .xlsx) or CSV.</li>' +
     '<li>Log out and close the PNB tab. This page then asks you for the downloaded file below.</li></ol></div>';
 }
 function cbWirePnbLogin_(body) {
@@ -1137,6 +1146,14 @@ function cbWirePutBack_(body, rows) {
 function cbWireUpload_(form) {
   if (!form) return;
   cbWirePnbLogin_(form);
+  if (!form.file) return;
+  const how = form.querySelectorAll('input[name="how"]');
+  const showHow = function () {
+    const dates = !!form.querySelector('input[name="how"][value="DATES"]:checked');
+    form.querySelectorAll('.cb-by-dates').forEach(function (el) { el.hidden = !dates; });
+    form.querySelectorAll('.cb-by-month').forEach(function (el) { el.hidden = dates; });
+  };
+  how.forEach(function (h) { h.onchange = showHow; });
   let encoded = '';
   form.file.onchange = function () {
     const f = form.file.files[0], select = form.sheet;
@@ -1156,13 +1173,15 @@ function cbWireUpload_(form) {
   form.onsubmit = function (e) {
     e.preventDefault();
     if (!encoded) return;
-    const button = form.querySelector('button'), note = document.getElementById('cb-message');
+    const button = form.querySelector('button[type="submit"]'), note = document.getElementById('cb-message');
     button.disabled = true; note.className = 'inline-message'; note.textContent = 'Uploading the statement…';
     const local = form.querySelector('.cb-upload-note');
     if (local) { local.className = 'inline-message cb-upload-note'; local.textContent = 'Uploading the statement… please wait'; }
     const runner = google.script.run.withSuccessHandler(function (res) { button.disabled = false; cbFilter_ = 'TODO'; cbLoad_(res && res.message); })
       .withFailureHandler(function (err) { button.disabled = false; note.className = 'inline-message is-error'; note.textContent = (err && err.message) || 'Upload failed.'; if (local) { local.className = 'inline-message is-error cb-upload-note'; local.textContent = note.textContent; local.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
-    if (form.month) runner.epfCbUploadMonth(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, form.month.value);
+    const byDates = !!form.querySelector('input[name="how"][value="DATES"]:checked');
+    if (byDates) runner.epfCbUploadRange(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, form.from.value, form.to.value);
+    else if (form.month) runner.epfCbUploadMonth(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, form.month.value);
     else runner.epfFinanceImportBankStatementBridge(adminSessionToken, encoded, form.file.files[0].name, form.sheet.value, 'Bank', { fromDate: form.from.value, toDate: form.to.value });
   };
 }

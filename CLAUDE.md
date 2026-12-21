@@ -54,18 +54,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 
 ## Style decisions
 
-- **Light mode background = mauve-taupe** (owner, 20-12-2026, from a sample
-  picture): page `linear-gradient(125deg,#9A8889,#B8A9AA 25%,#D2C6C6 55%,#E6DFDF)`
-  on the login screen and inside the portal; the light login card follows it
-  (#E6DFDF → #D2C6C6 → #C4B7B8). **Only the background changes: the
-  interface colours stay as they were** (owner refused a full mauve recolour
-  of buttons, cards, tables). Light-mode headings are **black #111111 with a
-  silver shade** (portal headings, login welcome, step-panel headings, name
-  board). Replaces the earlier light pink / beige-blue / gold-silver tries.
+- **Light mode = crystal glass on pink** (owner, 21-12-2026: "restore the
+  previous version with crystal and pink"): page
+  `linear-gradient(45deg,#E3AEB4,#EFC9CD 35%,#F7E1E3 65%,#FCF1F2)` on the login
+  screen and inside the portal, light pink login card (#FBEDEE → #EBC0C5 →
+  #F7E1E3), glass cards, light-mode headings dark sky blue (#0B3D6B) with 3D
+  depth, login welcome gold-brown. This is the look as it was before the
+  20-12-2026 afternoon tries (beige-blue, gold-silver, mauve-taupe), which were
+  undone; only the colours changed back, no feature was removed.
 - Look agreed 19-12-2026 (latest owner's requests):
   - **Login first page ("home screen")**: the nameplate look. Card with gold
-    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **mauve-taupe**
-    in light mode (deep gold-brown lettering; was light pink until 20-12-2026); the nameplate above it is
+    rim: **plain steel grey** in dark mode (bright gold lettering; the stone grain was removed 20-12-2026 at the owner's request, card and nameplate now match the page sides), **light pink**
+    in light mode (deep gold-brown lettering); the nameplate above it is
     plain steel grey in dark mode and white in light mode; **Algerian** gold lettering (pre-drawn `ART` SVGs:
     Society name plate, "Together We Grow…", "Save Time-ly, Share Time-ly"),
     the wooden "Serve / Secure Digitally" lamp sign, a little **Kalam** for
@@ -73,7 +73,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (Kannada below), gold "Log in" (ಲಾಗಿನ್) and App Preview buttons with the
     Society logo. No User Guide option. Photo banner keeps its 3:1 shape.
   - **Page background**: dark mode **steel grey** (#2B3136 → #9AA2A9), light
-    mode **mauve-taupe** (see the first bullet). The light/dark switch stays.
+    mode **light pink** (see the first bullet). The light/dark switch stays.
   - **Text colours by mode** (ModernTheme "Mode colours" block; GatewayUI
     `MODERN` for step panels and the inner name board):
     - Light mode: light glass cards, dark ink text; tile/option names in dark

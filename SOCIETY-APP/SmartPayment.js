@@ -44,7 +44,7 @@ function epfOcrProofFileText_(fileId) {
   let temporaryDocId = '';
   try {
     const file = DriveApp.getFileById(fileId);
-    const converted = Drive.Files.create({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, file.getBlob(), { ocrLanguage: 'en', fields: 'id' });
+    const converted = epfDriveFilesCreate_({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, file.getBlob(), { ocrLanguage: 'en', fields: 'id' });
     temporaryDocId = String(converted && converted.id || '');
     if (!temporaryDocId) return '';
     for (let attempt = 0; attempt < 3; attempt++) {

@@ -1127,7 +1127,7 @@ function epfCbNewArchive_(admin, req) {
     oldId = String(setting && setting.value || '').trim();
     if (oldId) {
       let opens = false;
-      try { SpreadsheetApp.openById(oldId).getName(); opens = true; } catch (ignore) {}
+      try { epfOpenById_(oldId).getName(); opens = true; } catch (ignore) {}
       if (opens) throw new Error('The present archive opens normally, so a new one is not needed. Reload the screen.');
       epfSetRecordFields_(setting.table, setting.record, { 'Setting Value': '', 'Description': 'Previous archive ' + oldId + ' could not be opened by the portal account; replaced on ' +
         Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy') + ' by ' + admin.userId + '. Reason: ' + reason.slice(0, 200), 'Last Updated By': admin.userId, 'Last Updated Date': new Date() });
@@ -1147,7 +1147,7 @@ function epfCheckSpreadsheetAccess() {
     id = String(id || '').trim();
     if (!id) { Logger.log(label + ': no ID set'); return; }
     try {
-      const ss = SpreadsheetApp.openById(id);
+      const ss = epfOpenById_(id);
       let owner = '';
       try { owner = DriveApp.getFileById(id).getOwner().getEmail(); } catch (ignore) {}
       Logger.log(label + ': OK · "' + ss.getName() + '"' + (owner ? ' · owner ' + owner : '') + ' · ' + id);

@@ -441,7 +441,7 @@ function epfCreateRecoveryArrearsStatement_(row, officer) {
   let instalments = [];
   try { instalments = JSON.parse(String(epfReadCell_(row,'Overdue Instalment Details') || '[]')); } catch (ignore) {}
   const caseId = String(epfReadCell_(row,'Case ID') || '');
-  const doc = DocumentApp.create('Verified Arrears Statement – ' + caseId);
+  const doc = epfDocumentCreate_('Verified Arrears Statement – ' + caseId);
   const body = doc.getBody(); body.clear(); body.setMarginTop(48).setMarginBottom(48).setMarginLeft(54).setMarginRight(54);
   body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED').setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setFontSize(12).setForegroundColor('#17365D');
   body.appendParagraph('SOCIETY-VERIFIED ARREARS STATEMENT').setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setFontSize(14).setForegroundColor('#17365D');
@@ -459,8 +459,8 @@ function epfCreateRecoveryArrearsStatement_(row, officer) {
   body.appendParagraph('This statement reflects the Society-confirmed loan ledger snapshot and verified instalment entries recorded above. Contact the Society promptly if you believe a payment is missing or an entry is disputed.');
   body.appendParagraph('Prepared by Recovery Officer: ' + officer.name);
   epfJustifyDocument_(doc); doc.saveAndClose();
-  const folderIter=DriveApp.getFoldersByName('EPF Society Recovery Records');
-  const folder=folderIter.hasNext()?folderIter.next():DriveApp.createFolder('EPF Society Recovery Records');
+  const folderIter=epfDriveFoldersByName_('EPF Society Recovery Records');
+  const folder=folderIter.hasNext()?folderIter.next():epfDriveCreateFolder_('EPF Society Recovery Records');
   const source=DriveApp.getFileById(doc.getId());
   const pdf=folder.createFile(source.getAs(MimeType.PDF).setName('Verified Arrears Statement - ' + caseId + '.pdf'));
   folder.addFile(source); DriveApp.getRootFolder().removeFile(source);
@@ -551,7 +551,7 @@ function epfGenerateRecoveryNoticeDraft(token, caseId, noticeData) {
     const dateText = Utilities.formatDate(new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy');
     const deadlineText = Utilities.formatDate(deadline,EPF_RECOVERY_TZ,'dd MMMM yyyy');
     const contactsText = contacts.map(function (item) { return item.role + ': ' + item.name + ' <' + item.email + '>'; }).join('\n');
-    const doc = DocumentApp.create('Recovery Legal Notice Draft – ' + caseId);
+    const doc = epfDocumentCreate_('Recovery Legal Notice Draft – ' + caseId);
     const body = doc.getBody(); body.clear(); body.setMarginTop(48).setMarginBottom(48).setMarginLeft(54).setMarginRight(54);
     const title = body.appendParagraph('DRAFT FOR ADVOCATE REVIEW'); title.setAlignment(DocumentApp.HorizontalAlignment.CENTER); title.editAsText().setBold(true).setFontSize(14).setForegroundColor('#17365D');
     body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED').setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setFontSize(12);
@@ -568,8 +568,8 @@ function epfGenerateRecoveryNoticeDraft(token, caseId, noticeData) {
     body.appendParagraph('Prepared by the assigned Recovery Officer / advocate: ' + officer.name);
     body.appendParagraph('This draft must be checked, signed as appropriate, and sent only after the advocate confirms its amount, contract terms, recipients, and applicable legal process.');
     epfJustifyDocument_(doc); doc.saveAndClose();
-    const folderIter = DriveApp.getFoldersByName('EPF Society Recovery Records');
-    const folder = folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('EPF Society Recovery Records');
+    const folderIter = epfDriveFoldersByName_('EPF Society Recovery Records');
+    const folder = folderIter.hasNext() ? folderIter.next() : epfDriveCreateFolder_('EPF Society Recovery Records');
     const source = DriveApp.getFileById(doc.getId());
     const pdf = folder.createFile(source.getAs(MimeType.PDF).setName('Recovery Legal Notice Draft - ' + caseId + '.pdf'));
     folder.addFile(source); DriveApp.getRootFolder().removeFile(source);

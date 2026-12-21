@@ -325,6 +325,20 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
   return { journalId: journalId, text: prepared.text };
 }
 
+// The period a legacy interest balance is for: the day after the loan's
+// Legacy Interest Through Date (else 01-04-2026) to its balance date (As Of /
+// Opening Balance Date), never after the payment date. yyyy-MM-dd.
+function epfCbLegacyPeriod_(loanRow, iso) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const ymd = function (d) { return d ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : ''; };
+  const through = epfCbDate_(epfReadCell_(loanRow, 'Legacy Interest Through Date'));
+  const fromD = through ? new Date(through.getTime() + 86400000) : epfCbDate_('2026-04-01');
+  let toD = epfCbDate_(epfReadCell_(loanRow, 'Outstanding As Of Date')) || epfCbDate_(epfReadCell_(loanRow, 'Opening Balance Date'));
+  const payD = epfCbDate_(iso);
+  if (!toD || toD > payD) toD = payD;
+  return { from: ymd(fromD && fromD <= toD ? fromD : toD), to: ymd(toD) };
+}
+
 // Ledger heads a bank line (or part of it) can go to, by direction.
 // When a member's loan payment is at least what closes the loan on the bank
 // date, the proposal says so: interest due (legacy interest balance from Tally
@@ -352,14 +366,7 @@ function epfCbLoanClosure_(memberId, s, amount) {
     const fromTally = epfReadCell_(loanRows[0], 'Legacy Interest Through Date') || /tally/i.test(String(epfReadCell_(loanRows[0], 'Source') || ''));
     const rate = Number(epfReadCell_(loanRows[0], 'Annual Interest Rate')) || 8;
     if (!(legacyIn > 0.005) && fromTally && over <= loan.principal * rate / 100 + 1) {
-      const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-      const ymd = function (d) { return d ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : ''; };
-      const through = epfCbDate_(epfReadCell_(loanRows[0], 'Legacy Interest Through Date'));
-      const fromD = through ? new Date(through.getTime() + 86400000) : epfCbDate_('2026-04-01');
-      let toD = epfCbDate_(epfReadCell_(loanRows[0], 'Outstanding As Of Date')) || epfCbDate_(epfReadCell_(loanRows[0], 'Opening Balance Date'));
-      const payD = epfCbDate_(iso);
-      if (!toD || toD > payD) toD = payD;
-      const from = ymd(fromD && fromD <= toD ? fromD : toD), to = ymd(toD);
+      const period = epfCbLegacyPeriod_(loanRows[0], iso), from = period.from, to = period.to;
       const dmy = function (v) { return v.split('-').reverse().join('-'); };
       return { kind: 'LOAN_CLOSURE_LEGACY', memberId: memberId, confidence: 'medium', reason: 'closes the loan; the amount above the balance is the legacy interest balance not yet charged',
         text: 'Loan closure of ' + loan.ref + ': ₹' + epfCbRound_(amount).toLocaleString('en-IN') + ' = ' + breakdown + ' + legacy interest balance ₹' + over.toLocaleString('en-IN') + ' for ' + dmy(from) + ' to ' + dmy(to) + ' (not charged earlier)',
@@ -429,8 +436,16 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
     } else {
       if (!x.memberId) throw new Error(at + 'choose the member.');
-      const ok = credit ? ['LOAN', 'SHARES', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
+      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
       if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
+      // Interest due on a portal loan is part of the loan payment (the portal
+      // takes interest first, then principal), so it joins the loan line.
+      if (x.purpose === 'LOANINT') x.purpose = 'LOAN';
+      if ((x.purpose === 'LOAN' || x.purpose === 'LEGACY') && !x.loanRef) {
+        const open = (epfSafeCall_(function () { return epfGetMemberLoans_(x.memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+        if (open.length === 1) x.loanRef = String(epfReadCell_(open[0], 'Loan Account ID') || '').trim();
+        if (x.purpose === 'LEGACY' && !x.loanRef) throw new Error(at + 'choose the loan the legacy interest balance belongs to.');
+      }
     }
   });
   const total = epfCbRound_(lines.reduce(function (t, x) { return t + x.amount; }, 0));
@@ -471,6 +486,13 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(g.memberId); }, {}) || {};
       g.route = 'PAID'; g.plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + g.memberId.replace(/^CS/i, ''))).trim();
       g.texts = ['₹' + g.total.toLocaleString('en-IN') + ' loan paid into ' + g.plan];
+    } else if (g.lines.some(function (x) { return x.purpose === 'LEGACY'; })) {
+      // Legacy interest balance (owner, 22-12-2026): recorded exactly as in
+      // Payment Verification → Review payment allocation, as the loan line's
+      // legacy interest balance with its period.
+      g.route = 'ALLOC';
+      g.alloc = epfCbAllocLines_(g, iso);
+      g.texts = g.alloc.texts;
     } else if (g.feeGroup || g.lines.some(function (x) { return x.purpose === 'TALLY_LOAN'; })) {
       dir = dir || epfCbDirectory_();
       g.route = 'LEDGER';
@@ -506,9 +528,20 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   }
 
   const linked = [], posted = [];
+  // A legacy interest group can still be refused by the allocation check, so
+  // it goes first: then a refusal leaves nothing else recorded.
+  const postOrder = groups.map(function (g, gi) { return { g: g, gi: gi }; })
+    .sort(function (a, b) { return (a.g.route === 'ALLOC' ? 0 : 1) - (b.g.route === 'ALLOC' ? 0 : 1) || a.gi - b.gi; });
   try {
-    groups.forEach(function (g, gi) {
+    postOrder.forEach(function (o) {
+      const g = o.g, gi = o.gi;
       const suffix = '-M' + (gi + 1) + idTag, label = (lines.length > 1 ? 'part of this bank line' : '');
+      if (g.route === 'ALLOC') {
+        const id = epfCbAllocPost_(token, bankRowId, g.memberId, iso, g.total, ref, g.alloc,
+          'Recorded by the office from the Punjab National Bank statement line ' + bankRowId + (label ? ' (' + label + ')' : '') + (note ? ' · ' + note : ''));
+        linked.push(id); posted.push(g.name + ' ' + id);
+        return;
+      }
       if (g.route === 'PORTAL') {
         const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, true);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
@@ -675,6 +708,74 @@ function epfCbBulkPost_(token, admin, req) {
 // bank amount, one Foreclosure line whose "legacy interest balance" (stored as
 // the extra interest of the allocation) is the amount above the payoff, for
 // the period from the last Tally interest entry to the loan's balance date.
+// Allocation lines for a member group with a legacy interest balance: one
+// line per loan (Foreclosure when what is left after the legacy interest
+// balance closes the loan on the bank date, else Part payment), shares and
+// processing fees as in Payment Verification.
+function epfCbAllocLines_(g, iso) {
+  const options = epfSmartPaymentOptions_(g.memberId, iso);
+  const loanRows = (epfSafeCall_(function () { return epfGetMemberLoans_(g.memberId); }, []) || []);
+  const byLoan = {}, order = [], lines = [], texts = [];
+  const dmy = function (v) { return String(v || '').split('-').reverse().join('-'); };
+  const money = function (v) { return '₹' + epfCbRound_(v).toLocaleString('en-IN'); };
+  g.lines.forEach(function (x) {
+    if (x.purpose === 'LOAN' || x.purpose === 'LEGACY') {
+      const k = x.loanRef.toUpperCase();
+      if (!byLoan[k]) { byLoan[k] = { ref: x.loanRef, loan: 0, legacy: 0 }; order.push(k); }
+      byLoan[k][x.purpose === 'LOAN' ? 'loan' : 'legacy'] += x.amount;
+    } else if (x.purpose === 'SHARES') {
+      const n = x.amount / 105;
+      if (!(n >= 5) || Math.abs(n - Math.round(n)) > 1e-9 || Math.round(n) % 5) throw new Error(g.name + ': shares are ₹105 each in groups of 5 (₹525, ₹1,050, …).');
+      lines.push({ kind: 'SHARE', amount: x.amount, numberOfShares: Math.round(n) }); texts.push(money(x.amount) + ' shares (' + Math.round(n) + ')');
+    } else if (x.purpose === 'FEE') {
+      lines.push({ kind: 'PROCESSING_FEE', amount: x.amount, applicationId: x.applicationId }); texts.push(money(x.amount) + ' processing fee');
+    } else throw new Error(g.name + ': with a legacy interest balance, use loan, loan interest, shares or processing fee lines for this member (put "' + x.purpose + '" on its own bank line).');
+  });
+  let closing = false;
+  order.forEach(function (k) {
+    const b = byLoan[k];
+    const row = loanRows.find(function (r) { return String(epfReadCell_(r, 'Loan Account ID') || '').trim().toUpperCase() === k; });
+    if (!row) throw new Error(g.name + ': no open loan ' + b.ref + ' was found.');
+    const opt = (options.loans || []).find(function (l) { return String(l.ref || '').toUpperCase() === k; });
+    const payoff = opt ? epfCbRound_(opt.payoff) : 0;
+    const legacy = epfCbRound_(b.legacy), total = epfCbRound_(b.loan + b.legacy);
+    const period = epfCbLegacyPeriod_(row, iso);
+    const fore = payoff > 0 && total - legacy >= payoff - 0.5;
+    if (fore) closing = true;
+    if (payoff > 0 && total - legacy > payoff + 0.5) throw new Error(g.name + ': ' + money(total - legacy) + ' for ' + b.ref + ' (besides the legacy interest balance) is more than the ' + money(payoff) + ' that closes the loan on the bank date. Put the rest under another purpose.');
+    lines.push({ kind: fore ? 'FORECLOSURE' : 'LOAN_BALANCE', loanAccountId: b.ref, amount: total, extraInterest: legacy, extraInterestFrom: period.from, extraInterestTo: period.to });
+    texts.push(money(total) + (fore ? ' loan closure of ' : ' part payment on ') + b.ref + ' (interest due + principal ' + money(total - legacy) + ' + legacy interest balance ' + money(legacy) + ' for ' + dmy(period.from) + ' to ' + dmy(period.to) + ', not charged earlier)');
+  });
+  return { lines: lines, texts: texts, loanRef: order.length ? byLoan[order[0]].ref : '', closing: closing,
+    reason: texts.join('; ') };
+}
+
+// Records one member's money through the Payment Verification allocation
+// (payment made, previewed, accepted). Withdraws the payment if refused.
+function epfCbAllocPost_(token, bankRowId, memberId, iso, amount, ref, alloc, memberNote) {
+  const result = epfSubmitPaymentIntimation_({ memberId: memberId }, {
+    paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: amount, paymentMode: 'Bank transfer',
+    reference: ref, numberOfShares: '', loanApplicationId: '', loanAccountId: alloc.loanRef, emiMonths: []
+  }, alloc.closing ? 'Foreclosure of Loan Account' : 'Part Payment of Loan', { intimationId: epfNewId_('PI'), memberNote: memberNote, uploadReference: bankRowId });
+  if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
+  const id = result.recordId;
+  const withdraw = function (why) {
+    epfSafeCall_(function () { return epfReviewPaymentIntimation(token, id, 'REJECTED', 'Withdrawn automatically: it could not be recorded from PNB statement line ' + bankRowId + '. ' + String(why || '').slice(0, 300), 'INTIMATION'); }, null);
+  };
+  const input = { paymentDate: iso, amount: amount, paymentMode: 'Bank transfer', reference: ref,
+    reason: 'From PNB statement line ' + bankRowId + ': ' + alloc.reason, lines: alloc.lines };
+  const pv = epfAdminPreviewPaymentAllocation(token, id, 'INTIMATION', input);
+  if (!pv || !pv.success) { withdraw(pv && pv.message); throw new Error('Not recorded: ' + (pv && pv.message || 'unknown error') + ' (the payment ' + id + ' that was started has been withdrawn; nothing is left to clean up.)'); }
+  input.previewFingerprint = pv.fingerprint;
+  const done = epfAdminAcceptPaymentAllocation(token, id, 'INTIMATION', input);
+  if (!done || !done.success) {
+    const msg = done && done.message || 'unknown error';
+    if (!/saved plan/.test(msg)) { withdraw(msg); throw new Error('Not recorded: ' + msg + ' (the payment ' + id + ' that was started has been withdrawn.)'); }
+    throw new Error('Not recorded completely: ' + msg + ' Open payment ' + id + ' in Payment Verification.');
+  }
+  return id;
+}
+
 function epfCbClosureLegacy_(token, admin, req, found) {
   const row = found.row, tables = found.tables;
   const bankRowId = String(epfReadCell_(row, 'Reconciliation ID') || '').trim();

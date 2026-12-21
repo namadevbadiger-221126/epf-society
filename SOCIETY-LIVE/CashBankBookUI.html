@@ -764,6 +764,14 @@ function cbQuickLoadOptions_(memberId, iso, done) {
     .epfAdminCashBankMemberOptions(adminSessionToken, memberId, iso);
 }
 
+// Interest heads of a portal loan (owner, 22-12-2026: a split had only member
+// purposes, no loan interest or legacy interest balance to choose).
+function cbLoanInterestOptions_(l) {
+  const ref = escapeHtml(l.ref);
+  return '<option value="LOANINT:' + ref + '">Interest on loan ' + ref + ' (interest due to the bank date)</option>' +
+    '<option value="LEGACY:' + ref + '">Legacy interest balance on ' + ref + ' (from Tally, not charged earlier)</option>';
+}
+
 function cbQuickAddLine_(box, s, line) {
   const credit = s.direction === 'CREDIT';
   const ledgers = credit ? (cbData_.inLedgers || []) : (cbData_.outLedgers || []);
@@ -790,7 +798,7 @@ function cbQuickAddLine_(box, s, line) {
     cbQuickLoadOptions_(id, s.iso, function (o) {
       if (!o || o.error) { sel.innerHTML = '<option value="">' + escapeHtml((o && o.error) || 'Member not found') + '</option>'; cbQuickCheck_(box, s); return; }
       sel.innerHTML = '<option value="">For…</option>' +
-        (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('') +
+        (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('') +
         '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
         (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + '</option>'; }).join('') +
         ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style</option>');
@@ -834,7 +842,7 @@ function cbQuickRead_(box, s) {
       if (!f('member').value.trim()) problems.push('line ' + (n + 1) + ': choose the member');
       else if (!v) problems.push('line ' + (n + 1) + ': choose what it is for');
       const x = { type: 'MEMBER', memberId: f('member').value.trim(), purpose: bits[0], amount: amount };
-      if (bits[0] === 'LOAN') x.loanRef = bits.slice(1).join(':');
+      if (bits[0] === 'LOAN' || bits[0] === 'LOANINT' || bits[0] === 'LEGACY') x.loanRef = bits.slice(1).join(':');
       if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
       lines.push(x);
     }
@@ -1369,10 +1377,13 @@ function cbPostForm_(cell, s, startKind) {
           .epfAdminCashBankMemberOptions(adminSessionToken, memberInput.value, s.iso);
       };
     } else if (kind === 'SPLIT_MEMBERS') {
-      part.innerHTML = '<p class="cb-note">One line per member and purpose. A member paying for two things (for example loan EMI and shares) gets two lines. The lines must add up to ' + cbMoney_(s.amount) + '.</p>' +
+      part.innerHTML = '<p class="cb-note">One line per member and purpose. A member paying for two things (for example loan EMI and shares) gets two lines; a loan closure can have principal, interest and legacy interest balance lines. A Society ledger (bank interest, suspense, …) needs no member. The lines must add up to ' + cbMoney_(s.amount) + '.</p>' +
         '<datalist id="cb-members3">' + memberOptions + '</datalist><div data-split-rows></div>' +
         '<p><button type="button" class="secondary-action-button" data-split-add>+ Add another line</button> <strong data-split-left></strong></p>';
       const holder = part.querySelector('[data-split-rows]');
+      // Society ledger heads (no member) can share the bank line too.
+      const splitLedgers = '<optgroup label="Society ledger (no member needed)">' + ((s.direction === 'CREDIT' ? cbData_.inLedgers : cbData_.outLedgers) || [])
+        .map(function (l) { return '<option value="LEDGER:' + escapeHtml(l) + '">' + escapeHtml(l) + '</option>'; }).join('') + '</optgroup>';
       const left = function () {
         const sum = Array.prototype.reduce.call(holder.querySelectorAll('[name="samt"]'), function (t, i) { return t + (Number(i.value) || 0); }, 0);
         const rest = Math.round((s.amount - sum) * 100) / 100;
@@ -1382,7 +1393,7 @@ function cbPostForm_(cell, s, startKind) {
         const r = document.createElement('div');
         r.className = 'cb-form'; r.style.cssText = 'margin:4px 0;padding:6px';
         r.innerHTML = '<label class="portal-field"><span>Member</span><input name="smember" list="cb-members3" autocomplete="off" placeholder="Name or CS…"></label>' +
-          '<label class="portal-field"><span>For</span><select name="sfor"><option value="">Choose the member first</option></select></label>' +
+          '<label class="portal-field"><span>For</span><select name="sfor"><option value="">Choose the member first, or a ledger</option>' + splitLedgers + '</select></label>' +
           '<label class="portal-field"><span>Amount (₹)</span><input type="number" name="samt" min="0.01" step="0.01"></label>' +
           '<button type="button" class="secondary-action-button" data-split-del>Remove line</button>';
         holder.appendChild(r);
@@ -1392,10 +1403,10 @@ function cbPostForm_(cell, s, startKind) {
           if (opt) m.value = opt.value;
           f.innerHTML = '<option value="">Loading…</option>';
           google.script.run.withSuccessHandler(function (o) {
-            const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>'; }).join('');
+            const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('');
             const fees = (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + ' · ' + escapeHtml(x.applicationId) + '</option>'; }).join('');
             f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
-              ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>');
+              ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>') + splitLedgers;
           }).withFailureHandler(function (e) { f.innerHTML = '<option value="">' + escapeHtml((e && e.message) || 'Member not found') + '</option>'; })
             .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);
         };
@@ -1403,7 +1414,7 @@ function cbPostForm_(cell, s, startKind) {
         // Down to one line (22-12-2026: it refused below two lines without saying so).
         r.querySelector('[data-split-del]').onclick = function () {
           if (holder.children.length > 1) { r.remove(); left(); return; }
-          r.querySelectorAll('input').forEach(function (i) { i.value = ''; }); r.querySelector('[name="sfor"]').innerHTML = '<option value="">Choose the member first</option>'; left();
+          r.querySelectorAll('input').forEach(function (i) { i.value = ''; }); r.querySelector('[name="sfor"]').innerHTML = '<option value="">Choose the member first, or a ledger</option>' + splitLedgers; left();
         };
       };
       addRow(); addRow(); left();
@@ -1465,7 +1476,11 @@ function cbPostForm_(cell, s, startKind) {
       input.splits = Array.prototype.map.call(part.querySelectorAll('[data-split-rows] > div'), function (r, i) {
         const v = r.querySelector('[name="sfor"]').value, bits = v.split(':');
         const x = { memberId: r.querySelector('[name="smember"]').value.trim(), amount: Number(r.querySelector('[name="samt"]').value) || 0, purpose: bits[0] };
-        if (bits[0] === 'LOAN') x.loanRef = bits.slice(1).join(':');
+        if (bits[0] === 'LEDGER') {
+          if (!x.amount) throw new Error('Line ' + (i + 1) + ': enter the amount.');
+          return { type: 'LEDGER', ledger: bits.slice(1).join(':'), amount: x.amount };
+        }
+        if (bits[0] === 'LOAN' || bits[0] === 'LOANINT' || bits[0] === 'LEGACY') x.loanRef = bits.slice(1).join(':');
         if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
         if (!x.memberId || !v || !x.amount) throw new Error('Line ' + (i + 1) + ': choose the member, what it is for and the amount.');
         return x;

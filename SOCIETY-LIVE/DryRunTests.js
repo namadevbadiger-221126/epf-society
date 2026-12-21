@@ -33,6 +33,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
   { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
+  { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
   { fn: 'epfDryRunClosureLegacyInterest', title: 'Loan closure from a bank line with the legacy interest balance the member paid (recorded as in Payment Verification)', run: function (t) { epfDryScClosureLegacy_(t); } },
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
@@ -46,6 +47,7 @@ const EPF_DRY_SCENARIOS_ = [
 function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
+function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
 function epfDryRunClosureLegacyInterest() { return epfDryRunOne_('epfDryRunClosureLegacyInterest'); }
 function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
 function epfDryRunAuditReallocation() { return epfDryRunOne_('epfDryRunAuditReallocation'); }
@@ -1051,6 +1053,42 @@ function epfDryScClosureLegacy_(t) {
   t.check('the bank line is linked to the payment', t.changed(rec, 'Reconciliation Queue', 'Matched Portal Intimation ID').some(function (c) { return /^PI-/.test(c.to); }), JSON.stringify(t.changed(rec, 'Reconciliation Queue')).slice(0, 300));
   const b2 = epfAdminCashBankBook(t.token, '', '');
   t.check('reconciliation: the closure counts as in the statement', b2.brs && !((b2.brs.items && b2.brs.items.receipts) || []).length, JSON.stringify(b2.brs && b2.brs.items).slice(0, 300));
+}
+
+// Owner, 22-12-2026: the split form had no loan interest or legacy interest
+// balance (and no ledger). Made-up loan from Tally closed by hand: principal,
+// interest due, legacy interest balance, plus ₹10 to a Society ledger.
+function epfDryScSplitLegacy_(t) {
+  const D = 'CS9000000006';
+  epfDrySetup_(t, function () {
+    epfDryMember_(D, 'DRYRUN ZETA MADEUP');
+    epfDryPortalLoan_(D, { 'Application ID': 'TALLY-10-' + D, 'Source': 'Tally account setup', 'Loan Type': 'Salaried Secured Loan', 'Loan Status': 'ACTIVE',
+      'Outstanding Principal': 200000, 'Opening Principal': 200000, 'Opening Interest': 0, 'Opening Penalty': 0, 'Opening Balance Date': epfDryDate_(2026, 10, 1),
+      'Outstanding As Of Date': epfDryDate_(2026, 10, 1), 'Legacy Interest Through Date': epfDryDate_(2026, 6, 30), 'EMI Amount': 4000, 'Annual Interest Rate': 8 });
+  });
+  const opts = epfSmartPaymentOptions_(D, '2026-10-20');
+  const loan = opts.loans[0];
+  const interest = Math.round((loan.payoff - loan.principal) * 100) / 100, legacy = 4033.33;
+  const amount = Math.round((loan.payoff + legacy + 10) * 100) / 100;
+  const line = epfDryBankLine_({ date: epfDryDate_(2026, 10, 20), amount: amount, ref: '690000000996', narration: 'NEFT-IN/690000000996/DRYRUN ZETA', balance: 800000 });
+  const splits = [
+    { memberId: D, purpose: 'LOAN', loanRef: loan.ref, amount: loan.principal },
+    { memberId: D, purpose: 'LOANINT', loanRef: loan.ref, amount: interest },
+    { memberId: D, purpose: 'LEGACY', loanRef: loan.ref, amount: legacy },
+    { type: 'LEDGER', ledger: 'Other Incomes', amount: 10 }
+  ];
+  const pv = t.step('Preview the split', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: splits, preview: true, note: 'DRYRUN' }); });
+  const texts = JSON.stringify(pv && pv.result || pv);
+  t.check('preview: loan closure with interest + principal and the legacy interest balance for 01-07-2026 to 01-10-2026, and the ledger', /loan closure of/.test(texts) && /legacy interest balance ₹4,033.33 for 01-07-2026 to 01-10-2026/.test(texts) && /Other Incomes/.test(texts), texts.slice(0, 600));
+  const rec = t.step('Record the split', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: splits, preview: false, note: 'DRYRUN' }); });
+  t.ok(rec);
+  t.check('the loan is closed', t.changed(rec, EPF_PORTAL_SHEETS.LOANS, 'Loan Status').some(function (c) { return /clos/i.test(c.to); }), JSON.stringify(t.changed(rec, EPF_PORTAL_SHEETS.LOANS)).slice(0, 400));
+  const lt = t.added(rec, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0];
+  t.check('interest paid = interest due + legacy interest balance; principal in full', lt && Math.abs(Number(lt.fields['Interest Amount']) - (interest + legacy)) < 0.02 && Math.abs(Number(lt.fields['Principal Amount']) - loan.principal) < 0.01, JSON.stringify(lt && lt.fields).slice(0, 500));
+  t.check('remark names the legacy interest balance and its period', lt && /Legacy interest balance ₹4033\.33 for 01-07-2026 to 01-10-2026/.test(lt.fields['Remarks']), lt && lt.fields['Remarks']);
+  t.balanced(rec);
+  const q = t.changed(rec, 'Reconciliation Queue', 'Matched Portal Intimation ID');
+  t.check('the bank line is linked to the payment and the ledger entry', q.some(function (c) { return /PI-/.test(c.to) && /,/.test(c.to); }), JSON.stringify(q).slice(0, 300));
 }
 
 // Owner, 22-12-2026: PNB statements list the newest transaction first. Made-up

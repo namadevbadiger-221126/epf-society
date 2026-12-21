@@ -1041,6 +1041,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfPnbClosingBefore_` (closing for the next upload's opening check). Dry
   run `epfDryRunBankOrder` (6 checks, made-up newest-first file). Code stamp
   22-12-2026 02:05.
+  Same day (owner: the split form's For list had only member purposes, no
+  loan interest, legacy interest balance or ledger): each portal loan now
+  also offers **Interest on loan …** (`LOANINT`, joined into the loan
+  payment) and **Legacy interest balance on …** (`LEGACY`), in the split form
+  and Quick entry; the split form also lists **Society ledgers** (no member).
+  A member group with a LEGACY line goes route `ALLOC` (`epfCbAllocLines_` /
+  `epfCbAllocPost_` in CashBankSuggest.js): one Payment Verification
+  allocation per member (Foreclosure when what is left after the legacy
+  interest balance closes the loan, else Part payment; shares / processing
+  fees as allocation lines), the legacy interest balance as the line's
+  extra interest with its period (`epfCbLegacyPeriod_`), posted before the
+  other groups; refused → payment withdrawn. Dry run
+  `epfDryRunSplitLegacyInterest` (7 checks). Code stamp 22-12-2026 02:20.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -909,7 +909,7 @@ function epfDryScPnbLegacyInterest_(t) {
   const octInterest = Math.round(300000 * 0.08 / 365 * 28 * 100) / 100;
   t.check('DELTA closes on 28-10-2026 with principal + legacy interest + October interest', Math.abs(payoff - (300000 + legacy + octInterest)) < 1, payoff + ' vs ' + (300000 + legacy + octInterest));
   const over = epfDryBankLine_({ date: epfDryDate_(2026, 10, 27), amount: Math.round(payoff) + 1000, ref: '690000000991', narration: 'IMPS-IN/690000000991/919000000004/DRYRUN DELTA' });
-  const line = epfDryBankLine_({ date: epfDryDate_(2026, 10, 28), amount: payoff, ref: '690000000992', narration: 'IMPS-IN/690000000992/919000000004/DRYRUN DELTA' });
+  const line = epfDryBankLine_({ date: epfDryDate_(2026, 10, 28), amount: payoff, ref: '690000000992', narration: 'IMPS-IN/690000000992/919000000004/DRYRUN DELTA', balance: 1000000 });
   const b2 = epfAdminCashBankBook(t.token, '', '');
   const sOf = function (id) { return (b2.statement || []).find(function (x) { return x.id === id; }) || {}; };
   const sug = sOf(line).suggestion || {}, sugOver = sOf(over).suggestion || {};
@@ -922,6 +922,15 @@ function epfDryScPnbLegacyInterest_(t) {
   const lt = t.added(rec, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0];
   t.check('split: interest ₹' + Math.round((legacy + octInterest) * 100) / 100 + ' then principal ₹3,00,000', lt && Math.abs(Number(lt.fields['Interest Amount']) - (legacy + octInterest)) < 1 && Math.abs(Number(lt.fields['Principal Amount']) - 300000) < 0.01, JSON.stringify(lt && lt.fields).slice(0, 500));
   t.balanced(rec);
+  // Bank reconciliation: a receipt recorded by the guided Accept is linked to
+  // its line by payment ID (journal Source ID PI-…-S01), so it is in the statement.
+  const b3 = epfAdminCashBankBook(t.token, '', '');
+  const brs = b3.brs || {};
+  const notIn = (brs.items && brs.items.receipts) || [];
+  t.check('reconciliation: the closure recorded by Accept counts as in the statement', b3.brs && !notIn.some(function (x) { return Math.abs(x.amount - payoff) < 1; }) && brs.bookReceiptsNotInBank === 0,
+    JSON.stringify(b3.brs && { rec: brs.bookReceiptsNotInBank, items: notIn }).slice(0, 500));
+  t.check('reconciliation: the open line is listed under bank credits not yet recorded', (brs.items && brs.items.credits || []).some(function (x) { return Math.abs(x.amount - (Math.round(payoff) + 1000)) < 0.01; }), String(JSON.stringify(brs.items && brs.items.credits)).slice(0, 300));
+  t.check('reconciliation: no statement line differs from its portal entries', b3.brs && !(brs.mismatches || []).length && !(brs.twice || []).length, String(JSON.stringify(brs.mismatches)).slice(0, 400));
   // A bank line removed and recorded again must post a new entry, not reuse the reversed one.
   const lines2 = [{ accountName: 'Bank', debit: 100, credit: 0 }, { accountName: 'Suspense Account', debit: 0, credit: 100 }];
   const j1 = epfJournalPost_({ sourceType: 'CASHBANK_RECEIPT', sourceId: 'BANKROW-DRYRUN-RE', date: epfDryDate_(2026, 10, 2), lines: lines2 });

@@ -951,6 +951,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Source ID `…-R1`, `-R2`. Code stamp 22-12-2026 00:45. Dry run
   `epfDryRunPnbLegacyInterest` 17 checks; all 254 pass in both apps. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
+- 22-12-2026 (owner: only two lines left to reconcile but the statement
+  against the book showed ₹3.6 lakh "receipts in the portal not yet in the
+  statement"): the reconciliation counted an entry as in the bank only by its
+  journal ID, but lines recorded by Accept / Record are linked by payment ID
+  (PI-…, journal Source ID PI-…-S01). Now `epfCbReconcile_` (CashBankBook.js)
+  uses journal ID, Source ID or its PI base, only for lines dated up to the
+  statement date; every figure lists its items (folded on the Balances tab,
+  `cbBrsDetailsHtml_`), and "Where the difference comes from" shows (1) the
+  statement's own balance at 30-09-2026 (first line from 01-10-2026) against
+  Tally, (2) lines marked done whose linked portal entries add up to another
+  amount, (3) one entry linked to two lines. Code stamp 22-12-2026 01:00.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

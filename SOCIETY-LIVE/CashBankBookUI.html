@@ -260,6 +260,43 @@ function cbWireFeeDue_(body) {
   form.onsubmit = function (e) { e.preventDefault(); run(false, submit); };
 }
 
+// Items behind each reconciliation figure, and the checks that explain a
+// difference (statement balance at 30-09-2026 against Tally, statement lines
+// whose amount differs from the portal entries linked to them).
+function cbBrsDetailsHtml_(b) {
+  const it = b.items || {};
+  const entryTable = function (list) {
+    return '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member / entry</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>' +
+      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.name ? x.name + ' · ' : '') + (x.category || '') + ' · ' + (x.sourceId || x.journalId)) + '</td><td>' + escapeHtml(x.reference || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  };
+  const lineTable = function (list) {
+    return '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>' +
+      list.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.narration || x.reference || '') + '</td><td class="num">' + cbMoney_(x.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  };
+  const fold = function (title, list, table) {
+    return list && list.length ? '<details><summary>' + escapeHtml(title) + ' (' + list.length + ')</summary>' + table(list) + '</details>' : '';
+  };
+  let html = fold('Receipts in the portal not yet in the statement', it.receipts, entryTable) +
+    fold('Payments in the portal not yet in the statement', it.payments, entryTable) +
+    fold('Bank credits not yet recorded in the portal', it.credits, lineTable) +
+    fold('Bank debits not yet recorded in the portal', it.debits, lineTable);
+  if (Math.abs(b.difference) < 0.01) return html;
+  html += '<h4>Where the difference comes from</h4>';
+  if (b.opening) {
+    const off = Math.abs(b.opening.difference) >= 0.01;
+    html += '<p class="cb-note">1. Balance at 30-09-2026: the statement (worked out from its first line, ' + escapeHtml(b.opening.firstDate) + ') shows ' + cbMoney_(b.opening.statement) +
+      ', Tally shows ' + cbMoney_(b.opening.tally) + '. ' + (off ? '<strong class="cb-out">They differ by ' + cbMoney_(b.opening.difference) + '.</strong> This part of the difference comes from before October, not from the portal entries.' : 'They agree.') + '</p>';
+  }
+  const mm = b.mismatches || [];
+  html += '<p class="cb-note">2. Statement lines marked done whose portal entries add up to a different amount: ' + (mm.length ? '<strong class="cb-out">' + mm.length + '</strong>' : 'none') + '.</p>';
+  if (mm.length) html += '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Narration</th><th class="num">Bank</th><th class="num">Portal</th><th>Why</th></tr></thead><tbody>' +
+    mm.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml((x.direction === 'CREDIT' ? 'In · ' : 'Out · ') + (x.narration || x.reference || '')) + '<br><small>' + escapeHtml(x.linked || '') + '</small></td><td class="num">' + cbMoney_(x.amount) + '</td><td class="num">' + cbMoney_(x.portal) + '</td><td>' + escapeHtml(x.why) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  const tw = b.twice || [];
+  if (tw.length) html += '<p class="cb-note">3. One portal entry linked to two statement lines: <strong class="cb-out">' + tw.length + '</strong>.</p><div class="cb-wrap"><table class="report-table"><thead><tr><th>Portal entry</th><th>Statement lines</th></tr></thead><tbody>' +
+    tw.map(function (x) { return '<tr><td>' + escapeHtml((x.entry.date || '') + ' · ' + (x.entry.name || '') + ' · ' + (x.entry.sourceId || x.entry.journalId) + ' · ') + cbMoney_(x.entry.amount || 0) + '</td><td>' + x.lines.map(function (l) { return escapeHtml(l.date + ' · ' + (l.narration || '')) + ' · ' + cbMoney_(l.amount); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  return html;
+}
+
 function cbRenderBalances_() {
   const r = cbData_, body = document.getElementById('cb-body');
   let html = '<section class="data-record"><h3>Cash and bank balances</h3><div class="cb-wrap"><table class="report-table"><thead><tr><th>Account</th><th class="num">Tally 30-09-2026</th><th class="num">Opening ' + escapeHtml(r.from) + '</th><th class="num">Receipts</th><th class="num">Payments</th><th class="num">Balance ' + escapeHtml(r.to) + '</th></tr></thead><tbody>' +
@@ -276,7 +313,8 @@ function cbRenderBalances_() {
       '<div><span>Should equal the book balance</span><strong>' + cbMoney_(b.adjustedBalance) + '</strong></div>' +
       '<div><span>Book balance on that date</span><strong>' + cbMoney_(b.bookBalance) + '</strong></div>' +
       '<div><span>Difference</span><strong class="' + (Math.abs(b.difference) >= 0.01 ? 'cb-out' : 'cb-in') + '">' + cbMoney_(b.difference) + '</strong></div></div>' +
-      (Math.abs(b.difference) >= 0.01 ? '<p class="cb-note">A difference left after every line is matched or recorded usually means the 30-09-2026 Tally balance and the statement balance on that day differ, or an entry was recorded on the wrong date.</p>' : '<p class="success-note">The bank statement and the book agree.</p>') + '</section>';
+      (Math.abs(b.difference) >= 0.01 ? '<p class="cb-note">A difference left after every line is matched or recorded usually means the 30-09-2026 Tally balance and the statement balance on that day differ, or an entry was recorded on the wrong date. The checks below show where it is.</p>' : '<p class="success-note">The bank statement and the book agree.</p>') +
+      cbBrsDetailsHtml_(b) + '</section>';
   } else {
     html += '<section class="data-record"><p class="cb-note">Upload the PNB statement (PNB Statement tab) to compare its balance with the book.</p></section>';
   }

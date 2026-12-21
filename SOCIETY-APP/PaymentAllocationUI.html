@@ -147,7 +147,7 @@ function openPaymentAllocationReview_(id,source) {
         field('Total received (₹)','<input name="amount" type="number" min=".01" step=".01" required value="'+esc(o.amount)+'">')+
         field('Payment mode','<input name="mode" required value="'+esc(o.paymentMode||'')+'">')+
         field('Reference','<input name="reference" required value="'+esc(o.reference||'')+'">')+'</div>')+
-      sec(3,'Where the money goes','<p class="pa-note">One component per head. Loan payments clear interest first. Interest the member worked out that the portal has not charged goes in <b>Extra interest</b> (Foreclosure, Part payment or Administrator split).</p>'+
+      sec(3,'Where the money goes','<p class="pa-note">One component per head. Loan payments clear interest first. Interest the member worked out that the portal has not charged goes in <b>Legacy interest balance</b> (Foreclosure, Part payment or Administrator split).</p>'+
         '<div data-lines></div><div class="pa-actions"><button type="button" class="secondary-action-button" data-add>+ Add component</button></div><p data-total class="pa-total"></p>')+
       sec(4,'Reason and confirm',field('Reason for acceptance or correction (at least 8 characters)','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="e.g. Interest not booked in the portal; member calculated and paid it with the foreclosure."></textarea>')+
         '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" type="submit">Preview allocation and email</button><button type="button" class="secondary-action-button" data-close>Cancel</button></div>')+
@@ -250,16 +250,16 @@ function openPaymentAllocationReview_(id,source) {
     const excess=Math.round(((Number(l.amount)||0)-total)*100)/100;
     x.className='pa-extra';
     if(!l.extraInterestFrom)l.extraInterestFrom='2026-04-01';
-    x.innerHTML='<div class="pa-grid">'+field('Extra interest – for a period not charged earlier (₹)','<input data-extra-in type="number" min="0" step=".01" value="'+esc(l.extraInterest||0)+'">')+
+    x.innerHTML='<div class="pa-grid">'+field('Legacy interest balance – for a period not charged earlier (₹)','<input data-extra-in type="number" min="0" step=".01" value="'+esc(l.extraInterest||0)+'">')+
       field('Interest period from','<input data-extra-from type="date" value="'+esc(l.extraInterestFrom||'')+'">')+
       field('Interest period to','<input data-extra-to type="date" value="'+esc(l.extraInterestTo||'')+'">')+'</div>'+
       (l.kind==='FORECLOSURE'&&excess>0.005?'<p class="pa-note">This amount is '+esc(money(excess))+' more than the principal and interest due. If that is interest the member worked out, '+
-        '<button type="button" class="secondary-action-button" data-use-excess>Take '+esc(money(excess))+' as extra interest</button></p>':'')+
+        '<button type="button" class="secondary-action-button" data-use-excess>Take '+esc(money(excess))+' as legacy interest balance</button></p>':'')+
       '<p class="pa-note">Posted as interest on the loan (interest income), never as principal. The period (e.g. 01-04-2026 to 31-07-2026) is written on the receipt, loan transaction and Journal.</p>';
     const inp=x.querySelector('[data-extra-in]');inp.oninput=()=>{l.extraInterest=Number(inp.value)||0;invalidate();};
     x.querySelector('[data-extra-from]').onchange=e=>{l.extraInterestFrom=e.target.value;invalidate();};
     x.querySelector('[data-extra-to]').onchange=e=>{l.extraInterestTo=e.target.value;invalidate();};
-    const b=x.querySelector('[data-use-excess]');if(b)b.onclick=()=>{l.extraInterest=excess;inp.value=excess;invalidate();b.closest('p').textContent='Extra interest set to '+money(excess)+'.';};
+    const b=x.querySelector('[data-use-excess]');if(b)b.onclick=()=>{l.extraInterest=excess;inp.value=excess;invalidate();b.closest('p').textContent='Legacy interest balance set to '+money(excess)+'.';};
   }
   function collect(){
     const f=dialog.querySelector('[data-form]');
@@ -274,7 +274,7 @@ function openPaymentAllocationReview_(id,source) {
       '</p><strong>Administrator accepted · '+esc(money(plan.amount))+'</strong><ul>'+plan.lines.map(l=>{
         const d=l.details,b=d.previewBreakdown;
         return '<li>'+esc(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · '+money(l.amount))+
-          (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+(d.previewExtraInterest?' (incl. extra interest '+money(d.previewExtraInterest)+(d.reviewExtraInterestFrom?' for '+d.reviewExtraInterestFrom.split('-').reverse().join('-')+' to '+String(d.reviewExtraInterestTo||'').split('-').reverse().join('-'):'')+')':'')+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
+          (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+(d.previewExtraInterest?' (incl. legacy interest balance '+money(d.previewExtraInterest)+(d.reviewExtraInterestFrom?' for '+d.reviewExtraInterestFrom.split('-').reverse().join('-')+' to '+String(d.reviewExtraInterestTo||'').split('-').reverse().join('-'):'')+')':'')+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
           (d.previewAfterTopUp?'<br><strong>'+esc(d.previewAfterTopUp.text)+'</strong>':'')+
           (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+'</li>';
       }).join('')+'</ul><p><strong>Reason</strong> '+esc(plan.reason)+'</p></div>'+

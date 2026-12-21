@@ -758,6 +758,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (same row, `Member Edit History`). Nominee update: guardian fields only for
   nominees under 18; nominee values that just repeat the record are ignored;
   the administrator can accept nominee changes without the terms flag.
+- 21-12-2026 (owner: transactions mixed up by members submitting twice, two
+  overlapping statement files reconciled out of order, EMI months out of
+  order): **Member-wise Transactions** (`SOCIETY-APP/MemberTransactions.js`,
+  `MemberTransactionsUI.html`; Finance and Registers → Member-wise
+  Transactions; both apps). All members first (most to fix on top, CSV), then
+  one member: every PNB line that belongs to the member (linked entry, Member
+  ID on the line, or payer in the narration), portal entries that moved PNB /
+  Cash, submitted payments, from 01-10-2026, grouped per bank amount, each
+  with To fix / To check / OK and a suggestion + button to Cash & Bank or
+  Payment Verification: recorded twice/thrice (keep the one with the bank
+  reference, remove the rest), copy from the second statement file, already in
+  portal → link, member submitted again while waiting, not in bank, cash not
+  confirmed, bank lines with no member (loan paid without a name). Also the
+  EMI months recorded per loan in date order (month twice, out of order,
+  missing). Tested with made-up data; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

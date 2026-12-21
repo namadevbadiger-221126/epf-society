@@ -1,0 +1,296 @@
+<style id="memberTransactionsStyles">
+.mt-root .mt-note{text-align:justify}
+.mt-root .mt-steps{margin:6px 0 12px 1.2em;text-align:left}
+.mt-root .mt-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:center}
+.mt-root .mt-form .portal-field{min-width:180px;flex:1 1 180px}
+.mt-root .mt-scroll{overflow-x:auto;max-width:100%}
+.mt-root table.report-table td,.mt-root table.report-table th{vertical-align:top}
+.mt-root .mt-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mt-root .mt-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+.mt-root .mt-chips button[aria-pressed="true"]{background:#141012;color:#fff;border-color:#141012}
+.mt-root .mt-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#fff;border:1px solid currentColor;white-space:nowrap}
+.mt-root .mt-tag.is-bad{color:#A21B2A}.mt-root .mt-tag.is-warn{color:#7A4A00}.mt-root .mt-tag.is-ok{color:#146B48}.mt-root .mt-tag.is-info{color:#30455A}
+.mt-root .mt-card{border:1px solid rgba(128,128,128,.45);border-left:6px solid #8a8f96;border-radius:12px;padding:10px 12px;margin:10px 0}
+.mt-root .mt-card.is-bad{border-left-color:#C62E3D}.mt-root .mt-card.is-warn{border-left-color:#D9961A}.mt-root .mt-card.is-ok{border-left-color:#2E9E6A}.mt-root .mt-card.is-info{border-left-color:#5B7A99}
+.mt-root .mt-card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.mt-root .mt-card-head strong{font-size:16px}
+.mt-root .mt-bank{margin:6px 0;font-size:14px;word-break:break-word}
+.mt-root .mt-advice{margin:8px 0 0;font-weight:600;text-align:left}
+.mt-root .mt-in{color:#146B48;font-weight:700}.mt-root .mt-out{color:#A21B2A;font-weight:700}
+html[data-theme="dark"] .mt-root .mt-in{color:#8FE3B5}html[data-theme="dark"] .mt-root .mt-out{color:#FFB0B0}
+.mt-root .mt-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}
+.mt-root .mt-strip div{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:8px 10px;text-align:center}
+.mt-root .mt-strip small{display:block;opacity:.85}
+.mt-root .mt-strike{text-decoration:line-through;opacity:.8}
+.mt-root details.mt-fold{margin:12px 0}
+.mt-root details.mt-fold>summary{cursor:pointer;font-weight:700}
+</style>
+<script>
+// Member-wise Transactions (server: MemberTransactions.js). Read-only: every
+// bank line, portal entry, cash entry and payment of one member from
+// 01-10-2026 with a suggestion; the actions are done in Cash & Bank or
+// Payment Verification.
+let mtData_ = null, mtFilter_ = 'ALL', mtMember_ = '';
+
+function mtMoney_(v) {
+  const n = Number(v) || 0;
+  return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+function mtTag_(tone) {
+  const label = { bad: 'To fix', warn: 'To check', ok: 'OK', info: 'Note' }[tone] || tone;
+  return '<span class="mt-tag is-' + escapeHtml(tone) + '">' + escapeHtml(label) + '</span>';
+}
+function mtDateInput_(dmy) {
+  const m = String(dmy || '').match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+
+function loadMemberTransactions_(memberId) {
+  const content = document.getElementById('app-content');
+  if (memberId != null) mtMember_ = memberId;
+  content.innerHTML = '<div class="mt-root"><h2>Member-wise Transactions</h2>' +
+    '<p class="mt-note">Every receipt and payment of a member from 01-10-2026 in one place, in date order: the PNB bank lines, the entries in the portal (bank and cash), and the payments the member submitted. Each item says what to do. Nothing is changed on this page; the bank record is final.</p>' +
+    '<ol class="mt-steps"><li>Press <strong>Show</strong> for the list of all members (those with something to fix come first), or type a member and press Show.</li>' +
+    '<li>Open a member and work down the list: <strong>To fix</strong> first, then <strong>To check</strong>.</li>' +
+    '<li>Each item has a button that opens the screen where it is done (Cash &amp; Bank or Payment Verification). Come back and press Show again to see it settled.</li></ol>' +
+    '<form class="portal-form mt-form" id="mt-form"><label class="portal-field"><span>Member (ID or name, blank = all members)</span><input id="mt-member" list="mt-members" autocomplete="off" value="' + escapeHtml(mtMember_) + '"><datalist id="mt-members"></datalist></label>' +
+    '<label class="portal-field"><span>From date</span><input type="date" id="mt-from"></label>' +
+    '<label class="portal-field"><span>To date</span><input type="date" id="mt-to"></label>' +
+    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="mt-message" role="status"></p><div id="mt-body"></div></div>';
+  if (mtData_) {
+    document.getElementById('mt-from').value = mtData_.fromIso || '';
+    document.getElementById('mt-to').value = mtData_.toIso || '';
+    mtFillMembers_(mtData_.members || []);
+  }
+  document.getElementById('mt-form').onsubmit = function (e) {
+    e.preventDefault();
+    mtMember_ = mtResolveMember_(document.getElementById('mt-member').value);
+    mtFetch_();
+  };
+  mtFetch_();
+}
+
+function mtResolveMember_(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  const m = t.match(/\(([^)]+)\)\s*$/);
+  if (m) return m[1].trim();
+  const list = (mtData_ && mtData_.members) || [];
+  const exact = list.find(function (x) { return x.id.toUpperCase() === t.toUpperCase(); });
+  if (exact) return exact.id;
+  const byName = list.filter(function (x) { return x.name.toUpperCase().indexOf(t.toUpperCase()) >= 0; });
+  return byName.length === 1 ? byName[0].id : t;
+}
+
+function mtFillMembers_(list) {
+  const dl = document.getElementById('mt-members');
+  if (dl) dl.innerHTML = list.map(function (m) { return '<option value="' + escapeHtml(m.name + ' (' + m.id + ')') + '"></option>'; }).join('');
+}
+
+function mtFetch_() {
+  const msg = document.getElementById('mt-message'), body = document.getElementById('mt-body');
+  if (!msg || !body) return;
+  msg.className = 'inline-message'; msg.textContent = 'Loading… please wait (all bank lines and entries are read).';
+  body.innerHTML = '';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The transactions could not be loaded.'; return; }
+    mtData_ = r; mtFilter_ = 'ALL';
+    msg.textContent = '';
+    document.getElementById('mt-from').value = r.fromIso || '';
+    document.getElementById('mt-to').value = r.toIso || '';
+    mtFillMembers_(r.members || []);
+    if (r.member) mtRenderMember_(); else mtRenderSummary_();
+  }).withFailureHandler(function (e) {
+    msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The transactions could not be loaded.';
+  }).epfAdminMemberTransactions(adminSessionToken, mtMember_, document.getElementById('mt-from').value, document.getElementById('mt-to').value);
+}
+
+function mtWarnings_(r) {
+  return (r.warnings || []).map(function (w) { return '<p class="inline-message is-error">' + escapeHtml(w) + '</p>'; }).join('');
+}
+
+function mtRenderSummary_() {
+  const r = mtData_, body = document.getElementById('mt-body');
+  const rows = r.summary || [];
+  const fix = rows.filter(function (s) { return s.counts.bad; }).length, check = rows.filter(function (s) { return !s.counts.bad && s.counts.warn; }).length;
+  let html = mtWarnings_(r) +
+    '<p><strong>' + rows.length + ' member(s)</strong> with transactions from ' + escapeHtml(r.from) + ' to ' + escapeHtml(r.to) + '. ' +
+    fix + ' with something to fix, ' + check + ' with something to check. Last bank statement line: ' + escapeHtml(r.lastStatementDate || 'none uploaded') + '.</p>' +
+    '<label class="portal-field"><span>Search this list</span><input type="search" id="mt-search" placeholder="Name or Member ID"></label>' +
+    '<div class="mt-scroll"><table class="report-table" id="mt-summary"><thead><tr><th>Member</th><th>To fix</th><th>To check</th><th>Bank in</th><th>Bank out</th><th>Portal in (PNB)</th><th>Portal out (PNB)</th><th>Cash in</th><th>Items</th><th></th></tr></thead><tbody>' +
+    rows.map(function (s, i) {
+      return '<tr data-row="' + escapeHtml((s.name + ' ' + s.id).toUpperCase()) + '"><td><strong>' + escapeHtml(s.name) + '</strong><br><small>' + escapeHtml(s.id) + (s.plan ? ' · ' + escapeHtml(s.plan) : '') + '</small></td>' +
+        '<td class="mt-num">' + (s.counts.bad ? mtTag_('bad') + ' ' + s.counts.bad : '–') + '</td><td class="mt-num">' + (s.counts.warn ? mtTag_('warn') + ' ' + s.counts.warn : '–') + '</td>' +
+        '<td class="mt-num">' + mtMoney_(s.totals.bankIn) + '</td><td class="mt-num">' + mtMoney_(s.totals.bankOut) + '</td>' +
+        '<td class="mt-num">' + mtMoney_(s.totals.portalIn) + '</td><td class="mt-num">' + mtMoney_(s.totals.portalOut) + '</td>' +
+        '<td class="mt-num">' + mtMoney_(s.totals.cashIn) + '</td><td class="mt-num">' + s.items + '</td>' +
+        '<td><button type="button" class="secondary-action-button" data-open="' + i + '">Open</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  const nm = r.noMember || [];
+  html += '<details class="mt-fold"' + (nm.length ? '' : ' hidden') + '><summary>Bank lines with no member found (' + nm.length + ')</summary>' +
+    '<p class="mt-note">The narration has no member name, mobile or UPI ID the portal knows. A loan paid out with no name is recorded from Cash &amp; Bank with "Loan paid to a member…", where you choose the member by hand.</p>' +
+    '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>In / out</th><th>Amount</th><th>Narration</th><th>Suggestion</th></tr></thead><tbody>' +
+    nm.map(function (s) {
+      return '<tr><td>' + escapeHtml(s.date) + '</td><td class="' + (s.dir === 'IN' ? 'mt-in' : 'mt-out') + '">' + (s.dir === 'IN' ? 'Received' : 'Paid out') + '</td><td class="mt-num">' + mtMoney_(s.amount) + '</td><td>' + escapeHtml(s.narration) + (s.reference ? '<br><small>Ref ' + escapeHtml(s.reference) + '</small>' : '') + '</td><td>' + escapeHtml(s.advice) + '</td></tr>';
+    }).join('') + '</tbody></table></div><button type="button" class="secondary-action-button" data-go="CASHBANK">Open Cash &amp; Bank</button></details>' +
+    '<button type="button" class="secondary-action-button" id="mt-csv">Download this list (CSV)</button>';
+  body.innerHTML = html;
+  body.querySelectorAll('[data-open]').forEach(function (b) {
+    b.onclick = function () { mtMember_ = rows[Number(b.dataset.open)].id; document.getElementById('mt-member').value = mtMember_; mtFetch_(); };
+  });
+  document.getElementById('mt-search').oninput = function () {
+    const q = this.value.trim().toUpperCase();
+    body.querySelectorAll('#mt-summary tbody tr').forEach(function (tr) { tr.hidden = q && tr.dataset.row.indexOf(q) < 0; });
+  };
+  mtWireGo_(body);
+  document.getElementById('mt-csv').onclick = function () {
+    mtCsv_('member-transactions-summary.csv', [['Member ID', 'Name', 'PLAN', 'To fix', 'To check', 'Bank in', 'Bank out', 'Portal in (PNB)', 'Portal out (PNB)', 'Cash in', 'Cash out', 'Items']].concat(rows.map(function (s) {
+      return [s.id, s.name, s.plan, s.counts.bad, s.counts.warn, s.totals.bankIn, s.totals.bankOut, s.totals.portalIn, s.totals.portalOut, s.totals.cashIn, s.totals.cashOut, s.items];
+    })));
+  };
+}
+
+const MT_FILTERS_ = [
+  ['ALL', 'All'], ['FIX', 'To fix'], ['CHECK', 'To check'], ['BANKIN', 'Bank receipts'], ['BANKOUT', 'Bank payments'],
+  ['NOTBANK', 'In portal, not in bank'], ['CASH', 'Cash'], ['PAY', 'Payments submitted']
+];
+
+function mtMatchFilter_(g) {
+  switch (mtFilter_) {
+    case 'FIX': return g.tone === 'bad';
+    case 'CHECK': return g.tone === 'warn';
+    case 'BANKIN': return !!g.bank && g.dir === 'IN';
+    case 'BANKOUT': return !!g.bank && g.dir === 'OUT';
+    case 'NOTBANK': return g.kind === 'BOOK' && g.tone === 'bad';
+    case 'CASH': return g.kind === 'CASH' || g.items.some(function (it) { return it.account === 'Cash'; });
+    case 'PAY': return g.items.some(function (it) { return it.type === 'Payment intimation' || it.payment; });
+    default: return true;
+  }
+}
+
+function mtRenderMember_() {
+  const r = mtData_, m = r.member, t = r.totals || {}, body = document.getElementById('mt-body');
+  const bal = m.balances || {};
+  const loans = (bal.loans || []).map(function (l) { return escapeHtml(l.account) + ' ' + mtMoney_(l.principal) + ' principal' + (l.interest ? ' + ' + mtMoney_(l.interest) + ' interest' : ''); }).join('; ');
+  const counts = r.counts || {};
+  let html = mtWarnings_(r) +
+    '<p><button type="button" class="secondary-action-button" id="mt-back">← All members</button></p>' +
+    '<h3>' + escapeHtml(m.name || m.id) + ' · ' + escapeHtml(m.id) + '</h3>' +
+    '<p>' + (m.plan ? 'Loan account ' + escapeHtml(m.plan) + '. ' : '') + (bal.shares != null ? 'Shares now: ' + bal.shares + ' (' + mtMoney_(bal.shareValue) + '). ' : '') +
+    (loans ? 'Loan now: ' + loans + '. ' : (bal.tallyLoan ? 'Loan in Tally at 30-09-2026: ' + mtMoney_(bal.tallyLoan) + '. ' : '')) +
+    (bal.shareFeeDue ? 'Share fee due: ' + mtMoney_(bal.shareFeeDue) + '. ' : '') + 'Period ' + escapeHtml(r.from) + ' to ' + escapeHtml(r.to) + '; last bank statement line ' + escapeHtml(r.lastStatementDate || 'none') + '.</p>' +
+    '<div class="mt-strip"><div><small>Received in bank</small><strong class="mt-in">' + mtMoney_(t.bankIn) + '</strong></div><div><small>Paid out of bank</small><strong class="mt-out">' + mtMoney_(t.bankOut) + '</strong></div>' +
+    '<div><small>Portal receipts (PNB)</small><strong>' + mtMoney_(t.portalIn) + '</strong></div><div><small>Portal payments (PNB)</small><strong>' + mtMoney_(t.portalOut) + '</strong></div>' +
+    '<div><small>Cash received</small><strong>' + mtMoney_(t.cashIn) + '</strong></div><div><small>Cash paid</small><strong>' + mtMoney_(t.cashOut) + '</strong></div>' +
+    '<div><small>To fix / to check</small><strong>' + (counts.bad || 0) + ' / ' + (counts.warn || 0) + '</strong></div></div>' +
+    (Math.abs((t.bankIn || 0) - (t.portalIn || 0)) >= 0.01 ? '<p class="mt-advice">Bank receipts and portal receipts differ by ' + mtMoney_(Math.abs((t.bankIn || 0) - (t.portalIn || 0))) + ' (' + ((t.portalIn || 0) > (t.bankIn || 0) ? 'more in the portal than in the bank: look for entries recorded twice' : 'more in the bank than in the portal: look for lines not yet recorded') + ').</p>' : '') +
+    '<div class="mt-chips" role="group" aria-label="Show">' + MT_FILTERS_.map(function (f) { return '<button type="button" class="secondary-action-button" data-filter="' + f[0] + '" aria-pressed="' + (mtFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>' +
+    '<div id="mt-groups"></div>' + mtEmiHtml_(r.emi || []) +
+    '<p><button type="button" class="secondary-action-button" id="mt-csv">Download this member\'s list (CSV)</button> <button type="button" class="secondary-action-button" id="mt-reload">Show again</button></p>';
+  body.innerHTML = html;
+  mtRenderGroups_();
+  document.getElementById('mt-back').onclick = function () { mtMember_ = ''; document.getElementById('mt-member').value = ''; mtFetch_(); };
+  document.getElementById('mt-reload').onclick = mtFetch_;
+  body.querySelectorAll('[data-filter]').forEach(function (b) {
+    b.onclick = function () {
+      mtFilter_ = b.dataset.filter;
+      body.querySelectorAll('[data-filter]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      mtRenderGroups_();
+    };
+  });
+  document.getElementById('mt-csv').onclick = function () { mtMemberCsv_(); };
+  mtWireGo_(body);
+}
+
+function mtRenderGroups_() {
+  const box = document.getElementById('mt-groups');
+  const list = (mtData_.groups || []).filter(mtMatchFilter_);
+  if (!list.length) { box.innerHTML = '<p class="success-note">Nothing in this view.</p>'; return; }
+  box.innerHTML = list.map(mtGroupHtml_).join('');
+  mtWireGo_(box);
+}
+
+function mtGroupHtml_(g) {
+  const kind = { BANK: 'Bank line', BOOK: 'Portal entry (PNB)', CASH: 'Cash', KCC: 'KCC', ADJUST: 'Adjustment', PAYMENT: 'Payment submitted' }[g.kind] || g.kind;
+  const amount = '<span class="' + (g.dir === 'OUT' ? 'mt-out' : 'mt-in') + '">' + (g.dir === 'OUT' ? 'Paid out ' : (g.dir === 'IN' ? 'Received ' : '')) + mtMoney_(g.amount) + '</span>';
+  let html = '<section class="mt-card is-' + escapeHtml(g.tone) + '"><div class="mt-card-head"><strong>' + escapeHtml(g.date) + ' · ' + amount + '</strong><span>' + escapeHtml(kind) + ' ' + mtTag_(g.tone) + '</span></div>';
+  if (g.bank) {
+    const b = g.bank;
+    html += '<p class="mt-bank"><strong>Bank:</strong> ' + escapeHtml(b.narration || '') + (b.reference ? ' · Ref ' + escapeHtml(b.reference) : '') +
+      '<br><small>' + escapeHtml(b.status === 'PENDING' ? 'Not yet recorded / linked' : 'Done: ' + (b.decision || b.status)) + (b.how ? ' · member found by ' + escapeHtml(b.how) : '') +
+      (b.file ? ' · file ' + escapeHtml(b.file) + ', line ' + escapeHtml(b.line) : '') + (b.copyOf ? ' · <strong>copy of the line of ' + escapeHtml(b.copyOf.date) + ' (' + escapeHtml(b.copyOf.file || '') + ', line ' + escapeHtml(b.copyOf.line) + ')</strong>' : '') + '</small></p>';
+  }
+  if (g.items.length) {
+    html += '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Entry</th><th>Date</th><th>For</th><th>Account</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead><tbody>' +
+      g.items.map(function (it) {
+        const status = [];
+        if (it.payment) status.push(escapeHtml('Payment ' + it.payment.id + ': ' + it.payment.status.toLowerCase()));
+        if (it.type === 'Portal entry' && (it.inBank || it.account === 'PNB')) status.push(it.inBank ? 'in the bank' : 'not linked to a bank line');
+        if (it.keep) status.push('<strong>keep</strong>');
+        if (it.remove) status.push('<strong>remove (duplicate)</strong>');
+        return '<tr' + (it.remove ? ' class="mt-strike"' : '') + '><td>' + escapeHtml(it.type) + '<br><small>' + escapeHtml(it.sourceId || it.id) + (it.sourceId && it.sourceId !== it.id ? ' · ' + escapeHtml(it.id) : '') + '</small></td>' +
+          '<td>' + escapeHtml(it.date) + '</td><td>' + escapeHtml(it.what || '') + (it.months && it.months.length ? '<br><small>EMI ' + escapeHtml(it.months.join(', ')) + '</small>' : '') + '</td>' +
+          '<td>' + escapeHtml(it.account || '–') + '</td><td class="mt-num">' + (it.dir === 'OUT' ? '−' : '') + mtMoney_(it.amount) + '</td><td>' + escapeHtml(it.reference || '') + '</td>' +
+          '<td>' + status.join('<br>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  html += '<p class="mt-advice">' + escapeHtml(g.advice || '') + '</p>' + mtGoButton_(g.where) + '</section>';
+  return html;
+}
+
+function mtGoButton_(where) {
+  if (where === 'CASHBANK') return '<button type="button" class="secondary-action-button" data-go="CASHBANK">Open Cash &amp; Bank → PNB Statement</button>';
+  if (where === 'CASH') return '<button type="button" class="secondary-action-button" data-go="CASH">Open Cash &amp; Bank → Cash Book</button>';
+  if (where === 'VERIFY') return '<button type="button" class="secondary-action-button" data-go="VERIFY">Open Payment Verification</button>';
+  return '';
+}
+
+function mtWireGo_(root) {
+  root.querySelectorAll('[data-go]').forEach(function (b) {
+    b.onclick = function () {
+      const where = b.dataset.go;
+      if (where === 'VERIFY') { showPage('admin-payment-verification', 'Payment Verification'); return; }
+      try {
+        if (typeof cbTab_ !== 'undefined') cbTab_ = where === 'CASH' ? 'CASH' : 'BANK';
+        if (typeof cbFilter_ !== 'undefined' && where === 'CASHBANK') cbFilter_ = 'TODO';
+      } catch (ignore) {}
+      showPage('admin-cash-bank-book', 'Cash & Bank Book');
+    };
+  });
+}
+
+function mtEmiHtml_(loans) {
+  if (!loans.length) return '';
+  return '<h3>EMI months recorded, in date order</h3>' + loans.map(function (l) {
+    return '<section class="mt-card ' + (l.problems.some(function (p) { return p.tone === 'bad'; }) ? 'is-bad' : (l.problems.length ? 'is-warn' : 'is-ok')) + '">' +
+      '<div class="mt-card-head"><strong>' + escapeHtml(l.account) + ' · ' + escapeHtml(l.type) + '</strong><span>EMI ' + mtMoney_(l.emi) + (l.status ? ' · ' + escapeHtml(l.status) : '') + '</span></div>' +
+      '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th>Amount</th><th>EMI months</th><th>Payment</th></tr></thead><tbody>' +
+      l.rows.map(function (x) { return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + '</td><td>' + escapeHtml(x.type) + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>' + escapeHtml(x.monthLabels.join(', ') || '–') + '</td><td>' + escapeHtml(x.payment || x.receipt || '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' +
+      (l.problems.length ? '<ul>' + l.problems.map(function (p) { return '<li>' + mtTag_(p.tone) + ' ' + escapeHtml(p.text) + '</li>'; }).join('') + '</ul>' : '<p class="mt-advice">Months are in date order.</p>') +
+      '</section>';
+  }).join('');
+}
+
+function mtCsv_(name, rows) {
+  const csv = rows.map(function (r) { return r.map(function (v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function mtMemberCsv_() {
+  const r = mtData_, rows = [['Date', 'Kind', 'In/Out', 'Amount', 'Bank narration', 'Bank reference', 'Bank status', 'Entry', 'Entry date', 'For', 'Account', 'Entry amount', 'Entry reference', 'Payment', 'Keep/Remove', 'Check', 'Suggestion']];
+  (r.groups || []).forEach(function (g) {
+    const b = g.bank || {};
+    const base = [g.date, g.kind, g.dir, g.amount, b.narration || '', b.reference || '', b.status || ''];
+    const tail = [g.tone, g.advice];
+    if (!g.items.length) rows.push(base.concat(['', '', '', '', '', '', '', '']).concat(tail));
+    g.items.forEach(function (it) {
+      rows.push(base.concat([it.sourceId || it.id, it.date, it.what, it.account, it.amount, it.reference, it.payment ? it.payment.id + ' ' + it.payment.status : '', it.keep ? 'keep' : (it.remove ? 'remove' : '')]).concat(tail));
+    });
+  });
+  mtCsv_('member-transactions-' + r.member.id + '.csv', rows);
+}
+</script>

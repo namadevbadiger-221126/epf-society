@@ -1043,8 +1043,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   number on its last 10 digits (+91, leading 0, spaces); the "password
   sign-in is unavailable" message now says the email/mobile is not an active
   administrator in Users & Access (that is what it always meant).
-- Portal work still to do: show closed members' accounts in the admin view
-  only (CLM account numbers are now accepted).
+- 21-12-2026: **closed members' accounts, administrators only**
+  (`SOCIETY-APP/`; not yet copied to `SOCIETY-LIVE/`, the same patch
+  applies there cleanly). `epfIsClosedMember_` / `epfClmKey_` in
+  `MemberAccounts.js`: closed = Member ID `CLM-…`, or Membership Status
+  containing closed / withdrawn / resigned / retired / deceased / inactive /
+  ceased / terminated / expelled / removed / left (status words are a guess;
+  "Not a member" is never closed). `epfMemberIdMatches_` treats CLM-0001,
+  CLM0001 and CLM-1 as the same member. Login: closed rows never sign in, and
+  a closed row sharing a mobile with a current membership no longer blocks
+  that member (`epfLoginOpenRows_` in `Main.js`). Member Portfolio register:
+  "Show" list (All / Active / Closed / In Tally not in Members / Not a
+  member), Closed tag, closed totals line (`closedTotals`), "Closed" column
+  in the CSV; "Not a member" rows get no account numbers. Full portfolio of a
+  closed member shows a "Closed member, administrators only" banner. Member
+  pickers (Member Portfolio, View Member Portal) mark "(closed)". Help topic
+  added. Tested with made-up data in a stub and a browser preview; not yet
+  tested in Apps Script.
 
 ## Society edition (merged 20-12-2026)
 

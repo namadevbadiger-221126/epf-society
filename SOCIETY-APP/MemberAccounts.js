@@ -20,6 +20,24 @@ const EPF_ACCOUNT_KINDS_ = [['SPAN Number', 'span'], ['PLAN Number', 'plan'], ['
 function epfIsNotSocietyMember_(member) {
   return /not\s*a\s*member/i.test(String(epfReadCell_(member || {}, 'Membership Status') || ''));
 }
+// Closed members (decided 19-12-2026): their share and loan accounts stay,
+// visible to administrators only, and they cannot sign in as members. A
+// member counts as closed when the Member ID is a CLM number, or the
+// Membership Status says closed / withdrawn / resigned / retired / deceased /
+// inactive / ceased / terminated / expelled. (The status words are a guess
+// at what the Members sheet uses; "Not a member" rows are not closed.)
+const EPF_CLOSED_STATUS_RE_ = /closed|withdr[ae]wn|resign|retire|decease|death|died|inactive|ceased|terminat|expel|removed|left/i;
+function epfClmKey_(value) {
+  const m = String(value == null ? '' : value).trim().match(/^CLM\s*-?\s*(\d+)$/i);
+  return m ? 'CLM' + ('0000' + Number(m[1])).slice(-Math.max(4, String(Number(m[1])).length)) : '';
+}
+function epfIsClosedMember_(member) {
+  if (!member) return false;
+  if (epfClmKey_(epfReadCell_(member, 'Member ID'))) return true;
+  if (epfIsNotSocietyMember_(member)) return false;
+  return EPF_CLOSED_STATUS_RE_.test(String(epfReadCell_(member, 'Membership Status') || ''));
+}
+
 const EPF_ACCOUNT_BULK_FLAG_ = 'EPF_ACCOUNT_NUMBERS_BULK_V2';
 
 function epfAccountDigits_(member) {

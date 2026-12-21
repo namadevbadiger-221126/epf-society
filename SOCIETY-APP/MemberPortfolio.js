@@ -288,6 +288,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     member: {
       id: id, name: name,
       status: String(epfReadCell_(member, 'Membership Status') || '').trim(),
+      closed: !!isAdmin && epfIsClosedMember_(member),
       span: String(epfReadCell_(member, 'SPAN Number') || '').trim() || numbers.span,
       plan: String(epfReadCell_(member, 'PLAN Number') || '').trim() || numbers.plan,
       fixd: String(epfReadCell_(member, 'FIXD Number') || '').trim() || (digits ? 'FIXD-' + digits : ''),
@@ -346,7 +347,7 @@ function epfAllMemberAccounts_(toValue) {
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const to = epfPortfolioDate_(toValue) || today;
-  const keyOf = function (id) { const t = String(id || '').trim(); return epfMemberIdKey_(t) || t.toUpperCase(); };
+  const keyOf = function (id) { const t = String(id || '').trim(); return epfMemberIdKey_(t) || epfClmKey_(t) || t.toUpperCase(); };
 
   const rows = Object.create(null), order = [];
   epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) {
@@ -354,8 +355,12 @@ function epfAllMemberAccounts_(toValue) {
     if (!id) return;
     const k = keyOf(id);
     if (rows[k]) return;
-    const digits = epfAccountDigits_(m);
+    // "Not a member" rows (portal-only users) have no accounts; closed members
+    // keep theirs and are flagged so the screen can show them to admins apart.
+    const notMember = epfIsNotSocietyMember_(m), closed = !notMember && epfIsClosedMember_(m);
+    const digits = notMember ? '' : epfAccountDigits_(m);
     rows[k] = {
+      closed: closed, notMember: notMember,
       id: id, name: String(epfReadCell_(m, 'Full Name') || epfReadCell_(m, 'Member Name') || '').trim(),
       status: String(epfReadCell_(m, 'Membership Status') || '').trim(),
       span: String(epfReadCell_(m, 'SPAN Number') || '').trim() || (digits ? 'SPAN-' + digits : ''),
@@ -371,8 +376,8 @@ function epfAllMemberAccounts_(toValue) {
   // A Tally member ID that is not in the Members sheet still shows, marked, so totals agree with Tally.
   const ensure = function (k, id, ledger) {
     if (!rows[k]) {
-      const digits = epfMemberIdKey_(id);
-      rows[k] = { id: id, name: String(ledger || '').trim(), status: 'Not in Members sheet', notInMembers: true,
+      const digits = epfMemberIdKey_(id) || epfClmKey_(id);
+      rows[k] = { id: id, name: String(ledger || '').trim(), status: 'Not in Members sheet', notInMembers: true, closed: !!epfClmKey_(id),
         span: digits ? 'SPAN-' + digits : '', plan: digits ? 'PLAN-' + digits : '', fixd: digits ? 'FIXD-' + digits : '', flan: digits ? 'FLAN-' + digits : '',
         share: 0, loan: 0, fd: 0, festival: 0, interest: 0, availed: 0, repaid: 0, lastDate: null, entries: [], portalLoan: 0, portalLoanIds: [], recordedShares: 0 };
       order.push(k);
@@ -488,6 +493,7 @@ function epfAllMemberAccounts_(toValue) {
 
   const r2 = function (n) { return Math.round(n * 100) / 100; };
   const totals = { share: 0, loan: 0, fd: 0, festival: 0, members: 0, withLoan: 0 };
+  const closedTotals = { share: 0, loan: 0, fd: 0, festival: 0, members: 0, withLoan: 0 };
   const list = order.map(function (k) {
     const r = rows[k];
     const recent = r.entries.sort(function (a, b) { return b.date - a.date; }).slice(0, 6).map(function (e) {
@@ -495,6 +501,10 @@ function epfAllMemberAccounts_(toValue) {
     });
     totals.share += r.share; totals.loan += r.loan; totals.fd += r.fd; totals.festival += r.festival; totals.members++;
     if (r.loan > 0.5) totals.withLoan++;
+    if (r.closed) {
+      closedTotals.share += r.share; closedTotals.loan += r.loan; closedTotals.fd += r.fd; closedTotals.festival += r.festival; closedTotals.members++;
+      if (r.loan > 0.5) closedTotals.withLoan++;
+    }
     const loanDiff = r.portalLoanIds.length ? r2(r.portalLoan - r.loan) : 0;
     return {
       id: r.id, name: r.name, status: r.status, span: r.span, plan: r.plan, fixd: r.fixd, flan: r.flan,
@@ -502,10 +512,10 @@ function epfAllMemberAccounts_(toValue) {
       availed: r2(r.availed), repaid: r2(r.repaid), interest: r2(r.interest),
       lastDate: fmt(r.lastDate), entryCount: r.entries.length, recent: recent,
       portalLoan: r2(r.portalLoan), portalLoanIds: r.portalLoanIds, loanDiff: Math.abs(loanDiff) > 1 ? loanDiff : 0,
-      overpaid: r.loan < -0.5, notInMembers: !!r.notInMembers
+      overpaid: r.loan < -0.5, notInMembers: !!r.notInMembers, closed: !!r.closed, notMember: !!r.notMember
     };
   });
-  Object.keys(totals).forEach(function (k) { totals[k] = r2(totals[k]); });
-  return { success: true, to: fmt(to), rows: list, totals: totals,
+  Object.keys(totals).forEach(function (k) { totals[k] = r2(totals[k]); closedTotals[k] = r2(closedTotals[k]); });
+  return { success: true, to: fmt(to), rows: list, totals: totals, closedTotals: closedTotals,
     note: 'Tally: opening at 01-04-2026 and every voucher to 30-09-2026. Portal: verified entries from 01-10-2026. Loan and Festival balances are amounts due (a minus means paid in excess).' };
 }

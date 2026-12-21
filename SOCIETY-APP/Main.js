@@ -378,7 +378,7 @@ function epfMemberLoginContext_(input) {
   const isMobile = /^(?:CS-?)?\d{10}$/i.test(value);
   const rows = epfReadTable_('Members', true).records;
   const matches = isMobile
-    ? intakeMatches_(rows, 'CS' + intakeDigits_(value))
+    ? epfLoginOpenRows_(intakeMatches_(rows, 'CS' + intakeDigits_(value)))
     : rows.filter(function (row) { return String(epfReadCell_(row, 'Member ID') || '').trim() === value; });
 
   if (matches.length !== 1) {
@@ -392,6 +392,8 @@ function epfMemberLoginContext_(input) {
 
   const status = String(epfReadCell_(member, 'Membership Status') || '').trim().toLowerCase();
   if (status && status !== 'active') return { memberId: memberId, member: null };
+  // Closed members (CLM IDs) are visible to administrators only: never a member login.
+  if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(member)) return { memberId: memberId, member: null };
   if (!status) {
     const mobile = intakeDigits_(epfReadCell_(member, 'Mobile Number')) || intakeDigits_(memberId);
     if (!mobile || intakeMatches_(rows, 'CS' + mobile).length !== 1) {
@@ -405,7 +407,7 @@ function resolveMemberLoginId_(input) {
   const value=String(input||'').trim();
   if (!/^(?:CS-?)?\d{10}$/i.test(value)) return value;
   const canonical='CS'+intakeDigits_(value);
-  const matches=intakeMatches_(epfReadTable_('Members',true).records,canonical);
+  const matches=epfLoginOpenRows_(intakeMatches_(epfReadTable_('Members',true).records,canonical));
   if(matches.length!==1) throw Error('Unable to identify one membership. Please contact the Society.');
   const stored=String(epfReadCell_(matches[0],'Member ID')||'').trim();
   if(!stored) throw Error('The Society must complete your Member ID before login.');
@@ -419,11 +421,20 @@ function loginRecord_(memberId) {
   const row = matches[0];
   const status = String(epfReadCell_(row, 'Membership Status') || '').trim().toLowerCase();
   if (status && status !== 'active') return null;
+  if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(row)) return null;
   if (!status) {
     const mobile = intakeDigits_(epfReadCell_(row, 'Mobile Number')) || intakeDigits_(memberId);
-    if (!mobile || intakeMatches_(rows, 'CS' + mobile).length !== 1) return null;
+    if (!mobile || epfLoginOpenRows_(intakeMatches_(rows, 'CS' + mobile)).length !== 1) return null;
   }
   return row;
+}
+
+// A closed member's old row (CLM ID) that shares a mobile number with a
+// current membership must not block that member's login: when more than one
+// row matches, closed rows are left out.
+function epfLoginOpenRows_(rows) {
+  if (!rows || rows.length < 2 || typeof epfIsClosedMember_ !== 'function') return rows || [];
+  return rows.filter(function (row) { return !epfIsClosedMember_(row); });
 }
 
 function generateMemberEmailOTP(memberId, purpose) {

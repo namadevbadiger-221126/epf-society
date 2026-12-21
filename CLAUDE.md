@@ -980,6 +980,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`EPF_HELP_ERROR_SELECTOR_`). The Balances reconciliation uses both: every
   entry / bank line number is a link, each figure has "? What this means"
   (new help topics). Code stamp 22-12-2026 01:15.
+  Same day (owner: "Remove line" in the split form did nothing, so ₹1,000 was
+  entered as two ₹500 lines for one loan): Remove line now works down to one
+  line (the last is only cleared); `epfCbPostLines_` joins lines of the same
+  member, purpose, loan and fee application before grouping, so 2 × ₹500 is
+  one ₹1,000 payment (before, the portal-loan route refused it: "Choose a
+  different purpose for the remaining amount", nothing posted). Dry-run check
+  in `epfDryRunPortalLoanEmi`. Code stamp 22-12-2026 01:30.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

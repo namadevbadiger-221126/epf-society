@@ -1397,7 +1397,11 @@ function cbPostForm_(cell, s, startKind) {
             .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);
         };
         r.querySelector('[name="samt"]').oninput = left;
-        r.querySelector('[data-split-del]').onclick = function () { if (holder.children.length > 2) { r.remove(); left(); } };
+        // Down to one line (22-12-2026: it refused below two lines without saying so).
+        r.querySelector('[data-split-del]').onclick = function () {
+          if (holder.children.length > 1) { r.remove(); left(); return; }
+          r.querySelectorAll('input').forEach(function (i) { i.value = ''; }); r.querySelector('[name="sfor"]').innerHTML = '<option value="">Choose the member first</option>'; left();
+        };
       };
       addRow(); addRow(); left();
       part.querySelector('[data-split-add]').onclick = function () { addRow(); left(); };

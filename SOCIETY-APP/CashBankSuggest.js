@@ -393,7 +393,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(epfReadCell_(row, 'Narration') || '').trim().slice(0, 60) || bankRowId;
   const note = epfLimit_(String(noteText || '').trim(), 300, 'Note');
   const ledgers = credit ? EPF_CB_IN_LEDGERS_ : epfCbOutLedgers_();
-  const lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
+  let lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
       loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim() };
@@ -417,6 +417,20 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   if (Math.abs(total - toRecord) > 0.01) throw new Error(already
     ? 'The difference lines add up to ₹' + total.toLocaleString('en-IN') + '; the difference to record is ₹' + toRecord.toLocaleString('en-IN') + ' (bank ₹' + amount.toLocaleString('en-IN') + ' less ₹' + already.toLocaleString('en-IN') + ' already in the portal).'
     : 'The lines add up to ₹' + total.toLocaleString('en-IN') + '; the bank amount is ₹' + amount.toLocaleString('en-IN') + '.');
+
+  // Two lines for the same member and the same purpose (same loan, same fee
+  // application) are one payment: join them, so ₹500 + ₹500 to one loan is
+  // recorded exactly like ₹1,000 (owner, 22-12-2026: "Remove line" did not
+  // work, so the amount was split in two lines for the same loan).
+  const joined = [];
+  lines.forEach(function (x) {
+    if (x.type === 'LEDGER') { joined.push(x); return; }
+    const same = joined.find(function (y) {
+      return y.type !== 'LEDGER' && y.memberId.toUpperCase() === x.memberId.toUpperCase() && y.purpose === x.purpose && y.loanRef === x.loanRef && y.applicationId === x.applicationId;
+    });
+    if (same) same.amount = epfCbRound_(same.amount + x.amount); else joined.push(x);
+  });
+  lines = joined;
 
   // Members, grouped in the order entered.
   const groups = [];

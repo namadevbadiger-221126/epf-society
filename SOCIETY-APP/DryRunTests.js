@@ -414,6 +414,15 @@ function epfDryScPortalLoanEmi_(t) {
     return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] });
   });
   t.ok(same, 'same-day payment recorded (not refused as "before a later entry")');
+  const halves = t.step('₹1,000 entered as two ₹500 lines for the same loan is recorded as one ₹1,000 payment', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 20), amount: 1000, ref: '690000000604', narration: 'UPI/CR/690000000604/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    epfDrySnapshot_();
+    const half = { type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 500, loanRef: plan };
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [half, Object.assign({}, half)] });
+  });
+  t.ok(halves);
+  t.check('…one payment of ₹1,000 and one loan transaction', t.added(halves, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).length === 1 && Number(t.added(halves, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS)[0].fields['Total Amount']) === 1000 &&
+    t.added(halves, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS).length === 1, JSON.stringify(t.added(halves, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).map(function (a) { return a.fields; })).slice(0, 500));
   t.check('payment dates are saved as the date only (no 05:30 time)', t.added(go, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).every(function (a) { const d = a.fields['Payment Date']; return !(d instanceof Date) || (d.getHours() === 0 && d.getMinutes() === 0); }),
     'Payment Date is saved with a time of day: new Date("yyyy-MM-dd") is midnight UTC = 05:30 in India');
   const dup = t.step('Refused: record the 20-11-2026 money again from a second line with the same reference', function () {

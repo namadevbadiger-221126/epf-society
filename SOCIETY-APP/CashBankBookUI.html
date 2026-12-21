@@ -907,7 +907,7 @@ function cbGuideProposal_(s) {
   return null;
 }
 function cbGuideStep_(n, title, body) {
-  return '<div class="cb-guide data-record" id="cb-guide"><p class="cb-note"><strong>Guided restart · step ' + n + ' of 5</strong> · Accept or Deny; the next step opens by itself.</p><h4 class="cb-group">' + escapeHtml(title) + '</h4>' + body + '<p class="inline-message" id="cb-guide-note"></p></div>';
+  return '<div class="cb-guide data-record" id="cb-guide"><p class="cb-note"><strong>Guided restart · step ' + n + ' of 5</strong> · Accept or Deny; the next step opens by itself.' + (cbData_ && cbData_.codeStamp ? ' <small>(code of ' + escapeHtml(cbData_.codeStamp) + ')</small>' : '') + '</p><h4 class="cb-group">' + escapeHtml(title) + '</h4>' + body + '<p class="inline-message" id="cb-guide-note"></p></div>';
 }
 function cbGuideButtons_(acceptLabel, denyLabel) {
   return '<p><button type="button" class="action-button" id="cb-guide-yes">' + escapeHtml(acceptLabel || 'Accept') + '</button> <button type="button" class="secondary-action-button" id="cb-guide-no">' + escapeHtml(denyLabel || 'Deny') + '</button></p>';

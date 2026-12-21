@@ -684,6 +684,16 @@ function epfDryScPnbReset_(t) {
   t.ok(again);
   t.check('not refused as "uploaded twice" (the old copy was set aside by the reset)', !/uploaded twice/.test(JSON.stringify(again.result || {})), JSON.stringify(again.result || {}).slice(0, 300));
   t.check('recorded once: one new Journal entry for ₹3,000 into PNB', t.added(again, EPF_PORTAL_SHEETS.JOURNAL).some(function (a) { return a.fields['Account Name'] === 'Bank' && Number(a.fields['Debit']) === 3000; }));
+  const stale = t.step('An old copy still marked recorded, but its entry reversed, does not block the new line', function () {
+    const oldId = epfDryBankLine_({ date: epfDryDate_(2026, 11, 12), amount: 525, ref: '690000000902', narration: 'UPI/CR/690000000902/DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis', batch: 'DRYRUN-BATCH-OLD' });
+    const tables = epfFinanceBankQueueTables_('DRYRUN-ADMIN', false);
+    const oldRow = tables.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID')) === oldId; });
+    epfFinanceSetBankReconciliationRecord_(tables, oldRow, { 'Status': 'RECONCILED', 'Matched Portal Intimation ID': 'JRN-DRYRUN-GONE' });
+    const newId = epfDryBankLine_({ date: epfDryDate_(2026, 11, 12), amount: 525, ref: '690000000902', narration: 'UPI/CR/690000000902/DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis', batch: 'DRYRUN-BATCH-NEW' });
+    const t2 = epfFinanceBankQueueTables_('DRYRUN-ADMIN', false);
+    return epfCbOtherCopyProblem_(t2, t2.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID')) === newId; }));
+  });
+  t.check('no "uploaded twice" refusal when the other copy\'s entries are not live', stale.result === '', JSON.stringify(stale.result || stale.error));
   // The payout's bank line comes again in the re-uploaded statement.
   const back = t.step('Re-uploaded payout line → "Put back the loan payout"', function () {
     const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 25), amount: 50000, dir: 'DEBIT', ref: 'DRYRUN-NEFT-RA', narration: 'NEFT DR DRYRUN ALPHA LOAN', batch: 'DRYRUN-BATCH-R' });

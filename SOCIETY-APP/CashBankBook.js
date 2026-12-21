@@ -617,7 +617,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
     months: epfSafeCall_(function () { return epfPnbStatementMonths_(tables); }, null),
-    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), guide: (function () { try { return epfPnbGuideState_(admin); } catch (e) { return { stage: 'ERROR', message: String((e && e.message) || e) }; } })(), pnbLoginUrl: epfSafeCall_(epfPnbLoginUrl_, 'https://ibanking.pnb.bank.in/'), resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
+    resetPayouts: epfSafeCall_(epfPnbResetPayouts_, []), guide: (function () { try { return epfPnbGuideState_(admin); } catch (e) { return { stage: 'ERROR', message: String((e && e.message) || e) }; } })(), pnbLoginUrl: epfSafeCall_(epfPnbLoginUrl_, 'https://ibanking.pnb.bank.in/'), codeStamp: typeof EPF_CODE_STAMP_ === 'string' ? EPF_CODE_STAMP_ : '', resetAt: epfSafeCall_(function () { const d = epfPnbResetAt_(); return d ? fmt(d) : ''; }, ''),
     archiveProblem: archiveProblem, warnings: warnings.concat(tally.error ? ['Tally balances could not be read: ' + tally.error] : [])
   };
 }
@@ -729,8 +729,24 @@ function epfCbOtherCopyProblem_(tables, row) {
   });
   if (!other) return '';
   const linked = String(epfReadCell_(other, 'Matched Portal Intimation ID') || '').trim();
+  // The other copy no longer counts when everything it was recorded as has
+  // been reversed (e.g. by the PNB reset): a line is blocked only by live money.
+  if (linked && !epfCbLinkedStillLive_(linked)) return '';
   return 'This bank line was uploaded twice and the other copy (' + String(epfReadCell_(other, 'Reconciliation ID') || '') + ', ' + String(epfReadCell_(other, 'Source File') || 'earlier upload') +
     ') is already recorded' + (linked ? ' as ' + linked : '') + '. Recording it again would count the same money twice. Set this copy aside: PNB Statement → "Same bank line uploaded twice" → Preview → Set aside the copies.';
+}
+
+// True when at least one of the linked numbers (PI-, RCP-, JRN-, source IDs)
+// still has a Journal entry that moves PNB and is not reversed.
+function epfCbLinkedStillLive_(linked) {
+  const ids = String(linked || '').split(/[,\s;]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+  if (!ids.length) return false;
+  const base = function (x) { return String(x || '').toUpperCase().replace(/-(S\d+|M\d+|L|PM\d*)$/, ''); };
+  return epfCbJournalEntries_().some(function (e) {
+    if (!(Math.abs(e.move.PNB || 0) > 0.005)) return false;
+    const keys = [String(e.id || '').toUpperCase(), String(e.sourceId || '').toUpperCase(), base(e.sourceId)];
+    return ids.some(function (id) { return keys.indexOf(id) >= 0 || keys.indexOf(base(id)) >= 0; });
+  });
 }
 
 function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {

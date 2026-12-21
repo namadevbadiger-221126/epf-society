@@ -66,6 +66,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   for older styles) and the app name in `Config.js`. Every feature added
   after Version 45 (Member-wise Transactions, clean-up, dry run) is kept.
   Personal portal only: the accounts@ Society app is not to be touched.
+  Same day (owner: Light "flashes to the eyes, make it dull, don't change
+  colour"): `#lightDim` at the end of `ModernTheme.html` lays a #E0E0E0
+  multiply layer over the whole page in the Light look (white → about 88 %,
+  every colour dimmed equally, clicks pass through; open dialogs get
+  `brightness(.88)`). Dark and Crystal unchanged.
+  Same day (owner: "Light, but the options below like Crystal"):
+  `#lightCrystalOptions` in `ModernTheme.html` gives the Light look the
+  Crystal option cards (cut-glass facets `--lk-cut`, gold edge light
+  `--lk-glint`, thin gold rim), the Crystal hexagon icon art with light-gold
+  glyphs (`--cx-ii`), and the gold tile bars; page, text and buttons stay
+  Light.
   The bullets below describe the earlier two-mode look and are partly
   replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):

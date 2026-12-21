@@ -893,6 +893,7 @@ function cbGuideActive_() {
   const g = cbData_ && cbData_.guide;
   if (!g) return false;
   if (g.stage === 'START') return !cbGuideNo_();
+  if (g.stage === 'ERROR') return true;
   if (g.stage !== 'DONE') return true;
   const m = cbData_.months;
   return !!((m && m.next) || cbGuidePending_(cbData_.statement).length);
@@ -914,6 +915,7 @@ function cbGuideButtons_(acceptLabel, denyLabel) {
 function cbGuideHtml_(r, rows) {
   cbGuideHasUpload_ = false;
   const g = r.guide;
+  if (g && g.stage === 'ERROR') return '<p class="inline-message is-error" id="cb-guide">The Guided restart card could not be prepared: ' + escapeHtml(g.message) + '</p>';
   if (!g || !cbGuideActive_()) return '';
   if (g.stage === 'START') return cbGuideStep_(1, 'Reset all PNB records from 01-10-2026?', '<div id="cb-guide-plan"><p class="inline-message">Checking what would be cleared… please wait</p></div>' +
     '<p class="cb-note">Accept prepares the reset; a second administrator then accepts or denies it. Nothing changes before that. A backup copy is made first; Tally history and cash entries are not touched.</p>' + cbGuideButtons_('Accept – prepare the reset', 'Deny – not now'));
@@ -944,6 +946,7 @@ function cbGuideHtml_(r, rows) {
 function cbWireGuide_(body, rows) {
   const card = body.querySelector('#cb-guide');
   if (!card) return;
+  if (cbData_.guide && cbData_.guide.stage === 'ERROR') return;
   const g = cbData_.guide, yes = card.querySelector('#cb-guide-yes'), no = card.querySelector('#cb-guide-no'), note = card.querySelector('#cb-guide-note');
   const say = function (text, bad) { note.className = 'inline-message' + (bad ? ' is-error' : ' success-note'); note.textContent = text; };
   const run = function (fn, args, button, done) {

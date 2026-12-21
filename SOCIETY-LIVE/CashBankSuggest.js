@@ -349,6 +349,9 @@ function epfCbSplitLeftover_(plan) {
 // these lines record only the difference.
 function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn, opts) {
   const already = opts && Number(opts.alreadyTotal) > 0 ? epfCbRound_(opts.alreadyTotal) : 0;
+  // opts.idTag: added to the IDs made from the bank line (BANKROW-…-M1, CBL-…, SHR-…) when the
+  // same line is recorded a second time (audit reallocation), so the first, reversed entries are not reused.
+  const idTag = opts && opts.idTag ? String(opts.idTag) : '';
   const row = found.row, tables = found.tables;
   const bankRowId = String(epfReadCell_(row, 'Reconciliation ID') || '').trim();
   if (epfNormalize_(epfReadCell_(row, 'Status')) !== 'pending') throw new Error('This statement line is already reconciled.');
@@ -440,7 +443,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const linked = [], posted = [];
   try {
     groups.forEach(function (g, gi) {
-      const suffix = '-M' + (gi + 1), label = (lines.length > 1 ? 'part of this bank line' : '');
+      const suffix = '-M' + (gi + 1) + idTag, label = (lines.length > 1 ? 'part of this bank line' : '');
       if (g.route === 'PORTAL') {
         const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, true);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
@@ -469,7 +472,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
         const jl = credit
           ? [{ accountName: 'Bank', debit: ledgerTotal, credit: 0, description: 'Received in PNB' }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
           : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
-        const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : ''), date: date,
+        const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : '') + idTag, date: date,
           description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' · PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: jl }, true);
         linked.push(journalId); posted.push(ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' ' + journalId);
       } finally { lock.releaseLock(); }

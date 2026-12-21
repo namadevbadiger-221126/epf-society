@@ -1,0 +1,351 @@
+<style id="auditReviewStyles">
+/* Layout only: colours come from the Member-wise Transactions cards (mt-…) and the portal's own classes. */
+.ar-root .ar-kv{width:100%;border-collapse:collapse}
+.ar-root .ar-kv th{text-align:left;width:34%;font-weight:600;vertical-align:top;padding:3px 8px 3px 0}
+.ar-root .ar-kv td{vertical-align:top;padding:3px 0;word-break:break-word}
+.ar-root .ar-sec{margin:14px 0}
+.ar-root .ar-sec>h3{margin:0 0 6px}
+.ar-root .ar-checks label{display:flex;gap:8px;align-items:flex-start;margin:6px 0;text-align:left}
+.ar-root .ar-checks input{margin-top:4px}
+.ar-root .ar-line{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;border:1px dashed rgba(128,128,128,.55);border-radius:10px;padding:8px;margin:8px 0}
+.ar-root .ar-line .portal-field{flex:1 1 150px;min-width:130px}
+.ar-root .ar-cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.ar-root .ar-cmp>div{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:8px 10px}
+.ar-root textarea{width:100%;min-height:70px}
+.ar-root .ar-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
+</style>
+<script>
+// Audit of Accounted Records (server: AuditReview.js). The auditor opens each
+// receipt already in the books with its complete record and verifies it,
+// raises a query, or reallocates it (wrong head / member / loan) with reason,
+// justification and evidence. A reallocation is tested on a copy first and is
+// carried out only when a second administrator approves it.
+let arData_ = null, arFilter_ = 'TODO', arRec_ = null, arTested_ = '';
+
+function arMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+function arTone_(code) {
+  return { OPEN: 'warn', QUERY: 'bad', ANSWERED: 'warn', WAITING: 'info', VERIFIED: 'ok', REALLOCATED: 'ok', NEW_FROM_REALLOCATION: 'warn', REALLOC_REJECTED: 'info', REALLOC_FAILED: 'bad', REALLOCATION_PREPARED: 'info' }[code] || 'info';
+}
+function arTag_(code, label) { return '<span class="mt-tag is-' + arTone_(code) + '">' + escapeHtml(label) + '</span>'; }
+function arKv_(obj) {
+  const keys = Object.keys(obj || {});
+  if (!keys.length) return '<p>None.</p>';
+  return '<table class="ar-kv">' + keys.map(function (k) { return '<tr><th>' + escapeHtml(k) + '</th><td>' + escapeHtml(obj[k]) + '</td></tr>'; }).join('') + '</table>';
+}
+function arList_(rows, title) {
+  if (!rows || !rows.length) return '';
+  return '<details class="mt-fold" open><summary>' + escapeHtml(title) + ' (' + rows.length + ')</summary>' + rows.map(arKv_).join('<hr>') + '</details>';
+}
+
+function loadAuditReview_() {
+  const content = document.getElementById('app-content');
+  arRec_ = null;
+  content.innerHTML = '<div class="mt-root ar-root"><h2>Audit of Accounted Records</h2>' +
+    '<p class="mt-note">Every receipt already recorded in the books from 01-10-2026 (PNB and cash) can be audited here with its complete record: the bank line, what the member submitted, the Journal lines, the share and loan register rows, and who recorded and verified it.</p>' +
+    '<ol class="mt-steps"><li>Press <strong>Show</strong> and open a record (those not yet audited come first).</li>' +
+    '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
+    '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then it is sent for approval. A <strong>different administrator</strong> approves it, and only then is it carried out (no email to the member; the member sees it in My Loan Account → Corrections).</li></ol>' +
+    '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
+    '<div id="ar-main"></div></div>';
+  document.getElementById('ar-tab-list').onclick = function () { arShowList_(); };
+  document.getElementById('ar-tab-reg').onclick = function () { arShowRegister_(); };
+  arShowList_();
+}
+
+function arTabs_(which) {
+  ['list', 'reg'].forEach(function (k) { const b = document.getElementById('ar-tab-' + k); if (b) b.setAttribute('aria-pressed', k === which ? 'true' : 'false'); });
+}
+
+function arShowList_() {
+  arTabs_('list');
+  const main = document.getElementById('ar-main');
+  main.innerHTML = '<form class="portal-form mt-form" id="ar-form"><label class="portal-field"><span>Member (ID or name, blank = all)</span><input id="ar-member" autocomplete="off"></label>' +
+    '<label class="portal-field"><span>From date</span><input type="date" id="ar-from"></label><label class="portal-field"><span>To date</span><input type="date" id="ar-to"></label>' +
+    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="ar-msg" role="status"></p><div id="ar-waiting"></div><div id="ar-body"></div>';
+  if (arData_) { document.getElementById('ar-from').value = arData_.fromIso || ''; document.getElementById('ar-to').value = arData_.toIso || ''; document.getElementById('ar-member').value = arData_.memberText || ''; }
+  document.getElementById('ar-form').onsubmit = function (e) { e.preventDefault(); arFetch_(); };
+  arFetch_();
+}
+
+function arFetch_() {
+  const msg = document.getElementById('ar-msg');
+  if (!msg) return;
+  msg.className = 'inline-message'; msg.textContent = 'Loading… please wait (all entries and bank lines are read).';
+  document.getElementById('ar-body').innerHTML = '';
+  const memberText = document.getElementById('ar-member').value;
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The list could not be loaded.'; return; }
+    r.memberText = memberText; arData_ = r; msg.textContent = '';
+    arRenderWaiting_(); arRenderList_();
+  }).withFailureHandler(function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The list could not be loaded.'; })
+    .epfAdminAuditList(adminSessionToken, { member: memberText, from: document.getElementById('ar-from').value, to: document.getElementById('ar-to').value });
+}
+
+function arRenderWaiting_() {
+  const box = document.getElementById('ar-waiting');
+  const w = (arData_ && arData_.waiting) || [];
+  if (!box) return;
+  box.innerHTML = w.length ? '<section class="mt-card is-warn"><h3>Reallocations waiting for approval (' + w.length + ')</h3>' + w.map(function (x) { return mtRequestHtml_(x, arData_.me); }).join('') + '</section>' : '';
+  if (w.length) mtWireDecide_(box);
+}
+
+const AR_FILTERS_ = [
+  { id: 'TODO', label: 'To do', test: function (r) { return ['OPEN', 'QUERY', 'ANSWERED', 'NEW_FROM_REALLOCATION', 'REALLOC_REJECTED', 'REALLOC_FAILED'].indexOf(r.status) >= 0; } },
+  { id: 'OPEN', label: 'Not yet audited', test: function (r) { return r.status === 'OPEN' || r.status === 'NEW_FROM_REALLOCATION'; } },
+  { id: 'QUERY', label: 'Queries', test: function (r) { return r.status === 'QUERY' || r.status === 'ANSWERED'; } },
+  { id: 'WAITING', label: 'Waiting for approval', test: function (r) { return r.status === 'WAITING'; } },
+  { id: 'VERIFIED', label: 'Verified', test: function (r) { return r.status === 'VERIFIED'; } },
+  { id: 'ALL', label: 'All', test: function () { return true; } }
+];
+
+function arRenderList_() {
+  const body = document.getElementById('ar-body'), rows = arData_.rows || [];
+  const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[0];
+  const shown = rows.filter(f.test);
+  const total = shown.reduce(function (t, r) { return t + (Number(r.amount) || 0); }, 0);
+  body.innerHTML = '<div class="mt-chips">' + AR_FILTERS_.map(function (x) {
+    return '<button type="button" class="secondary-action-button" data-f="' + x.id + '" aria-pressed="' + (x.id === f.id) + '">' + escapeHtml(x.label) + ' (' + rows.filter(x.test).length + ')</button>';
+  }).join('') + '</div>' +
+    '<p><strong>' + shown.length + '</strong> record(s), ' + arMoney_(total) + '. <button type="button" class="secondary-action-button" id="ar-csv">Download CSV</button></p>' +
+    '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' +
+    '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th><th></th></tr></thead><tbody>' +
+    shown.map(function (r) {
+      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '"><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
+        '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + escapeHtml(r.recordedAs) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
+        '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small></td><td>' + arTag_(r.status, r.statusLabel) + '</td>' +
+        '<td><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  body.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { arFilter_ = b.dataset.f; arRenderList_(); }; });
+  body.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.open); }; });
+  document.getElementById('ar-search').oninput = function () {
+    const q = this.value.trim().toUpperCase();
+    body.querySelectorAll('tr[data-row]').forEach(function (tr) { tr.style.display = !q || tr.dataset.row.indexOf(q) >= 0 ? '' : 'none'; });
+  };
+  document.getElementById('ar-csv').onclick = function () {
+    const head = ['Date', 'Member ID', 'Name', 'Amount', 'Mode', 'Recorded as', 'Source', 'Record', 'Reference', 'Bank line', 'Audit status'];
+    const csv = [head].concat(shown.map(function (r) { return [r.date, r.memberId, r.name, r.amount, r.mode, r.recordedAs, r.source, r.key, r.reference, r.bank, r.statusLabel]; }))
+      .map(function (row) { return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+    a.download = 'audit-of-accounted-records.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
+function arOpen_(key) {
+  const main = document.getElementById('ar-main');
+  main.innerHTML = '<p><button type="button" class="secondary-action-button" id="ar-back">← Back to the list</button></p><p class="inline-message" id="ar-rmsg" role="status">Opening the complete record… please wait.</p><div id="ar-rec"></div>';
+  document.getElementById('ar-back').onclick = function () { arShowList_(); };
+  google.script.run.withSuccessHandler(function (r) {
+    const msg = document.getElementById('ar-rmsg');
+    if (!msg) return;
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The record could not be opened.'; return; }
+    msg.textContent = ''; arRec_ = r; arTested_ = '';
+    arRenderRecord_();
+  }).withFailureHandler(function (e) { const msg = document.getElementById('ar-rmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The record could not be opened.'; } })
+    .epfAdminAuditRecord(adminSessionToken, key);
+}
+
+function arRenderRecord_() {
+  const r = arRec_, x = r.record, box = document.getElementById('ar-rec');
+  const bank = (x.bankLines || []).map(function (b) {
+    return arKv_({ 'Statement line': b.id, 'Date': b.date, 'Amount': arMoney_(b.amount), 'Reference': b.reference, 'Narration': b.narration, 'Statement file': b.file,
+      'Linked portal entries': b.tokens.join(', '), 'Reconciled by': (b.reviewedBy || '') + (b.reviewedAt ? ' on ' + b.reviewedAt : ''), 'Decision': b.decision, 'Notes': b.notes });
+  }).join('<hr>') || '<p>' + (x.mode === 'Cash' ? 'Cash receipt: no bank line.' : 'Not linked to a PNB statement line yet.') + '</p>';
+  const journal = '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Journal</th><th>Date</th><th>Account</th><th class="mt-num">Debit</th><th class="mt-num">Credit</th><th>Description</th><th>Prepared by</th></tr></thead><tbody>' +
+    (r.journal || []).map(function (j) { return '<tr><td>' + escapeHtml(j.id) + '</td><td>' + escapeHtml(j.date) + '</td><td>' + escapeHtml(j.account) + '</td><td class="mt-num">' + (j.debit ? arMoney_(j.debit) : '') + '</td><td class="mt-num">' + (j.credit ? arMoney_(j.credit) : '') + '</td><td>' + escapeHtml(j.description) + '</td><td>' + escapeHtml(j.preparedBy) + '</td></tr>'; }).join('') +
+    '</tbody></table></div>';
+  const now = r.memberNow;
+  const nowHtml = now ? '<p>Shares: ' + escapeHtml(String(now.shares && now.shares.current != null ? now.shares.current : '–')) + (now.shares && now.shares.current ? ' (' + arMoney_(now.shares.current * 100) + ' share capital)' : '') + '</p>' +
+    (now.loans || []).map(function (l) { return '<p>' + escapeHtml(l.label || l.ref) + ': principal ' + arMoney_(l.principal) + ', EMI ' + arMoney_(l.emi) + ', payable to close ' + arMoney_(l.payoff) + '</p>'; }).join('') +
+    (now.shareFeeDue ? '<p>Share fee due: ' + arMoney_(now.shareFeeDue) + '</p>' : '') +
+    ((now.recent || []).length ? '<details class="mt-fold"><summary>Recent receipts (' + now.recent.length + ')</summary>' + now.recent.map(function (c) { return '<p>' + escapeHtml([c.date, arMoney_(c.amount), c.what || '', c.id || '', c.reference || '', c.cash ? 'cash' : ''].filter(Boolean).join(' · ')) + '</p>'; }).join('') + '</details>' : '')
+    : '<p>' + (x.memberId ? 'Could not be read.' : 'No member on this entry (ledger receipt).') + '</p>';
+  const hist = (r.history || []).map(function (h) {
+    return '<div class="mt-card is-' + arTone_(h['Decision'] === 'QUERY' && h['Answer'] ? 'ANSWERED' : h['Decision']) + '"><div class="mt-card-head"><strong>' + escapeHtml(h.decisionLabel) + '</strong><span>' + escapeHtml(h['Audited At'] + ' · ' + h['Auditor']) + '</span></div>' +
+      (h['Checks'] ? '<p style="white-space:pre-line">' + escapeHtml(h['Checks']) + '</p>' : '') + (h['Remark'] ? '<p><strong>Remark:</strong> ' + escapeHtml(h['Remark']) + '</p>' : '') +
+      (h['Reason Category'] ? '<p><strong>Reason:</strong> ' + escapeHtml(h['Reason Category']) + '</p>' : '') + (h['Justification'] ? '<p><strong>Justification:</strong> ' + escapeHtml(h['Justification']) + '</p>' : '') +
+      (h['Evidence'] ? '<p><strong>Evidence:</strong> ' + escapeHtml(h['Evidence']) + '</p>' : '') + (h['New Allocation'] ? '<p><strong>New allocation:</strong> ' + escapeHtml(h['New Allocation']) + '</p>' : '') +
+      (h['Request ID'] ? '<p><small>Request ' + escapeHtml(h['Request ID']) + (h['Related Record'] ? ' · related ' + escapeHtml(h['Related Record']) : '') + '</small></p>' : '') +
+      (h['Answer'] ? '<p><strong>Answer (' + escapeHtml(h['Answered By'] + ', ' + h['Answered At']) + '):</strong> ' + escapeHtml(h['Answer']) + '</p>' : '') +
+      (h['Decision'] === 'QUERY' && !h['Answer'] ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer="' + escapeHtml(h['Audit ID']) + '"></textarea></label><button type="button" class="action-button" data-ans="' + escapeHtml(h['Audit ID']) + '">Save the answer</button><p class="inline-message" data-ansout="' + escapeHtml(h['Audit ID']) + '"></p>' : '') +
+      '</div>';
+  }).join('') || '<p>Not audited yet.</p>';
+  const reqs = (r.requests || []).map(function (q) { return mtRequestHtml_(q, r.me); }).join('');
+  box.innerHTML = '<section class="mt-card is-info"><div class="mt-card-head"><strong>' + escapeHtml(x.key) + ' · ' + escapeHtml(x.source) + '</strong><span>' + escapeHtml(x.date) + '</span></div>' +
+    '<div class="mt-strip"><div><small>Member</small>' + escapeHtml(x.name || '–') + '<br><small>' + escapeHtml(x.memberId || 'ledger') + '</small></div><div><small>Amount</small>' + arMoney_(x.amount) + '<br><small>' + escapeHtml(x.mode) + '</small></div>' +
+    '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
+    '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + '</div>' +
+    '<div class="ar-sec"><h3>2. What the member submitted</h3>' + ((r.submission || []).length ? r.submission.map(arKv_).join('') : '<p>Recorded by the office (no member submission).</p>') + '</div>' +
+    '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
+    '<div class="ar-sec"><h3>4. The member’s position now</h3>' + nowHtml + '</div>' +
+    '<div class="ar-sec"><h3>5. Audit history</h3>' + hist + reqs + '</div>' +
+    '<div class="ar-sec"><h3>6. Auditor’s decision</h3><div class="ar-tabs">' +
+    '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
+    '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
+    '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button></div><div id="ar-act"></div></div>';
+  box.querySelectorAll('[data-act]').forEach(function (b) {
+    b.onclick = function () { box.querySelectorAll('[data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); arAction_(b.dataset.act); };
+  });
+  box.querySelectorAll('[data-ans]').forEach(function (b) {
+    b.onclick = function () {
+      const id = b.dataset.ans, out = box.querySelector('[data-ansout="' + id + '"]');
+      b.disabled = true; out.className = 'inline-message'; out.textContent = 'Saving… please wait';
+      google.script.run.withSuccessHandler(function (res) {
+        out.className = 'inline-message ' + (res && res.success ? 'is-success' : 'is-error'); out.textContent = res && res.message || '';
+        if (res && res.success) arOpen_(x.key); else b.disabled = false;
+      }).withFailureHandler(function (e) { out.className = 'inline-message is-error'; out.textContent = e && e.message || ''; b.disabled = false; })
+        .epfAdminAuditAnswer(adminSessionToken, id, box.querySelector('[data-answer="' + id + '"]').value);
+    };
+  });
+  if (reqs) mtWireDecide_(box);
+}
+
+function arSend_(btn, out, fnName, args, onOk) {
+  btn.disabled = true; out.className = 'inline-message'; out.textContent = 'Working… please wait';
+  out.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const runner = google.script.run.withSuccessHandler(function (res) {
+    btn.disabled = false;
+    out.className = 'inline-message ' + (res && res.success && res.ok !== false ? 'is-success' : 'is-error'); out.textContent = res && res.message || '';
+    if (res && res.success && onOk) onOk(res);
+  }).withFailureHandler(function (e) { btn.disabled = false; out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not be saved.'; });
+  runner[fnName].apply(runner, [adminSessionToken].concat(args));
+}
+
+function arAction_(kind) {
+  const r = arRec_, x = r.record, box = document.getElementById('ar-act');
+  if (kind === 'VERIFY') {
+    box.innerHTML = '<div class="ar-checks">' + r.checks.map(function (c, i) { return '<label><input type="checkbox" value="' + escapeHtml(c.id) + '"><span>' + escapeHtml(c.text) + (i === 4 ? ' (if there is one)' : '') + '</span></label>'; }).join('') + '</div>' +
+      '<label class="portal-field"><span>Audit remark (what you saw, at least 10 characters)</span><textarea id="ar-remark"></textarea></label>' +
+      '<button type="button" class="action-button" id="ar-go">Record as verified</button><p class="inline-message" id="ar-out" role="status"></p>';
+    document.getElementById('ar-go').onclick = function () {
+      const checks = Array.prototype.map.call(box.querySelectorAll('.ar-checks input:checked'), function (i) { return i.value; });
+      arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditVerify', [x.key, { checks: checks, remark: document.getElementById('ar-remark').value, sig: x.sig }], function () { setTimeout(function () { arOpen_(x.key); }, 900); });
+    };
+    return;
+  }
+  if (kind === 'QUERY') {
+    box.innerHTML = '<label class="portal-field"><span>The query: what is not clear and what the office should show (at least 10 characters)</span><textarea id="ar-q"></textarea></label>' +
+      '<button type="button" class="action-button" id="ar-go">Raise the query</button><p class="inline-message" id="ar-out" role="status"></p>';
+    document.getElementById('ar-go').onclick = function () {
+      arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditQuery', [x.key, document.getElementById('ar-q').value], function () { setTimeout(function () { arOpen_(x.key); }, 900); });
+    };
+    return;
+  }
+  if (!r.canReallocate) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r.reallocBlock) + '</p>'; return; }
+  box.innerHTML = '<p class="mt-note">The amount, date and bank line stay as they are. The original entry is reversed and the same money is recorded again under the heads below. Shares are ₹105 each with the fee (₹100 without), in groups of 5.</p>' +
+    '<label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
+    '<h4>New allocation (must add up to ' + arMoney_(x.amount) + ')</h4><div id="ar-lines"></div>' +
+    '<p><button type="button" class="secondary-action-button" id="ar-add">+ Add a line</button> <strong id="ar-total"></strong></p>' +
+    '<label class="portal-field"><span>Justification: what was wrong, what is right, how you know (at least 30 characters)</span><textarea id="ar-just"></textarea></label>' +
+    '<label class="portal-field"><span>Evidence (document, date, bank narration…)</span><input id="ar-evid"></label>' +
+    '<p><button type="button" class="secondary-action-button" id="ar-test">1. Test run (changes nothing)</button> <button type="button" class="action-button" id="ar-send" disabled>2. Send for approval</button></p>' +
+    '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>';
+  arAddLine_({ memberId: x.memberId, amount: x.amount });
+  document.getElementById('ar-add').onclick = function () { arAddLine_({ memberId: x.memberId, amount: '' }); };
+  box.addEventListener('input', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
+  box.addEventListener('change', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
+  const input = function () {
+    return { key: x.key, sig: x.sig, category: document.getElementById('ar-cat').value, justification: document.getElementById('ar-just').value, evidence: document.getElementById('ar-evid').value, lines: arLines_() };
+  };
+  document.getElementById('ar-test').onclick = function () {
+    const data = input();
+    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [data], function (res) {
+      arShowTest_(res);
+      if (res.ok) { arTested_ = JSON.stringify(data); document.getElementById('ar-send').disabled = false; }
+    });
+  };
+  document.getElementById('ar-send').onclick = function () {
+    const data = input();
+    if (JSON.stringify(data) !== arTested_) { document.getElementById('ar-out').textContent = 'Something changed after the test run. Run the test again.'; this.disabled = true; return; }
+    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditPrepareRealloc', [data], function () { document.getElementById('ar-send').disabled = true; setTimeout(function () { arOpen_(x.key); }, 1500); });
+  };
+  arTotal_();
+}
+
+function arShowTest_(res) {
+  const out = document.getElementById('ar-result');
+  if (!out) return;
+  const s = res.summary;
+  out.innerHTML = '<div class="ar-cmp"><div><strong>Recorded now</strong><p>' + escapeHtml(res.before || '') + '</p></div><div><strong>After the reallocation</strong><p>' + escapeHtml(res.after || '') + '</p></div></div>' +
+    (s ? '<h4>Effect on the books (net of the reversal and the new entry)</h4><div class="mt-scroll"><table class="report-table"><thead><tr><th>Account</th><th class="mt-num">Debit</th><th class="mt-num">Credit</th><th class="mt-num">Net</th></tr></thead><tbody>' +
+      s.journal.map(function (j) { return '<tr><td>' + escapeHtml(j.account) + '</td><td class="mt-num">' + arMoney_(j.debit) + '</td><td class="mt-num">' + arMoney_(j.credit) + '</td><td class="mt-num">' + (Math.abs(j.net) < 0.005 ? '–' : (j.net > 0 ? 'Dr ' : 'Cr ') + arMoney_(Math.abs(j.net))) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><details class="mt-fold"><summary>Registers that change (' + s.registers.length + ')</summary>' + s.registers.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('') + '</details>' : '');
+}
+
+let arLineSeq_ = 0;
+function arAddLine_(v) {
+  const wrap = document.getElementById('ar-lines'), id = 'arl' + (++arLineSeq_);
+  const div = document.createElement('div');
+  div.className = 'ar-line'; div.id = id;
+  div.innerHTML = '<label class="portal-field"><span>To</span><select data-k="type"><option value="MEMBER">A member</option><option value="LEDGER">A ledger</option></select></label>' +
+    '<label class="portal-field" data-m><span>Member ID</span><input data-k="memberId" value="' + escapeHtml(v.memberId || '') + '"></label>' +
+    '<label class="portal-field" data-m><span>For</span><select data-k="purpose"><option value="LOAN">Loan EMI / repayment (portal loan)</option><option value="TALLY_LOAN">Loan repayment into PLAN (loan kept in Tally)</option><option value="SHARES">Shares with share fee (₹105 a share)</option><option value="SHARES_NOFEE">Shares, fee not paid (₹100 a share)</option><option value="SHARE_FEE_DUE">Share fee due</option><option value="FEE">Loan processing fee</option></select></label>' +
+    '<label class="portal-field" data-m data-loan><span>Loan account</span><select data-k="loanRef"></select></label>' +
+    '<label class="portal-field" data-l hidden><span>Ledger</span><select data-k="ledger">' + (arRec_.ledgers || []).map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>Amount</span><input data-k="amount" inputmode="decimal" value="' + escapeHtml(v.amount === '' ? '' : String(v.amount || '')) + '"></label>' +
+    '<button type="button" class="secondary-action-button" data-del>Remove</button>';
+  wrap.appendChild(div);
+  const sel = function (k) { return div.querySelector('[data-k="' + k + '"]'); };
+  const sync = function () {
+    const isLedger = sel('type').value === 'LEDGER';
+    div.querySelectorAll('[data-m]').forEach(function (e) { e.hidden = isLedger; });
+    div.querySelector('[data-l]').hidden = !isLedger;
+    div.querySelector('[data-loan]').hidden = isLedger || sel('purpose').value !== 'LOAN';
+  };
+  const loadLoans = function () {
+    const m = sel('memberId').value.trim(), loan = sel('loanRef');
+    if (!m) { loan.innerHTML = ''; return; }
+    if (m.toUpperCase() === String(arRec_.record.memberId || '').toUpperCase() && arRec_.memberNow) { loan.innerHTML = arLoanOptions_(arRec_.memberNow.loans); return; }
+    loan.innerHTML = '<option value="">Loading…</option>';
+    google.script.run.withSuccessHandler(function (o) { loan.innerHTML = o && o.success ? arLoanOptions_(o.loans) : '<option value="">' + escapeHtml(o && o.message || 'Member not found') + '</option>'; })
+      .withFailureHandler(function (e) { loan.innerHTML = '<option value="">' + escapeHtml(e && e.message || 'Member not found') + '</option>'; })
+      .epfAdminCashBankMemberOptions(adminSessionToken, m, arRec_.record.iso);
+  };
+  sel('type').onchange = sync; sel('purpose').onchange = sync; sel('memberId').onchange = loadLoans;
+  div.querySelector('[data-del]').onclick = function () { div.remove(); arTotal_(); };
+  loadLoans(); sync();
+}
+
+function arLoanOptions_(loans) {
+  const list = loans || [];
+  return list.length ? list.map(function (l) { return '<option value="' + escapeHtml(l.ref) + '">' + escapeHtml((l.label || l.ref) + ' · EMI ' + arMoney_(l.emi)) + '</option>'; }).join('') : '<option value="">No portal loan – use "loan into PLAN"</option>';
+}
+
+function arLines_() {
+  return Array.prototype.map.call(document.querySelectorAll('#ar-lines .ar-line'), function (div) {
+    const v = function (k) { const e = div.querySelector('[data-k="' + k + '"]'); return e ? e.value : ''; };
+    const type = v('type');
+    return type === 'LEDGER' ? { type: 'LEDGER', ledger: v('ledger'), amount: Number(v('amount')) || 0 }
+      : { type: 'MEMBER', memberId: v('memberId').trim(), purpose: v('purpose'), loanRef: v('purpose') === 'LOAN' ? v('loanRef') : '', amount: Number(v('amount')) || 0 };
+  });
+}
+
+function arTotal_() {
+  const t = arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0), want = Number(arRec_.record.amount) || 0;
+  const el = document.getElementById('ar-total');
+  if (el) el.textContent = 'Total ' + arMoney_(t) + (Math.abs(t - want) > 0.005 ? ' – must be ' + arMoney_(want) : ' ✓');
+}
+
+function arShowRegister_() {
+  arTabs_('reg');
+  const main = document.getElementById('ar-main');
+  main.innerHTML = '<p class="inline-message" id="ar-gmsg">Loading… please wait.</p><div id="ar-reg"></div>';
+  google.script.run.withSuccessHandler(function (r) {
+    const msg = document.getElementById('ar-gmsg');
+    if (!msg) return;
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The register could not be read.'; return; }
+    msg.textContent = (r.rows || []).length + ' entries in the Audit Review Register (newest first).';
+    const cols = ['Audited At', 'Auditor', 'Decision', 'Member ID', 'Member Name', 'Amount', 'Record Key', 'Recorded As', 'Remark', 'Reason Category', 'Justification', 'Evidence', 'New Allocation', 'Request ID', 'Answer'];
+    document.getElementById('ar-reg').innerHTML = '<p><button type="button" class="secondary-action-button" id="ar-rcsv">Download CSV</button></p><div class="mt-scroll"><table class="report-table"><thead><tr>' + cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      (r.rows || []).map(function (x) { return '<tr>' + cols.map(function (c) { return '<td>' + escapeHtml(c === 'Decision' ? x.decisionLabel : (c === 'Amount' && x[c] !== '' ? arMoney_(x[c]) : x[c])) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    document.getElementById('ar-rcsv').onclick = function () {
+      const csv = [cols].concat((r.rows || []).map(function (x) { return cols.map(function (c) { return c === 'Decision' ? x.decisionLabel : x[c]; }); }))
+        .map(function (row) { return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      a.download = 'audit-review-register.csv'; document.body.appendChild(a); a.click(); a.remove();
+    };
+  }).withFailureHandler(function (e) { const msg = document.getElementById('ar-gmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || ''; } })
+    .epfAdminAuditRegister(adminSessionToken);
+}
+</script>

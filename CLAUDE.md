@@ -918,6 +918,33 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   date, adding interest on the old principal up to it. Code stamp
   22-12-2026 00:00. Dry run 51 checks. Not done yet: the reset leaves kept loan rows' "balance after"
   figures as they were; a reset PLAN top-up keeps the EMI/rate it set.
+- 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
+  with a specific reason … in a professional manner"): **Audit of Accounted
+  Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and
+  Registers → Audit of Accounted Records; both apps). Lists every receipt in
+  the books from 01-10-2026 (PNB and cash, one record per payment; PI-…-S01/
+  -S02 parts together) with its audit status. Opening one shows the complete
+  record: bank line (narration, who reconciled), the member's submission,
+  Journal lines, receipts, share / loan transaction / loan ledger rows, the
+  member's balances now and the audit history. Decisions: **Verified –
+  correct** (4 checks must be ticked + remark), **Raise a query** (the office
+  answers on the record), **Reallocate** (reason category, new allocation in
+  Cash & Bank line form with the same total, justification ≥ 30 chars,
+  evidence). **Test run** = the whole reallocation on an in-memory copy of the
+  books (`epfAuditSandbox_`, DryRun.js, works nested inside a dry run) and
+  shows the net effect per account; then Send for approval = Member Cleanup
+  Requests action `REALLOCATE`, approved by a **different administrator**
+  (no email, member sees it under Corrections). On approval it is tested on a
+  copy again, then the original is reversed through its own routine (payment
+  void / office receipt void / Cash & Bank reversal), the bank line is set
+  back to open and recorded again with `epfCbPostLines_` (other entries on
+  the same line kept via `alreadyIds`; new option `idTag` makes new
+  BANKROW/CBL/SHR IDs so the reversed ones are not reused). Only PNB money
+  linked to a statement line can be reallocated; a loan payment with later
+  payments on the same loan is refused (test run says why). Sheet **Audit
+  Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
+  REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
+  `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).
@@ -1189,7 +1216,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - Local runner: `TZ=Asia/Kolkata node tests/dryrun-local/harness.js
   [function…] [--app=SOCIETY-LIVE]` loads every `.js` of the app into one
   Node scope with stand-ins for the Google services; all 142 checks passed
-  for both editions on 21-12-2026. **When a feature changes, add or update
+  for both editions on 21-12-2026 (237 after the audit scenario was added). **When a feature changes, add or update
   its scenario and run the local runner.** Not yet run by the owner in Apps
   Script.
 - Found and fixed by it: payment dates (`epfSubmitPaymentIntimation_`) and

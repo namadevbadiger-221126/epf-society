@@ -388,6 +388,7 @@
         { icon: '🏦', title: 'Cash & Bank Book', action: 'admin-cash-bank-book' },
         { icon: '🧾', title: 'Member-wise Transactions', action: 'admin-member-transactions' },
         { icon: '🔍', title: 'Clean-up Audit', action: 'admin-cleanup-audit' },
+        { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' },
         { icon: '💰', title: 'Share Management', action: 'admin-share-management' },
         { icon: '🔄', title: 'Loan Transactions', action: 'admin-loan-transactions' },
         { icon: '📚', title: 'Tally Ledger & Voucher History', action: 'admin-tally-history' },
@@ -1882,6 +1883,7 @@
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();
     else if (action === 'admin-member-transactions') loadMemberTransactions_();
     else if (action === 'admin-cleanup-audit') loadCleanupAudit_();
+    else if (action === 'admin-audit-review') loadAuditReview_();
     else if (action === 'admin-tally-export') loadTallyExport_();
     else if (action === 'admin-financial-statements') loadFinancialStatements();
     else if (action === 'admin-bank-statement') loadBankStatementUpload();

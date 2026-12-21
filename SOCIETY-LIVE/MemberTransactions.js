@@ -742,7 +742,8 @@ const EPF_MT_ACTIONS_ = {
   MOVE_PENALTY: 'Move penalty taken to the loan EMI',
   CANCEL_PENALTY: 'Cancel pending late penalty',
   SET_PENALTY_START: 'Set the late penalty start date',
-  PNB_RESET: 'Reset all PNB records from 01-10-2026 (statements to be uploaded again)'
+  PNB_RESET: 'Reset all PNB records from 01-10-2026 (statements to be uploaded again)',
+  REALLOCATE: 'Reallocate an accounted receipt after audit'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
 // Set only while a second administrator's approval is being carried out.
@@ -824,6 +825,7 @@ function epfMtReqPreview_(token, action, input) {
     return { memberId: '*ALL*', amount: Math.round(((r.pnbIn || 0) - (r.pnbOut || 0)) * 100) / 100, loan: '', key: r.key,
       text: r.text + (r.warnings.length ? ' To check afterwards: ' + r.warnings.slice(0, 8).join(' ') : '') };
   }
+  if (action === 'REALLOCATE') return epfAuditReallocPreview_(token, input);
   throw new Error('Unknown clean-up action.');
 }
 
@@ -896,6 +898,7 @@ function epfAdminDecideCleanup(token, requestId, decision, note) {
       else if (action === 'CANCEL_PENALTY') result = epfAdminCancelLatePenalty(token, details.memberId, details.loan || '', reason, true, details.key);
       else if (action === 'SET_PENALTY_START') result = epfAdminSetLatePenaltyStart(token, details.date || '', reason);
       else if (action === 'PNB_RESET') result = epfPnbResetApply_(token, admin, reason, requestId, details.key);
+      else if (action === 'REALLOCATE') result = epfAuditReallocApply_(token, admin, details, reason, requestId);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
@@ -951,7 +954,8 @@ const EPF_MT_MEMBER_WORDS_ = {
   MOVE_PENALTY: 'Late penalty taken from your payment was moved to your loan EMI',
   CANCEL_PENALTY: 'Late penalty on your loan was cancelled',
   SET_PENALTY_START: '',
-  PNB_RESET: ''
+  PNB_RESET: '',
+  REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)'
 };
 
 function epfGetMyAccountChanges(token) {

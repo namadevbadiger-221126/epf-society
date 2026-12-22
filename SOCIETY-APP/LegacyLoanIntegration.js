@@ -493,11 +493,16 @@ function epfLegacyLoanTallyInterestCalculation_(input) {
   principal=Math.max(0,principal);
   const byDay={};events.forEach(function(event){const key=Utilities.formatDate(event.date,Session.getScriptTimeZone()||'Asia/Kolkata','yyyy-MM-dd');(byDay[key]||(byDay[key]=[])).push(event);});
   let interest=0,appliedMonths=0,skippedMonths=0,appliedDays=0;
+  const parts=[];
   const cursor=new Date(through.getFullYear(),through.getMonth(),through.getDate()+1),end=new Date(cutoff.getFullYear(),cutoff.getMonth(),cutoff.getDate());
   while(cursor.getTime()<=end.getTime()){
     const dayKey=Utilities.formatDate(cursor,Session.getScriptTimeZone()||'Asia/Kolkata','yyyy-MM-dd'),dayEvents=byDay[dayKey]||[],monthKey=Utilities.formatDate(cursor,Session.getScriptTimeZone()||'Asia/Kolkata','yyyy-MM');
     dayEvents.filter(function(e){return e.eventClass==='DISBURSEMENT';}).forEach(function(e){principal+=e.amount;});
     if(monthsWithEmi[monthKey]){interest+=principal*rate/100/365;appliedDays++;}
+    // Same days grouped by balance, for showing how the figure was worked out (InterestStatement.js).
+    const counted=!!monthsWithEmi[monthKey],lastPart=parts[parts.length-1];
+    if(lastPart&&lastPart.counted===counted&&Math.abs(lastPart.principal-principal)<0.005){lastPart.to=new Date(cursor.getTime());lastPart.days++;}
+    else parts.push({from:new Date(cursor.getTime()),to:new Date(cursor.getTime()),days:1,principal:principal,counted:counted});
     dayEvents.filter(function(e){return ['EMI_RECEIPT','PART_PAYMENT','FORECLOSURE'].indexOf(e.eventClass)>=0;}).forEach(function(e){principal=Math.max(0,principal-e.amount);});
     cursor.setDate(cursor.getDate()+1);
   }
@@ -511,7 +516,7 @@ function epfLegacyLoanTallyInterestCalculation_(input) {
     monthCursor.setMonth(monthCursor.getMonth()+1);
   }
   const addition=Math.round(interest*100)/100,total=Math.round((carried+addition)*100)/100;
-  return {addition:addition,total:total,carried:carried,appliedMonths:appliedMonths,skippedMonths:skippedMonths,appliedDays:appliedDays,voucherCount:events.length,emiReceiptMonths:Object.keys(monthsWithEmi).sort(),closingPrincipal:closingPrincipal,formula:'Tally voucher history; daily simple interest only in months with an EMI receipt; interest postings remain separate and do not compound.'};
+  return {addition:addition,total:total,carried:carried,appliedMonths:appliedMonths,skippedMonths:skippedMonths,appliedDays:appliedDays,voucherCount:events.length,emiReceiptMonths:Object.keys(monthsWithEmi).sort(),closingPrincipal:closingPrincipal,parts:parts,formula:'Tally voucher history; daily simple interest only in months with an EMI receipt; interest postings remain separate and do not compound.'};
 }
 
 function epfAdminPreviewLegacyLoanInterest(token, input) {

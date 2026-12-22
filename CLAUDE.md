@@ -52,6 +52,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
+| `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
@@ -1347,6 +1348,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Dry run `epfDryRunRecoveryDigital` (69 checks; all 512 pass in both apps);
   screens checked in a browser with made-up data. The reminder's PDF, real
   PDFs and emails are not covered. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "interest earned statement of all members"; "everybody is
+  asking how it is calculated and from where"; "how much legacy interest is
+  calculated against each member"): **Interest on Loans** (both apps;
+  `InterestStatement.js`, `InterestStatementUI.html`; Finance and Registers →
+  Interest on Loans: Earned, Working, Legacy). Read only. (1) Statement for any
+  dates: due at start + earned − received = due at end. Received = Interest
+  Income in the Journal; due = `epfLoanDueSnapshot_`, and for a date before the
+  loan's balance date it is worked back through verified Loan Transactions
+  (`epfIsWorkBack_`); April–September 2026 = interest vouchers in the Tally
+  bridge, own column. Notes name payouts not yet on PLAN, Journal ≠ loan
+  record, Tally-style receipts. (2) Working of each receipt from 01-10-2026
+  (dates, days, principal, rate, legacy on its own line, split), worked out
+  again from the recorded balances; differences of ₹1 or more shown, nothing
+  changed; print sheet for the member. (3) Legacy interest of every open loan:
+  dates, principal, days, worked out, on the loan, paid, left
+  (`epfLegacyLoanTallyInterestCalculation_` now also returns `parts`, figures
+  unchanged). Members do not see it yet (owner being asked). Dry run
+  `epfDryRunInterestStatement` (36 checks; all 567 pass in both apps). Code
+  stamp 23-12-2026 00:45. Not yet tested in Apps Script.
+  **Found, not fixed:** voiding a verified loan payment puts its legacy
+  interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
+  "Legacy Interest Paid", but the first already includes the second; same sum
+  in `PnbReset.js`, where the later loan balance step corrects it).
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).

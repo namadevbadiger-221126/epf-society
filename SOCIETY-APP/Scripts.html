@@ -393,6 +393,7 @@
       icon: '💰', title: 'Finance and Registers', children: [
         { icon: '🏦', title: 'Cash & Bank Book', action: 'admin-cash-bank-book' },
         { icon: '🧾', title: 'Member-wise Transactions', action: 'admin-member-transactions' },
+        { icon: '📊', title: 'Interest on Loans: Earned, Working, Legacy', action: 'admin-interest-statement' },
         { icon: '🔍', title: 'Clean-up Audit', action: 'admin-cleanup-audit' },
         { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' },
         { icon: '💰', title: 'Share Management', action: 'admin-share-management' },
@@ -1892,6 +1893,7 @@
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();
     else if (action === 'admin-member-transactions') loadMemberTransactions_();
     else if (action === 'admin-bulk-repayment') loadBulkRepayment_();
+    else if (action === 'admin-interest-statement') loadInterestStatement_();
     else if (action === 'admin-cleanup-audit') loadCleanupAudit_();
     else if (action === 'admin-audit-review') loadAuditReview_();
     else if (action === 'admin-tally-export') loadTallyExport_();

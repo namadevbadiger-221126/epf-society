@@ -47,6 +47,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPaymentAfterTopUp', title: 'Old payment dated before a loan top-up: refused, then recorded after the top-up as a principal reduction (bank date kept, interest meanwhile shown)', run: function (t) { epfDryScAfterTopUp_(t); } },
   { fn: 'epfDryRunPaymentReviewRounds', title: 'Payment Verification in two rounds: ask the member to edit (email, nothing posted), corrected payment only Accept or Reject; Audit Cell refused', run: function (t) { epfDryScPaymentReviewRounds_(t); } },
   { fn: 'epfDryRunRecoveryDigital', title: 'Loan recovery without paper: notice prepared, approved and signed with a code by another person, opened and answered through the link, employer before salary agreement', run: function (t) { epfDryScRecovery_(t); } },
+  { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -1692,4 +1693,97 @@ function epfDryScRecovery_(t) {
   t.check('a refusal changes nothing in the case', get('Case Status') === 'SALARY_DEDUCTION_AGREED');
   t.check('no entry in the books at any time', !epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true).records.some(function (r) { return String(epfReadCell_(r, 'Member ID')) === A; }));
   t.ok(t.step('Close the case', function () { return epfAdminCloseRecoveryCase(t.token, caseId, 'Dry run finished'); }));
+}
+
+// Interest on Loans: earned statement, receipt working, legacy interest (InterestStatement.js).
+function epfDryRunInterestStatement() { return epfDryRunOne_('epfDryRunInterestStatement'); }
+function epfDryScInterest_(t) {
+  const E = 'CS9000000005', F = 'CS9000000006', G = 'CS9000000007', H = 'CS9000000008';
+  let plan, planF, planG, planH, n = 0;
+  const r2 = function (v) { return Math.round(v * 100) / 100; }, near = function (a, b) { return Math.abs(Number(a) - b) < 0.05; };
+  const loanLine = function (id, ref, date, amount, extra) {
+    const line = epfDryBankLine_({ date: date, amount: amount, ref: '69000000096' + (++n), narration: 'UPI/CR/69000000096' + n + '/DRYRUN/MADEUPBANK/' + id.slice(2) + '@ybl' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: [Object.assign({ type: 'MEMBER', memberId: id, purpose: 'LOAN', amount: amount, loanRef: ref }, extra || {})] });
+  };
+  const paidOut = function (id, date, amount) {
+    const line = epfDryBankLine_({ date: date, amount: amount, dir: 'DEBIT', ref: 'DRYINT' + (++n), narration: 'NEFT/DR/DRYRUN/LOAN' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: line, lines: [{ type: 'MEMBER', memberId: id, purpose: 'LOAN_PAID', amount: amount }] }] });
+  };
+  // Legacy interest: Tally interest to 31-07, EMI receipts in August only, so September counts nothing.
+  const legacyE = r2((10 * 105000 + 21 * 100000) * 0.08 / 365);
+  epfDrySetup_(t, function () {
+    epfDryMember_(E, 'DRYRUN EPSILON MADEUP'); epfDryMember_(F, 'DRYRUN PHI MADEUP'); epfDryMember_(G, 'DRYRUN GAMMA TWO MADEUP'); epfDryMember_(H, 'DRYRUN ETA MADEUP');
+    plan = epfDryPortalLoan_(E, { 'Source': 'Tally account setup', 'EMI Amount': 12000, 'Outstanding Interest': legacyE, 'Legacy Interest Balance at Opening': legacyE, 'Legacy Interest Base Amount': 0, 'Legacy Interest Calculated Addition': legacyE, 'Legacy Interest Through Date': epfDryDate_(2026, 7, 31), 'Opening Interest': 0 });
+    planF = epfDryPortalLoan_(F, { 'Outstanding Principal': 20000, 'Opening Principal': 20000 });
+    planG = epfDryPortalLoan_(G);
+    planH = epfDryPortalLoan_(H, { 'Source': 'Tally account setup', 'Legacy Interest Through Date': epfDryDate_(2026, 7, 31) });
+    [E, H].forEach(function (id) {
+      const row = function (d, type, no, amt, side) { epfDryBridgeRow_('Portal Voucher Import', { 'Date': d, 'Voucher Type': type, 'Invoice Number': no + id, 'Ledger Name': 'L DRYRUN ' + id, 'Member ID': id, 'Ledger Amt': amt, 'DrCr': side, 'Narration': type, _group: 'Loans & Advances (Asset)' }); };
+      row(epfDryDate_(2026, 6, 30), 'Interest_on_advance', 'I1-', 700, 'DR');
+      row(epfDryDate_(2026, 7, 31), 'Interest_on_advance', 'I2-', 710, 'DR');
+      row(epfDryDate_(2026, 8, 10), 'Receipt', 'R1-', 5000, 'CR');
+    });
+  });
+  const p1 = t.step('EPSILON pays ₹10,000 on 16-10-2026', function () { return loanLine(E, plan, epfDryDate_(2026, 10, 16), 10000); });
+  t.ok(p1);
+  const i1 = r2(100000 * 0.08 * 16 / 365), pr1 = r2(100000 - (10000 - legacyE - i1));
+  t.ok(t.step('EPSILON pays ₹3,059.76 on 03-11-2026', function () { return loanLine(E, plan, epfDryDate_(2026, 11, 3), 3059.76); }));
+  t.ok(t.step('…and ₹6,940.24 the same day (one bank amount recorded as two payments)', function () { return loanLine(E, plan, epfDryDate_(2026, 11, 3), 6940.24); }));
+  t.ok(t.step('₹50,000 loan paid to EPSILON on 15-11-2026', function () { return paidOut(E, epfDryDate_(2026, 11, 15), 50000); }));
+  t.ok(t.step('EPSILON pays ₹3,000 on 30-11-2026', function () { return loanLine(E, plan, epfDryDate_(2026, 11, 30), 3000); }));
+  const payF = r2(20000 + 20000 * 0.08 * 31 / 365);
+  t.ok(t.step('PHI closes the loan on 31-10-2026', function () { return loanLine(F, planF, epfDryDate_(2026, 10, 31), payF); }));
+  t.ok(t.step('GAMMA TWO pays ₹5,000 on 31-10-2026', function () { return loanLine(G, planG, epfDryDate_(2026, 10, 31), 5000); }));
+  t.ok(t.step('…then a ₹30,000 loan of 10-10-2026 is recorded late', function () { return paidOut(G, epfDryDate_(2026, 10, 10), 30000); }));
+
+  const i2 = r2(pr1 * 0.08 * 18 / 365), pr2 = r2(pr1 - (10000 - i2)), i3 = r2(pr2 * 0.08 * 12 / 365 + (pr2 + 50000) * 0.08 * 15 / 365), pr3 = r2(pr2 + 50000 - (3000 - i3));
+  const w = t.step('Interest working of EPSILON', function () { return epfAdminInterestWorking(t.token, E); });
+  t.ok(w);
+  t.check('…reads only: nothing changed', !w.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const L = ((w.result || {}).loans || [])[0] || { receipts: [] }, R = L.receipts;
+  t.check('…4 receipts, starting from ₹1,00,000 and the legacy interest balance ₹' + legacyE, R.length === 4 && L.startPrincipal === 100000 && near(L.startLegacy, legacyE), JSON.stringify(L).slice(0, 400));
+  t.check('…16-10: 16 days from 01-10-2026 on ₹1,00,000 = ₹' + i1 + ', legacy on its own', R[0] && R[0].days === 16 && R[0].segments[0].from === '01-10-2026' && near(R[0].fresh, i1) && near(R[0].legacyDue, legacyE) && near(R[0].interest, legacyE + i1) && near(R[0].legacyPaid, legacyE) && near(R[0].principalAfter, pr1), JSON.stringify(R[0]));
+  t.check('…03-11 first part: 18 days from 17-10-2026, takes all the interest ₹' + i2, R[1] && R[1].amount === 3059.76 && R[1].days === 18 && R[1].segments[0].from === '17-10-2026' && near(R[1].interest, i2), JSON.stringify(R[1]));
+  t.check('…03-11 second part: no interest, and it says why', R[2] && R[2].amount === 6940.24 && R[2].interest === 0 && R[2].days === 0 && near(R[2].principalAfter, pr2) && /already took all the interest up to 03-11-2026/.test(R[2].why.join(' ')), JSON.stringify(R[2]));
+  t.check('…30-11: 12 days on the old principal, 15 days after the ₹50,000 payout = ₹' + i3, R[3] && R[3].segments.length === 2 && R[3].segments[0].days === 12 && R[3].segments[1].days === 15 && near(R[3].interest, i3) && near(R[3].principalAfter, pr3), JSON.stringify(R[3]));
+  t.check('…every recorded interest agrees with the working', R.every(function (x) { return Math.abs(x.difference) < 0.05; }));
+  t.check('…today agrees with the member’s loan screen', L.now && Math.abs(L.now.difference) < 0.05 && near(L.now.shownPrincipal, L.now.principal), JSON.stringify(L.now));
+  t.check('…never says extra interest', !/extra interest/i.test(JSON.stringify(w.result)));
+
+  const all = t.step('Interest working of all members', function () { return epfAdminInterestWorking(t.token, ''); }).result || { loans: [] };
+  const g = (all.loans.find(function (x) { return x.loan === planG; }) || { receipts: [] }), lost = r2(30000 * 0.08 * 21 / 365);
+  t.check('GAMMA TWO: receipt recorded before the payout was put on the loan shows ₹' + lost + ' less', g.receipts[0] && near(g.receipts[0].difference, -lost) && /Nothing is changed here/.test(g.receipts[0].why.join(' ')), JSON.stringify(g).slice(0, 700));
+  t.check('…and the loan now carries it (balance today agrees)', g.now && Math.abs(g.now.difference) < 0.05, JSON.stringify(g.now));
+
+  const st = t.step('Interest earned 01-10-2026 to 30-11-2026', function () { return epfAdminInterestStatement(t.token, '2026-10-01', '2026-11-30'); });
+  t.ok(st);
+  t.check('…reads only: nothing changed', !st.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const row = function (s, id) { return ((s && s.rows) || []).find(function (x) { return x.id === id; }) || {}; };
+  const e = row(st.result, E), recE = r2(legacyE + i1 + i2 + i3);
+  t.check('…EPSILON: due at start = legacy ₹' + legacyE + ', received ₹' + recE + ' (legacy ₹' + legacyE + '), nothing due at the end', near(e.dueStart, legacyE) && near(e.received, recE) && near(e.receivedLegacy, legacyE) && near(e.dueEnd, 0) && near(e.earned, i1 + i2 + i3), JSON.stringify(e).slice(0, 500));
+  const f = row(st.result, F);
+  t.check('…PHI (closed): earned = received = ₹' + r2(payF - 20000), near(f.received, payF - 20000) && near(f.earned, payF - 20000) && f.dueStart === 0 && f.dueEnd === 0, JSON.stringify(f).slice(0, 400));
+  t.check('…no note on EPSILON or PHI', !(e.notes || ['x']).length && !(f.notes || ['x']).length, JSON.stringify([e.notes, f.notes]));
+  const income = r2(epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records.reduce(function (s, x) { return s + (epfReadCell_(x, 'Account Name') === 'Interest Income' ? Number(epfReadCell_(x, 'Credit')) || 0 : 0); }, 0));
+  t.check('…total received = Interest Income in the Journal ₹' + income, near((st.result.totals || {}).received, income));
+  const back = t.step('The same for 01-10-2026 to 31-10-2026 (a date before the loan’s balance date)', function () { return epfAdminInterestStatement(t.token, '2026-10-01', '2026-10-31'); });
+  const eb = row(back.result, E), oct = r2(pr1 * 0.08 * 15 / 365);
+  t.check('…EPSILON: due at 31-10 = 15 days on the principal after 16-10 = ₹' + oct, near(eb.dueEnd, oct) && near(eb.earned, i1 + oct), JSON.stringify(eb).slice(0, 400));
+  const nov = row(epfAdminInterestStatement(t.token, '2026-11-01', '2026-11-30'), E);
+  t.check('…November starts where October ended, and the two months add up', near(nov.dueStart, eb.dueEnd) && near(nov.earned + eb.earned, e.earned), JSON.stringify(nov).slice(0, 300));
+  const fy = row(epfAdminInterestStatement(t.token, '2026-04-01', '2026-11-30'), E);
+  t.check('…from 01-04-2026: ₹1,410 charged in Tally in its own column', near(fy.tally, 1410) && near(fy.received, recE), JSON.stringify(fy).slice(0, 300));
+  t.check('…a To date after today is refused', epfAdminInterestStatement(t.token, '2026-10-01', '2099-01-01').success === false);
+  t.check('…refused without an administrator sign-in', epfAdminInterestStatement('no-such-token', '', '').success === false && epfAdminInterestWorking('no-such-token', '').success === false && epfAdminLegacyInterestList('no-such-token').success === false);
+
+  const lg = t.step('Legacy interest of every open loan', function () { return epfAdminLegacyInterestList(t.token); });
+  t.ok(lg);
+  t.check('…reads only: nothing changed', !lg.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const lr = function (id) { return ((lg.result || {}).rows || []).find(function (x) { return x.memberId === id; }) || { parts: [], notes: [] }; };
+  const le = lr(E), lh = lr(H);
+  t.check('…EPSILON: 01-08 to 30-09-2026 worked out ₹' + legacyE + ', all paid on 16-10', le.from === '01-08-2026' && le.to === '30-09-2026' && near(le.worked, legacyE) && near(le.onLoan, legacyE) && near(le.paid, legacyE) && near(le.left, 0) && !le.missing, JSON.stringify(le));
+  t.check('…with its parts: 10 days on ₹1,05,000, 21 on ₹1,00,000, September not counted', le.parts.length === 3 && le.parts[0].days === 10 && le.parts[0].principal === 105000 && le.parts[1].days === 21 && le.parts[2].counted === false && near(le.parts[0].interest + le.parts[1].interest, legacyE), JSON.stringify(le.parts));
+  t.check('…ETA: worked out but not on the loan is pointed out', near(lh.worked, legacyE) && lh.onLoan === 0 && near(lh.missing, legacyE) && /not yet on the loan/.test(lh.notes.join(' ')), JSON.stringify(lh).slice(0, 500));
 }

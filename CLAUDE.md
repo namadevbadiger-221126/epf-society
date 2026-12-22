@@ -1415,7 +1415,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   not meet, or legacy interest not on the loan, is a note (no amount to the
   member). PDF = HTML converted by Google (`getAs`), nothing saved in Drive;
   if that fails the page opens to print. Dry run now 57 checks. Code stamp
-  23-12-2026 02:00. The PDF is not yet tested in Apps Script.
+  23-12-2026 02:30. The PDF is not yet tested in Apps Script.
   **Found, not fixed:** voiding a verified loan payment puts its legacy
   interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
   "Legacy Interest Paid", but the first already includes the second; same sum

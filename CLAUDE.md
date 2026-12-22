@@ -1198,12 +1198,39 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     checks, another payer, two lines or a used reference are left to the
     office with the reason.
   - **Cash is only in the administrator login**: removed from the member
-    payment forms and refused by the server. The new-member admission form
-    still offers Cash (there is no office screen for that fee yet; owner to
-    decide).
+    payment forms and refused by the server. 
   Dry run `epfDryRunMemberPayments` (36+ checks; all 391 pass in both apps);
   screens checked in a browser with made-up data, QR codes decoded. Code stamp
   22-12-2026 09:45. Not yet tested in Apps Script.
+  Same day, after the owner's first use (this replaces the bullets above where
+  they differ; both apps):
+  - **Without login** the mobile number alone now shows the amounts to be paid
+    now (`epfPublicPaymentDues`: EMI due, share fee, processing fee, festival
+    balance, rest of a share part payment). Never the name, PLAN balance or
+    account numbers. The office's email after recording tells the member to
+    check it and how to dispute it.
+  - **Share fee payable** (`SHAREFEE`) can always be chosen when paying and
+    uploading; without a recorded fee it goes to the office check.
+  - After an upload: what was read, the checks with ✓ / ✗ (`checks`),
+    refused → "Upload the correct receipt"; recorded payments that look the
+    same (`similar`: same reference, or same amount within 7 days) are listed
+    and need the "separate payment" tick (`separatePayment`, also checked on
+    the server). That sentence is read out by a running highlight
+    (`window.epfReadAlong_` in `MemberPayUI.html`; still with reduced motion).
+  - **Older payment forms**: choosing a receipt changes the form to "Already
+    paid" and continues on the upload screen (`hubOlderFormReceipt_`).
+  - **Correction round**: a payment the office sent back
+    (`PaymentReviewRound.js`) shows first on Upload a Payment with "Edit and
+    send again" (`epfMemberPaymentForEdit`, submit with `resendOf`): same PI,
+    PENDING, Review Round 2, Correction History; never accepted by itself.
+  - **Cash** is gone from the new-member admission form too; the administrator
+    has "Received in cash at the office" (cash receipt number) in the
+    new-member payment review.
+  - **Society logo = press button in the Society app too**
+    (`SOCIETY-LIVE/LogoPressUI.html`, its own colours); group headings still
+    open by a press anywhere.
+  Dry run `epfDryRunMemberPayments` 48 checks; all 441 pass in both apps.
+  Code stamp 22-12-2026 14:15. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

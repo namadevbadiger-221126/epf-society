@@ -207,8 +207,8 @@
       '<label class="portal-field"><span>Payment date</span><input id="new-member-payment-date" type="date" required></label>' +
       '<label class="portal-field"><span>Initial number of shares (minimum 5; multiples of 5)</span><input id="new-member-shares" type="number" min="5" step="5" value="5" oninput="updateNewMemberAmount()" required></label>' +
       '<p id="new-member-amount">Total initial payment: ₹625</p>' +
-      '<label class="portal-field"><span>Payment mode</span><select id="new-member-payment-mode" required><option value="">Choose one</option><option>UPI</option><option>NEFT / IMPS</option><option>Bank transfer</option><option>Cheque</option><option>Cash</option><option>Other</option></select></label>' +
-      '<label class="portal-field"><span>UPI / bank reference or cash receipt number (if available)</span><input id="new-member-payment-reference"></label>' +
+      '<label class="portal-field"><span>Payment mode</span><select id="new-member-payment-mode" required><option value="">Choose one</option><option>UPI</option><option>NEFT / IMPS</option><option>Bank transfer</option><option>Cheque</option><option value="Other">Other (the Society office will check)</option></select></label>' +
+      '<label class="portal-field"><span>UPI / bank reference number (if available)</span><input id="new-member-payment-reference"></label>' +
       '<label class="portal-field"><span>Payment proof link (optional)</span><input id="new-member-payment-proof" type="url"></label>' +
       '<label class="portal-field"><span>Upload receipt or screenshot (optional: PDF, JPG or PNG; up to 5 MB)</span><input id="new-member-payment-proof-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>' +
       '<p>On iPhone, use Share → Save to Files in the payment app, then choose the saved receipt here. Add a transaction reference or receipt so the Society can verify the payment.</p>';
@@ -3290,7 +3290,7 @@
         if (action === 'admin-member-application' && String(row['Final Approval Status'] || '').toLowerCase() === 'accepted_pending_payment') {
           const paymentStatus = String(row['Payment Intimation Status'] || '').toLowerCase();
           if (paymentStatus === 'pending') {
-            html += '<div class="record-actions"><button class="action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\')">Verify payment & create receipts</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'REJECT\')">Reject payment intimation</button></div>';
+            html += '<div class="record-actions"><button class="action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\')">Verify payment & create receipts</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\',true)">Received in cash at the office</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'REJECT\')">Reject payment intimation</button></div>';
           } else if (paymentStatus === 'rejected') {
             html += '<div class="record-actions"><button class="action-button" onclick="reconsiderRejectedPayment(\'' + escapeHtml(row['Application ID']) + '\',\'NEW_MEMBERSHIP\')">Reopen payment for reconsideration</button></div>';
           } else if (paymentStatus === 'verified') {
@@ -3752,7 +3752,7 @@
       checkbox('loanDeclaration', 'I confirm that the information in this loan application is true and complete.', false)
     ];
     if (['share-contribution', 'loan-processing-fee', 'loan-emi', 'advance-loan-emi', 'part-loan-payment', 'loan-foreclosure'].indexOf(action) >= 0) {
-      const fields = [radio('paymentIntent', 'What are you doing?', ['Already paid — submit payment details', 'I want to pay now'], true), text('paymentDate', 'Actual payment date', true, 'date')];
+      const fields = [radio('paymentIntent', 'What are you doing?', ['Already paid — submit payment details', 'I want to pay now'], true), file('proofFile', 'Already paid by UPI or bank? Upload the receipt first (PDF, JPG or PNG; up to 5 MB). The details are read from it.', false), text('paymentDate', 'Actual payment date', true, 'date')];
       if (action === 'share-contribution' || action === 'loan-processing-fee') fields.push({name:'noDelayPenaltyNotice',label:'Penalty rule',type:'info',initial:action === 'share-contribution' ? 'No late-payment penalty is charged for share contribution.' : 'No late-payment penalty is charged for loan processing-fee payment.'});
       if (['loan-emi','advance-loan-emi','part-loan-payment','loan-foreclosure'].indexOf(action) >= 0) fields.push(text('dueAsOfDate', 'Calculate dues as of / expected payment date', false, 'date'));
       if (action === 'share-contribution') {
@@ -3761,8 +3761,8 @@
       } else {
         fields.push(text('amount', 'Amount paid or to be paid (₹)', true, 'number'));
       }
-      fields.push(select('paymentMode', 'Payment mode', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'], true), text('reference', 'UPI / bank reference number (if available)'), text('proofUrl', 'Payment proof link (optional)'), file('proofFile', 'Upload UPI / bank transfer receipt or screenshot (optional: PDF, JPG or PNG; up to 5 MB)', false, 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer'));
-      fields.push({ name: 'paymentProofHelp', label: 'Payment proof guidance', type: 'info', condition: 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer', initial: 'After payment, return to this screen and submit the intimation separately. On iPhone, save the receipt/screenshot to Photos or Files; on Android, use the screenshot or save/share the receipt to Files. Select it here. Society verification is required; uploading proof does not itself confirm receipt.' });
+      fields.push(select('paymentMode', 'Payment mode', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'], true), text('reference', 'UPI / bank reference number (if available)'), text('proofUrl', 'Payment proof link (optional)'));
+      fields.push({ name: 'paymentProofHelp', label: 'Payment proof guidance', type: 'info', condition: 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer', initial: 'After payment, come back to this screen and upload the receipt above. “Already paid” is then chosen by itself, and the amount, date and bank reference are read from the receipt. On iPhone, save the receipt or screenshot to Photos or Files; on Android, use the screenshot. The Society checks every payment against the bank.' });
       if (action === 'loan-processing-fee') fields.push(text('loanApplicationId', 'Loan application ID', true));
       else if (action !== 'share-contribution') fields.push(select('loanAccountId', 'Loan account', [], true));
       return fields;
@@ -4184,9 +4184,9 @@
             if (!response || !response.success) { if (matchStatus) matchStatus.textContent = response && response.message || 'Your payment history could not be checked.'; return; }
             const matches = response.matches || [], recent = response.recentTransactions || [];
             if (matchStatus) matchStatus.textContent = matches.length ? 'Possible earlier payment records match one or more details. These are information only; the portal will allow a separate payment after you confirm.' : 'No possible match was found. Review the recent transactions below before submitting.';
-            if (ackWrap) ackWrap.hidden = !matches.length;
-            if (matchList) matchList.innerHTML = matches.length ? '<ul>' + matches.map(function (row) { return '<li><strong>' + escapeHtml(row.date || 'Date not recorded') + ' · ' + escapeHtml(row.category || 'Payment') + ' · ₹' + Number(row.amount || 0).toLocaleString('en-IN') + '</strong> · ' + escapeHtml(row.mode || 'Mode not recorded') + ' · ' + escapeHtml(row.status || '') + (row.receiptNumber ? ' · Receipt ' + escapeHtml(row.receiptNumber) : '') + '<br><small>Matched: ' + escapeHtml((row.reasons || []).join(', ')) + (row.reference ? ' · Reference ' + escapeHtml(row.reference) : '') + '</small></li>'; }).join('') + '</ul>' : '';
-            if (recentList) recentList.innerHTML = '<h4>Your recent receipts and payment submissions</h4>' + (recent.length ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Purpose</th><th>Amount</th><th>Mode / reference</th><th>Status / receipt</th></tr></thead><tbody>' + recent.map(function (row) { return '<tr><td>' + escapeHtml(row.date || 'Not recorded') + '</td><td>' + escapeHtml(row.category || '') + '</td><td>₹' + Number(row.amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row.mode || '') + (row.reference ? '<br><small>' + escapeHtml(row.reference) + '</small>' : '') + '</td><td>' + escapeHtml(row.status || '') + (row.receiptNumber ? '<br><small>' + escapeHtml(row.receiptNumber) + '</small>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p>No earlier receipt or payment submission is available in your portal history.</p>');
+            if (ackWrap) { const wasHidden = ackWrap.hidden; ackWrap.hidden = !matches.length; if (wasHidden && matches.length && window.epfReadAlong_) window.epfReadAlong_(ackWrap.querySelector('span')); }
+            if (matchList) matchList.innerHTML = matches.length ? '<ul>' + matches.map(function (row) { return '<li><strong>' + escapeHtml(row.date || 'Date not recorded') + ' · ' + escapeHtml(row.category || 'Payment') + ' · ₹' + Number(row.amount || 0).toLocaleString('en-IN') + '</strong> · ' + escapeHtml(row.mode || 'Mode not recorded') + ' · ' + escapeHtml(paymentStatusWords_(row.status)) + (row.receiptNumber ? ' · Receipt ' + escapeHtml(row.receiptNumber) : '') + '<br><small>Matched: ' + escapeHtml((row.reasons || []).join(', ')) + (row.reference ? ' · Reference ' + escapeHtml(row.reference) : '') + '</small></li>'; }).join('') + '</ul>' : '';
+            if (recentList) recentList.innerHTML = '<h4>Your recent receipts and payment submissions</h4>' + (recent.length ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Purpose</th><th>Amount</th><th>Mode / reference</th><th>Status / receipt</th></tr></thead><tbody>' + recent.map(function (row) { return '<tr><td>' + escapeHtml(row.date || 'Not recorded') + '</td><td>' + escapeHtml(row.category || '') + '</td><td>₹' + Number(row.amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row.mode || '') + (row.reference ? '<br><small>' + escapeHtml(row.reference) + '</small>' : '') + '</td><td>' + escapeHtml(paymentStatusWords_(row.status)) + (row.receiptNumber ? '<br><small>' + escapeHtml(row.receiptNumber) + '</small>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p>No earlier receipt or payment submission is available in your portal history.</p>');
           }).withFailureHandler(function (error) {
             if (seq !== matchSequence) return;
             if (matchStatus) matchStatus.textContent = error && error.message || 'Your payment history could not be checked.';
@@ -4202,7 +4202,7 @@
         field.addEventListener('input', refreshMemberPaymentHistory);
         field.addEventListener('change', refreshMemberPaymentHistory);
       });
-      if (proofFile) proofFile.addEventListener('change', refreshProofConsent);
+      if (proofFile) proofFile.addEventListener('change', function () { if (typeof hubOlderFormReceipt_ === 'function') hubOlderFormReceipt_(paymentForm, action, proofFile); else refreshProofConsent(); });
       if (proofUrl) { proofUrl.addEventListener('input', refreshProofConsent); proofUrl.addEventListener('change', refreshProofConsent); }
       if (paymentForm) paymentForm.addEventListener('reset', function () { window.setTimeout(function () { refreshProofConsent(); refreshMemberPaymentHistory(); }, 0); });
       refreshProofConsent();
@@ -4584,16 +4584,23 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(value);
   }
 
+  // Status of a payment in words, for the member's own lists.
+  function paymentStatusWords_(status) {
+    const s = String(status || '').toUpperCase();
+    return /^VOID/.test(s) ? 'Cancelled by the Society' : ({ PENDING: 'Being checked', VERIFIED: 'Accepted', POSTED: 'Accepted', REJECTED: 'Not accepted', CORRECTION_REQUESTED: 'To correct' })[s] || s;
+  }
+
   function submitPortalForm(action, title, payload) {
     const message = document.getElementById('portal-form-message');
     const formNode = document.getElementById('portal-action-form');
     const submitButton = action === 'apply' && formNode ? formNode.querySelector('button[type="submit"]') : null;
     const originalSubmitLabel = submitButton ? submitButton.textContent : '';
     if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Submitting application…'; }
-    if (message) message.textContent = 'Saving…';
+    if (message) { message.textContent = 'Saving…'; message.classList.remove('is-error'); }
     google.script.run
       .withSuccessHandler(function (response) {
         const node = document.getElementById('portal-form-message');
+        if (node) node.classList.remove('is-error');
         if (!response || !response.success) {
           if (node) { node.textContent = response && response.message ? response.message : 'The entry could not be saved.'; node.classList.add('is-error'); }
           if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalSubmitLabel || 'Submit loan application'; }
@@ -5186,7 +5193,11 @@
       .epfGetMembershipAdmissionDetails(adminSessionToken, applicationId);
   }
 
-  function reviewNewMemberPayment(applicationId, decision) {
+  function reviewNewMemberPayment(applicationId, decision, inCash) {
+    // Cash is recorded only by the administrator, with the office's cash receipt.
+    const cashReceipt = inCash ? window.prompt('Number of the cash receipt given at the office:') : '';
+    if (cashReceipt === null) return;
+    if (inCash && !cashReceipt.trim()) { window.alert('Enter the cash receipt number.'); return; }
     const remarks = window.prompt(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
     if (remarks === null) return;
     google.script.run.withSuccessHandler(function (response) {
@@ -5195,7 +5206,7 @@
       loadPortalAction('admin-member-application', 'Application for Member', {});
     }).withFailureHandler(function (error) {
       window.alert(error && error.message ? error.message : 'Payment review was not saved.');
-    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks);
+    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim());
   }
 
   function requestNewMemberNomineeCorrection(applicationId) {

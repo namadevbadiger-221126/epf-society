@@ -349,7 +349,6 @@ function epfSmartPaymentUpload(token, fileData) {
     const r = epfPayStoreReceipt_(member.memberId, fileData, 'LOGIN');
     if (!r.success) return r;
     if (!r.refused) {
-      r.referenceUsed = epfPaymentReferenceUsed_(r.read.reference, r.pi);
       r.options = epfPayOptions_(member.memberId, r.read.date || new Date());
     }
     r.today = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
@@ -370,10 +369,11 @@ function epfSmartPaymentPreview(token, input) {
   try {
     const member = epfRequireMember_(token);
     const data = input || {};
-    epfSmartPaymentLoadDraft_(member.memberId, data.pi);
+    const again = data.resendOf && String(data.resendOf) === String(data.pi);
+    if (again) epfPayCorrectionRow_(member.memberId, data.resendOf); else epfSmartPaymentLoadDraft_(member.memberId, data.pi);
     const options = epfPayOptions_(member.memberId, data.paymentDate || new Date());
-    const plan = epfPayPlanBalances_(options, epfSmartPaymentPlan_(options, data));
-    return { success: true, plan: plan, options: options };
+    const plan = epfPayMakePlan_(options, data);
+    return { success: true, plan: plan, options: options, similar: epfPaySimilar_(member.memberId, data.amount, data.paymentDate, data.reference, [data.pi, data.resendOf || '']) };
   } catch (error) {
     return { success: false, message: error && error.message || 'The payment could not be checked.' };
   }
@@ -399,7 +399,7 @@ function epfSmartPaymentRecent(token) {
         amount: Number(epfReadCell_(row, 'Total Amount')) || 0,
         purpose: String(epfReadCell_(allocation, 'Payment Category') || 'Payment'),
         status: String(epfReadCell_(row, 'Verification Status') || 'PENDING').toUpperCase(),
-        remarks: String(epfReadCell_(row, 'Verification Remarks') || '')
+        remarks: /^VOID/i.test(String(epfReadCell_(row, 'Verification Status') || '')) ? '' : String(epfReadCell_(row, 'Verification Remarks') || '')
       };
     }).sort(function (a, b) { return b.sort - a.sort; }).slice(0, 12);
     rows.forEach(function (row) { delete row.sort; });

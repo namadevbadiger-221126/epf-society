@@ -1,11 +1,15 @@
 <!-- Pay the Society (owner, 22-12-2026). Same file in both apps.
-     1. First page, without login: mobile number, purpose, amount → amount QR,
-        or upload the receipt. No name, dues or balance is ever shown there;
-        the server (MemberPay.js) never sends them.
+     1. First page, without login: mobile number → what is to be paid now,
+        purpose, amount → amount QR, or upload the receipt and see what was
+        read and checked before it is sent. The name, the loan balance and the
+        account numbers are never shown; the server (MemberPay.js) never sends
+        them.
      2. The amount QR window of a member who is logged in (window.epfPay.showQr,
         used by MemberHubUI).
      3. The QR picture itself, with the Society logo in its centre
         (window.epfPay.qrSvg, also for the first page of both apps).
+     4. The running line (window.epfReadAlong_): the words of a sentence take
+        colour one after another, as if read aloud, and stay marked at the end.
      Everything sits in its own shadow root, so no style of the portal changes
      it. Its colours follow the page: Light / Dark / Crystal in the personal
      portal, the Society colours in the Society app. -->
@@ -32,13 +36,15 @@
     'dl{margin:0 0 14px}dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
     '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
     '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin-bottom:12px}.id b{user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}.id .b{width:auto;min-height:40px;margin:0;padding:6px 16px;font-size:15px}' +
-    '.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
-  const PURPOSES = [['SHARES', 'Share contribution', 'ಷೇರು ವಂತಿಗೆ'], ['LOAN', 'Loan repayment', 'ಸಾಲ ಮರುಪಾವತಿ'], ['FEE', 'Loan processing fee', 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ'], ['FESTIVAL', 'Festival advance repayment', 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ']];
+    '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
+  // The colours are fixed (gold marker, dark letters), readable on every look.
+  const READ_CSS = '.epf-read .w{padding:1px 2px;margin:0 -2px;border-radius:4px;animation:epfRead .85s calc(var(--i)*.27s) both paused}.epf-read.is-on .w{animation-play-state:running}@keyframes epfRead{0%{background:transparent}35%{background:#8E4E32;color:#FFF}100%{background:#F6D98E;color:#302C2A}}@media(prefers-reduced-motion:reduce){.epf-read .w{animation:none;background:#F6D98E;color:#302C2A}}';
+  const PURPOSES = [['SHARES', 'Share contribution', 'ಷೇರು ವಂತಿಗೆ'], ['SHAREFEE', 'Share fee payable', 'ಷೇರು ಶುಲ್ಕ'], ['LOAN', 'Loan repayment', 'ಸಾಲ ಮರುಪಾವತಿ'], ['FEE', 'Loan processing fee', 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ'], ['FESTIVAL', 'Festival advance repayment', 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ']];
 
   const host = document.createElement('div');
   host.id = 'epfPayHost';
   const ui = host.attachShadow({ mode: 'open' });
-  ui.innerHTML = '<style>' + CSS + '</style><dialog aria-labelledby="h"><div class="top"><h2 id="h" tabindex="-1"></h2><button class="x" type="button" aria-label="Close">×</button></div><div id="b"></div></dialog>';
+  ui.innerHTML = '<style>' + CSS + READ_CSS + '</style><dialog aria-labelledby="h"><div class="top"><h2 id="h" tabindex="-1"></h2><button class="x" type="button" aria-label="Close">×</button></div><div id="b"></div></dialog>';
   document.body.appendChild(host);
   const box = ui.querySelector('dialog'), head = ui.getElementById('h'), body = ui.getElementById('b');
   const look = function () { const l = root.getAttribute('data-look'); if (l) host.setAttribute('data-look', l); else host.removeAttribute('data-look'); };
@@ -148,41 +154,70 @@
   }
 
   /* ---------------- Without login ---------------- */
-  let form = { mobile: '', purpose: '', amount: '' };
-  const purposeName = function () { return (PURPOSES.find(function (p) { return p[0] === form.purpose; }) || [])[1] || ''; };
-  function readForm(needAmount) {
-    const get = function (n) { return (body.querySelector('[name=' + n + ']') || {}).value || ''; };
-    form.mobile = get('mobile'); form.amount = get('amount');
-    form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
+  let form = { mobile: '', purpose: '', amount: '' }, dues = null;
+  const purposeOf = function (key) { return PURPOSES.find(function (p) { return p[0] === key; }) || ['', '', '']; };
+  const purposeName = function () { return purposeOf(form.purpose)[1]; };
+  const number = function (v) { return Number(String(v || '').replace(/[₹,\s]/g, '')); };
+  function readMobile() {
+    form.mobile = (body.querySelector('[name=mobile]') || {}).value || '';
     const digits = form.mobile.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '');
     if (!/^\d{10}$/.test(digits)) { fail('Enter the member’s 10-digit mobile number.', 'mobile'); return false; }
+    if (form.digits !== digits) { dues = null; form.purpose = ''; form.amount = ''; }
     form.digits = digits;
-    if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return false; }
-    const amount = Number(form.amount.replace(/[₹,\s]/g, ''));
-    if (needAmount && !(amount >= 1 && amount <= 10000000)) { fail('Enter the amount you want to pay.', 'amount'); return false; }
-    form.value = Math.round(amount * 100) / 100;
     return true;
   }
   function start() {
     page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ',
-      '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' +
-      '<fieldset><legend>What is it for?</legend>' + PURPOSES.map(function (p) {
-        return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small lang="kn">' + p[2] + '</small></span></label>';
-      }).join('') + '</fieldset>' +
+      '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' + FOOT +
+      btn('dues', 'Show what is to be paid', true) + btn('upload', 'Already paid? Upload the receipt'), {
+        dues: function () { if (readMobile()) server('epfPublicPaymentDues', [{ mobile: form.digits }], function (r) { if (!r.success) { fail(r.message || 'The dues could not be loaded.', 'mobile'); return; } dues = r; choose(); }, 'Working out what is to be paid…'); },
+        upload: function () { if (readMobile()) upload(); }
+      });
+    const input = body.querySelector('[name=mobile]');
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-act=dues]').click(); } });
+  }
+  // What is due for one purpose: amount, words, and the amount to fill in.
+  function dueOf(key) {
+    const mine = ((dues && dues.dues) || []).filter(function (d) { return d.purpose === key; });
+    const due = mine.reduce(function (s, d) { return s + (Number(d.due) || 0); }, 0);
+    const text = mine.map(function (d) { return d.text; }).join('. ');
+    return { due: due, text: text, stop: !due && /Do not pay it again/.test(text), fill: due || (mine[0] && mine[0].suggest) || (key === 'SHARES' ? 525 : 0) };
+  }
+  function purposeList(withDues) {
+    const none = { SHARES: '₹525 buys 5 shares, with the share fee', SHAREFEE: '₹5 a share, if paid for shares without it', LOAN: 'No loan is running', FEE: 'Nothing due', FESTIVAL: 'Nothing due' };
+    return '<fieldset><legend>What is it for?</legend>' + PURPOSES.map(function (p) {
+      const d = dueOf(p[0]);
+      return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small lang="kn">' + p[2] + '</small>' +
+        (withDues ? (d.due ? '<small class="due">' + money(d.due) + ' to pay</small>' : '') + '<small>' + esc(d.text || none[p[0]]) + '</small>' : '') + '</span></label>';
+    }).join('') + '</fieldset>';
+  }
+  function choose() {
+    if (!form.purpose) { const top = PURPOSES.map(function (p) { return p[0]; }).find(function (k) { return dueOf(k).due > 0; }); if (top) { form.purpose = top; form.amount = String(dueOf(top).fill); } }
+    page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.total > 0 ? money(dues.total) : 'Nothing due']]) + purposeList(true) +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' + FOOT +
-      btn('qr', 'Show QR', true) + btn('upload', 'Already paid? Upload the receipt'), {
-        qr: function () { if (readForm(true)) showQr({ amount: form.value, title: purposeName(), kn: PURPOSES.find(function (p) { return p[0] === form.purpose; })[2], note: purposeName() + ' ' + form.digits, back: start, paid: upload }); },
-        upload: function () { if (readForm(false)) upload(); }
+      btn('qr', 'Show QR', true) + btn('upload', 'Already paid? Upload the receipt') + btn('back', 'Another mobile number') +
+      '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
+        qr: function () {
+          keep();
+          if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
+          if (dueOf(form.purpose).stop) { fail(dueOf(form.purpose).text); return; }
+          const n = Math.round(number(form.amount) * 100) / 100;
+          if (!(n >= 1 && n <= 10000000)) { fail('Enter the amount you want to pay.', 'amount'); return; }
+          showQr({ amount: n, title: purposeName(), kn: purposeOf(form.purpose)[2], note: purposeName() + ' ' + form.digits, back: choose, paid: upload });
+        },
+        upload: function () { keep(); upload(); }, back: start
       });
     const amount = body.querySelector('[name=amount]'), qr = body.querySelector('[data-act=qr]');
-    const name = function () { const n = Number(amount.value.replace(/[₹,\s]/g, '')); qr.textContent = n > 0 ? 'Show QR for ' + money(n) : 'Show QR'; };
+    const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.amount = amount.value; };
+    const name = function () { const n = number(amount.value); qr.textContent = n > 0 ? 'Show QR for ' + money(n) : 'Show QR'; };
     amount.addEventListener('input', name); name();
+    body.querySelectorAll('[name=purpose]').forEach(function (i) { i.addEventListener('change', function () { const f = dueOf(i.value).fill; amount.value = f ? String(f) : ''; name(); }); });
   }
   function upload() {
     page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()]]) +
-      '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it.</p>' +
+      '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it and shown to you before it is sent.</p>' +
       '<label class="b drop">Choose the receipt<small>JPG, PNG or PDF, up to 5 MB</small><input type="file" accept="image/*,application/pdf" aria-label="Choose the receipt"></label>' + FOOT +
-      '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: start });
+      '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: function () { if (dues) choose(); else start(); } });
     const input = body.querySelector('input[type=file]');
     input.addEventListener('change', function () {
       const file = input.files && input.files[0]; if (!file) return;
@@ -192,16 +227,43 @@
         server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
-          if (r.refused) refused(r); else if (r.payer === 'OTHER') payer(r); else if (!(Number(r.read.amount) > 0)) askAmount(r, {}); else send(r, {});
+          if (r.refused) refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
         }, 'Reading the receipt. This can take up to 20 seconds…');
       }).catch(function (e) { input.value = ''; fail(e.message); });
     });
   }
+  const checksHtml = function (list) { return '<ul class="checks">' + (list || []).map(function (c) { return '<li class="' + (c.ok === true ? 'ck-ok' : c.ok === false ? 'ck-no' : 'ck-see') + '"><b role="img" aria-label="' + (c.ok === true ? 'Correct' : c.ok === false ? 'Wrong' : 'Check') + '">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '!') + '</b><span>' + esc(c.text) + '</span></li>'; }).join('') + '</ul>'; };
+  const readRows = function (r) { return rows([['Amount', Number(r.read.amount) > 0 ? money(r.read.amount) : ''], ['Paid on', r.read.date], ['Bank reference', r.read.reference], ['Paid to', r.payee === 'MATCHED' ? 'EPF Society ✓' : r.payeeName]]); };
+  const amountBox = '<label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label>';
   function refused(r) {
-    page('Check this receipt', '', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + '</div>' + rows([['Paid to', r.payeeName], ['Amount', r.read.amount ? money(r.read.amount) : ''], ['Paid on', r.read.date]]) + FOOT +
-      btn('again', 'Choose another receipt', true) + btn('office', 'Ask the office to check it'), {
-      again: upload, office: function () { const o = { askOffice: 'true' }; if (Number(r.read.amount) > 0) send(r, o); else askAmount(r, o); }
+    page('Receipt not accepted', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಿಲ್ಲ', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + ' Nothing is recorded.</div><h3>Read from the receipt</h3>' + readRows(r) + '<h3>Why it is not accepted</h3>' + checksHtml(r.checks) +
+      '<div data-ask hidden>' + amountBox + '</div>' + FOOT + btn('again', 'Upload the correct receipt', true) + btn('office', 'Ask the office to check it'), {
+      again: upload, office: function () {
+        const ask = body.querySelector('[data-ask]'), n = Number(r.read.amount) || number(ask.querySelector('input').value);
+        if (!(n > 0)) { ask.hidden = false; fail('Enter the amount paid, then press the button again.', 'amount'); return; }
+        send(r, { askOffice: 'true', amount: n, purpose: form.purpose || 'LOAN' });
+      }
     });
+  }
+  // What was read, why it can be accepted, the same money already recorded, and
+  // the purpose. Nothing is sent before the person presses Send.
+  function review(r, o) {
+    const same = r.similar || [], known = Number(r.read.amount) > 0;
+    page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Read from the receipt</h3>' + readRows(r) + (known ? '' : amountBox) + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
+      (same.length ? '<div class="n wait"><b>Already recorded? Please check</b>' + same.map(function (x) { return esc(x.id) + ' · ' + money(x.amount) + ' · ' + esc(x.date) + ' · ' + esc(x.status) + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
+        '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>' : '') +
+      purposeList(!!dues) + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt'), {
+      again: upload,
+      go: function () {
+        form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
+        const n = known ? Number(r.read.amount) : number(body.querySelector('[name=amount]').value);
+        if (!(n > 0)) { fail('Enter the amount paid.', 'amount'); return; }
+        if (same.length && !body.querySelector('[name=separate]').checked) { fail('Tick the box if this is a separate payment. If it is the same payment, close this window.', 'separate'); return; }
+        if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
+        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '' }, o));
+      }
+    });
+    if (same.length) readAlong(body.querySelector('[data-say]'));
   }
   function payer(r) {
     page('The payer is not the member', '', '<p>The receipt shows that <b>' + esc(r.payerName) + '</b> paid. Did this person pay for the member?</p><fieldset><legend hidden>Who paid</legend>' +
@@ -211,16 +273,7 @@
         const w = body.querySelector('[name=who]:checked');
         if (!w) { fail('Choose one answer.'); return; }
         if (w.value === 'no') { upload(); return; }
-        const o = { payerConfirmed: 'true' }; if (Number(r.read.amount) > 0) send(r, o); else askAmount(r, o);
-      }
-    });
-  }
-  function askAmount(r, o) {
-    page('How much was paid?', '', '<p>The amount is not clear on the receipt.</p><label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label>' + FOOT + btn('go', 'Send', true), {
-      go: function () {
-        const n = Number(body.querySelector('[name=amount]').value.replace(/[₹,\s]/g, ''));
-        if (!(n > 0)) { fail('Enter the amount paid.', 'amount'); return; }
-        send(r, Object.assign({ amount: n }, o));
+        review(r, { payerConfirmed: 'true' });
       }
     });
   }
@@ -228,10 +281,26 @@
     server('epfPublicPaymentSubmit', [Object.assign({ key: r.key, consent: 'true' }, o)], function (s) {
       if (!s.success) { fail(s.message || 'The receipt could not be sent.'); return; }
       page('Receipt received', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ', rows([['Payment number', s.pi], ['Paid to', o.askOffice ? '' : 'EPF Society ✓'], ['Amount', money(s.amount)], ['Paid on', s.date], ['Bank reference', s.reference]]) +
-        '<div class="n good"><b>Thank you</b>' + (s.office ? 'The Society office will check this receipt and tell the member.' : 'When the payment is confirmed, the confirmation and the balance after payment go to the member’s registered email.') + '</div>' +
-        '<div class="n wait">For the member’s privacy, no name, dues or balance is shown here.</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; box.close(); } });
+        '<div class="n good"><b>' + (s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.accepted ? 'The receipt and the balance after this payment are in the email.' : s.office ? 'The Society office will check this receipt and tell the member.' : 'It is accepted when it matches the Society’s bank statement. The receipt and the balance after payment then go to the registered email.') + '</div>' +
+        '<div class="n wait"><b>' + (s.mailedTo ? 'An email was sent to ' + esc(s.mailedTo) : 'No email was sent') + '</b>' + (s.mailedTo ? 'Please open it and check the details. If anything is wrong, reply to that email with the payment number ' + esc(s.pi) + '.' : 'No working email address is registered for this member. Keep the payment number, and give your email address to the Society office.') + '</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; dues = null; box.close(); } });
     }, 'Sending to the Society…');
   }
+
+  /* ---------------- The running line ---------------- */
+  const global = document.createElement('style'); global.textContent = READ_CSS; document.head.appendChild(global);
+  function readAlong(el) {
+    if (!el) return;
+    if (!el.classList.contains('epf-read')) {
+      el.innerHTML = el.textContent.trim().split(/\s+/).map(function (w, i) { return '<span class="w" style="--i:' + i + '">' + esc(w) + '</span>'; }).join(' ');
+      el.classList.add('epf-read');
+    }
+    el.classList.remove('is-on'); void el.offsetWidth;
+    if (!window.IntersectionObserver) { el.classList.add('is-on'); return; }
+    // The reading starts when the line is on the screen.
+    const watch = new IntersectionObserver(function (list) { if (list.some(function (x) { return x.isIntersecting; })) { watch.disconnect(); el.classList.add('is-on'); } }, { threshold: 0.6 });
+    watch.observe(el);
+  }
+  window.epfReadAlong_ = readAlong;
 
   window.epfPay = { open: start, showQr: showQr, firstPageQr: firstPageQr, close: function () { box.close(); } };
 })();

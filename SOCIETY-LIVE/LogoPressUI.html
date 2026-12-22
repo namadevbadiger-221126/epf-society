@@ -1,0 +1,75 @@
+<!-- The Society logo is the press button of every option, Society app (owner,
+     22-12-2026: "the same be implemented with accounts@ app also"). Same
+     behaviour as SOCIETY-APP/LogoPressUI.html: only a press on the logo opens
+     the option; a press anywhere else on it shows "press the logo to proceed"
+     and lights the logo. Keyboard and screen readers open the option directly.
+     The logo buttons themselves are the Society app's own (SocietyExtras,
+     SocietyHomeUI); its colours and fonts are unchanged. Group headings, which
+     only fold and unfold, still open by a press anywhere. -->
+<style id="logoPress">
+html body :is(.piano-action,.sx-quick,.sx-gate-btn,.sx-choice){cursor:default!important}
+html body :is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){cursor:pointer}
+/* large enough for a finger */
+html body .sx-quick{padding-bottom:58px}
+html body .sx-quick .sx-quick-press{width:42px;height:42px}
+html body .sx-choice{position:relative;padding-right:64px;padding-left:64px}
+html body .sx-choice .sx-gate-press{position:absolute;right:9px;top:50%;width:42px!important;height:42px!important;margin-top:-21px;box-sizing:border-box}
+/* the logo has its own place: never over the option's icon or name */
+html body .piano-action-list .piano-action{grid-template-columns:36px minmax(0,1fr) 44px!important}
+@media(max-width:760px){html body .piano-panel-static .piano-action{height:auto!important}
+ html body .piano-panel-static .piano-action .piano-action-arrow{position:static;order:3;flex:none;width:42px;height:42px;margin:4px auto 0}}
+html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animation:lpLit .55s ease-in-out 3!important}
+@keyframes lpLit{50%{transform:scale(1.14);box-shadow:0 0 0 5px rgba(212,173,89,.8),0 0 18px 6px rgba(212,173,89,.6)}}
+#lpTip{position:fixed;z-index:2147483000;left:0;top:0;max-width:min(300px,calc(100vw - 20px));padding:9px 14px;border:1.5px solid #d4ad59;border-radius:12px;background:#3d3b43;color:#FFF;text-align:center;font:600 14px/1.4 "DM Sans",Arial,sans-serif;box-shadow:0 8px 22px rgba(56,37,28,.4);pointer-events:none}
+#lpTip[hidden]{display:none}
+#lpTip b{display:block;font:700 15.5px/1.4 NudiKn,"Hind Mysuru","Nirmala UI",sans-serif;color:#f4dda0}
+@media(prefers-reduced-motion:reduce){html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animation:none!important;outline:4px solid #d4ad59!important;outline-offset:2px}}
+</style>
+<script>
+(function () {
+  const tip = document.createElement('div');
+  tip.id = 'lpTip'; tip.hidden = true; tip.setAttribute('role', 'status');
+  document.body.appendChild(tip);
+  let hideTimer;
+  function hide() { clearTimeout(hideTimer); tip.hidden = true; }
+
+  // Keyboard, screen reader and script clicks are not aimed at a spot, so
+  // they open the option straight away.
+  function aimed(event) {
+    if (!event.isTrusted || event.detail === 0) return false;
+    // TalkBack's double tap arrives on Android as a click with a button still down.
+    return !(event.pointerType && event.buttons === 1 && /Android/i.test(navigator.userAgent));
+  }
+  function onLogo(event, logo) {
+    const box = logo.getBoundingClientRect(), slack = 6;
+    if (!box.width) return true; // no logo on the screen: never lock the option
+    return event.clientX >= box.left - slack && event.clientX <= box.right + slack &&
+      event.clientY >= box.top - slack && event.clientY <= box.bottom + slack;
+  }
+  function show(logo) {
+    clearTimeout(hideTimer);
+    tip.innerHTML = '<b lang="kn">ಮುಂದುವರಿಯಲು ಲೋಗೋ ಒತ್ತಿ</b>Click on the logo to proceed';
+    tip.hidden = false;
+    const box = logo.getBoundingClientRect(), own = tip.getBoundingClientRect();
+    const left = Math.max(10, Math.min(innerWidth - own.width - 10, box.right - own.width));
+    const top = box.top - own.height - 10 >= 10 ? box.top - own.height - 10 : box.bottom + 10;
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+    logo.classList.remove('lp-lit'); void logo.offsetWidth; logo.classList.add('lp-lit');
+    hideTimer = setTimeout(function () { hide(); logo.classList.remove('lp-lit'); }, 3200);
+  }
+  // True when the option may open; false after showing the hint.
+  window.epfLogoPress_ = function (event, logo) {
+    if (!logo || !aimed(event) || onLogo(event, logo)) { hide(); return true; }
+    show(logo);
+    return false;
+  };
+  document.addEventListener('click', function (event) {
+    const option = event.target.closest && event.target.closest('.piano-action, .sx-quick, .sx-gate-btn, .sx-choice');
+    if (!option) return;
+    if (!window.epfLogoPress_(event, option.querySelector('.piano-action-arrow, .sx-quick-press, .sx-gate-press'))) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener('scroll', hide, { passive: true, capture: true });
+})();
+</script>

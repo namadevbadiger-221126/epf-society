@@ -1475,6 +1475,36 @@ function epfDryScMemberPay_(t) {
   t.check('without login: a loan repayment goes to the member’s running loan', g.primary.purpose === 'LOAN' && g.primary.loanRef === plan, JSON.stringify(g));
   t.check('without login: a fee that is not due goes to the office', epfPayGuessParts_(B, 'FEE', 200, '2026-11-20').primary.purpose === 'OFFICE');
   t.check('without login: ₹600 for shares = 5 shares, ₹75 to the office', JSON.stringify(epfPayGuessParts_(B, 'SHARES', 600, '2026-11-20')) === JSON.stringify({ primary: { purpose: 'SHARES', amount: 525 }, secondary: { purpose: 'OFFICE' } }), JSON.stringify(epfPayGuessParts_(B, 'SHARES', 600, '2026-11-20')));
+  // Second round, 22-12-2026: share fee always a choice, same money found, correction by the member.
+  const c1 = epfDryUpload_(B, receipt('25', '15', '631900000807', 'DRYRUN BETA'));
+  const c1r = t.step('₹25 share fee, no unpaid fee recorded: to the office, not kept as shares', function () { return submit(c1, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
+  t.ok(c1r);
+  t.check('waiting with "share fee payable" for the office', c1r.result.office === true && /could not be placed by itself as share fee payable/.test(JSON.stringify(t.added(c1r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS))) && !/PART/.test(JSON.stringify(c1r.result.plan)), JSON.stringify(c1r.result).slice(0, 400));
+  t.check('the member is told by email', new RegExp('Payment recorded – ₹25 – ' + c1.pi).test(mails()), mails().slice(-600));
+  const c2 = epfDryUpload_(B, receipt('25', '16', '631900000808', 'DRYRUN BETA'));
+  const c2r = t.step('The same amount next day: asked whether it is a separate payment', function () { return submit(c2, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
+  t.check('names the earlier payment and records nothing', c2r.result.success === false && c2r.result.message.indexOf(c1.pi) > 0 && !t.added(c2r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).length, JSON.stringify(c2r.result));
+  t.ok(t.step('…confirmed as separate', function () { return submit(c2, { memberId: B, separatePayment: 'true', primary: { purpose: 'SHAREFEE', amount: 25 } }); }));
+  const piTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Review Round']);
+  epfSetRecordFields_(piTable, piTable.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === c1.pi; }), { 'Verification Status': 'CORRECTION_REQUESTED', 'Verification Remarks': 'Dry run: the amount was for the loan.', 'Review Round': 1 });
+  epfCacheDirty_(); epfDrySnapshot_();
+  const fix = t.step('The office asked for a correction: the member sends it again', function () { return epfPaySubmit_({ memberId: B }, { pi: c1.pi, resendOf: c1.pi, amount: 25, paymentDate: '2026-11-15', reference: '631900000807', paymentMode: 'UPI', consent: 'true', separatePayment: 'true', primary: { purpose: 'LOAN', amount: 25, loanRef: plan } }, ''); });
+  t.ok(fix);
+  const fixed = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.filter(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === c1.pi; });
+  t.check('same payment number, one row, waiting again, round 2, old values kept', fixed.length === 1 && epfReadCell_(fixed[0], 'Verification Status') === 'PENDING' && Number(epfReadCell_(fixed[0], 'Review Round')) === 2 && /the amount was for the loan/.test(String(epfReadCell_(fixed[0], 'Correction History'))), JSON.stringify(fixed));
+  const fixedPart = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records.filter(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === c1.pi; });
+  t.check('one allocation, now the loan', fixedPart.length === 1 && String(epfReadCell_(fixedPart[0], 'Loan Account ID')) === plan, JSON.stringify(fixedPart));
+  line(25, 15, '631900000807', 'DRYRUN BE');
+  const round2 = t.step('Round 2 is never accepted by itself', function () { return epfAdminAcceptMatchedPayments(t.token); });
+  t.check('left for the administrator', !t.added(round2, EPF_PORTAL_SHEETS.JOURNAL).length && /corrected it after the office asked/.test(JSON.stringify(round2.result)), JSON.stringify(round2.result));
+  let third = '';
+  try { epfPayCorrectionRow_(B, c1.pi); } catch (error) { third = error.message; }
+  t.check('it cannot be sent a third time', /not waiting for your correction/.test(third), third);
+  const checks = JSON.stringify(epfPayReceiptChecks_({ payee: 'NOT_FOUND', payeeName: 'MADEUP ELECTRICITY COMPANY', readOk: true, payer: 'SAME', read: { amount: 1146, date: '2026-11-05', reference: 'T12345678901', warning: '' } }));
+  t.check('the reason for refusing is given in words', /Paid to MADEUP ELECTRICITY COMPANY, not to the Society/.test(checks), checks);
+  const dues = t.step('Dues without login', function () { return epfPublicPaymentDues({ mobile: '9000000002' }); });
+  const duesText = JSON.stringify(dues.result);
+  t.check('loan due shown; no name, balance or account number', dues.result.success && /"purpose":"LOAN"/.test(duesText) && !/DRYRUN|PLAN-|payoff|principal/.test(duesText), duesText);
   const unknown = t.step('Without login: an unknown number is refused', function () { return epfPublicPaymentUpload({ mobile: '9000000077', purpose: 'LOAN', file: {} }); });
   t.check('refused, nothing stored', unknown.result.success === false && /not in the members list/.test(unknown.result.message), JSON.stringify(unknown.result));
   epfDrySeed_(EPF_PORTAL_SHEETS.SETTINGS, { 'Setting Name': 'PAYMENT_CONFIRM_BY', 'Setting Value': 'OFFICE', 'Status': 'Active' }); epfCacheDirty_();

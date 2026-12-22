@@ -22,8 +22,9 @@
    "help topic: How do I tell the Society about a payment I made (EMI, shares, part payment)?": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: I submitted the same payment twice / with the wrong date": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: How do I close (foreclose) my loan?": "Menu name: Payments (personal) / Payment Intimations (Society)",
-   "help topic: How do I buy more shares?": "Menu name: Payments (personal) / Payment Intimations (Society)",
-   "help topic: I click an option but it does not open": "Only the personal portal opens options by the logo alone (LogoPressUI.html)"
+   "help topic: The Society asked me to correct a payment": "Menu name: Payments (personal) / Payment Intimations (Society)",
+   "help topic: Why was my receipt not accepted, or shown as already recorded?": "Menu name: Payments (personal) / Payment Intimations (Society)",
+   "help topic: How do I buy more shares?": "Menu name: Payments (personal) / Payment Intimations (Society)"
   },
   "LoanApplicationUI.html": "Society app version of the loan application kept (owner's decision 20-12-2026)",
   "LegacyLoanUI.html": "Society app pending-actions list and \"Remove this notice\" for rejected payments kept",
@@ -127,7 +128,7 @@
    "loadPortalDashboard": "Society drafts observer and bottom-bar highlight instead of the personal portal greeting"
   },
   "SocietyQrUI.html": "Floating Society QR button in both apps (owner, 22-12-2026), each in its own colours, font and place on the first page",
-  "LogoPressUI.html": "Personal portal: the Society logo as the press button of every option (owner, 22-12-2026, for the three looks); the Society app has its own emblem buttons and its look is not to be touched",
+  "LogoPressUI.html": "Same behaviour in both apps (owner, 22-12-2026); each has its own styles, option names and logo buttons",
   "FoldTopUI.html": "Personal portal look (Version 45 restore, 21-12-2026): the owner said the Society app is not to be touched for it"
  },
  "knownDrift": {

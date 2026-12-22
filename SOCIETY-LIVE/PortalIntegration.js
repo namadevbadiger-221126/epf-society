@@ -3836,7 +3836,8 @@ function epfSubmitNewMemberPaymentAndNominee(token, payload) {
     const paymentDate = parsedPaymentDate && !isNaN(parsedPaymentDate.getTime()) ? parsedPaymentDate : paymentDateText;
     if (!(paymentDate instanceof Date)) nomineeWarnings.push('Payment date is missing or invalid; Society review is required.');
     const paymentMode = epfLimit_(String(input.paymentMode || '').trim(), 50, 'Payment mode');
-    if (['upi', 'neft / imps', 'bank transfer', 'cheque', 'cash', 'other'].indexOf(paymentMode.toLowerCase()) < 0) nomineeWarnings.push('Payment mode is missing or not in the listed choices.');
+    if (['upi', 'neft / imps', 'bank transfer', 'cheque', 'other'].indexOf(paymentMode.toLowerCase()) < 0) nomineeWarnings.push('Payment mode is missing or not in the listed choices.');
+    if (paymentMode.toLowerCase() === 'cash') throw new Error('Cash is recorded only by the Society office. Choose how you paid by UPI or bank, or choose Other.');
     const reference = String(input.reference || '').trim();
     const now = new Date();
     const applicationId = String(epfReadCell_(access.application, 'Application ID'));
@@ -4166,7 +4167,9 @@ function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
   return pdf;
 }
 
-function epfReviewNewMemberPayment(token, applicationId, decision, remarks) {
+// cashReceipt: number of the office's cash receipt when the administrator says the
+// money was received in cash (the applicant cannot choose Cash).
+function epfReviewNewMemberPayment(token, applicationId, decision, remarks, cashReceipt) {
   try {
     const admin = epfRequireAdmin_(token);
     const choice = epfNormalize_(decision);
@@ -4191,6 +4194,12 @@ function epfReviewNewMemberPayment(token, applicationId, decision, remarks) {
     const amount = Number(epfReadCell_(application, 'Payment Amount'));
     if (!Number.isInteger(shares) || shares < 5 || shares % 5 !== 0) throw new Error('Applicant share count is invalid; ask them to submit the payment details again.');
     if (amount !== 100 + shares * 105) throw new Error('Payment amount does not match ₹100 membership fee plus shares and share fee.');
+    const cashNumber = epfLimit_(String(cashReceipt || '').trim(), 60, 'Cash receipt number');
+    if (cashNumber) {
+      const cashFields = { 'Payment Mode': 'Cash', 'Payment Reference': cashNumber };
+      epfSetRecordFields_(appTable, application, cashFields);
+      Object.assign(application, cashFields);
+    }
     if (!String(epfReadCell_(application, 'Payment Reference') || '').trim()) throw new Error('Payment transaction reference is missing.');
     const receiptTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.RECEIPTS, ['Receipt Number', 'Transaction Date', 'Member ID', 'Account Head', 'Particulars', 'Amount', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks']);
     const marker = 'Application ID: ' + applicationId;
@@ -4928,7 +4937,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     if (epfNormalize_(details.paymentMode) === 'cash' && !String(details.reference || '').trim()) throw new Error('Enter the Society cash receipt number/reference for a cash payment.');
     if (epfNormalize_(details.paymentMode) !== 'cash' && !String(details.reference || '').trim() && !String(details.proofUrl || '').trim()) throw new Error('Enter the UPI/bank reference or upload a payment receipt so the Society can verify this payment.');
     const id = options.intimationId || epfNewId_('PI');
-    epfAppendRecord_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, {
+    epfPayWriteRow_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, {
       'Intimation ID': id, 'Member ID': member.memberId, 'Payment Date': paymentDate,
       'Total Amount': options.totalAmount || amount, 'Payment Mode': details.paymentMode, 'UPI Transaction ID / UTR': details.reference,
       'Payment Proof URL': details.proofUrl, 'Payment Intent':details.paymentIntent, 'Submitted Date': new Date(), 'Verification Status': 'PENDING',
@@ -4938,8 +4947,8 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
       'Payer Proof Consent':String(payload.proofConsent || '').toLowerCase() === 'true' ? 'YES' : 'NO',
       'Payer Proof Consent At':String(payload.proofConsent || '').toLowerCase() === 'true' ? new Date() : '',
       'Member Note':options.memberNote || '', 'Upload Reference':options.uploadReference || '', 'Payer Name':options.payerName || ''
-    });
-    epfAppendRecord_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, {
+    }, options.correctionOf);
+    epfPayWriteRow_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, {
       'Allocation ID': epfNewId_('PA'), 'Intimation ID': id, 'Member ID': member.memberId,
       'Payment Category': paymentType, 'Payment Intent':details.paymentIntent, 'Loan Account ID': details.loanAccountId,
       'Loan Application ID': details.loanApplicationId,
@@ -4951,7 +4960,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
       'Principal Amount': '', 'Interest Amount': '', 'Component Amount': amount, 'Document Delay Days': documentDelayDays, 'Accounting Status': 'PENDING',
       'Remarks': paymentType === 'Post-Disbursement Document Delay Penalty' ? 'Document delay days: ' + documentDelayDays : (options.memberNote || ''),
       'Account Number': options.accountNumber || ''
-    });
+    }, options.correctionOf);
     const result = { success:true, message:'Your payment intimation was saved for verification.', recordId:id };
     return epfAdmin1AlertAfterSuccess_(result, {
       category:'Payment intimation – ' + paymentType,
@@ -9324,7 +9333,7 @@ function epfSubmitPortalAction(token, role, action, payload) {
     if (action === 'share-contribution' || action === 'loan-processing-fee' || action === 'loan-emi' || action === 'advance-loan-emi' || action === 'part-loan-payment' || action === 'loan-foreclosure') {
       const paymentType = ({ 'share-contribution': 'Share Contribution', 'loan-processing-fee': 'Loan Processing Fee', 'loan-emi': 'Loan EMI', 'advance-loan-emi': 'Advance EMI', 'part-loan-payment': 'Part Payment of Loan', 'loan-foreclosure': 'Foreclosure of Loan Account' })[action];
       if (epfNormalize_(data.paymentMode) === 'cash') throw new Error('Cash is paid at the Society office, which records it and gives you a receipt. Choose how you paid from your bank or UPI app.');
-      return epfSubmitPaymentIntimation_(member, data, paymentType, {requireDuplicateAcknowledgement:true, requireProofConsent:true});
+      return epfPayOlderForm_(member, data, paymentType);
     }
     if (action === 'nominee-withdrawal') {
       const request = { nomineeName:epfRequired_(data.nomineeName, 'Nominee name'), reason:epfRequired_(data.details, 'Reason') };

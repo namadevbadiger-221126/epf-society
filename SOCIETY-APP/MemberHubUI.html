@@ -77,6 +77,12 @@ html[data-theme="light"] .hub-btn.is-primary{color:#FFFFFF}
 .hub-drop strong{font-size:18px}
 .hub-pi{display:grid;gap:2px;padding:14px 16px;border-radius:14px;background:var(--hub-surface-2);border:1px solid var(--hub-accent)}
 .hub-pi strong{font-size:clamp(22px,6vw,30px);letter-spacing:.05em;color:var(--hub-accent);font-variant-numeric:tabular-nums}
+.hub-checks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.hub-checks li{display:grid;grid-template-columns:24px 1fr;gap:9px;align-items:start}
+.hub-checks b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid currentColor;font-size:14px;line-height:1}
+.hub-checks .is-ok b{color:var(--hub-good);background:var(--hub-good-bg)}.hub-checks .is-no b{color:var(--hub-bad);background:var(--hub-bad-bg)}.hub-checks .is-look b{color:var(--hub-warn);background:var(--hub-warn-bg)}
+.hub-checks .is-no>span{font-weight:700}
+.hub-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .hub-receipt{display:grid;grid-template-columns:minmax(0,120px) 1fr;gap:14px;align-items:start}
 .hub-receipt img{width:100%;border-radius:10px;border:1px solid var(--hub-line)}
 .hub-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
@@ -376,7 +382,7 @@ function hubCard_(name, value, title, sub, on, extra, kn) {
     '<span class="hub-dim">' + hubEsc_(sub || '') + '</span></span></label>' + (extra ? '<div class="hub-sub" data-sub="' + hubEsc_(value) + '">' + extra + '</div>' : '') + '</div>';
 }
 const HUB_PURPOSE_KN_ = { LOAN: 'ಸಾಲ ಮರುಪಾವತಿ', SHARES: 'ಷೇರು ವಂತಿಗೆ', FEE: 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ', FESTIVAL: 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ', SHAREFEE: 'ಷೇರು ಶುಲ್ಕ' };
-const HUB_PURPOSE_NAME_ = { LOAN: 'Loan repayment', SHARES: 'Share contribution', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', SHAREFEE: 'Share fee still to pay' };
+const HUB_PURPOSE_NAME_ = { LOAN: 'Loan repayment', SHARES: 'Share contribution', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', SHAREFEE: 'Share fee payable' };
 function hubFeesReceivedHtml_(list) {
   return (list || []).map(function (f) {
     return '<div class="hub-alert is-good"><strong>Already received: do not pay again.</strong> These are the payment details.</div>' +
@@ -406,16 +412,16 @@ function hubPayNow_(box, hint) {
 function hubPayNowForm_(box, o, hint) {
   const all = o.loans || [], loans = all.filter(function (l) { return !l.festival; }), festival = all.filter(function (l) { return l.festival; });
   const fees = (o.fees || []).filter(function (f) { return !f.alreadySubmitted; }), sent = (o.fees || []).filter(function (f) { return f.alreadySubmitted; });
-  const state = { purpose: hint && HUB_PURPOSE_NAME_[hint] ? hint : fees.length ? 'FEE' : loans.length ? 'LOAN' : 'SHARES', loan: {}, how: {}, part: {}, shares: 5, fee: fees[0] && fees[0].applicationId };
+  const state = { purpose: hint && HUB_PURPOSE_NAME_[hint] ? hint : fees.length ? 'FEE' : loans.length ? 'LOAN' : 'SHARES', loan: {}, how: {}, part: {}, shares: 5, feeShares: 5, fee: fees[0] && fees[0].applicationId };
   const due = loans.reduce(function (s, l) { return s + (l.dueNow || 0); }, 0);
   const sub = {
     LOAN: loans.length ? (due > 0.5 ? 'EMI due ' + hubMoney_(due) : 'Balance today ' + hubMoney_(loans.reduce(function (s, l) { return s + l.payoff; }, 0))) : 'No running loan',
     SHARES: 'You hold ' + Number(o.shares.current || 0).toLocaleString('en-IN') + ' shares · ₹525 buys 5 shares',
     FEE: fees.length ? 'Due ' + hubMoney_(fees.reduce(function (s, f) { return s + f.amount; }, 0)) : sent.length ? 'Sent, being checked' : (o.feesReceived || []).length ? 'Already received' : 'Nothing due',
     FESTIVAL: festival.length ? 'Balance today ' + hubMoney_(festival[0].payoff) : 'Nothing due',
-    SHAREFEE: hubMoney_(o.shares.feeDue)
+    SHAREFEE: o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : '₹5 a share, if you paid for shares without it'
   };
-  const list = (o.shares.feeDue > 0.005 ? ['SHAREFEE'] : []).concat(['LOAN', 'SHARES', 'FEE', 'FESTIVAL']);
+  const list = o.shares.feeDue > 0.005 ? ['SHAREFEE', 'LOAN', 'SHARES', 'FEE', 'FESTIVAL'] : ['LOAN', 'SHARES', 'SHAREFEE', 'FEE', 'FESTIVAL'];
   const loanPart = function (which) {
     const mine = which === 'FESTIVAL' ? festival : loans;
     if (!mine.length) return { html: '<div class="hub-alert is-good">' + (which === 'FESTIVAL' ? 'No Festival Advance is running. Nothing is due.' : 'No loan is running. Nothing is due.') + '</div>', amount: 0 };
@@ -447,7 +453,9 @@ function hubPayNowForm_(box, o, hint) {
       part.html = (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
         (state.rest ? '' : '<span class="hub-stepper"><button type="button" data-more="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.shares + ' shares</output><button type="button" data-more="5" aria-label="Five more shares">+</button></span>' +
         hubRows_([['Share value', hubMoney_(state.shares * 100)], ['Share fee (₹5 a share)', hubMoney_(state.shares * 5)], ['Shares after this payment', Number((o.shares.current || 0) + state.shares).toLocaleString('en-IN')]]));
-    } else if (state.purpose === 'SHAREFEE') part = { amount: o.shares.feeDue, html: '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(o.shares.feeDue) + '.</strong> It is for shares you paid without the fee.</div>' };
+    } else if (state.purpose === 'SHAREFEE' && !(o.shares.feeDue > 0.005)) part = { amount: state.feeShares * 5, html: '<p>For how many shares is the fee?</p><span class="hub-stepper"><button type="button" data-feemore="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.feeShares + ' shares</output><button type="button" data-feemore="5" aria-label="Five more shares">+</button></span>' +
+        hubRows_([['Share fee (₹5 a share)', hubMoney_(state.feeShares * 5)]]) + '<div class="hub-alert is-warn">No unpaid share fee is recorded for you yet. You can still pay it. The Society office finds the shares it is for and records it.</div>' };
+    else if (state.purpose === 'SHAREFEE') part = { amount: o.shares.feeDue, html: '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(o.shares.feeDue) + '.</strong> It is for shares you paid without the fee.</div>' };
     else {
       const f = fees.find(function (x) { return x.applicationId === state.fee; }) || fees[0];
       part = { amount: f ? f.amount : 0, html: (fees.length > 1 ? '<div class="hub-choices">' + fees.map(function (x) { return hubCard_('payFee', x.applicationId, x.loanType, x.applicationId + ' · ' + hubMoney_(x.amount), x === f); }).join('') + '</div>' : '') +
@@ -463,6 +471,7 @@ function hubPayNowForm_(box, o, hint) {
     box.querySelectorAll('input[name=payFee]').forEach(function (i) { i.onchange = function () { state.fee = i.value; draw('input[name=payFee]:checked'); }; });
     box.querySelectorAll('[data-part]').forEach(function (b) { b.onclick = function () { state.how[part.loan.ref] = 'PART'; state.part[part.loan.ref] = Math.max(500, part.amount + Number(b.dataset.part)); draw('[data-part="' + b.dataset.part + '"]'); }; });
     box.querySelectorAll('[data-more]').forEach(function (b) { b.onclick = function () { state.shares = Math.max(5, state.shares + Number(b.dataset.more)); draw('[data-more="' + b.dataset.more + '"]'); }; });
+    box.querySelectorAll('[data-feemore]').forEach(function (b) { b.onclick = function () { state.feeShares = Math.max(5, state.feeShares + Number(b.dataset.feemore)); draw('[data-feemore="' + b.dataset.feemore + '"]'); }; });
     const rest = box.querySelector('[name=payRest]'); if (rest) rest.onchange = function () { state.rest = rest.checked; draw('[name=payRest]'); };
     const qr = box.querySelector('[data-qr]');
     if (qr) qr.onclick = function () { hubPay_.hint = state.purpose; window.epfPay.showQr({ amount: part.amount, title: HUB_PURPOSE_NAME_[state.purpose], kn: HUB_PURPOSE_KN_[state.purpose], note: hubPayNote_(HUB_PURPOSE_NAME_[state.purpose]), paid: hubPaidUpload_ }); };
@@ -471,10 +480,44 @@ function hubPayNowForm_(box, o, hint) {
   draw();
 }
 
+// Reads one receipt: say(html) shows progress, fail(text) the reason it stopped.
+// The next screen (refused, who paid, or the details) opens by itself.
+function hubSendReceipt_(file, say, fail) {
+  const keep = { hint: hubPay_.hint, editOf: hubPay_.editOf || '', note: hubPay_.note || '', fromForm: !!hubPay_.fromForm };
+  say('Preparing the file…');
+  hubReadFile_(file).then(function (data) {
+    keep.preview = data.preview;
+    say('Uploading and reading your receipt. This can take up to 20 seconds…');
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { fail(r && r.message || 'The receipt could not be uploaded.'); return; }
+      hubPay_ = Object.assign(r, keep);
+      if (r.refused) renderSmartPaymentRefused_(); else if (r.payer === 'OTHER') renderSmartPaymentPayer_(); else renderSmartPaymentDetails_();
+      const top = hubContent_().querySelector('h2'); if (top) top.scrollIntoView({ block: 'start' });
+    }).withFailureHandler(function (e) { fail(e && e.message || 'The receipt could not be uploaded. Check your connection and try again.'); })
+      .epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl });
+  }).catch(function (e) { fail(e.message); });
+}
+
+// A receipt chosen in the older payment forms (Scripts.html): the form changes
+// to "Already paid" by itself and the same page goes on with what was read.
+const HUB_FORM_HINT_ = { 'share-contribution': 'SHARES', 'loan-processing-fee': 'FEE', 'loan-emi': 'LOAN', 'part-loan-payment': 'LOAN', 'loan-foreclosure': 'LOAN', 'advance-loan-emi': 'FESTIVAL' };
+function hubOlderFormReceipt_(form, action, input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const paid = Array.from(form.querySelectorAll('[name="paymentIntent"]')).find(function (r) { return r.value.indexOf('Already paid') === 0; });
+  if (paid && !paid.checked) { paid.checked = true; paid.dispatchEvent(new Event('change', { bubbles: true })); }
+  let line = form.querySelector('[data-receipt-status]');
+  if (!line) { line = document.createElement('p'); line.className = 'hub-status'; line.dataset.receiptStatus = '1'; line.setAttribute('role', 'status'); (input.closest('.portal-field') || input).appendChild(line); }
+  const submit = form.querySelector('button[type="submit"]');
+  hubPay_ = { hint: HUB_FORM_HINT_[action] || '', fromForm: true };
+  if (submit) submit.disabled = true; input.disabled = true;
+  hubSendReceipt_(file, function (text) { line.classList.remove('is-error'); line.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Already paid is chosen. ' + hubEsc_(text); },
+    function (text) { if (submit) submit.disabled = false; input.disabled = false; input.value = ''; line.textContent = text; line.classList.add('is-error'); });
+}
+
 function openSmartPayment_(payload) {
-  hubPay_ = { hint: payload && payload.hint || '' };
+  hubPay_ = { hint: payload && payload.hint || '', editOf: payload && payload.editOf || '', note: payload && payload.note || '' };
   const content = hubContent_();
-  content.innerHTML = '<h2>Pay or upload a payment</h2><div class="hub">' +
+  content.innerHTML = '<h2>Pay or upload a payment</h2><div class="hub">' + (hubPay_.editOf ? '<div class="hub-alert is-warn"><strong>New receipt for ' + hubEsc_(hubPay_.editOf) + '.</strong> ' + hubEsc_(hubPay_.note) + '</div>' : '') +
     '<details class="hub-card" data-paynow><summary><strong>Pay now: choose, then scan the QR</strong></summary><div data-paynow-body style="margin-top:12px"></div></details>' +
     '<h3 style="margin:0">Already paid? Upload the receipt</h3>' +
     '<ol class="hub-steps" aria-label="Steps"><li aria-current="step">1 Upload receipt</li><li>2 Choose purpose</li><li>3 Done</li></ol>' +
@@ -485,23 +528,9 @@ function openSmartPayment_(payload) {
     '</div>';
   const drop = content.querySelector('[data-drop]'), input = drop.querySelector('input'), status = content.querySelector('[data-status]');
   const start = function (file) {
-    status.classList.remove('is-error');
-    status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Preparing the file…';
-    hubReadFile_(file).then(function (data) {
-      hubPay_.preview = data.preview;
-      status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Uploading and reading your receipt. This can take up to 20 seconds…';
-      input.disabled = true;
-      google.script.run.withSuccessHandler(function (r) {
-        input.disabled = false;
-        if (!r || !r.success) { status.textContent = r && r.message || 'The receipt could not be uploaded.'; status.classList.add('is-error'); input.value = ''; return; }
-        const keep = { hint: hubPay_.hint, preview: hubPay_.preview };
-        hubPay_ = Object.assign(keep, r);
-        if (r.refused) renderSmartPaymentRefused_(); else if (r.payer === 'OTHER') renderSmartPaymentPayer_(); else renderSmartPaymentDetails_();
-      }).withFailureHandler(function (e) {
-        input.disabled = false; input.value = '';
-        status.textContent = e && e.message || 'The receipt could not be uploaded. Check your connection and try again.'; status.classList.add('is-error');
-      }).epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl });
-    }).catch(function (e) { status.textContent = e.message; status.classList.add('is-error'); input.value = ''; });
+    input.disabled = true;
+    hubSendReceipt_(file, function (text) { status.classList.remove('is-error'); status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> ' + hubEsc_(text); },
+      function (text) { input.disabled = false; input.value = ''; status.textContent = text; status.classList.add('is-error'); });
   };
   input.addEventListener('change', function () { if (input.files && input.files[0]) start(input.files[0]); });
   ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
@@ -521,19 +550,47 @@ function hubLoadRecentPayments_(box) {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { box.innerHTML = '<p class="hub-dim">' + hubEsc_(r && r.message || 'Recent payments could not be loaded.') + '</p>'; return; }
     if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
-    const chip = function (s) { return s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
+    const chip = function (s) { return s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
     box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
-      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') + '</td></tr>'; }).join('') +
+      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
+        '</td></tr>'; }).join('') +
       '</tbody></table></div>';
+    // Payments the office sent back come first on the page.
+    const back = r.rows.filter(function (p) { return p.status === 'CORRECTION_REQUESTED'; });
+    if (!back.length) return;
+    const top = document.createElement('section'); top.className = 'hub-card';
+    top.innerHTML = '<h3>Please correct and send again</h3>' + back.map(function (p) {
+      return '<div class="hub-alert is-warn"><strong>' + hubEsc_(p.pi) + ' · ' + hubMoney_(p.amount) + (p.date ? ' · ' + hubEsc_(p.date) : '') + '</strong><br>' + hubEsc_(p.remarks) + '</div><div class="hub-actions"><button class="hub-btn is-primary" type="button" data-fix="' + hubEsc_(p.pi) + '">Edit and send again</button></div>';
+    }).join('') + '<p class="hub-status" role="status" data-fix-status></p>';
+    box.closest('.hub').prepend(top);
+    top.querySelectorAll('[data-fix]').forEach(function (b) { b.onclick = function () { hubEditPayment_(b.dataset.fix, b, top.querySelector('[data-fix-status]')); }; });
   }).withFailureHandler(function () { box.innerHTML = '<p class="hub-dim">Recent payments could not be loaded.</p>'; }).epfSmartPaymentRecent(memberSessionToken);
 }
+
+// The office asked for a correction: the saved payment opens for editing.
+function hubEditPayment_(pi, button, status) {
+  button.disabled = true; status.classList.remove('is-error');
+  status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Opening ' + hubEsc_(pi) + '…';
+  const fail = function (text) { button.disabled = false; status.textContent = text; status.classList.add('is-error'); };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { fail(r && r.message || 'The payment could not be opened.'); return; }
+    hubPay_ = r; renderSmartPaymentDetails_();
+    hubContent_().querySelector('h2').scrollIntoView({ block: 'start' });
+  }).withFailureHandler(function (e) { fail(e && e.message || 'The payment could not be opened.'); }).epfMemberPaymentForEdit(memberSessionToken, pi);
+}
+
+// What the portal checked on the receipt: ✓ correct, ✗ the reason it is
+// refused, ! needs a look.
+function hubChecksHtml_(list) {
+  return '<ul class="hub-checks">' + (list || []).map(function (c) { return '<li class="' + (c.ok === true ? 'is-ok' : c.ok === false ? 'is-no' : 'is-look') + '"><b aria-hidden="true">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '!') + '</b><span>' + (c.ok === false ? '<span class="hub-sr">Wrong: </span>' : c.ok === null ? '<span class="hub-sr">Check: </span>' : '') + hubEsc_(c.text) + '</span></li>'; }).join('') + '</ul>';
+}
+const HUB_FORM_CHIP_ = '<div class="hub-alert is-good" role="status"><strong>✓ Already paid.</strong> Chosen by itself, because you uploaded the receipt.</div>';
 
 // Purposes offered for an uploaded receipt.
 function hubPurposeList_(o) {
   const list = [], loans = o.loans || [];
   if (loans.some(function (l) { return !l.festival; })) list.push('LOAN');
-  if (o.shares.feeDue > 0.005) list.push('SHAREFEE');
-  list.push('SHARES');
+  if (o.shares.feeDue > 0.005) list.push('SHAREFEE', 'SHARES'); else list.push('SHARES', 'SHAREFEE');
   if ((o.fees || []).some(function (f) { return !f.alreadySubmitted; })) list.push('FEE');
   if (loans.some(function (l) { return l.festival; })) list.push('FESTIVAL');
   return list;
@@ -544,13 +601,13 @@ const HUB_UPLOAD_STEPS_ = '<ol class="hub-steps" aria-label="Steps"><li>1 Upload
 function renderSmartPaymentRefused_() {
   const p = hubPay_, read = p.read || {}, content = hubContent_();
   content.innerHTML = '<h2>Upload a payment</h2><div class="hub">' + HUB_UPLOAD_STEPS_ +
-    '<div class="hub-alert is-care" role="alert"><strong>' + hubEsc_(p.title) + '.</strong> ' + hubEsc_(p.text) + '</div>' +
-    '<section class="hub-card"><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>') +
-    hubRows_([['Paid to', p.payeeName], ['Amount', read.amount ? hubMoney_(read.amount) : ''], ['Paid on', hubDay_(read.date)], ['Bank reference', read.reference]]) + '</div></section>' +
+    '<div class="hub-alert is-care" role="alert"><strong>Not accepted: ' + hubEsc_(p.title.charAt(0).toLowerCase() + p.title.slice(1)) + '.</strong> ' + hubEsc_(p.text) + ' Nothing is recorded.</div>' +
+    '<section class="hub-card"><h3>Read from your receipt</h3><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>') +
+    hubRows_([['Paid to', p.payeeName], ['Amount', read.amount ? hubMoney_(read.amount) : ''], ['Paid on', hubDay_(read.date)], ['Bank reference', read.reference]]) + '</div><h3 style="margin-top:14px">Why it is not accepted</h3>' + hubChecksHtml_(p.checks) + '</section>' +
     (Number(read.amount) > 0 ? '' : '<label class="hub-field" data-ask hidden><span>Amount paid (₹)</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal"></label>') +
     '<p class="hub-status" role="status" data-status></p>' +
-    '<div class="hub-actions"><button class="hub-btn is-primary" type="button" data-restart>Choose another receipt</button><button class="hub-btn" type="button" data-office>Ask the office to check it</button></div></div>';
-  content.querySelector('[data-restart]').onclick = function () { openSmartPayment_({ hint: p.hint }); };
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="button" data-restart>Upload the correct receipt</button><button class="hub-btn" type="button" data-office>Ask the office to check it</button></div></div>';
+  content.querySelector('[data-restart]').onclick = function () { openSmartPayment_({ hint: p.hint, editOf: p.editOf, note: p.note }); };
   const button = content.querySelector('[data-office]'), status = content.querySelector('[data-status]'), ask = content.querySelector('[data-ask]');
   button.onclick = function () {
     const amount = Number(read.amount) || Number(ask && ask.querySelector('input').value);
@@ -562,7 +619,7 @@ function renderSmartPaymentRefused_() {
       if (!r || !r.success) { status.textContent = r && r.message || 'The receipt could not be sent.'; status.classList.add('is-error'); return; }
       renderSmartPaymentDone_(r);
     }).withFailureHandler(function (e) { button.disabled = false; status.textContent = e && e.message || 'The receipt could not be sent.'; status.classList.add('is-error'); })
-      .epfSmartPaymentSubmit(memberSessionToken, { pi: p.pi, amount: amount, paymentDate: read.date || p.today, reference: read.reference || '', paymentMode: read.mode || 'UPI', askOffice: 'true', consent: 'true' });
+      .epfSmartPaymentSubmit(memberSessionToken, { pi: p.pi, amount: amount, paymentDate: read.date || p.today, reference: read.reference || '', paymentMode: read.mode || 'UPI', askOffice: 'true', consent: 'true', resendOf: p.editOf || '' });
   };
 }
 function hubDay_(iso) { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
@@ -578,7 +635,7 @@ function renderSmartPaymentPayer_() {
   content.querySelector('[data-next]').onclick = function () {
     const who = content.querySelector('[name=who]:checked'), status = content.querySelector('[data-status]');
     if (!who) { status.textContent = 'Choose one answer.'; status.classList.add('is-error'); return; }
-    if (who.value === 'no') { openSmartPayment_({ hint: p.hint }); return; }
+    if (who.value === 'no') { openSmartPayment_({ hint: p.hint, editOf: p.editOf, note: p.note }); return; }
     p.payerConfirmed = 'true'; renderSmartPaymentDetails_();
   };
 }
@@ -595,7 +652,9 @@ function renderSmartPaymentDetails_() {
   const paid = Number(read.amount) || 0;
   const guess = openFees.some(function (f) { return near(f.amount, paid); }) ? 'FEE' : o.shares.feeDue > 0.005 && near(o.shares.feeDue, paid) ? 'SHAREFEE' : purposes[0];
   const first = p.hint && purposes.indexOf(p.hint) >= 0 ? p.hint : guess;
-  const warnings = [];
+  const warnings = [], edit = !!p.editOf && p.editOf === p.pi;
+  if (p.fromForm) warnings.push(HUB_FORM_CHIP_);
+  if (p.editOf) warnings.push('<div class="hub-alert is-warn"><strong>The Society office asked you to correct this payment.</strong> ' + hubEsc_(p.note) + '<br><span class="hub-dim">You can correct it once. After that the office accepts or rejects it.</span></div>');
   if (read.warning) warnings.push('<div class="hub-alert is-care" role="alert"><strong>Check this receipt.</strong> ' + hubEsc_(read.warning) + ' Only successful payments can be accepted.</div>');
   if (p.payerConfirmed) warnings.push('<div class="hub-alert is-good">Paid by ' + hubEsc_(p.payerName) + ' for you.</div>');
   const loanSub = function (l) {
@@ -610,7 +669,7 @@ function renderSmartPaymentDetails_() {
   };
   const card = {
     LOAN: function () { return loanCard('LOAN'); }, FESTIVAL: function () { return loanCard('FESTIVAL'); },
-    SHAREFEE: function () { return hubCard_('purpose', 'SHAREFEE', HUB_PURPOSE_NAME_.SHAREFEE, hubMoney_(o.shares.feeDue) + ' due', first === 'SHAREFEE', '', HUB_PURPOSE_KN_.SHAREFEE); },
+    SHAREFEE: function () { return hubCard_('purpose', 'SHAREFEE', HUB_PURPOSE_NAME_.SHAREFEE, o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : 'For shares paid without the ₹5 share fee', first === 'SHAREFEE', '', HUB_PURPOSE_KN_.SHAREFEE); },
     FEE: function () {
       return hubCard_('purpose', 'FEE', HUB_PURPOSE_NAME_.FEE, openFees.map(function (f) { return f.applicationId + ' · ' + hubMoney_(f.amount) + (f.deadline ? ', pay by ' + f.deadline : ''); }).join(' · '), first === 'FEE',
         openFees.length > 1 ? '<div class="hub-choices">' + openFees.map(function (f, i) { return hubCard_('feeApp', f.applicationId, f.loanType, f.applicationId + ' · ' + hubMoney_(f.amount), i === 0); }).join('') + '</div>' : '', HUB_PURPOSE_KN_.FEE);
@@ -624,10 +683,10 @@ function renderSmartPaymentDetails_() {
     ? '<details class="hub-card"><summary><strong>Loan processing fee: already received</strong></summary><div class="hub" style="margin-top:12px">' + hubFeesReceivedHtml_(o.feesReceived) + '</div></details>' : '';
   const field = function (name, label, attrs, known) { return '<label class="hub-field" data-field="' + name + '"' + (known ? ' hidden' : '') + '><span>' + label + (known ? '' : ' <em class="is-check">Not clear on the receipt, please fill in</em>') + '</span><input name="' + name + '" ' + attrs + '></label>'; };
   content.innerHTML = '<h2>Upload a payment</h2><div class="hub">' + HUB_UPLOAD_STEPS_ +
-    '<div class="hub-pi"><small class="hub-dim">Your payment number</small><strong>' + hubEsc_(p.pi) + '</strong></div>' + warnings.join('') +
+    '<div class="hub-pi"><small class="hub-dim">Your payment number</small><strong>' + hubEsc_(p.editOf || p.pi) + '</strong></div>' + warnings.join('') +
     // Marked so that the draft keepers skip it: an old draft must never fill in a new receipt.
     '<form class="hub" data-form data-epf-draft-any="1" data-portal-draft-bound="true" novalidate><i class="sx-draft-save" hidden></i>' +
-    '<section class="hub-card"><h3>Read from your receipt</h3><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>') +
+    '<section class="hub-card"><h3>' + (edit ? 'Your payment as saved' : 'Read from your receipt') + '</h3><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : p.proofUrl ? '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>' : '<span class="hub-dim">No receipt was uploaded</span>') +
     '<div class="hub"><div data-read>' + hubRows_([['Amount', paid ? hubMoney_(paid) : ''], ['Paid on', hubDay_(read.date)], ['Bank reference', read.reference], ['Paid to', p.payee === 'MATCHED' ? 'EPF Society ✓' : p.payeeName]]) + '</div>' +
     '<div class="hub-fields">' +
     field('amount', 'Amount paid (₹)', 'type="number" min="1" step="0.01" inputmode="decimal" value="' + hubEsc_(read.amount || '') + '"', !!paid) +
@@ -635,14 +694,14 @@ function renderSmartPaymentDetails_() {
     field('reference', 'UTR / UPI reference', 'autocomplete="off" value="' + hubEsc_(read.reference || '') + '"', !!read.reference) +
     '<label class="hub-field" data-field="paymentMode" hidden><span>Paid by</span><select name="paymentMode">' + ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'].map(function (m) { return '<option' + ((read.mode || 'UPI') === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label></div>' +
     '<button class="hub-btn" type="button" data-edit>Something is wrong? Correct it</button></div></div>' +
-    (p.referenceUsed ? '<div class="hub-alert is-warn" role="status" style="margin-top:12px"><strong>This reference is already recorded as ' + hubEsc_(p.referenceUsed.pi) + '.</strong> If it is the same payment, you do not need to submit it again.<label class="hub-check" style="margin-top:8px"><input type="checkbox" name="separatePayment" value="true"><span>This is a separate payment</span></label></div>' : '') +
-    '</section>' +
+    (p.checks && p.checks.length ? '<h3 style="margin-top:14px">' + (p.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why this receipt can be accepted') + '</h3>' + hubChecksHtml_(p.checks) : '') +
+    '</section><section class="hub-card" data-same hidden></section>' +
     '<fieldset class="hub-card" style="margin:0"><legend><h3 style="margin:0">What is it for?</h3></legend><div class="hub-choices">' + purposes.map(function (x) { return card[x](); }).join('') + '</div></fieldset>' + feeSeen +
     '<section class="hub-card" data-rest hidden><h3>Where should the remaining <span data-rest-amount></span> go?</h3><div class="hub-choices" data-rest-choices></div></section>' +
     '<section class="hub-card" data-plan hidden aria-live="polite"><h3>This will be recorded as</h3><div class="hub" data-plan-list></div>' +
     '<label class="hub-check" style="margin-top:12px"><input type="checkbox" name="consent" value="true"><span>The details are correct, and the Society may store this receipt to check the payment.</span></label></section>' +
     '<p class="hub-status" role="status" data-status></p>' +
-    '<div class="hub-actions"><button class="hub-btn is-primary" type="submit" data-submit disabled>Submit</button><button class="hub-btn" type="button" data-restart>Choose another receipt</button></div>' +
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="submit" data-submit disabled>Submit</button><button class="hub-btn" type="button" data-restart>' + (edit ? 'Upload a new receipt' : 'Upload another receipt') + '</button></div>' +
     '</form></div>';
   const form = content.querySelector('[data-form]'), status = form.querySelector('[data-status]'), submit = form.querySelector('[data-submit]'), planBox = form.querySelector('[data-plan]');
   let shares = 0, checked = '', turn = 0, timer;
@@ -657,7 +716,7 @@ function renderSmartPaymentDetails_() {
   const primaryAmount = function () {
     const pp = purpose(), t = total();
     if (pp === 'FEE') return feeFor().amount;
-    if (pp === 'SHAREFEE') return Math.min(t, o.shares.feeDue);
+    if (pp === 'SHAREFEE') return o.shares.feeDue > 0.005 ? Math.min(t, o.shares.feeDue) : t;
     if (pp === 'SHARES') return sharesAmount();
     const l = loanFor(pp); return l ? Math.min(t, Math.round(l.payoff * 100) / 100) : 0;
   };
@@ -671,7 +730,7 @@ function renderSmartPaymentDetails_() {
     if (pp !== 'LOAN' && purposes.indexOf('LOAN') >= 0) opts.push(['LOAN', 'Loan repayment', loanFor('LOAN').ref]);
     if (pp !== 'SHARES' && (near(rest % 525, 0) || near(rest % 500, 0) || rest + (o.shares.kept || 0) <= 525.005)) opts.push(['SHARES', 'Share contribution', near(rest % 525, 0) ? Math.round(rest / 105) + ' shares' : '']);
     if (pp !== 'FEE' && openFees.length && near(openFees[0].amount, rest)) opts.push(['FEE', 'Loan processing fee', openFees[0].applicationId]);
-    if (pp !== 'SHAREFEE' && o.shares.feeDue > 0.005 && rest <= o.shares.feeDue + 0.005) opts.push(['SHAREFEE', 'Share fee still to pay', hubMoney_(o.shares.feeDue) + ' due']);
+    if (pp !== 'SHAREFEE' && o.shares.feeDue > 0.005 && rest <= o.shares.feeDue + 0.005) opts.push(['SHAREFEE', 'Share fee payable', hubMoney_(o.shares.feeDue) + ' due']);
     opts.push(['OFFICE', 'Let the Society office decide', 'The office will place it and tell you']);
     const on = opts.some(function (x) { return x[0] === keep; }) ? keep : opts[0][0];
     form.querySelector('[data-rest-choices]').innerHTML = opts.map(function (x) { return hubCard_('rest', x[0], x[1], x[2], x[0] === on); }).join('');
@@ -680,7 +739,7 @@ function renderSmartPaymentDetails_() {
     const pp = purpose(), primary = { purpose: pp, amount: primaryAmount() };
     if (pp === 'LOAN' || pp === 'FESTIVAL') primary.loanRef = loanFor(pp).ref;
     if (pp === 'FEE') primary.applicationId = feeFor().applicationId;
-    const data = { pi: p.pi, amount: total(), paymentDate: form.elements.paymentDate.value, reference: form.elements.reference.value.trim(), paymentMode: form.elements.paymentMode.value, primary: primary };
+    const data = { pi: p.pi, resendOf: p.editOf || '', amount: total(), paymentDate: form.elements.paymentDate.value, reference: form.elements.reference.value.trim(), paymentMode: form.elements.paymentMode.value, primary: primary };
     const rest = chosen('rest');
     if (!form.querySelector('[data-rest]').hidden && rest) {
       data.secondary = { purpose: rest };
@@ -704,6 +763,23 @@ function renderSmartPaymentDetails_() {
     if (part.mode === 'PART') html += '<div class="hub-alert is-warn"><strong>' + hubMoney_(part.still) + ' still to pay for 5 shares.</strong></div>';
     return html;
   };
+  // Recorded payments that look like the same money (reference, or amount and
+  // date). The member says whether this is a separate payment.
+  const sameBox = form.querySelector('[data-same]');
+  let sameKey = '';
+  const drawSame = function (list) {
+    list = (list || []).slice();
+    if (p.referenceUsed && !list.some(function (x) { return x.id === p.referenceUsed.pi; })) list.unshift({ id: p.referenceUsed.pi, why: 'same bank reference', status: '' });
+    const key = JSON.stringify(list);
+    if (key === sameKey) return;
+    sameKey = key; sameBox.hidden = !list.length;
+    sameBox.innerHTML = !list.length ? '' : '<h3>Already recorded? Please check</h3><ul class="hub-list">' + list.map(function (x) {
+      return '<li><strong>' + hubEsc_(x.id) + '</strong><span>' + hubEsc_([x.amount ? hubMoney_(x.amount) : '', x.date, x.purpose, x.status].filter(Boolean).join(' · ')) + '</span><span class="hub-dim">' + hubEsc_(x.why.charAt(0).toUpperCase() + x.why.slice(1)) + '</span></li>';
+    }).join('') + '</ul><p>If this is the same payment, do not submit it again.</p>' +
+      '<label class="hub-check"><input type="checkbox" name="separatePayment" value="true"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>';
+    if (window.epfReadAlong_) window.epfReadAlong_(sameBox.querySelector('[data-say]'));
+  };
+  drawSame(p.similar);
   // Asks the server for the dues on the payment date and shows before / after.
   const check = function (again) {
     clearTimeout(timer);
@@ -715,11 +791,11 @@ function renderSmartPaymentDetails_() {
     google.script.run.withSuccessHandler(function (r) {
       if (mine !== turn || !form.isConnected) return;
       if (!r || !r.success) { fail(r && r.message || 'The payment could not be checked.'); return; }
-      o = r.options || o; drawRest();
+      o = r.options || o; drawRest(); drawSame(r.similar);
       if (!again && JSON.stringify(collect()) !== sent) { check(true); return; }
       status.textContent = '';
       form.querySelector('[data-plan-list]').innerHTML = r.plan.parts.map(partHtml).join('');
-      planBox.hidden = false; checked = sent; submit.disabled = false; submit.textContent = 'Submit ' + hubMoney_(data.amount);
+      planBox.hidden = false; checked = sent; submit.disabled = false; submit.textContent = (p.editOf ? 'Send again ' : 'Submit ') + hubMoney_(data.amount);
     }).withFailureHandler(function (err) { if (mine === turn) fail(err && err.message || 'The payment could not be checked.'); }).epfSmartPaymentPreview(memberSessionToken, data);
   };
   const sync = function () {
@@ -738,20 +814,22 @@ function renderSmartPaymentDetails_() {
     if (n === 'consent' || n === 'separatePayment') { status.textContent = ''; status.classList.remove('is-error'); return; }
     if (n === 'rest') { check(); return; }
     if (n === 'purpose' || n === 'amount') shares = 0;
-    if (n === 'reference' || n === 'paymentMode') { if (checked) checked = JSON.stringify(collect()); return; }
+    if (n === 'reference') { check(); return; }
+    if (n === 'paymentMode') { if (checked) checked = JSON.stringify(collect()); return; }
     sync();
   });
   form.addEventListener('input', function (e) { if (e.target.name === 'amount') { clearTimeout(timer); submit.disabled = true; timer = setTimeout(function () { shares = 0; sync(); }, 900); } });
   form.querySelectorAll('[data-shares]').forEach(function (b) { b.onclick = function () { const most = Math.floor(total() / 525) * 5; shares = Math.max(5, Math.min(most, (shares || most) + Number(b.dataset.shares) * 5)); sync(); }; });
   form.querySelector('[data-edit]').onclick = function () { form.querySelectorAll('[data-field]').forEach(function (f) { f.hidden = false; }); form.querySelector('[data-read]').hidden = true; this.hidden = true; form.elements.amount.focus(); };
-  form.querySelector('[data-restart]').onclick = function () { openSmartPayment_({ hint: p.hint }); };
+  form.querySelector('[data-restart]').onclick = function () { openSmartPayment_({ hint: p.hint, editOf: p.editOf, note: p.note }); };
   form.onsubmit = function (e) {
     e.preventDefault();
     if (submit.disabled) return;
     const data = collect();
     if (!checked || JSON.stringify(data) !== checked) { check(); return; }
     if (!form.elements.consent.checked) { fail('Tick the box to confirm, then submit.', 'consent'); return; }
-    if (form.elements.separatePayment && form.elements.separatePayment.checked) data.separatePayment = 'true';
+    if (form.elements.separatePayment && !form.elements.separatePayment.checked) { fail('A payment that looks the same is already recorded. Tick “This is a separate payment” if this is a different one.', 'separatePayment'); return; }
+    if (form.elements.separatePayment) data.separatePayment = 'true';
     if (p.payerConfirmed) data.payerConfirmed = 'true';
     data.consent = 'true';
     submit.disabled = true; status.classList.remove('is-error');
@@ -762,6 +840,7 @@ function renderSmartPaymentDetails_() {
       renderSmartPaymentDone_(r);
     }).withFailureHandler(function (err) { submit.disabled = false; fail(err && err.message || 'The payment could not be submitted.'); }).epfSmartPaymentSubmit(memberSessionToken, data);
   };
+  if (edit) form.querySelector('[data-edit]').click();
   sync();
 }
 
@@ -772,7 +851,9 @@ function renderSmartPaymentDone_(r) {
     '<div class="hub-pi"><small class="hub-dim">Payment number</small><strong>' + hubEsc_(r.pi) + '</strong><small class="hub-dim">Keep this number. Use it if you contact the Society about this payment.</small></div>' +
     '<div class="hub-alert is-good" role="status"><strong>Thank you.</strong> ' + hubEsc_(r.message) + '</div>' +
     '<section class="hub-card"><h3>Recorded as</h3><ul class="hub-list hub-plan">' + parts.map(function (part) { return '<li><strong>' + hubMoney_(part.amount) + '</strong><span>' + hubEsc_(part.text) + '</span>' + (part.still > 0.5 ? '<span><strong>' + hubMoney_(part.still) + ' still to pay</strong></span>' : '') + '</li>'; }).join('') + '</ul></section>' +
-    (owed ? '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(owed.feeDue) + '.</strong> ' + (r.noticeMailed ? 'An email was sent to you just now. ' : '') + 'It stays in your dues until paid.<div class="hub-actions" style="margin-top:10px"><button class="hub-btn is-primary" type="button" data-payfee>Pay ' + hubMoney_(owed.feeDue) + ' now</button></div></div>' : '') +
+    '<div class="hub-alert ' + (r.mailedTo ? 'is-good' : 'is-warn') + '">' + (r.mailedTo ? '<strong>An email was sent to ' + hubEsc_(r.mailedTo) + '.</strong> Please open it and check the details.' : '<strong>No email was sent.</strong> Your email address is not registered with the Society, or the email could not be sent. Update it in My Profile.') +
+      ' If anything is wrong, reply to that email or use Enquiry / Grievance, with the payment number ' + hubEsc_(r.pi) + '.</div>' +
+    (owed ? '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(owed.feeDue) + '.</strong> It stays in your dues until paid.<div class="hub-actions" style="margin-top:10px"><button class="hub-btn is-primary" type="button" data-payfee>Pay ' + hubMoney_(owed.feeDue) + ' now</button></div></div>' : '') +
     (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>First: waiting for the bank match</strong><span>Your bank reference and amount are compared with the Society’s bank statement.</span></li><li><strong>Then: accepted, and your balance is updated</strong><span>The receipt and the balance go to your registered email. Subject to audit by the Society.</span></li></ul>') +
     '<div class="hub-actions"><button class="hub-btn' + (owed ? '' : ' is-primary') + '" type="button" data-go="my-loan">Go to my loan account</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
   const fee = content.querySelector('[data-payfee]');

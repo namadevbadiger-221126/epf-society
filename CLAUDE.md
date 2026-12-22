@@ -1369,6 +1369,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   unchanged). Members do not see it yet (owner being asked). Dry run
   `epfDryRunInterestStatement` (36 checks; all 584 pass in both apps). Code
   stamp 23-12-2026 01:00. Not yet tested in Apps Script.
+  Same day (owner: "show the due and receipt with interest in a systematic
+  table and tabular manner"): the middle view is now **Dues, receipts and
+  interest**: one table per loan in date order (EMI month and due, receipt date,
+  received, days, interest, legacy interest in its own column, principal,
+  principal left, booked as, EMI still due, totals), unpaid months as "Not
+  received" lines, payouts as their own line; the working of each receipt folds
+  under it. Same table for all members ("Only EMIs still due"), on the landscape
+  print sheet and in the CSV. `epfIsEmiDues_` reads the months RECORDED on the
+  receipts and the portal's own due dates, so it follows any mapping rule;
+  overdue agrees with the member's loan screen. Dry run now 44 checks. Code
+  stamp 23-12-2026 01:30.
   **Found, not fixed:** voiding a verified loan payment puts its legacy
   interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
   "Legacy Interest Paid", but the first already includes the second; same sum

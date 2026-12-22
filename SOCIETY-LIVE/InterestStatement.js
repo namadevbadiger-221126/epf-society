@@ -191,7 +191,7 @@ function epfIsTx_(r) {
   const added = remarks.match(/(?:Legacy interest balance|Extra interest) ₹([\d,.]+)/);
   const interest = num('Interest Amount'), addedLegacy = added ? Number(added[1].replace(/,/g, '')) || 0 : 0;
   return {
-    row: Number(r._rowNumber) || 0, label: String(epfReadCell_(r, 'Transaction Type') || '').trim(), remarks: remarks, addedLegacy: addedLegacy,
+    record: r, row: Number(r._rowNumber) || 0, label: String(epfReadCell_(r, 'Transaction Type') || '').trim(), remarks: remarks, addedLegacy: addedLegacy,
     penalty: num('Penalty Amount'), total: num('Total Amount'), months: epfLoanEmiMonthKeys_({ 'EMI Months': epfReadCell_(r, 'EMI Months'), emiMonth: epfReadCell_(r, 'EMI Month') }).map(epfMtMonthLabel_).join(', '),
     mode: String(epfReadCell_(r, 'Payment Mode') || ''), splitReason: String(epfReadCell_(r, 'Administrator Allocation Reason') || '').trim(), reference: String(epfReadCell_(r, 'Bank/UPI Reference') || '').trim(),
     id: String(epfReadCell_(r, 'Transaction ID') || '').trim(), receipt: String(epfReadCell_(r, 'Receipt Number') || '').trim(),
@@ -369,7 +369,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
       return a.date - b.date || (a.repayment ? 1 : 0) - (b.repayment ? 1 : 0) || (b.interest || 0) - (a.interest || 0) || (a.row || 0) - (b.row || 0);
     });
   let principal = start.principal, legacy = carried, other = 0, cursor = startDay, segments = [], lastReceipt = null;
-  const receipts = [], paidOut = [];
+  const receipts = [], paidOut = [], lines = [], dues = epfIsEmiDues_(loan, today);
   const run = function (to) {
     const days = epfIsDays_(cursor, to);
     if (days > 0 && principal > 0.005) {
@@ -384,6 +384,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
       principal += x.principal;
       if (x.joined) other += x.interest;
       paidOut.push({ date: fmt(x.date), amount: r2(x.principal), text: x.joined ? 'Balance of another loan joined to this one' : 'Loan paid to the member' });
+      lines.push({ kind: 'PAYOUT', day: x.date, payout: paidOut.length - 1, principalAfter: r2(principal) });
       return;
     }
     const fresh = segments.reduce(function (s, g) { return s + g.raw; }, 0);
@@ -413,6 +414,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
       worked: expected, interest: r2(x.interest), legacyPaid: r2(legacyPaid), principal: r2(x.principal), penalty: r2(x.penalty),
       principalAfter: r2(Math.max(0, before - x.principal)), interestLeft: r2(Math.max(0, due - x.interest)), difference: difference, why: why
     });
+    lines.push({ kind: 'RECEIPT', day: x.date, receipt: receipts.length - 1, principalAfter: r2(Math.max(0, before - x.principal)), emis: dues.pay(x) });
     // Recorded split: legacy interest balance first, then the other interest.
     legacy = Math.max(0, legacy - legacyPaid);
     other = Math.max(0, other + fresh - (x.interest - legacyPaid));
@@ -429,7 +431,66 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
       shownPrincipal: shown.principal, shownInterest: shown.interest, difference: r2(shown.interest - worked) };
   } else if (!receipts.length && !paidOut.length) return null;
   else result.closed = true;
+  // A closed or fully paid loan has no EMI left to ask for.
+  const owes = !!result.now && result.now.principal + result.now.interest >= 1;
+  result.emi = dues.emi; result.bulk = dues.bulk;
+  Object.assign(result, dues.finish(lines, owes));
   return result;
+}
+
+// The EMI months of one loan for the "Dues and receipts" table. Months and
+// amounts are those RECORDED on the receipts (EMI Month Allocation Details), and
+// the due dates are the portal's own schedule, so the table follows whatever
+// rule the receipts were booked by.
+function epfIsEmiDues_(loan, today) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
+  const bulk = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
+  const emi = bulk ? 0 : r2(Math.max(0, Number(epfReadCell_(loan, 'EMI Amount')) || 0));
+  const first = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')), baseline = epfLoanEmiScheduleBaseline_(loan);
+  const months = {};
+  const month = function (key) {
+    if (!months[key]) {
+      const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+      const due = new Date(y, m - 1, Math.min(first ? first.getDate() : 5, new Date(y, m, 0).getDate()));
+      months[key] = { key: key, due: due, paid: 0, seen: false };
+    }
+    return months[key];
+  };
+  // With no receipts given, the schedule returns every EMI month up to today.
+  if (emi > 0) epfLoanEmiPenaltySchedule_(loan, [], today, baseline).rows.forEach(function (x) { if (month(x.monthKey).due > today) delete months[x.monthKey]; });
+  const out = function (m, due) {
+    const left = r2(Math.max(0, emi - m.paid));
+    return { month: epfMtMonthLabel_(m.key), dueDate: Utilities.formatDate(m.due, tz, 'dd-MM-yyyy'), due: due, first: !m.seen, left: left < 0.02 ? 0 : left, early: m.due > today };
+  };
+  return {
+    emi: emi, bulk: bulk,
+    // The months one receipt was booked to: due before it, and left after it.
+    pay: function (x) {
+      if (!(emi > 0) || !epfVerifiedEmiDesignation_(x.record, epfNormalize_(x.label)) || (baseline && x.date <= baseline)) return [];
+      const given = epfVerifiedEmiMonthAllocations_(x.record, emi, x.total, x.penalty);
+      return Object.keys(given).sort().map(function (key) {
+        const m = month(key), before = r2(Math.max(0, emi - m.paid));
+        m.paid += given[key];
+        const line = Object.assign(out(m, before), { paid: r2(given[key]) });
+        m.seen = true;
+        return line;
+      });
+    },
+    // Adds a line for each month with no receipt, by its due date, and the totals.
+    finish: function (lines, owes) {
+      const all = Object.keys(months).sort().map(function (k) { return months[k]; }).filter(function (m) { return m.seen || (owes && m.due <= today); });
+      all.filter(function (m) { return !m.seen; }).forEach(function (m) {
+        const at = lines.findIndex(function (l) { return l.day > m.due; });
+        lines.splice(at < 0 ? lines.length : at, 0, { kind: 'DUE', day: m.due, emis: [out(m, emi)] });
+      });
+      const left = function (m) { const v = r2(Math.max(0, emi - m.paid)); return owes && v >= 0.02 ? v : 0; };
+      const late = all.filter(function (m) { return m.due <= today && left(m) > 0; });
+      if (!owes) lines.forEach(function (l) { (l.emis || []).forEach(function (e) { e.left = 0; }); });
+      lines.forEach(function (l) { delete l.day; });
+      return { lines: lines, emiTotal: r2(all.length * emi), emiLeft: r2(all.reduce(function (s, m) { return s + left(m); }, 0)),
+        overdue: r2(late.reduce(function (s, m) { return s + left(m); }, 0)), overdueMonths: late.map(function (m) { return epfMtMonthLabel_(m.key); }) };
+    }
+  };
 }
 
 /* ---------------- Legacy interest balance of each open loan ---------------- */

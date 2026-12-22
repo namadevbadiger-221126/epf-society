@@ -1754,10 +1754,26 @@ function epfDryScInterest_(t) {
   t.check('…today agrees with the member’s loan screen', L.now && Math.abs(L.now.difference) < 0.05 && near(L.now.shownPrincipal, L.now.principal), JSON.stringify(L.now));
   t.check('…never says extra interest', !/extra interest/i.test(JSON.stringify(w.result)));
 
+  // Dues and receipts table: the EMI month beside each receipt, unpaid months on their own line.
+  const emisOf = function (l) { return (l.lines || []).reduce(function (o, y) { return o.concat(y.emis || []); }, []); };
+  const sum = function (list, f) { return r2(list.reduce(function (s, x) { return s + (Number(x[f]) || 0); }, 0)); };
+  const snap = function (id, ref) { return epfLoanDueSnapshot_(id, epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function (x) { return epfReadCell_(x, 'Loan Account ID') === ref; }), null); };
+  const kinds = (L.lines || []).map(function (y) { return y.kind; }), eE = emisOf(L);
+  t.check('Dues table: 4 receipts and the ₹50,000 payout, in date order', kinds.filter(function (k) { return k === 'RECEIPT'; }).length === 4 && kinds.indexOf('PAYOUT') === kinds.lastIndexOf('RECEIPT') - 1, JSON.stringify(L.lines));
+  t.check('…each EMI month is asked for once', eE.filter(function (e) { return e.first; }).length * 12000 === L.emiTotal, JSON.stringify(eE));
+  t.check('…October: ₹12,000 due on 10-10-2026 stands beside the first receipt', L.lines[0].kind === 'RECEIPT' && L.lines[0].emis[0].month === 'Oct-2026' && L.lines[0].emis[0].dueDate === '10-10-2026' && L.lines[0].emis[0].due === 12000, JSON.stringify(L.lines[0]));
+  t.check('…principal left on the last line = principal today', near((L.lines.filter(function (y) { return y.principalAfter != null; }).pop() || {}).principalAfter, L.now.principal));
+  t.check('…EMI overdue agrees with the member’s loan screen', near(L.overdue, snap(E, plan).scheduledEmiArrears), L.overdue + ' / ' + snap(E, plan).scheduledEmiArrears);
+
   const all = t.step('Interest working of all members', function () { return epfAdminInterestWorking(t.token, ''); }).result || { loans: [] };
   const g = (all.loans.find(function (x) { return x.loan === planG; }) || { receipts: [] }), lost = r2(30000 * 0.08 * 21 / 365);
   t.check('GAMMA TWO: receipt recorded before the payout was put on the loan shows ₹' + lost + ' less', g.receipts[0] && near(g.receipts[0].difference, -lost) && /Nothing is changed here/.test(g.receipts[0].why.join(' ')), JSON.stringify(g).slice(0, 700));
   t.check('…and the loan now carries it (balance today agrees)', g.now && Math.abs(g.now.difference) < 0.05, JSON.stringify(g.now));
+
+  const eG = emisOf(g), hh = all.loans.find(function (x) { return x.loan === planH; }) || {}, ph = all.loans.find(function (x) { return x.loan === planF; }) || {};
+  t.check('GAMMA TWO: ₹5,000 is shown on the months it was booked to, the rest as not received', near(sum(eG.filter(function (e) { return e.paid; }), 'paid'), sum(g.receipts, 'amount')) && near(g.overdue, snap(G, planG).scheduledEmiArrears), JSON.stringify([eG, g.overdue]));
+  t.check('ETA paid nothing: every EMI month to today is a "not received" line', (hh.lines || []).length >= 3 && hh.lines.every(function (y) { return y.kind === 'DUE' && y.emis[0].left === 3000; }) && hh.overdue === hh.lines.length * 3000 && near(hh.overdue, snap(H, planH).scheduledEmiArrears), JSON.stringify(hh).slice(0, 600));
+  t.check('PHI closed the loan: no EMI is shown as still due', ph.closed && ph.emiLeft === 0 && ph.overdue === 0 && !ph.lines.some(function (y) { return y.kind === 'DUE'; }) && emisOf(ph).every(function (e) { return e.left === 0; }), JSON.stringify(ph).slice(0, 600));
 
   const st = t.step('Interest earned 01-10-2026 to 30-11-2026', function () { return epfAdminInterestStatement(t.token, '2026-10-01', '2026-11-30'); });
   t.ok(st);

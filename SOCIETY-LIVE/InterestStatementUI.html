@@ -13,6 +13,12 @@
 .ie-root .ie-card h4{margin:0 0 6px}
 .ie-root .ie-why{margin:6px 0 0;text-align:left}
 .ie-root .ie-flag{font-weight:700}
+.ie-root .ie-dues{font-size:14px}
+.ie-root .ie-dues td,.ie-root .ie-dues th{padding:6px 7px}
+.ie-root .ie-dues thead th{white-space:normal}
+.ie-root .ie-dues .ie-day{white-space:nowrap}
+.ie-root .ie-dues tr.ie-sub td,.ie-root .ie-dues tr.ie-total td,.ie-root .ie-dues tr.ie-total th{font-weight:700}
+.ie-root details.ie-more>summary{cursor:pointer;font-weight:700;padding:8px 0}
 .ie-root .ie-check{display:inline-flex;gap:6px;align-items:center}
 </style>
 <script>
@@ -27,7 +33,7 @@ function ieNotes_(list) { return (list || []).map(function (n) { return '<small>
 function ieWho_(r) { return '<strong>' + escapeHtml(r.name || '') + '</strong><br><small>' + escapeHtml(r.memberId || r.id || '') + (r.closed && r.id ? ' (closed)' : '') + '</small>'; }
 
 function loadInterestStatement_() {
-  const views = [['EARNED', 'Interest earned (all members)'], ['WORK', 'How interest was worked out'], ['LEGACY', 'Legacy interest']];
+  const views = [['EARNED', 'Interest earned (all members)'], ['WORK', 'Dues, receipts and interest'], ['LEGACY', 'Legacy interest']];
   document.getElementById('app-content').innerHTML = '<div class="ie-root"><h2>Interest on Loans</h2>' +
     '<p class="ie-note">Interest the Society earns from members’ loans. This page only shows figures; nothing is changed. Late penalty is not interest and is left out.</p>' +
     '<div class="ie-row ie-tabs">' + views.map(function (v) { return '<button type="button" class="secondary-action-button" data-ie-view="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div>' +
@@ -132,7 +138,7 @@ function ieWireOpen_() {
 
 /* ---------- 2. Interest working ---------- */
 function ieWorkForm_() {
-  document.getElementById('ie-form').innerHTML = '<form id="ie-who"><div class="ie-row"><label class="portal-field"><span>Member (ID or name; blank = all receipts)</span><input name="member" list="ie-members" autocomplete="off" value="' + escapeHtml(ieMember_) + '"><datalist id="ie-members"></datalist></label>' +
+  document.getElementById('ie-form').innerHTML = '<form id="ie-who"><div class="ie-row"><label class="portal-field"><span>Member (ID or name; blank = all members)</span><input name="member" list="ie-members" autocomplete="off" value="' + escapeHtml(ieMember_) + '"><datalist id="ie-members"></datalist></label>' +
     '<button class="action-button" type="submit">Show</button></div></form>';
   const form = document.getElementById('ie-who');
   const go = function () {
@@ -156,9 +162,14 @@ function ieWorkDraw_() {
   const r = ieWork_, body = document.getElementById('ie-body');
   if (!r.memberId) { ieAllReceipts_(); return; }
   if (!r.loans.length) { body.innerHTML = '<p>This member has no loan in the portal from 01-10-2026.</p>'; return; }
-  body.innerHTML = '<div class="ie-row"><button type="button" class="action-button" id="ie-print">Print for the member</button> <button type="button" class="secondary-action-button" id="ie-back">All receipts</button></div>' + ieWorkHtml_(true);
+  body.innerHTML = '<div class="ie-row"><button type="button" class="action-button" id="ie-print">Print for the member</button> <button type="button" class="secondary-action-button" id="ie-csv">Download (CSV for Excel)</button> <button type="button" class="secondary-action-button" id="ie-back">All members</button></div>' + ieWorkHtml_(true);
   document.getElementById('ie-back').onclick = function () { ieMember_ = ''; ieWork_ = null; ieShow_('WORK'); };
   document.getElementById('ie-print').onclick = iePrint_;
+  document.getElementById('ie-csv').onclick = function () {
+    const list = [];
+    r.loans.forEach(function (w) { (w.lines || []).forEach(function (l) { list.push({ w: w, l: l }); }); });
+    ieDuesCsv_(list, 'dues-receipts-interest-' + r.memberId + '-' + r.today + '.csv');
+  };
 }
 
 function ieLines_(x) {
@@ -173,13 +184,81 @@ function ieLinesTable_(rows, total, label) {
     '<tr><th scope="row" colspan="3">' + label + '</th><td class="ie-num"><strong>' + ieMoney_(total) + '</strong></td></tr></tbody></table></div>';
 }
 
+// The dues and receipts table: EMI due beside the receipt, with its interest.
+// list = [{ w: loan, l: line }]; one loan (with its opening and total lines)
+// or, with `all`, the lines of every member.
+function ieDuesTable_(list, all) {
+  const receipt = function (y) { return y.l.kind === 'RECEIPT' ? y.w.receipts[y.l.receipt] : null; };
+  const has = function (f) { return list.some(function (y) { const x = receipt(y); return x && x[f] > 0.005; }); };
+  const legacy = has('legacyPaid'), penalty = has('penalty'), w = all ? null : list.w, extra = (legacy ? 1 : 0) + (penalty ? 1 : 0);
+  const rs = function (v) { return ieMoney_(v).replace('₹', ''); };
+  const cell = function (html, span, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + (span > 1 ? ' rowspan="' + span + '"' : '') + '>' + html + '</td>'; };
+  const num = function (html, span) { return cell(html, span, 'ie-num'); };
+  const amount = function (v, span) { return num(Math.abs(v) < 0.005 ? '–' : rs(v), span); };
+  const blank = function (n) { return new Array(n + 1).join('<td></td>'); };
+  const body = list.map(function (y) {
+    const l = y.l, x = receipt(y), emis = l.emis && l.emis.length ? l.emis : [null], n = emis.length;
+    const who = all ? cell(ieWho_(y.w), n) : '', open = all ? cell('<button type="button" class="secondary-action-button" data-ie-open="' + escapeHtml(y.w.memberId) + '">See working</button>', n) : '';
+    if (l.kind === 'PAYOUT') {
+      const p = y.w.payouts[l.payout];
+      return '<tr class="ie-sub">' + who + '<td>–</td><td></td>' + cell(escapeHtml(p.date), 1, 'ie-day') + blank(4 + extra) + num(rs(l.principalAfter)) + '<td>' + escapeHtml(p.text) + ': ' + rs(p.amount) + '</td><td></td>' + open + '</tr>';
+    }
+    // A receipt booked to two or more months has one row for each month; the
+    // receipt's own cells run across those rows, so its amount is seen once.
+    let paid;
+    if (!x) paid = cell('–') + num('Not received') + blank(4 + extra) + '<td></td>';
+    else {
+      const g = x.segments;
+      paid = cell(escapeHtml(x.date), n, 'ie-day') + num(rs(x.amount), n) + num(x.days + (g.length ? '<br><small>' + escapeHtml(g[0].from) + '<br>to ' + escapeHtml(g[g.length - 1].to) + '</small>' : ''), n) +
+        num(rs(x.interest - x.legacyPaid) + (x.interestLeft >= 0.05 ? '<br><small>' + rs(x.interestLeft) + ' more due</small>' : '') + (Math.abs(x.difference) >= 1 ? '<br><small class="ie-flag">working: ' + rs(x.worked) + '</small>' : ''), n) +
+        (legacy ? amount(x.legacyPaid, n) : '') + amount(x.principal, n) + (penalty ? amount(x.penalty, n) : '') + num(rs(l.principalAfter), n) + cell(escapeHtml(x.type), n);
+    }
+    return emis.map(function (e, i) {
+      return '<tr>' + (i ? '' : who) + (e ? cell(escapeHtml(e.month) + '<br><small>due ' + escapeHtml(e.dueDate) + (e.early ? '<br>paid early' : '') + '</small>', 1, 'ie-day') + num(e.first ? rs(e.due) : '<small>balance<br>' + rs(e.due) + '</small>') : '<td><small>No EMI month</small></td>' + num('–')) +
+        (i ? '' : paid) + num(e ? (e.left ? '<strong>' + rs(e.left) + '</strong>' : 'Nil') : '–') + (i ? '' : open) + '</tr>';
+    }).join('');
+  }).join('');
+  const sum = function (f) { return list.reduce(function (s, y) { const x = receipt(y); return s + (x ? x[f] : 0); }, 0); };
+  let first = '', last = '';
+  if (w) {
+    first = '<tr class="ie-sub"><td>–</td><td></td>' + cell(escapeHtml(w.startDate), 1, 'ie-day') + blank(4 + extra) + num(rs(w.startPrincipal)) + '<td>Balance at the start' + (w.startLegacy > 0.005 ? '<br><small>legacy interest balance ' + rs(w.startLegacy) + '</small>' : '') + '</td><td></td></tr>';
+    const left = w.lines.reduce(function (v, l) { return l.principalAfter == null ? v : l.principalAfter; }, w.startPrincipal);
+    last = '<tr class="ie-total"><th scope="row">Total</th>' + num(w.emiTotal ? rs(w.emiTotal) : '–') + '<td></td>' + num(rs(sum('amount'))) + num(sum('days')) + num(rs(sum('interest') - sum('legacyPaid'))) + (legacy ? num(rs(sum('legacyPaid'))) : '') + num(rs(sum('principal'))) + (penalty ? num(rs(sum('penalty'))) : '') +
+      num(rs(left)) + '<td></td>' + num(w.emi ? rs(w.emiLeft) : '–') + '</tr>';
+  }
+  return '<p><small>All amounts are in rupees (₹).</small></p><div class="ie-scroll"><table class="report-table ie-dues"><thead><tr>' + (all ? ['Member'] : []).concat(['EMI month', 'EMI due', 'Receipt date', 'Received', 'Days', 'Interest'], legacy ? ['Legacy interest'] : [], ['To principal'], penalty ? ['Late penalty'] : [], ['Principal left', 'Booked as', 'EMI still due'], all ? ['Working'] : [])
+    .map(function (h) { return '<th scope="col">' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + first + body + last + '</tbody></table></div>';
+}
+
+function ieLoanDues_(w) {
+  const list = w.lines.map(function (l) { return { w: w, l: l }; });
+  list.w = w;
+  return ieDuesTable_(list, false) +
+    (w.now ? '<p><strong>As on ' + escapeHtml(w.now.date) + ':</strong> principal ' + ieMoney_(w.now.principal) + ', interest due ' + ieMoney_(w.now.interest - w.now.legacy) + (w.now.legacy > 0.005 ? ', legacy interest balance due ' + ieMoney_(w.now.legacy) : '') + '. ' +
+      (w.now.principal + w.now.interest < 1 ? 'Nothing is left to pay.' : w.bulk ? 'This loan is repaid in bulk, so it has no monthly EMI.' : !w.emi ? 'No EMI amount is recorded on this loan, so EMI dues cannot be shown.' : w.overdue ? 'EMI due and not received: <strong>' + ieMoney_(w.overdue) + '</strong> (' + escapeHtml(w.overdueMonths.join(', ')) + ').' : 'No EMI is overdue.') + '</p>' : '<p>This loan is closed.</p>') +
+    (w.emi ? '<p class="ie-note"><small>EMI due is the loan’s present EMI, ' + ieMoney_(w.emi) + '. It includes interest, so interest is not added to it again.' + (w.receipts.some(function (x) { return x.legacyPaid > 0.005; }) ? ' Legacy interest is not part of the EMI, so what was paid towards it is not counted in the EMI received.' : '') + '</small></p>' : '');
+}
+
+// One CSV line for each line of the table, for one member or for all.
+function ieDuesCsv_(list, name) {
+  mtCsv_(name, [['Member ID', 'Name', 'Loan', 'Line', 'EMI month', 'EMI due date', 'EMI due before this line', 'Receipt date', 'Received', 'Booked as', 'Payment', 'Principal before', 'Rate %', 'Interest from', 'Interest to', 'Days', 'Interest for these days', 'Legacy interest balance due', 'Earlier interest due', 'Interest due', 'Interest recorded (without legacy)', 'Legacy interest recorded', 'Principal recorded', 'Late penalty', 'Principal left', 'EMI still due', 'Interest still due', 'Interest by this working', 'Difference', 'Remarks']]
+    .concat(list.map(function (y) {
+      const l = y.l, e = l.emis || [], x = l.kind === 'RECEIPT' ? y.w.receipts[l.receipt] : null, p = l.kind === 'PAYOUT' ? y.w.payouts[l.payout] : null;
+      const join = function (f) { return e.length === 1 ? e[0][f] : e.map(function (v) { return v[f]; }).join('; '); };
+      const head = [y.w.memberId, y.w.name, y.w.loan, x ? 'Receipt' : p ? p.text : 'EMI not received', join('month'), join('dueDate'), join('due')];
+      if (!x) return head.concat([p ? p.date : '', '', p ? p.text + ' ' + p.amount : '', '', '', y.w.rate, '', '', '', '', '', '', '', '', '', '', '', p ? l.principalAfter : '', join('left'), '', '', '', '']);
+      const g = x.segments;
+      return head.concat([x.date, x.amount, x.type, x.payment, x.principalBefore, x.rate, g.length ? g[0].from : '', g.length ? g[g.length - 1].to : '', x.days, x.fresh, x.legacyDue, x.otherDue, x.due, Math.round((x.interest - x.legacyPaid) * 100) / 100, x.legacyPaid, x.principal, x.penalty, l.principalAfter, join('left'), x.interestLeft, x.worked, x.difference, x.why.join(' ')]);
+    })));
+}
+
 // office = false leaves out the office-only remarks for the printed sheet.
 function ieWorkHtml_(office) {
   const r = ieWork_;
   return r.loans.map(function (w) {
     const head = '<h3>' + escapeHtml(w.name) + ' · ' + escapeHtml(w.memberId) + ' · Loan ' + escapeHtml(w.loan) + '</h3>';
     if (w.error) return head + '<p>This loan could not be worked out: ' + escapeHtml(w.error) + '</p>';
-    return head + '<p class="ie-note"><strong>How interest is worked out:</strong> principal × ' + w.rate + ' ÷ 100 × days ÷ 365. The days run from the day after the last receipt up to the date of this receipt. Each receipt pays the interest due first; the rest reduces the principal. This is the same for an EMI, an advance EMI and a part payment.</p>' +
+    const more = '<p class="ie-note"><strong>How interest is worked out:</strong> principal × ' + w.rate + ' ÷ 100 × days ÷ 365. The days run from the day after the last receipt up to the date of this receipt. Each receipt pays the interest due first; the rest reduces the principal. This is the same for an EMI, an advance EMI and a part payment.</p>' +
       '<p>On ' + escapeHtml(w.startDate) + ': principal <strong>' + ieMoney_(w.startPrincipal) + '</strong>' + (w.startLegacy > 0.005 ? ', legacy interest balance <strong>' + ieMoney_(w.startLegacy) + '</strong>' : '') + '.</p>' +
       w.payouts.map(function (p) { return '<p>' + escapeHtml(p.date) + ': ' + escapeHtml(p.text) + ', ' + ieMoney_(p.amount) + ' added to the principal.</p>'; }).join('') +
       (w.receipts.length ? '' : '<p>No receipt is recorded on this loan from 01-10-2026.</p>') +
@@ -194,7 +273,8 @@ function ieWorkHtml_(office) {
       }).join('') +
       (w.now ? '<div class="ie-card"><h4>Today, ' + escapeHtml(w.now.date) + '</h4>' + ieLinesTable_(ieLines_({ legacyDue: w.now.legacy, otherDue: ieOther_(w.now), segments: w.now.segments }), w.now.interest, 'Interest due today') +
         '<p>Principal ' + ieMoney_(w.now.principal) + '.</p>' + (Math.abs(w.now.difference) >= 1 || Math.abs(w.now.shownPrincipal - w.now.principal) >= 1 ? '<p class="ie-flag">The member’s loan screen shows principal ' + ieMoney_(w.now.shownPrincipal) + ' and interest due ' + ieMoney_(w.now.shownInterest) + '. ' +
-          (office ? 'Check this loan: the balance on the loan record does not follow from its receipts.' : 'Please ask the Society office about this difference.') + '</p>' : '') + '</div>' : '<p>This loan is closed.</p>');
+          (office ? 'Check this loan: the balance on the loan record does not follow from its receipts.' : 'Please ask the Society office about this difference.') + '</p>' : '') + '</div>' : '');
+    return head + ieLoanDues_(w) + (office ? '<details class="ie-more"><summary>How each interest was worked out</summary>' + more + '</details>' : '<h4 class="ie-how">How each interest was worked out</h4>' + more);
   }).join('<hr>');
 }
 function ieOther_(n) { return Math.round((n.interest - n.legacy - n.segments.reduce(function (s, g) { return s + g.interest; }, 0)) * 100) / 100 > 0.02 ? n.interest - n.legacy - n.segments.reduce(function (s, g) { return s + g.interest; }, 0) : 0; }
@@ -202,8 +282,8 @@ function ieOther_(n) { return Math.round((n.interest - n.legacy - n.segments.red
 function iePrint_() {
   const w = window.open('', '_blank');
   if (!w) { ieSay_('The browser blocked the print page. Allow pop-ups for the portal and press Print again.', true); return; }
-  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Interest working</title><style>body{font:14px/1.45 Arial,"Nirmala UI",sans-serif;color:#000;background:#fff;margin:24px}h1{font-size:18px;text-align:center;margin:0}h2{font-size:15px;text-align:center;margin:4px 0 14px}h3{font-size:15px}h4{margin:0 0 4px}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #777;padding:4px 7px;text-align:left}.ie-num{text-align:right;white-space:nowrap}.ie-card{border:1px solid #999;padding:8px 10px;margin:10px 0;break-inside:avoid}</style></head><body>' +
-    '<h1>THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>How the interest on your loan was worked out, as on ' + escapeHtml(ieWork_.today) + '</h2>' + ieWorkHtml_(false) + '</body></html>');
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dues, receipts and interest</title><style>@page{size:A4 landscape;margin:10mm}body{font:14px/1.45 Arial,"Nirmala UI",sans-serif;color:#000;background:#fff;margin:24px}h1{font-size:18px;text-align:center;margin:0}h2{font-size:15px;text-align:center;margin:4px 0 14px}h3{font-size:15px}h4{margin:0 0 4px}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #777;padding:4px 7px;text-align:left}.ie-num{text-align:right;white-space:nowrap}.ie-card{border:1px solid #999;padding:8px 10px;margin:10px 0;break-inside:avoid}.ie-dues{font-size:12px}.ie-day{white-space:nowrap}.ie-dues th{background:#eee}.ie-dues tr{break-inside:avoid}.ie-dues .ie-total td,.ie-dues .ie-total th,.ie-dues .ie-sub td{font-weight:bold}.ie-how{margin-top:16px;font-size:15px}</style></head><body>' +
+    '<h1>THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Loan dues, receipts and interest, as on ' + escapeHtml(ieWork_.today) + '</h2>' + ieWorkHtml_(false) + '</body></html>');
   w.document.close(); w.focus();
   setTimeout(function () { w.print(); }, 300);
 }
@@ -212,34 +292,25 @@ function ieAllReceipts_() {
   const list = [], failed = [];
   ieWork_.loans.forEach(function (w) {
     if (w.error) failed.push(w.name + ' (' + w.loan + '): ' + w.error);
-    w.receipts.forEach(function (x) { list.push({ w: w, x: x }); });
+    (w.lines || []).forEach(function (l) { list.push({ w: w, l: l }); });
   });
-  const wrong = list.filter(function (y) { return Math.abs(y.x.difference) >= 1; }).length;
-  document.getElementById('ie-body').innerHTML = '<p>' + list.length + ' loan receipts from 01-10-2026 to ' + escapeHtml(ieWork_.today) + '. ' + (wrong ? '<span class="ie-flag">In ' + wrong + ' the recorded interest differs from the working.</span>' : 'The recorded interest agrees with the working in all of them.') + '</p>' +
+  const differs = function (y) { return y.l.kind === 'RECEIPT' && Math.abs(y.w.receipts[y.l.receipt].difference) >= 1; };
+  const unpaid = function (y) { return (y.l.emis || []).some(function (e) { return e.left && !e.early; }); };
+  const receipts = list.filter(function (y) { return y.l.kind === 'RECEIPT'; }).length, wrong = list.filter(differs).length;
+  const late = ieWork_.loans.filter(function (w) { return w.overdue; });
+  document.getElementById('ie-body').innerHTML = '<p>' + receipts + ' loan receipts from 01-10-2026 to ' + escapeHtml(ieWork_.today) + '. ' + (wrong ? '<span class="ie-flag">In ' + wrong + ' the recorded interest differs from the working.</span>' : 'The recorded interest agrees with the working in all of them.') +
+    (late.length ? ' EMI due and not received: <strong>' + ieMoney_(late.reduce(function (s, w) { return s + w.overdue; }, 0)) + '</strong> on ' + late.length + ' loan(s).' : ' No EMI is overdue.') + '</p>' +
     failed.map(function (f) { return '<p class="ie-flag">Could not be worked out: ' + escapeHtml(f) + '</p>'; }).join('') +
-    '<div class="ie-row"><label class="portal-field"><span>Search member</span><input id="ie-search" autocomplete="off"></label><label class="ie-check"><input type="checkbox" id="ie-diff"> Only those that differ</label>' +
+    '<div class="ie-row"><label class="portal-field"><span>Search member</span><input id="ie-search" autocomplete="off"></label><label class="ie-check"><input type="checkbox" id="ie-late"> Only EMIs still due</label><label class="ie-check"><input type="checkbox" id="ie-diff"> Only interest that differs</label>' +
     '<button type="button" class="secondary-action-button" id="ie-csv">Download (CSV for Excel)</button></div><div id="ie-table"></div>';
   const chosen = function () {
-    const q = document.getElementById('ie-search').value.toLowerCase().trim(), only = document.getElementById('ie-diff').checked;
-    return list.filter(function (y) { return (!only || Math.abs(y.x.difference) >= 1) && (!q || (y.w.name + ' ' + y.w.memberId + ' ' + y.w.loan).toLowerCase().indexOf(q) >= 0); });
+    const q = document.getElementById('ie-search').value.toLowerCase().trim(), only = document.getElementById('ie-diff').checked, due = document.getElementById('ie-late').checked;
+    return list.filter(function (y) { return (!only || differs(y)) && (!due || unpaid(y)) && (!q || (y.w.name + ' ' + y.w.memberId + ' ' + y.w.loan).toLowerCase().indexOf(q) >= 0); });
   };
-  const dates = function (x) { return x.segments.length ? x.segments[0].from + ' to ' + x.segments[x.segments.length - 1].to : ''; };
-  const draw = function () {
-    document.getElementById('ie-table').innerHTML = '<div class="ie-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Receipt</th><th scope="col">Principal before</th><th scope="col">Interest for</th><th scope="col">Interest due</th><th scope="col">Interest taken</th><th scope="col">To principal</th><th scope="col">Working</th></tr></thead><tbody>' +
-      chosen().map(function (y) {
-        const x = y.x;
-        return '<tr><td>' + ieWho_(y.w) + '</td><td>' + escapeHtml(x.date) + ' · ' + ieMoney_(x.amount) + '<br><small>' + escapeHtml(x.type) + '</small></td>' + ieTd_(x.principalBefore) + '<td>' + (x.days ? escapeHtml(dates(x)) + '<br><small>' + x.days + ' days at ' + x.rate + '%</small>' : '<small>No new days: interest to this date was already taken</small>') + '</td>' +
-          '<td class="ie-num">' + ieMoney_(x.due) + (x.legacyDue > 0.005 ? '<br><small>legacy ' + ieMoney_(x.legacyDue) + '</small>' : '') + '</td><td class="ie-num">' + ieMoney_(x.interest) + (Math.abs(x.difference) >= 1 ? '<br><small class="ie-flag">differs by ' + ieMoney_(x.difference) + '</small>' : '') + '</td>' + ieTd_(x.principal) +
-          '<td><button type="button" class="secondary-action-button" data-ie-open="' + escapeHtml(y.w.memberId) + '">See working</button></td></tr>';
-      }).join('') + '</tbody></table></div>';
-    ieWireOpen_();
-  };
+  const draw = function () { document.getElementById('ie-table').innerHTML = ieDuesTable_(chosen(), true); ieWireOpen_(); };
+  ['ie-diff', 'ie-late'].forEach(function (id) { document.getElementById(id).onchange = draw; });
   document.getElementById('ie-search').oninput = draw;
-  document.getElementById('ie-diff').onchange = draw;
-  document.getElementById('ie-csv').onclick = function () {
-    mtCsv_('interest-working-' + ieWork_.today + '.csv', [['Member ID', 'Name', 'Loan', 'Receipt date', 'Type', 'EMI months', 'Amount', 'Payment', 'Principal before', 'Rate %', 'Interest for', 'Days', 'Interest for these days', 'Legacy interest balance due', 'Earlier interest due', 'Interest due', 'Interest recorded', 'Of it legacy interest balance', 'Principal recorded', 'Penalty', 'Principal after', 'Interest by this working', 'Difference', 'Remarks']]
-      .concat(chosen().map(function (y) { const x = y.x; return [y.w.memberId, y.w.name, y.w.loan, x.date, x.type, x.months, x.amount, x.payment, x.principalBefore, x.rate, dates(x), x.days, x.fresh, x.legacyDue, x.otherDue, x.due, x.interest, x.legacyPaid, x.principal, x.penalty, x.principalAfter, x.worked, x.difference, x.why.join(' ')]; })));
-  };
+  document.getElementById('ie-csv').onclick = function () { ieDuesCsv_(chosen(), 'dues-receipts-interest-' + ieWork_.today + '.csv'); };
   draw();
 }
 

@@ -296,6 +296,33 @@ function cbWireParts_(body) {
   show.onclick = load;
 }
 
+// Loans paid from PNB before 22-12-2026 that are not on the member's portal
+// loan (LoanPayoutPlan.js): one by one, Preview then Add to the loan.
+function cbWirePayouts_(body) {
+  const show = body.querySelector('#cb-payouts-show'), list = body.querySelector('#cb-payouts-list');
+  if (!show) return;
+  const load = function () {
+    list.innerHTML = '<p class="inline-message">Loading… please wait</p>';
+    google.script.run.withSuccessHandler(function (res) {
+      const rows = (res && res.missing) || [], split = (res && res.split) || [];
+      let html = rows.length ? '<div class="cb-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th class="num">Paid</th><th>Payout entry</th><th>What will change</th><th></th></tr></thead><tbody>' +
+        rows.map(function (x, i) {
+          return '<tr><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.name || x.memberId) + '<br><small>' + escapeHtml(x.memberId) + '</small></td><td class="num">' + cbMoney_(x.amount) + '</td>' +
+            '<td><a href="#" data-eh-loc="' + escapeHtml(x.journalId) + '">' + escapeHtml(x.journalId) + '</a></td><td><small>' + escapeHtml(x.problem || x.text) + '</small></td>' +
+            '<td>' + (x.problem ? '' : '<button type="button" class="secondary-action-button" data-po-preview="' + i + '">Preview</button> <button type="button" class="action-button" data-po-go="' + i + '">Add to the loan</button>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="success-note">Every loan paid from PNB is on the member\'s loan.</p>';
+      if (split.length) html += '<h4>Members with two or more open loans</h4><div class="cb-wrap"><table class="report-table"><thead><tr><th>Member</th><th>Open loans (principal, EMI)</th></tr></thead><tbody>' +
+        split.map(function (x) { return '<tr><td>' + escapeHtml(x.name || x.memberId) + '<br><small>' + escapeHtml(x.memberId) + '</small></td><td><small>' + x.loans.map(function (l) { return '<a href="#" data-eh-loc="' + escapeHtml(l.loan) + '">' + escapeHtml(l.loan) + '</a> ' + escapeHtml(l.type + ' · ') + cbMoney_(l.principal) + escapeHtml(l.emi ? ' · EMI ₹' + l.emi.toLocaleString('en-IN') : ''); }).join('<br>') + '</small></td></tr>'; }).join('') + '</tbody></table></div>';
+      list.innerHTML = html;
+      list.querySelectorAll('[data-po-preview],[data-po-go]').forEach(function (b) {
+        const go = b.hasAttribute('data-po-go'), x = rows[Number(b.getAttribute(go ? 'data-po-go' : 'data-po-preview'))];
+        b.onclick = function () { cbAction_({ action: 'PAYOUT_TO_LOAN', journalId: x.journalId, preview: !go }, function (r) { const n = cbLocalNote_(b); if (n) { n.className = go ? 'success-note' : 'inline-message'; n.textContent = r.message; } if (go) setTimeout(load, 1500); }, b); };
+      });
+    }).withFailureHandler(function (e) { list.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Could not load.') + '</p>'; }).epfAdminLoanPayoutCheck(adminSessionToken);
+  };
+  show.onclick = load;
+}
+
 // Items behind each reconciliation figure, and the checks that explain a
 // difference (statement balance at 30-09-2026 against Tally, statement lines
 // whose amount differs from the portal entries linked to them).
@@ -384,9 +411,15 @@ function cbRenderBalances_() {
     'The part is kept on the member\'s account (Member Payment Credits), the member is told how much is still to pay, and nothing goes to shares or fee income yet. ' +
     'When the rest comes through the bank, choose "Rest of the part payment …" on that bank line; when it is paid in cash, use "Rest paid in cash…" below.</p>' +
     '<p><button type="button" class="secondary-action-button" id="cb-parts-show">Show part payments kept</button></p><div id="cb-parts-list"></div></section>';
+  html += '<section class="data-record" id="cb-payouts"><h3>Loans paid from PNB, not yet on the member\'s PLAN loan</h3>' +
+    '<p class="cb-note">A loan paid with "Loan paid to a member…" now joins the member\'s open portal loan by itself, so interest and EMIs are on the new principal. ' +
+    'Payouts recorded before 22-12-2026 went only to the Journal and the loan ledger. They are listed here: check each, press Preview, then Add to the loan. Nothing changes until you press it. ' +
+    'Members with two open loans (a new loan opened beside the PLAN loan) are listed below them, for the Society to decide.</p>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-payouts-show">Show the list</button></p><div id="cb-payouts-list"></div></section>';
   body.innerHTML = html;
   cbWireFeeDue_(body);
   cbWireParts_(body);
+  cbWirePayouts_(body);
   body.querySelectorAll('[data-fund]').forEach(function (b) {
     b.onclick = function () {
       const f = r.fund[Number(b.getAttribute('data-fund'))];

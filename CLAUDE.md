@@ -49,6 +49,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
+| `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
@@ -1128,6 +1129,39 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   EMIs are not kept (a short loan payment is a part payment of the loan, as
   before). Dry run `epfDryRunPartPayment` (23 checks; all 355 pass in both
   apps). Code stamp 22-12-2026 08:30. Not yet tested in Apps Script.
+- 22-12-2026 (owner, point 5: repayments "without interest for some, with
+  interest for some", taken as part payment instead of EMI / advance EMI, EMI
+  overdue for the same member; new loans after 30-09-2026 not added to the
+  active PLAN loan, so interest on the wrong principal). Causes found in the
+  code: (1) `epfPlanLoanPayment_` took only whole due EMIs and
+  `epfCbSplitLeftover_` made the rest a separate "Part Payment of Loan" on the
+  same date (the first part took all the interest, the second showed none; the
+  next month stayed unpaid); (2) "Loan paid to a member…" / Quick entry LOAN_PAID
+  (`CASHBANK_LOAN_PAID`) wrote only the Journal and the loan ledger, never the
+  Loans row. Fixes (both apps): `epfPlanLoanPayment_` (SmartPayment.js) now
+  fills due months, then the next months, the last part paid, in ONE payment
+  (type Advance EMI when any month is not yet due, else Loan EMI; `partialMonth`);
+  Part payment only when no month is open, ECS, or beyond all open months.
+  `SOCIETY-APP/LoanPayoutPlan.js`: `epfLpPlan_` / `epfLpApply_` put a PNB payout
+  on the member's open regular loan (the PLAN row, else the only one; two open
+  loans → not joined, listed): Loan Transactions "Disbursement" row (Receipt
+  Number = payout journal, remark `PAYOUT_UNDO {…}`), principal + payout, Loan
+  Amount Disbursed, Last Disbursement Date; payout on/after As Of → interest on
+  the old principal to the payout date first and As Of = payout date; payout
+  before As Of (payments already recorded) → its interest to As Of added once.
+  Used by the PAID route of `epfCbPostLines_`, `epfCbPostLoanPaid_` and
+  `epfPnbRestorePayout_` (CASHBANK_LOAN_PAID). Cash & Bank Remove undoes it
+  (`epfLpBeforeRemove_` refuses while later loan entries exist,
+  `epfLpAfterRemove_`). Older payouts: Balances → **Loans paid from PNB, not
+  yet on the member's PLAN loan** (`epfAdminLoanPayoutCheck`: payouts from
+  01-10-2026 not on a loan + members with 2+ open regular loans), Preview /
+  Add to the loan one by one (action `PAYOUT_TO_LOAN`, log PAYOUT_TO_LOAN).
+  EMI is not changed by a top-up. Payments already recorded are unchanged.
+  `epfDisburseLoan` (portal sanction) still opens a new LA- row when the new
+  loan's type differs from the open PLAN row (owner to decide). Dry run
+  `epfDryRunLoanPayoutIntoPlan` (17 checks) + EMI checks in
+  `epfDryRunPortalLoanEmi`; all 23 scenarios pass in both apps. Code stamp
+  22-12-2026 14:00. Not yet tested in Apps Script.
 - 22-12-2026 (owner approved the drawings, "complete this task"; also "dont
   delete or edit irrelevant to this"): **member payments rebuilt** (both apps,
   each in its own colours; `MemberPay.js`, `MemberPayUI.html`, payment part of

@@ -242,32 +242,32 @@ function epfPlanLoanPayment_(loan, amount) {
   }
   if (loan.payoff > 0 && amt >= loan.payoff - 1) return { paymentType: 'Foreclosure of Loan Account', emiMonths: [], text: 'Full closure of this loan (principal and interest payable now: ₹' + Math.round(loan.payoff).toLocaleString('en-IN') + ')' + (loan.penaltyPending > 0.5 ? '. Late penalty of ₹' + Math.round(loan.penaltyPending).toLocaleString('en-IN') + ' is not included; the Society decides it separately.' : '.') };
   if (loan.ecs) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Your EMIs are collected by ECS, so this is recorded as an extra payment towards the loan balance.' };
-  // EMIs are counted by the EMI amount, oldest first. Late penalty for those
-  // months stays due and is shown to the member; the office applies any
-  // amount above whole EMIs.
+  // EMIs are counted by the EMI amount, oldest first: whole due months, then
+  // (owner, 22-12-2026) anything more goes on to the next months as advance
+  // EMI, the last of them part paid, instead of a separate "part payment of
+  // loan". One payment, so the interest to the payment date is taken once.
+  // Late penalty for those months stays due (the Society decides it).
   const covered = [];
-  let left = amt;
-  const due = loan.months.filter(function (m) { return m.isDue; });
-  const upcoming = loan.months.filter(function (m) { return !m.isDue; });
-  const take = function (list) {
-    for (let i = 0; i < list.length; i++) {
-      const need = list[i].amount;
-      if (need <= 0 || left + 0.5 < need) break;
-      covered.push(list[i]); left = Math.max(0, Math.round((left - need) * 100) / 100);
-    }
-  };
-  take(due);
-  let paymentType = 'Loan EMI';
-  if (!covered.length && !due.length) { take(upcoming); paymentType = 'Advance EMI'; }
-  if (!covered.length) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Recorded as a part payment towards the loan' + (due.length ? ' (it is less than one full EMI of ₹' + due[0].amount.toLocaleString('en-IN') + ').' : '.') };
-  const names = covered.map(function (m) { return m.month; }).join(', ');
-  const penalty = Math.round(covered.reduce(function (s, m) { return s + (m.penalty || 0); }, 0) * 100) / 100;
+  let left = amt, partial = null;
+  const schedule = loan.months.filter(function (m) { return m.amount > 0.005; });
+  for (let i = 0; i < schedule.length; i++) {
+    const need = schedule[i].amount;
+    if (left + 0.5 >= need) { covered.push(schedule[i]); left = Math.max(0, Math.round((left - need) * 100) / 100); continue; }
+    if (left > 0.5) { partial = { m: schedule[i], paid: left }; left = 0; }
+    break;
+  }
+  const used = covered.concat(partial ? [partial.m] : []);
+  if (!used.length) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Recorded as a part payment towards the loan (no EMI month is open on this loan).' };
+  const paymentType = used.some(function (m) { return !m.isDue; }) ? 'Advance EMI' : 'Loan EMI';
+  const rs = function (n) { return '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN'); };
+  const penalty = Math.round(used.reduce(function (s, m) { return s + (m.penalty || 0); }, 0) * 100) / 100;
   // Owner's rule (20-12-2026): the late penalty is never taken from the
   // payment. It stays pending until the Society decides (collect or waive).
-  let text = 'EMI for ' + names + '.';
-  if (penalty > 0.5) text += ' Late penalty of ₹' + penalty.toLocaleString('en-IN') + ' for these months is not taken from this payment; it stays pending until the Society decides (collect or waive).';
+  let text = covered.length ? 'EMI for ' + covered.map(function (m) { return m.month + (m.isDue ? '' : ' (in advance)'); }).join(', ') + '.' : '';
+  if (partial) text += (text ? ' ' : '') + rs(partial.paid) + ' towards the ' + partial.m.month + ' EMI' + (partial.m.isDue ? '' : ' (in advance)') + '; ' + rs(partial.m.amount - partial.paid) + ' of it is still to pay.';
+  if (penalty > 0.5) text += ' Late penalty of ' + rs(penalty) + ' for these months is not taken from this payment; it stays pending until the Society decides (collect or waive).';
   if (left > 0.5) text += ' ₹' + left.toLocaleString('en-IN') + ' more will be noted for the Society office to apply to the loan.';
-  return { paymentType: paymentType, emiMonths: covered.map(function (m) { return m.monthKey; }), leftover: left, text: text };
+  return { paymentType: paymentType, emiMonths: used.map(function (m) { return m.monthKey; }), leftover: left, partialMonth: partial ? partial.m.monthKey : '', text: text };
 }
 
 function epfSmartPaymentPart_(options, part, label) {

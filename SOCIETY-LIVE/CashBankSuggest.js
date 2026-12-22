@@ -600,7 +600,10 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
             'Transaction Date': date, 'Principal Disbursed': g.total, 'Principal Repaid': 0, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': g.total,
             'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
             'Remarks': 'Paid from PNB, statement line ' + bankRowId + (note ? ' · ' + note : '') }, true);
-          linked.push(journalId); posted.push(g.name + ' ' + journalId);
+          // The payout joins the member's open portal (PLAN) loan, so interest and EMIs use the new principal.
+          const lp = epfLpPlan_(g.memberId, g.total, date);
+          const lpText = lp.loan ? epfLpApply_(admin, g.memberId, lp, journalId, ref, note) : (lp.problem || '');
+          linked.push(journalId); posted.push(g.name + ' ' + journalId + (lpText ? ' (' + lpText + ')' : ''));
         }
       } finally { lock.releaseLock(); }
     });
@@ -680,9 +683,11 @@ function epfCbPostLoanPaid_(admin, req, found) {
       'Transaction Date': date, 'Principal Disbursed': amount, 'Principal Repaid': 0, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': amount,
       'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
       'Remarks': 'Paid from PNB, statement line ' + req.bankRowId + (note ? ' · ' + note : '') }, true);
+    const lp = epfLpPlan_(memberId, amount, date);
+    const lpText = lp.loan ? epfLpApply_(admin, memberId, lp, journalId, ref, note) : (lp.problem || '');
     epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', journalId, 'Loan paid to ' + memberId + (note ? ' · ' + note : ''), { 'Member ID': memberId, 'Receipt / Payment': 'Payment' });
     epfCbWriteLog_(admin.userId, { 'Action': 'BANK_LOAN_PAID', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberId, 'Note': note, 'Result Journal ID': journalId });
-    return { success: true, message: 'Loan of ₹' + amount.toLocaleString('en-IN') + ' paid to ' + memberId + ' recorded (' + journalId + ').', journalId: journalId };
+    return { success: true, message: 'Loan of ₹' + amount.toLocaleString('en-IN') + ' paid to ' + memberId + ' recorded (' + journalId + ').' + (lpText ? ' ' + lpText : ''), journalId: journalId };
   } finally { lock.releaseLock(); }
 }
 

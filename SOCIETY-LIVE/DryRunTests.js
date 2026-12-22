@@ -27,6 +27,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunCashBankRepeatUpload', title: 'Cash & Bank: same bank line uploaded twice – refuse the copy, then set it aside', run: function (t) { epfDryScRepeatUpload_(t); } },
   { fn: 'epfDryRunCashBankNotInBank', title: 'Cash & Bank: entry in the portal but not in the bank – listed, then removed', run: function (t) { epfDryScNotInBank_(t); } },
   { fn: 'epfDryRunShareFeeDue', title: 'Share fee due: shares paid without the fee, fee paid later, over-payment refused', run: function (t) { epfDryScShareFeeDue_(t); } },
+  { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, leftover as part payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
@@ -397,6 +398,57 @@ function epfDryPortalLoan_(memberId, extra) {
   return 'PLAN-' + digits;
 }
 
+function epfDryScLoanPayoutIntoPlan_(t) {
+  let plan, lPay, oldJid;
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_B_);
+    lPay = epfDryBankLine_({ date: epfDryDate_(2026, 10, 31), amount: 50000, dir: 'DEBIT', ref: 'DRYNEFT1', narration: 'NEFT/DR/DRYRUN BETA MADEUP/LOAN' });
+    // A payout recorded the old way (Journal and loan ledger only), loan row untouched.
+    oldJid = epfJournalPost_({ sourceType: 'CASHBANK_LOAN_PAID', sourceId: 'BANKROW-DRYOLD', date: epfDryDate_(2026, 10, 15), memberId: EPF_DRY_MEMBER_A_, loanAccountId: 'PLAN-9000000001',
+      description: 'Loan paid from PNB', paymentMode: 'Bank transfer', reference: 'DRYOLD', preparedBy: 'DRYRUN-ADMIN',
+      lines: [{ accountName: 'Loans Receivable', debit: 20000, credit: 0 }, { accountName: 'Bank', debit: 0, credit: 20000 }] }, true);
+    epfDryMember_(EPF_DRY_MEMBER_A_, 'DRYRUN ALPHA MADEUP');
+    epfDryPortalLoan_(EPF_DRY_MEMBER_A_);
+  });
+  const go = t.step('Record a ₹50,000 loan paid on 31-10-2026 to a member with an open PLAN loan', function () {
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: lPay, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN_PAID', amount: 50000 }] }] });
+  });
+  t.ok(go);
+  t.balanced(go);
+  t.check('a Disbursement row on the PLAN loan in Loan Transactions', t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS).some(function (a) { return a.fields['Loan Account ID'] === plan && /disburs/i.test(a.fields['Transaction Type']) && Number(a.fields['Principal Amount']) === 50000; }));
+  t.check('PLAN principal 1,00,000 → 1,50,000, balance date moved to 31-10-2026', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.from) === 100000 && Number(c.to) === 150000; }) &&
+    t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding As Of Date').some(function (c) { return new Date(c.to).getTime() === epfDryDate_(2026, 10, 31).getTime(); }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS)));
+  t.check('October interest on the old principal added first (₹1,00,000 × 8 % × 31 days)', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Interest').some(function (c) { return Math.abs(Number(c.to) - 679.45) < 0.02; }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Interest')));
+  const pay = t.step('A ₹3,000 payment on 30-11-2026: interest is on ₹1,50,000 from 31-10-2026', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 30), amount: 3000, ref: '690000000801', narration: 'UPI/CR/690000000801/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] });
+  });
+  t.ok(pay);
+  const ptx = t.added(pay, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0];
+  t.check('…interest ₹679.45 (October) + ₹986.30 (₹1,50,000 × 8 % × 30 days) = ₹1,665.75', ptx && Math.abs(Number(ptx.fields['Interest Amount']) - 1665.75) < 0.05, JSON.stringify(ptx && ptx.fields).slice(0, 300));
+  const jid = (t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0] || { fields: {} }).fields['Receipt Number'];
+  const rm = t.step('Refused: remove the payout while a later payment is on the loan', function () { return epfAdminCashBankAction(t.token, { action: 'BOOK_REMOVE', journalId: jid, reason: 'Dry run: wrong payout line.' }); });
+  t.refused(rm, /recorded after this payout/);
+  const list = t.step('List: loan payouts not on the member’s portal loan (recorded before this fix)', function () { return epfAdminLoanPayoutCheck(t.token); });
+  t.ok(list);
+  const item = ((list.result || {}).missing || []).find(function (x) { return x.journalId === oldJid; });
+  t.check('…the old ₹20,000 payout of ALPHA is listed with what will change, the new one is not', !!item && /1,00,000 → ₹1,20,000/.test(item.text) && !((list.result || {}).missing || []).some(function (x) { return x.journalId === jid; }), JSON.stringify(list.result).slice(0, 500));
+  const pv = t.step('Preview: put it on the loan', function () { return epfAdminCashBankAction(t.token, { action: 'PAYOUT_TO_LOAN', journalId: oldJid, preview: true }); });
+  t.check('…preview changes nothing', pv.result && pv.result.preview && !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const put = t.step('Approve: put it on the loan', function () { return epfAdminCashBankAction(t.token, { action: 'PAYOUT_TO_LOAN', journalId: oldJid }); });
+  t.ok(put);
+  t.check('…ALPHA principal 1,00,000 → 1,20,000, no new Journal entry', t.changed(put, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) === 120000; }) && !t.added(put, EPF_PORTAL_SHEETS.JOURNAL).length);
+  const again = t.step('List again', function () { return epfAdminLoanPayoutCheck(t.token); });
+  t.check('…no longer listed', !((again.result || {}).missing || []).some(function (x) { return x.journalId === oldJid; }));
+  const rmA = t.step('Remove the ALPHA payout (no later entries): the loan goes back', function () { return epfAdminCashBankAction(t.token, { action: 'BOOK_REMOVE', journalId: oldJid, reason: 'Dry run: payout entered by mistake.' }); });
+  t.ok(rmA);
+  t.check('…ALPHA principal back to 1,00,000 and the Disbursement row REVERSED', t.changed(rmA, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) === 100000; }) &&
+    t.changed(rmA, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'Verification Status').some(function (c) { return c.to === 'REVERSED'; }), JSON.stringify(t.changed(rmA, EPF_PORTAL_SHEETS.LOANS)));
+}
+function epfDryRunLoanPayoutIntoPlan() { return epfDryRunOne_('epfDryRunLoanPayoutIntoPlan'); }
+
 function epfDryScPortalLoanEmi_(t) {
   let plan, lNov, lOld;
   epfDrySetup_(t, function () {
@@ -411,7 +463,7 @@ function epfDryScPortalLoanEmi_(t) {
   const lines = [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 6500, loanRef: plan }];
   const pv = t.step('Preview ₹6,500 to the loan (2 EMIs of ₹3,000 + ₹500 more)', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lNov, splits: lines, preview: true }); });
   t.ok(pv);
-  t.check('preview: whole EMIs as EMI, the rest as part payment', /part payment/i.test(JSON.stringify(pv.result || {})), JSON.stringify(pv.result || {}).slice(0, 400));
+  t.check('preview: whole EMIs as EMI, the ₹500 more towards the next EMI (not a part payment)', /EMI for Oct 2026, Nov 2026\. ₹500 towards the Dec 2026 EMI/.test(JSON.stringify(pv.result || {})) && !/part payment/i.test(JSON.stringify(pv.result || {})), JSON.stringify(pv.result || {}).slice(0, 400));
   t.check('preview changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
   const go = t.step('Record it', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lNov, splits: lines }); });
   t.ok(go);
@@ -420,6 +472,13 @@ function epfDryScPortalLoanEmi_(t) {
   t.check('loan transactions written for PLAN', t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS).some(function (a) { return a.fields['Loan Account ID'] === plan; }));
   t.check('no late penalty taken from the payment', !(t.journal(go)['Penalty Income'] || {}).cr);
   t.check('Loans row principal reduced', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) < Number(c.from); }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS)));
+  const ltx = t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS);
+  t.check('one loan payment (interest to the payment date taken once), Oct, Nov and Dec 2026 in it', ltx.length === 1 && /2026-12/.test(String(ltx[0].fields['EMI Months'] || '')) && Number(ltx[0].fields['Interest Amount']) > 0, JSON.stringify(ltx.map(function (a) { return a.fields; })).slice(0, 400));
+  const after = t.step('Due panel after it: Oct and Nov paid, Dec has ₹2,500 still to pay', function () {
+    const row = epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0];
+    return (epfLoanDueSnapshot_(EPF_DRY_MEMBER_B_, row, epfDryDate_(2026, 11, 21)).emiPenaltyMonths || []).map(function (m) { return m.monthKey + ':' + m.unpaidAmount; });
+  });
+  t.check('…Dec 2026 shows ₹2,500 unpaid and Oct / Nov are not overdue', (after.result || []).indexOf('2026-12:2500') >= 0 && !(after.result || []).some(function (x) { return /^2026-1[01]:/.test(x); }), JSON.stringify(after.result));
   const old = t.step('Refused: an older bank line (15-11-2026) to the same loan after the 20-11-2026 payment', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lOld, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] }); });
   t.refused(old, /cannot be put in before later loan entries/);
   const same = t.step('A second payment on the same day (20-11-2026, ₹3,000, another reference) is accepted', function () {

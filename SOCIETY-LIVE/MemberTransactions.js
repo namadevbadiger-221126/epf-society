@@ -966,7 +966,9 @@ function epfGetMyAccountChanges(token) {
     const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
     const day = function (v) { const d = v instanceof Date ? v : (v ? new Date(v) : null); return d && !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
     const out = [];
-    if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [] };
+    // Part payments kept until the rest is paid (PartPayment.js, 22-12-2026).
+    const partPayments = epfSafeCall_(function () { return epfPpList_(memberId).map(function (x) { return { words: x.words, held: x.held, full: x.full, still: x.still, since: (x.parts[0] || {}).date || '' }; }); }, []) || [];
+    if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [], partPayments: partPayments };
     const reqs = epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; });
     reqs.forEach(function (r) {
       if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
@@ -1012,6 +1014,6 @@ function epfGetMyAccountChanges(token) {
       });
     }, null);
     out.sort(function (a, b) { return new Date(b.sort || 0) - new Date(a.sort || 0); });
-    return { success: true, changes: out.slice(0, 30).map(function (x) { delete x.sort; return x; }) };
+    return { success: true, changes: out.slice(0, 30).map(function (x) { delete x.sort; return x; }), partPayments: partPayments };
   } catch (error) { return { success: false, message: error.message || 'Your account changes could not be loaded.' }; }
 }

@@ -794,6 +794,7 @@ function epfAdminCashBankMemberOptions(token, memberId, dateValue) {
   const options = epfSmartPaymentOptions_(id, Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'));
   return { success: true, memberId: id, loans: options.loans.map(function (l) { return { ref: l.ref, label: l.label, emi: l.emi, payoff: l.payoff, principal: l.principal, festival: l.festival, bulk: !!l.bulk, bulkText: l.quote ? l.quote.text : '' }; }),
     fees: options.fees, shares: options.shares, shareFeeDue: epfSafeCall_(function () { return epfShareFeeDueOf_(id); }, 0),
+    held: epfSafeCall_(function () { return epfPpList_(id); }, []),
     recent: epfSafeCall_(function () { return epfCbRecentReceipts_(epfCbJournalEntries_(), id, null, 5); }, []) };
 }
 
@@ -826,6 +827,7 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
   if (action === 'BANK_BATCH') return epfCbBatchPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
+  if (action === 'HELD_CASH') return epfPpCashComplete_(admin, req);
   if (action === 'CASH_REMOVE' || action === 'BOOK_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
@@ -1243,9 +1245,12 @@ function epfCbCashRemove_(token, admin, req) {
     const journal = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);
     const rows = journal.records.filter(function (r) { return String(epfReadCell_(r, 'Journal Entry ID') || '').trim() === journalId; });
     if (rows.some(function (r) { return String(epfReadCell_(r, 'Reversal Entry ID') || '').trim(); })) throw new Error('This entry is already reversed.');
+    epfPpBeforeRemove_(journalId);
     const reversalId = epfJournalPost_({ sourceType: 'CASHBANK_REVERSAL', sourceId: journalId, date: entry.date, description: 'Removed from ' + where + ' · ' + reason, preparedBy: admin.userId,
       lines: rows.map(function (r) { return { accountName: String(epfReadCell_(r, 'Account Name') || '').trim(), debit: Number(epfReadCell_(r, 'Credit')) || 0, credit: Number(epfReadCell_(r, 'Debit')) || 0, description: 'Reversal of ' + journalId }; }) }, true);
     rows.forEach(function (r) { epfSetRecordFields_(journal, r, { 'Reversal Entry ID': reversalId }); });
+    // Part payments kept / completed (PartPayment.js).
+    epfPpAfterRemove_(journalId, reversalId);
     // Share register and loan ledger rows written with this entry (their
     // Receipt Number is the journal ID) stop counting too (20-12-2026: they
     // stayed counted after a remove before).

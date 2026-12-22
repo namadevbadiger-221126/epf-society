@@ -34,6 +34,8 @@
   .cb-root .cb-q-line [data-f="sh"] { width:90px; }
   .cb-root .cb-q-line [data-f="cdate"] { width:150px; }
   .cb-root .cb-q-line [data-f="crec"] { width:140px; }
+  .cb-root .cb-q-line [data-f="pfor"] { width:200px; }
+  .cb-root .cb-q-line [data-f="pfull"] { width:130px; }
   .cb-root .cb-q-foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .cb-root .cb-q-ok { font-weight:700; }
   .cb-root .cb-q-bar { position:sticky; bottom:76px; z-index:3; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; padding:8px; border-radius:14px; background:rgba(20,16,18,.85); }
@@ -263,6 +265,37 @@ function cbWireFeeDue_(body) {
   form.onsubmit = function (e) { e.preventDefault(); run(false, submit); };
 }
 
+// Part payments kept until the rest is paid (22-12-2026): list, and the rest paid in cash.
+function cbWireParts_(body) {
+  const show = body.querySelector('#cb-parts-show'), list = body.querySelector('#cb-parts-list');
+  if (!show) return;
+  const load = function () {
+    list.innerHTML = '<p class="inline-message">Loading… please wait</p>';
+    google.script.run.withSuccessHandler(function (res) {
+      const rows = (res && res.rows) || [];
+      if (!rows.length) { list.innerHTML = '<p class="success-note">No part payment is kept for any member.</p>'; return; }
+      list.innerHTML = '<p><strong>Kept in all: ' + cbMoney_(res.total) + '</strong></p><div class="cb-wrap"><table class="report-table"><thead><tr><th>Member</th><th>For</th><th class="num">Kept</th><th class="num">Full amount</th><th class="num">Still to pay</th><th>Parts</th><th></th></tr></thead><tbody>' +
+        rows.map(function (x, i) {
+          return '<tr><td>' + escapeHtml(x.name || x.memberId) + '<br><small>' + escapeHtml(x.memberId) + '</small></td><td>' + escapeHtml(x.words) + '</td><td class="num">' + cbMoney_(x.held) + '</td><td class="num">' + (x.full ? cbMoney_(x.full) : '–') + '</td><td class="num">' + (x.full ? cbMoney_(x.still) : '–') + '</td><td><small>' +
+            x.parts.map(function (p) { return escapeHtml(p.date + ' · ' + cbMoney_(p.amount).replace(/<[^>]+>/g, '') + ' · ') + '<a href="#" data-eh-loc="' + escapeHtml(p.journalId) + '">' + escapeHtml(p.journalId) + '</a>'; }).join('<br>') + '</small></td>' +
+            '<td><details><summary>Rest paid in cash…</summary><form class="cb-form" data-part="' + i + '">' +
+            '<label class="portal-field"><span>Cash received (₹)</span><input type="number" name="amount" min="0.01" step="0.01" required value="' + (x.still > 0 ? x.still : '') + '"></label>' +
+            '<label class="portal-field"><span>Date of the cash</span><input type="date" name="cdate" required></label>' +
+            '<label class="portal-field"><span>Cash receipt no.</span><input name="crec" maxlength="60" required></label>' +
+            '<p class="cb-wide"><button type="button" class="secondary-action-button" data-part-preview>Check</button> <button type="submit" class="action-button">Record</button></p></form></details></td></tr>';
+        }).join('') + '</tbody></table></div>';
+      list.querySelectorAll('form[data-part]').forEach(function (f) {
+        const x = rows[Number(f.getAttribute('data-part'))];
+        const input = function (preview) { return { action: 'HELD_CASH', memberId: x.memberId, holdFor: x.key, amount: Number(f.amount.value), cashDate: f.cdate.value, cashReceipt: f.crec.value, preview: preview }; };
+        const pb = f.querySelector('[data-part-preview]');
+        pb.onclick = function () { cbAction_(input(true), function (r) { const n = cbLocalNote_(pb); if (n) { n.className = 'inline-message'; n.textContent = r.message; } }, pb); };
+        f.onsubmit = function (e) { e.preventDefault(); const b = f.querySelector('button[type="submit"]'); cbAction_(input(false), function (r) { const n = cbLocalNote_(b); if (n) { n.className = 'success-note'; n.textContent = r.message; } setTimeout(load, 1500); }, b); };
+      });
+    }).withFailureHandler(function (e) { list.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Could not load.') + '</p>'; }).epfAdminPartPaymentsHeld(adminSessionToken);
+  };
+  show.onclick = load;
+}
+
 // Items behind each reconciliation figure, and the checks that explain a
 // difference (statement balance at 30-09-2026 against Tally, statement lines
 // whose amount differs from the portal entries linked to them).
@@ -346,8 +379,14 @@ function cbRenderBalances_() {
     '<label class="portal-field"><span>Date the shares were allotted</span><input type="date" name="date" required></label>' +
     '<label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><input name="reason" maxlength="300" value="Share contribution paid without the share fee"></label>' +
     '<p class="cb-wide"><button type="button" class="secondary-action-button" data-fd-preview>Preview</button> <button type="submit" class="action-button" disabled>Record the share fee due</button></p><p class="cb-wide" data-fd-note></p></form></details></section>';
+  html += '<section class="data-record" id="cb-parts"><h3>Part payments kept for members</h3>' +
+    '<p class="cb-note">When a member pays only part of an amount (for example ₹100 towards shares of ₹525), record the bank line as "Part payment – keep it until the rest is paid". ' +
+    'The part is kept on the member\'s account (Member Payment Credits), the member is told how much is still to pay, and nothing goes to shares or fee income yet. ' +
+    'When the rest comes through the bank, choose "Rest of the part payment …" on that bank line; when it is paid in cash, use "Rest paid in cash…" below.</p>' +
+    '<p><button type="button" class="secondary-action-button" id="cb-parts-show">Show part payments kept</button></p><div id="cb-parts-list"></div></section>';
   body.innerHTML = html;
   cbWireFeeDue_(body);
+  cbWireParts_(body);
   body.querySelectorAll('[data-fund]').forEach(function (b) {
     b.onclick = function () {
       const f = r.fund[Number(b.getAttribute('data-fund'))];
@@ -782,7 +821,39 @@ function cbSharesCashFields_(prefix) {
   return '<input data-f="sh" name="' + prefix + 'sh" type="number" min="5" step="5" placeholder="Shares" aria-label="Number of shares (all of them)" hidden>' +
     '<input data-f="cdate" name="' + prefix + 'cdate" type="date" aria-label="Date the cash was received" title="Date the cash was received" hidden>' +
     '<input data-f="crec" name="' + prefix + 'crec" placeholder="Cash receipt no." aria-label="Cash receipt number" hidden>' +
-    '<span data-f="cnote" class="cb-note" hidden></span>';
+    '<span data-f="cnote" class="cb-note" hidden></span>' + cbPartFields_(prefix);
+}
+
+// Part payment kept until the rest is paid, and its completion (22-12-2026).
+const CB_PART_HEADS_ = [['SHARES', 'Shares'], ['MEMBERSHIP', 'Membership (entry) fee'], ['PROCFEE', 'Loan processing fee']];
+function cbPartOptions_(o) {
+  return '<option value="PART_HOLD">Part payment – keep it until the rest is paid (member is told)</option>' +
+    ((o && o.held) || []).map(function (h) {
+      return '<option value="HELD_DONE:' + escapeHtml(h.key) + '">Rest of the part payment for ' + escapeHtml(h.words) + ' (' + cbMoney_(h.held) + ' kept' + (h.still > 0 ? ', ' + cbMoney_(h.still) + ' to pay' : '') + ')</option>';
+    }).join('');
+}
+function cbPartFields_(prefix) {
+  return '<select data-f="pfor" name="' + prefix + 'pfor" aria-label="Part payment meant for" hidden>' + CB_PART_HEADS_.map(function (h) { return '<option value="' + h[0] + '">For ' + escapeHtml(h[1]) + '</option>'; }).join('') + '</select>' +
+    '<input data-f="pfull" name="' + prefix + 'pfull" type="number" min="1" step="0.01" placeholder="Full amount ₹" aria-label="Full amount the part payment belongs to" title="Full amount due (blank: shares = next ₹525, membership fee = ₹100)" hidden>' +
+    '<span data-f="pnote" class="cb-note" hidden></span>';
+}
+function cbPartShow_(r, purpose, amount) {
+  const hold = purpose === 'PART_HOLD', done = /^HELD_DONE:/.test(purpose || '');
+  ['pfor', 'pfull'].forEach(function (k) { const el = r.querySelector('[data-f="' + k + '"]'); if (el) el.hidden = !hold; });
+  const note = r.querySelector('[data-f="pnote"]');
+  if (!note) return;
+  note.hidden = !hold && !done;
+  if (hold) {
+    const full = Number(r.querySelector('[data-f="pfull"]').value) || 0, a = Number(amount) || 0;
+    note.textContent = 'Kept for the member, not yet shares or fee income.' + (full > a ? ' Still to pay: ' + cbMoney_(full - a) + '.' : ' Leave the full amount blank for shares (next ₹525) or the membership fee (₹100).') + ' The member gets an email and a note in My Loan Account.';
+  } else if (done) note.textContent = 'This amount and the part kept earlier are recorded together; the member is told.';
+}
+function cbPartRead_(bits, r, x) {
+  if (bits[0] === 'HELD_DONE') { x.holdFor = bits[1]; return ''; }
+  if (bits[0] !== 'PART_HOLD') return '';
+  x.holdFor = r.querySelector('[data-f="pfor"]').value;
+  x.fullAmount = Number(r.querySelector('[data-f="pfull"]').value) || 0;
+  return x.holdFor === 'PROCFEE' && !x.fullAmount ? 'enter the full processing fee due' : '';
 }
 function cbSharesCashShow_(r, on, bankPart) {
   ['sh', 'cdate', 'crec', 'cnote'].forEach(function (k) { const el = r.querySelector('[data-f="' + k + '"]'); if (el) el.hidden = !on; });
@@ -824,7 +895,7 @@ function cbQuickAddLine_(box, s, line) {
       if (!o || o.error) { sel.innerHTML = '<option value="">' + escapeHtml((o && o.error) || 'Member not found') + '</option>'; cbQuickCheck_(box, s); return; }
       sel.innerHTML = '<option value="">For…</option>' +
         (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('') +
-        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
+        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + cbPartOptions_(o) + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
         (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + '</option>'; }).join('') +
         ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style</option>');
       if (want) {
@@ -847,10 +918,10 @@ function cbQuickAddLine_(box, s, line) {
     if (opt) f('member').value = opt.value;
     fillFor('');
   };
-  const shareCash = function () { cbSharesCashShow_(r, f('type').value !== 'LEDGER' && f('for').value === 'SHARES_CASH', f('amount').value); };
+  const shareCash = function () { cbSharesCashShow_(r, f('type').value !== 'LEDGER' && f('for').value === 'SHARES_CASH', f('amount').value); cbPartShow_(r, f('type').value !== 'LEDGER' ? f('for').value : '', f('amount').value); };
   f('for').onchange = f('ledger').onchange = function () { shareCash(); cbQuickCheck_(box, s); };
   f('amount').oninput = function () { shareCash(); cbQuickCheck_(box, s); };
-  ['sh', 'cdate', 'crec'].forEach(function (k) { f(k).oninput = f(k).onchange = function () { shareCash(); cbQuickCheck_(box, s); }; });
+  ['sh', 'cdate', 'crec', 'pfor', 'pfull'].forEach(function (k) { f(k).oninput = f(k).onchange = function () { shareCash(); cbQuickCheck_(box, s); }; });
   f('del').onclick = function () { if (box.querySelectorAll('.cb-q-line').length > 1) { r.remove(); cbQuickCheck_(box, s); } };
   if (line.type !== 'LEDGER') fillFor(line.purpose || ''); else cbQuickCheck_(box, s);
 }
@@ -872,6 +943,7 @@ function cbQuickRead_(box, s) {
       if (bits[0] === 'LOAN' || bits[0] === 'LOANINT' || bits[0] === 'LEGACY') x.loanRef = bits.slice(1).join(':');
       if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
       if (bits[0] === 'SHARES_CASH') { const miss = cbSharesCashRead_(r, x); if (miss) problems.push('line ' + (n + 1) + ': ' + miss); }
+      const pmiss = cbPartRead_(bits, r, x); if (pmiss) problems.push('line ' + (n + 1) + ': ' + pmiss);
       lines.push(x);
     }
     if (!(amount > 0)) problems.push('line ' + (n + 1) + ': enter the amount');
@@ -1434,15 +1506,16 @@ function cbPostForm_(cell, s, startKind) {
           google.script.run.withSuccessHandler(function (o) {
             const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('');
             const fees = (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + ' · ' + escapeHtml(x.applicationId) + '</option>'; }).join('');
-            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
+            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + cbPartOptions_(o) + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
               ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>') + splitLedgers;
           }).withFailureHandler(function (e) { f.innerHTML = '<option value="">' + escapeHtml((e && e.message) || 'Member not found') + '</option>'; })
             .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);
         };
-        const shareCash = function () { cbSharesCashShow_(r, f.value === 'SHARES_CASH', r.querySelector('[name="samt"]').value); };
+        const shareCash = function () { cbSharesCashShow_(r, f.value === 'SHARES_CASH', r.querySelector('[name="samt"]').value); cbPartShow_(r, f.value, r.querySelector('[name="samt"]').value); };
         r.querySelector('[name="samt"]').oninput = function () { left(); shareCash(); };
         f.addEventListener('change', shareCash);
         r.querySelector('[data-f="sh"]').oninput = shareCash;
+        r.querySelector('[data-f="pfull"]').oninput = shareCash;
         // Down to one line (22-12-2026: it refused below two lines without saying so).
         r.querySelector('[data-split-del]').onclick = function () {
           if (holder.children.length > 1) { r.remove(); left(); return; }
@@ -1516,6 +1589,7 @@ function cbPostForm_(cell, s, startKind) {
         if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
         if (!x.memberId || !v || !x.amount) throw new Error('Line ' + (i + 1) + ': choose the member, what it is for and the amount.');
         if (bits[0] === 'SHARES_CASH') { const miss = cbSharesCashRead_(r, x); if (miss) throw new Error('Line ' + (i + 1) + ': ' + miss + '.'); }
+        const pmiss = cbPartRead_(bits, r, x); if (pmiss) throw new Error('Line ' + (i + 1) + ': ' + pmiss + '.');
         return x;
       });
     }

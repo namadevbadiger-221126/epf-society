@@ -49,6 +49,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
+| `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -1074,6 +1075,31 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   The ₹100 rule for NEW membership applications (payment check and final
   approval in PortalIntegration.js) is unchanged. Dry run checks added to
   `epfDryRunSharesPartCash` (10). Code stamp 22-12-2026 08:00.
+  Same day (owner: a member's partial payment that matches nothing must be
+  recordable, telling the member what is still to be paid): **Part payment
+  – keep it until the rest is paid** (`SOCIETY-APP/PartPayment.js`, both
+  apps; member purpose `PART_HOLD` with `holdFor` SHARES / MEMBERSHIP /
+  PROCFEE and optional `fullAmount`, default shares = next ₹525, membership
+  = ₹100). Uses the existing **Member Payment Credits** sheet and Journal
+  account `Member Payment Credits - <head>` (money kept for the member):
+  Dr Bank / Cr that account, a PCR row (new columns Full Amount Due,
+  Journal Entry ID, Bank Line); nothing to shares or fee income yet. The
+  member gets an email ("₹… still to be paid") and My Loan Account shows
+  **Part payments – still to be paid** (`partPayments` in
+  `epfGetMyAccountChanges`). Completing: bank line purpose `HELD_DONE`
+  ("Rest of the part payment for …"; kept + new must make whole shares /
+  at most ₹100 fee), or Balances → **Part payments kept for members** →
+  Rest paid in cash… (action `HELD_CASH`, journal `CASHHELD-<PCR>`): one
+  Journal entry Dr Bank or Cash + Dr Member Payment Credits / Cr Share
+  Capital + Share Fee Income (one share register row) or the fee income;
+  credits marked APPLIED; member emailed. A member's own Upload a Payment
+  for the same head already uses the kept part (Payment Verification).
+  Remove in Cash & Bank: a used kept part is refused until the completing
+  entry is removed; removing a completion gives the kept part back
+  (`epfPpBeforeRemove_` / `epfPpAfterRemove_` in `epfCbCashRemove_`). Loan
+  EMIs are not kept (a short loan payment is a part payment of the loan, as
+  before). Dry run `epfDryRunPartPayment` (23 checks; all 355 pass in both
+  apps). Code stamp 22-12-2026 08:30. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

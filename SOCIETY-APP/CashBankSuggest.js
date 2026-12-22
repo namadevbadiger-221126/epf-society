@@ -431,7 +431,8 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
       loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(),
-      shares: Number(x.shares) || 0, cashDate: String(x.cashDate || '').trim(), cashReceipt: String(x.cashReceipt || '').trim() };
+      shares: Number(x.shares) || 0, cashDate: String(x.cashDate || '').trim(), cashReceipt: String(x.cashReceipt || '').trim(),
+      holdFor: String(x.holdFor || '').trim().toUpperCase(), fullAmount: Number(x.fullAmount) || 0 };
   }).filter(function (x) { return x.memberId || x.ledger || x.amount; });
   if (!lines.length) throw new Error('Enter at least one line.');
   if (lines.length > 20) throw new Error('At most 20 lines for one bank line.');
@@ -443,7 +444,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
     } else {
       if (!x.memberId) throw new Error(at + 'choose the member.');
-      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'SHARES_CASH', 'MEMBERSHIP_FEE', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
+      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'SHARES_CASH', 'MEMBERSHIP_FEE', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE', 'PART_HOLD', 'HELD_DONE'] : ['LOAN_PAID'];
       if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
       // Interest due on a portal loan is part of the loan payment (the portal
       // takes interest first, then principal), so it joins the loan line.
@@ -469,7 +470,8 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   lines.forEach(function (x) {
     if (x.type === 'LEDGER') { joined.push(x); return; }
     const same = joined.find(function (y) {
-      return y.type !== 'LEDGER' && y.memberId.toUpperCase() === x.memberId.toUpperCase() && y.purpose === x.purpose && y.loanRef === x.loanRef && y.applicationId === x.applicationId;
+      return y.type !== 'LEDGER' && y.memberId.toUpperCase() === x.memberId.toUpperCase() && y.purpose === x.purpose && y.loanRef === x.loanRef && y.applicationId === x.applicationId && y.holdFor === x.holdFor &&
+        !y.fullAmount && !x.fullAmount;
     });
     if (same) same.amount = epfCbRound_(same.amount + x.amount); else joined.push(x);
   });
@@ -480,7 +482,9 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const feeKind = function (x) { return x.purpose === 'SHARES_NOFEE' || x.purpose === 'SHARE_FEE_DUE' || x.purpose === 'MEMBERSHIP_FEE'; };
   lines.filter(function (x) { return x.type !== 'LEDGER'; }).forEach(function (x) {
     if (x.purpose === 'SHARES_CASH') { groups.push({ memberId: x.memberId, lines: [x], shareCash: true }); return; }
-    let g = groups.find(function (y) { return !y.shareCash && y.memberId.toUpperCase() === x.memberId.toUpperCase() && !!y.feeGroup === feeKind(x); });
+    // Part payment kept / completed (22-12-2026): each line on its own.
+    if (x.purpose === 'PART_HOLD' || x.purpose === 'HELD_DONE') { groups.push({ memberId: x.memberId, lines: [x], part: x.purpose }); return; }
+    let g = groups.find(function (y) { return !y.shareCash && !y.part && y.memberId.toUpperCase() === x.memberId.toUpperCase() && !!y.feeGroup === feeKind(x); });
     if (!g) groups.push(g = { memberId: x.memberId, lines: [], feeGroup: feeKind(x) });
     g.lines.push(x);
   });
@@ -490,7 +494,15 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     const member = epfGetMemberRecord_(g.memberId);
     if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
     g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
-    if (g.shareCash) {
+    if (g.part === 'PART_HOLD') {
+      g.route = 'HOLD';
+      g.pp = epfPpHoldPrepare_(g);
+      g.texts = [g.pp.text];
+    } else if (g.part === 'HELD_DONE') {
+      g.route = 'HELDDONE';
+      g.pp = epfPpDonePrepare_(g.memberId, g.name, g.lines[0].holdFor, g.total);
+      g.texts = [g.pp.text];
+    } else if (g.shareCash) {
       g.route = 'SHARECASH';
       g.sc = epfCbShareCashPrepare_(g, date);
       g.texts = [g.sc.text];
@@ -548,6 +560,14 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     postOrder.forEach(function (o) {
       const g = o.g, gi = o.gi;
       const suffix = '-M' + (gi + 1) + idTag, label = (lines.length > 1 ? 'part of this bank line' : '');
+      if (g.route === 'HOLD' || g.route === 'HELDDONE') {
+        const lock = LockService.getScriptLock(); lock.waitLock(20000);
+        try {
+          const id = (g.route === 'HOLD' ? epfPpHoldPost_ : epfPpDoneBankPost_)(admin, row, bankRowId, suffix, g, (note ? note + ' · ' : '') + label);
+          linked.push(id); posted.push(g.name + ' ' + id + (g.emailNote ? ' (' + g.emailNote + ')' : ''));
+        } finally { lock.releaseLock(); }
+        return;
+      }
       if (g.route === 'SHARECASH') {
         const lock = LockService.getScriptLock(); lock.waitLock(20000);
         try {

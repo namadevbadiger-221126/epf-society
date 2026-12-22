@@ -35,6 +35,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
   { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
   { fn: 'epfDryRunSharesPartCash', title: 'Shares paid ₹100 through the bank and the rest in cash (one share record, bank and cash entries)', run: function (t) { epfDryScSharesCash_(t); } },
+  { fn: 'epfDryRunPartPayment', title: 'Part payment kept until the rest is paid: ₹100 towards shares kept and the member told, rest ₹425 from the bank completes 5 shares; ₹25 membership fee kept, rest ₹75 in cash; remove gives the kept part back', run: function (t) { epfDryScPartPayment_(t); } },
   { fn: 'epfDryRunClosureLegacyInterest', title: 'Loan closure from a bank line with the legacy interest balance the member paid (recorded as in Payment Verification)', run: function (t) { epfDryScClosureLegacy_(t); } },
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
@@ -50,6 +51,7 @@ function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacy
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
 function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
 function epfDryRunSharesPartCash() { return epfDryRunOne_('epfDryRunSharesPartCash'); }
+function epfDryRunPartPayment() { return epfDryRunOne_('epfDryRunPartPayment'); }
 function epfDryRunClosureLegacyInterest() { return epfDryRunOne_('epfDryRunClosureLegacyInterest'); }
 function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
 function epfDryRunAuditReallocation() { return epfDryRunOne_('epfDryRunAuditReallocation'); }
@@ -1059,6 +1061,62 @@ function epfDryScClosureLegacy_(t) {
 
 // Owner, 22-12-2026: a member sent ₹100 by UPI towards shares and paid the
 // rest in cash. Made-up: 5 shares = ₹525; ₹100 bank on 24-11, ₹425 cash on 25-11.
+// Owner, 22-12-2026: a member's part payment that matches nothing is recorded
+// against the member, kept until the rest is paid, and the member is told.
+function epfDryScPartPayment_(t) {
+  const D = 'CS9000000008';
+  epfDrySetup_(t, function () { epfDryMember_(D, 'DRYRUN THETA MADEUP'); });
+  const jsum = function (res, acc, side) { return t.added(res, EPF_PORTAL_SHEETS.JOURNAL).filter(function (r) { return r.fields['Account Name'] === acc; }).reduce(function (a, r) { return a + (Number(r.fields[side]) || 0); }, 0); };
+  const mails = function () { return EPF_DRY_RUN_.emails.map(function (e) { return e.subject; }).join(' | '); };
+  const l1 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 7), amount: 100, ref: '631100000991', narration: 'UPI/CR/631100000991/DRYRUN THETA', balance: 900100 });
+  const hold = t.step('Keep ₹100 towards shares (part payment)', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l1, lines: [{ type: 'MEMBER', memberId: D, purpose: 'PART_HOLD', holdFor: 'SHARES', amount: 100 }] }] }); });
+  t.ok(hold);
+  t.check('₹100 kept in Member Payment Credits - Share Contribution (not share capital)', Math.abs(jsum(hold, 'Bank', 'Debit') - 100) < 0.01 && Math.abs(jsum(hold, 'Member Payment Credits - Share Contribution', 'Credit') - 100) < 0.01 && !jsum(hold, 'Share Capital', 'Credit'),
+    JSON.stringify(t.added(hold, EPF_PORTAL_SHEETS.JOURNAL).map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })));
+  const cr = t.added(hold, EPF_PORTAL_SHEETS.PAYMENT_CREDITS);
+  t.check('one kept credit: ₹100 of ₹525', cr.length === 1 && Number(cr[0].fields['Remaining Credit Amount']) === 100 && Number(cr[0].fields['Full Amount Due']) === 525, JSON.stringify(cr.map(function (x) { return x.fields; })).slice(0, 400));
+  t.check('no share record yet', !t.added(hold, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS).length);
+  t.check('the member is emailed: ₹425 still to be paid', /₹425 still to be paid/.test(mails()), mails());
+  t.balanced(hold);
+  const view = epfPpList_(D);
+  t.check('member view: shares, ₹100 kept, ₹425 still to pay', view.length === 1 && view[0].key === 'SHARES' && view[0].held === 100 && view[0].still === 425, JSON.stringify(view));
+  const l2 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 20), amount: 200, ref: '632400000992', narration: 'UPI/CR/632400000992/DRYRUN THETA', balance: 900300 });
+  const bad = t.step('Refused: ₹200 more does not make whole shares', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l2, lines: [{ type: 'MEMBER', memberId: D, purpose: 'HELD_DONE', holdFor: 'SHARES', amount: 200 }] }] }); });
+  const badText = JSON.stringify(bad && bad.result || bad);
+  t.check('refused with the reason, nothing written', /not a whole number of shares/.test(badText) && !t.added(bad, EPF_PORTAL_SHEETS.JOURNAL).length, badText.slice(0, 300));
+  const l3 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 25), amount: 425, ref: '632900000993', narration: 'UPI/CR/632900000993/DRYRUN THETA', balance: 900725 });
+  const done = t.step('Rest ₹425 from the bank completes 5 shares', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l3, lines: [{ type: 'MEMBER', memberId: D, purpose: 'HELD_DONE', holdFor: 'SHARES', amount: 425 }] }] }); });
+  t.ok(done);
+  t.check('Bank ₹425 + kept ₹100 → Share Capital ₹500 + Share Fee Income ₹25', Math.abs(jsum(done, 'Bank', 'Debit') - 425) < 0.01 && Math.abs(jsum(done, 'Member Payment Credits - Share Contribution', 'Debit') - 100) < 0.01 &&
+    Math.abs(jsum(done, 'Share Capital', 'Credit') - 500) < 0.01 && Math.abs(jsum(done, 'Share Fee Income', 'Credit') - 25) < 0.01, JSON.stringify(t.added(done, EPF_PORTAL_SHEETS.JOURNAL).map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })));
+  const sh = t.added(done, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS);
+  t.check('one share record: 5 shares', sh.length === 1 && Number(sh[0].fields['Number of Shares']) === 5, JSON.stringify(sh.map(function (x) { return x.fields; })).slice(0, 300));
+  t.check('the kept credit is used up', t.changed(done, EPF_PORTAL_SHEETS.PAYMENT_CREDITS, 'Credit Status').some(function (c) { return c.to === 'APPLIED'; }) && !epfPpList_(D).length, JSON.stringify(t.changed(done, EPF_PORTAL_SHEETS.PAYMENT_CREDITS)).slice(0, 300));
+  t.check('the member is emailed that it is complete', /share contribution is now complete/.test(mails()), mails());
+  t.balanced(done);
+  const holdJ = t.added(hold, EPF_PORTAL_SHEETS.JOURNAL)[0].fields['Journal Entry ID'];
+  const doneJ = t.added(done, EPF_PORTAL_SHEETS.JOURNAL)[0].fields['Journal Entry ID'];
+  const rm1 = t.step('Refused: remove the kept ₹100 while it is used', function () { return epfAdminCashBankAction(t.token, { action: 'BOOK_REMOVE', journalId: holdJ, reason: 'Testing the removal of a used part payment (dry run).' }); });
+  const rm1Text = String(rm1 && rm1.error && rm1.error.message || JSON.stringify(rm1 && rm1.result || ''));
+  t.check('refused: remove the completing entry first', /already used to complete/.test(rm1Text) && !t.added(rm1, EPF_PORTAL_SHEETS.JOURNAL).length, rm1Text.slice(0, 300));
+  const rm2 = t.step('Remove the completing entry', function () { return epfAdminCashBankAction(t.token, { action: 'BOOK_REMOVE', journalId: doneJ, reason: 'Completing entry recorded on the wrong line (dry run).' }); });
+  t.ok(rm2);
+  const back = epfPpList_(D);
+  t.check('the ₹100 is kept again for the member, shares reversed', back.length === 1 && back[0].held === 100 && t.changed(rm2, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, 'Verification Status').some(function (c) { return c.to === 'REVERSED'; }), JSON.stringify(back));
+  t.balanced(rm2);
+  // Membership fee: ₹25 kept, ₹75 in cash at the office.
+  const l4 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 5), amount: 25, ref: '630900000994', narration: 'UPI/CR/630900000994/DRYRUN THETA', balance: 900750 });
+  const mh = t.step('Keep ₹25 towards the membership fee', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l4, lines: [{ type: 'MEMBER', memberId: D, purpose: 'PART_HOLD', holdFor: 'MEMBERSHIP', amount: 25 }] }] }); });
+  t.ok(mh);
+  const pv = t.step('Check ₹75 cash for the rest', function () { return epfAdminCashBankAction(t.token, { action: 'HELD_CASH', memberId: D, holdFor: 'MEMBERSHIP', amount: 75, cashDate: '2026-11-28', cashReceipt: 'CR-DRYRUN-8', preview: true }); });
+  t.check('check only: nothing written', !t.added(pv, EPF_PORTAL_SHEETS.JOURNAL).length && /₹100 for the membership/.test(JSON.stringify(pv.result || pv)), JSON.stringify(pv.result || pv).slice(0, 300));
+  const mc = t.step('Record ₹75 cash for the rest', function () { return epfAdminCashBankAction(t.token, { action: 'HELD_CASH', memberId: D, holdFor: 'MEMBERSHIP', amount: 75, cashDate: '2026-11-28', cashReceipt: 'CR-DRYRUN-8' }); });
+  t.ok(mc);
+  t.check('Cash ₹75 + kept ₹25 → Membership Fee Income ₹100', Math.abs(jsum(mc, 'Cash in Hand', 'Debit') - 75) < 0.01 && Math.abs(jsum(mc, 'Member Payment Credits - Membership Fee', 'Debit') - 25) < 0.01 && Math.abs(jsum(mc, 'Membership Fee Income', 'Credit') - 100) < 0.01,
+    JSON.stringify(t.added(mc, EPF_PORTAL_SHEETS.JOURNAL).map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })));
+  t.balanced(mc);
+}
+
 function epfDryScSharesCash_(t) {
   const D = 'CS9000000007';
   epfDrySetup_(t, function () { epfDryMember_(D, 'DRYRUN ETA MADEUP'); });

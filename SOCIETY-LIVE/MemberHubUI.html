@@ -309,9 +309,18 @@ function hubLoadAccountChanges_() {
   if (!box || typeof google === 'undefined') return;
   google.script.run.withSuccessHandler(function (r) {
     const list = r && r.success ? (r.changes || []) : [];
-    if (!list.length) return;
+    const parts = r && r.success ? (r.partPayments || []) : [];
+    if (!list.length && !parts.length) return;
     box.hidden = false;
-    box.innerHTML = '<h3 id="hub-changes-title">Corrections made in your account</h3>' +
+    // Part payments kept until the rest is paid (22-12-2026).
+    const partsHtml = parts.length ? '<h3' + (list.length ? '' : ' id="hub-changes-title"') + '>Part payments – still to be paid</h3>' +
+      '<p class="hub-dim">The Society received only part of these amounts. The part received is kept in your account. Please pay the rest through the bank or at the Society office; then both parts are recorded together.</p>' +
+      '<ul class="hub-list">' + parts.map(function (p) {
+        return '<li><div class="hub-loan-head"><strong>' + hubEsc_(p.words.charAt(0).toUpperCase() + p.words.slice(1)) + '</strong>' + (p.since ? '<span class="hub-chip is-dim">' + hubEsc_(p.since) + '</span>' : '') + '</div>' +
+          '<p>Received ' + hubMoney_(p.held) + (p.full ? ' of ' + hubMoney_(p.full) + ' · <strong>still to pay ' + hubMoney_(p.still) + '</strong>' : '') + '</p></li>';
+      }).join('') + '</ul>' : '';
+    if (!list.length) { box.innerHTML = partsHtml; return; }
+    box.innerHTML = partsHtml + '<h3 id="hub-changes-title">Corrections made in your account</h3>' +
       '<p class="hub-dim">The Society office checked your payments against the bank statement and corrected the records below. You do not need to do anything. If something looks wrong, raise it in Enquiry / Grievance.</p>' +
       '<ul class="hub-list">' + list.map(function (c) {
         return '<li><div class="hub-loan-head"><strong>' + hubEsc_(c.title) + '</strong><span class="hub-chip is-dim">' + hubEsc_(c.date) + '</span></div>' +

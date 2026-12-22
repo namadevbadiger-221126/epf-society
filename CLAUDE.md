@@ -1758,7 +1758,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   iPhone here). After a reload a signed-in member returns to the open page
   (sessionStorage `epfMemberOpenPage`). Checked at 320–412 px with made-up
   data in Chromium, all member and administrator options; not yet on a real
-  phone or in Apps Script. The personal portal was not changed.
+  phone or in Apps Script.
+  23-12-2026 (owner: yes, personal portal too, looks unchanged):
+  `SOCIETY-APP/MobileFitUI.html` (included last) has the width rules only, no
+  zoom. Really cut off there: Mismatch Review's table and the file box on
+  Tally Ledger & Voucher History; other wide tables already scroll sideways
+  in their own box. Checked at 360 and 390 px in Light, Dark and Crystal.
 - **Changes from now on:** a change made in `SOCIETY-APP/` must also be
   made in `SOCIETY-LIVE/` (same file, unless it is one of the Society
   versions listed above) until the owner decides which copy to keep.

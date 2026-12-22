@@ -2,7 +2,7 @@
  "_about": "Differences between SOCIETY-APP and SOCIETY-LIVE. \"allowed\" = different on purpose; \"knownDrift\" = found 21-12-2026, still to check or fix. Keys: file name, then function name / \"help topic: <question>\" / \"(top of file)\"; a string instead of a list of pieces covers the whole file. Checked by tools/check-app-copies.py.",
  "allowed": {
   "FormDraftsUI.html": "Society app has its own unfinished-form drafts (*PortalFormDraft*); personal portal uses FormDraftsUI.html",
-  "MobileFitUI.html": "Society app phone size and pinch zoom (owner 22-12-2026, accounts@ app only); the personal portal was not asked for",
+  "MobileFitUI.html": "Phone width in both; the Society app's file also has pinch zoom, first-page fit and return to the open page (owner 22-12-2026, accounts@ app only)",
    "MemberHomeUI.html": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
   "ModernTheme.html": "Personal portal theme (dark/light mode); the Society edition uses SocietyExtras.html",
   "UserGuide.html": "User Guide removed from the Society edition (owner 20-12-2026); Society app icon install link",

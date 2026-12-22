@@ -1,0 +1,17 @@
+<!--
+  Phone width (owner, 23-12-2026), personal portal. Sizes only: nothing here
+  sets a colour, look or font. A wide table that has no scrolling box of its
+  own scrolls sideways in its place, and forms and boxes stay inside the
+  phone's width. (The Society app's file of this name also has pinch zoom.)
+-->
+<style id="epf-mobile-fit">
+  @media (max-width:899px){
+    .portal-form{grid-template-columns:minmax(0,1fr)}
+    .portal-form>*,.portal-field,#app-content fieldset{min-width:0;max-width:100%}
+    #app-content :is(input,select,textarea){max-width:100%}
+  }
+  @media (max-width:640px){
+    #app-content .portal-field{grid-template-columns:minmax(0,1fr)}
+    #app-content table.report-table:not(:is([class*="wrap"],[class*="scroll"],[style*="overflow"]) table){display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto}
+  }
+</style>

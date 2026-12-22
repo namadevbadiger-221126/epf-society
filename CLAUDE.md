@@ -100,6 +100,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Chromium: the local face wins over web fonts at 400 and 700, and falls
   back when missing. A weight range (100 900) on these faces made Chrome
   ignore them, so keep one face per weight.
+  **Society logo = press button of every option** (owner, 22-12-2026,
+  personal portal only): the three looks had hidden it (`display:none`).
+  `LogoPressUI.html` (included after ModernTheme) brings it back on the home
+  options, option lists and login options (`.opt i` in GatewayUI). Only a
+  press on the logo opens the option; elsewhere on it shows "ಮುಂದುವರಿಯಲು
+  ಲೋಗೋ ಒತ್ತಿ / Click on the logo to proceed" and lights the logo
+  (`epfLogoPress_`). Keyboard and screen readers open it directly. Colours of
+  the looks unchanged. Checked in a browser preview; not yet in Apps Script.
+  Member payments redesign (QR beside "Pay without login") is only drawn so
+  far, waiting for the owner's choices.
   The bullets below describe the earlier two-mode look and are partly
   replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):

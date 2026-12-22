@@ -1,0 +1,73 @@
+<!-- The Society logo is the press button of every option (owner, 22-12-2026).
+     Included last in Index.html. The three looks (Light / Dark / Crystal) had
+     hidden the logo; it is back on the home options, the option lists and the
+     login page. Only a press on the logo opens the option; a press anywhere
+     else on the option shows "press the logo to proceed" and lights the logo.
+     Keyboard (Enter / Space) and screen readers open the option as before.
+     No colour or font of the looks is changed here. -->
+<style id="logoPress">
+html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .quick-action .gw-press,
+html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .piano-action .piano-action-arrow{display:block!important;position:static!important;flex:none!important;box-sizing:border-box!important;width:48px!important;height:48px!important;margin:0 0 0 auto!important;border:2px solid #D9B262!important;border-radius:50%!important;background:#FFF var(--epf-logo) center/112% no-repeat!important;box-shadow:0 2px 0 #8A5F16,0 4px 9px rgba(0,0,0,.28)!important;font-size:0!important;color:transparent!important;opacity:1!important;cursor:pointer;transition:transform .12s,box-shadow .12s}
+html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .piano-action-list .piano-action,
+html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .piano-actions .piano-action{grid-template-columns:auto minmax(0,1fr) 48px!important}
+html:root body main :is(.quick-action,.piano-action){cursor:default!important}
+/* phones: two narrow cards side by side, so the name goes under the icon and the logo */
+@media(max-width:1023.98px){html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .quick-action{display:grid!important;grid-template-columns:auto 1fr!important;align-items:center!important;gap:8px!important}
+ html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .quick-action .gw-press{grid-row:1;grid-column:2;justify-self:end}
+ html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .quick-action .quick-action-title{grid-row:2;grid-column:1/-1}}
+html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#lp-a) main .lp-lit:is(.gw-press,.piano-action-arrow){animation:lpLit .55s ease-in-out 3!important}
+@keyframes lpLit{50%{transform:scale(1.14);box-shadow:0 0 0 5px rgba(240,199,104,.75),0 0 18px 6px rgba(240,199,104,.6)}}
+#lpTip{position:fixed;z-index:2147483000;left:0;top:0;max-width:min(300px,calc(100vw - 20px));padding:9px 14px;border:1.5px solid #D9B262;border-radius:12px;background:#0B1F3A;color:#FFF;text-align:center;font:600 14px/1.4 Inter,"Segoe UI",sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.4);pointer-events:none}
+#lpTip[hidden]{display:none}
+#lpTip b{display:block;font:700 15.5px/1.4 NudiKn,"Hind Mysuru","Nirmala UI",sans-serif;color:#FFE3A1}
+@media(prefers-reduced-motion:reduce){html:root body main .lp-lit{animation:none!important;outline:4px solid #F0C768!important;outline-offset:2px}}
+</style>
+<script>
+(function () {
+  const tip = document.createElement('div');
+  tip.id = 'lpTip'; tip.hidden = true; tip.setAttribute('role', 'status');
+  document.body.appendChild(tip);
+  let hideTimer;
+  function hide() { clearTimeout(hideTimer); tip.hidden = true; }
+
+  // Keyboard, screen reader and script clicks are not aimed at a spot, so
+  // they open the option straight away.
+  function aimed(event) {
+    if (!event.isTrusted || event.detail === 0) return false;
+    // TalkBack's double tap arrives on Android as a click with a button still down.
+    return !(event.pointerType && event.buttons === 1 && /Android/i.test(navigator.userAgent));
+  }
+  function onLogo(event, logo) {
+    const box = logo.getBoundingClientRect(), slack = 6;
+    if (!box.width) return true; // no logo on the screen: never lock the option
+    return event.clientX >= box.left - slack && event.clientX <= box.right + slack &&
+      event.clientY >= box.top - slack && event.clientY <= box.bottom + slack;
+  }
+  function show(logo) {
+    clearTimeout(hideTimer);
+    tip.innerHTML = '<b lang="kn">ಮುಂದುವರಿಯಲು ಲೋಗೋ ಒತ್ತಿ</b>Click on the logo to proceed';
+    tip.hidden = false;
+    const box = logo.getBoundingClientRect(), own = tip.getBoundingClientRect();
+    const left = Math.max(10, Math.min(innerWidth - own.width - 10, box.right - own.width));
+    const top = box.top - own.height - 10 >= 10 ? box.top - own.height - 10 : box.bottom + 10;
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+    logo.classList.remove('lp-lit'); void logo.offsetWidth; logo.classList.add('lp-lit');
+    hideTimer = setTimeout(function () { hide(); logo.classList.remove('lp-lit'); }, 3200);
+  }
+  // True when the option may open; false after showing the hint.
+  // Also called by the login page (GatewayUI), whose options are in a shadow root.
+  window.epfLogoPress_ = function (event, logo) {
+    if (!logo || !aimed(event) || onLogo(event, logo)) { hide(); return true; }
+    show(logo);
+    return false;
+  };
+  document.addEventListener('click', function (event) {
+    const option = event.target.closest && event.target.closest('main .quick-action, main .piano-action');
+    if (!option) return;
+    if (!window.epfLogoPress_(event, option.querySelector('.gw-press, .piano-action-arrow'))) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener('scroll', hide, { passive: true, capture: true });
+})();
+</script>

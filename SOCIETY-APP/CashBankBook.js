@@ -828,6 +828,7 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'BANK_BATCH') return epfCbBatchPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
   if (action === 'HELD_CASH') return epfPpCashComplete_(admin, req);
+  if (action === 'PAYOUT_TO_LOAN') return epfLpPutOnLoan_(admin, req);
   if (action === 'CASH_REMOVE' || action === 'BOOK_REMOVE') return epfCbCashRemove_(token, admin, req);
   if (action === 'CASH_DEPOSIT') return epfCbContra_(admin, req, null);
   if (action === 'FUND_TALLY') return epfCbFundTally_(token, admin, req);
@@ -1246,11 +1247,14 @@ function epfCbCashRemove_(token, admin, req) {
     const rows = journal.records.filter(function (r) { return String(epfReadCell_(r, 'Journal Entry ID') || '').trim() === journalId; });
     if (rows.some(function (r) { return String(epfReadCell_(r, 'Reversal Entry ID') || '').trim(); })) throw new Error('This entry is already reversed.');
     epfPpBeforeRemove_(journalId);
+    epfLpBeforeRemove_(journalId);
     const reversalId = epfJournalPost_({ sourceType: 'CASHBANK_REVERSAL', sourceId: journalId, date: entry.date, description: 'Removed from ' + where + ' · ' + reason, preparedBy: admin.userId,
       lines: rows.map(function (r) { return { accountName: String(epfReadCell_(r, 'Account Name') || '').trim(), debit: Number(epfReadCell_(r, 'Credit')) || 0, credit: Number(epfReadCell_(r, 'Debit')) || 0, description: 'Reversal of ' + journalId }; }) }, true);
     rows.forEach(function (r) { epfSetRecordFields_(journal, r, { 'Reversal Entry ID': reversalId }); });
     // Part payments kept / completed (PartPayment.js).
     epfPpAfterRemove_(journalId, reversalId);
+    // A loan payout taken back off the member's portal loan (LoanPayoutPlan.js).
+    epfLpAfterRemove_(journalId, reversalId);
     // Share register and loan ledger rows written with this entry (their
     // Receipt Number is the journal ID) stop counting too (20-12-2026: they
     // stayed counted after a remove before).

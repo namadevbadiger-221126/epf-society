@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '22-12-2026 09:45';
+const EPF_CODE_STAMP_ = '22-12-2026 14:00';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -536,6 +536,11 @@ function epfPnbRestorePayout_(admin, req) {
         epfSetRecordFields_(loans, lr, f);
         loanText = ' Loan ' + loan + ' principal is ₹' + f['Outstanding Principal'].toLocaleString('en-IN') + ' again' + (f['Loan Status'] ? ' and the loan is active' : '') + '.';
       }
+    }
+    // A loan paid from PNB (Tally-style) joins the member's open portal loan too.
+    if (info.sourceType === 'CASHBANK_LOAN_PAID' && memberId) {
+      const lp = epfLpPlan_(memberId, amount, date);
+      loanText = ' ' + (lp.loan ? epfLpApply_(admin, memberId, lp, journalId, ref, 'put back after the PNB reset') : (lp.problem || ''));
     }
     epfCbMarkRow_(found.tables, row, admin, 'POSTED_FROM_BANK', journalId, 'Loan payout put back after the PNB reset (' + (info.sourceId || '') + ')', { 'Member ID': memberId, 'Receipt / Payment': 'Payment' });
     epfSetRecordFields_(reg, line, { 'Status': 'RESTORED', 'Restored By': admin.userId, 'Restored At': new Date(), 'Restored Journal ID': journalId, 'Restored Bank Line': String(req.bankRowId) });

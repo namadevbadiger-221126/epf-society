@@ -29,6 +29,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunShareFeeDue', title: 'Share fee due: shares paid without the fee, fee paid later, over-payment refused', run: function (t) { epfDryScShareFeeDue_(t); } },
   { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
   { fn: 'epfDryRunPartPaymentToEmi', title: 'Receipts recorded as part payment counted as EMI / advance EMI in date order (ticked ones only; a real part payment and an after-top-up one stay), two administrators, no email', run: function (t) { epfDryScPartToEmi_(t); } },
+  { fn: 'epfDryRunInterestCarryForward', title: 'Receipt less than the interest: legacy interest first, then current interest; the unpaid interest is carried forward (no interest on it) and cleared by the next receipt before principal', run: function (t) { epfDryScInterestCarry_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
@@ -510,6 +511,38 @@ function epfDryScPartToEmi_(t) {
   t.check('…nothing overdue for Oct–Dec 2026', !(due.result || []).some(function (x) { return /^2026-1[0-2]:[1-9]/.test(x); }), JSON.stringify(due.result));
 }
 function epfDryRunPartPaymentToEmi() { return epfDryRunOne_('epfDryRunPartPaymentToEmi'); }
+
+function epfDryScInterestCarry_(t) {
+  let plan, l1, l2;
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
+    // ₹1,82,500 at 8 % = ₹1,200 interest in 30 days; ₹2,800 legacy interest balance at 30-09-2026.
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_B_, { 'Outstanding Principal': 182500, 'Opening Principal': 182500, 'Outstanding Interest': 2800, 'EMI Amount': 5000 });
+    l1 = epfDryBankLine_({ date: epfDryDate_(2026, 10, 30), amount: 3000, ref: '690000000901', narration: 'UPI/CR/690000000901/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    l2 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 29), amount: 5000, ref: '690000000902', narration: 'UPI/CR/690000000902/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+  });
+  const pay = function (title, line, amt) {
+    return t.step(title, function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: amt, loanRef: plan }] }); });
+  };
+  const near = function (a, b) { return Math.abs(Number(a) - b) < 0.02; };
+  const r1 = pay('Receipt 1: ₹3,000 on 30-10-2026 (legacy ₹2,800 + October interest ₹1,200 due)', l1, 3000);
+  t.ok(r1);
+  const x1 = (t.added(r1, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0] || { fields: {} }).fields;
+  t.check('…interest ₹3,000 (legacy ₹2,800 on its own + ₹200 current), principal nil', near(x1['Interest Amount'], 3000) && near(x1['Legacy Interest Paid'], 2800) && near(x1['Principal Amount'], 0), JSON.stringify(x1).slice(0, 500));
+  t.check('…₹1,000 interest carried forward, principal still ₹1,82,500', near(x1['New Outstanding Interest'], 1000) && near(x1['New Outstanding Principal'], 182500));
+  const r2 = pay('Receipt 2: ₹5,000 on 29-11-2026', l2, 5000);
+  t.ok(r2);
+  const x2 = (t.added(r2, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0] || { fields: {} }).fields;
+  t.check('…interest ₹2,200 (₹1,000 carried + ₹1,200 November, none on the carried interest), principal ₹2,800', near(x2['Interest Amount'], 2200) && near(x2['Principal Amount'], 2800) && !(Number(x2['Legacy Interest Paid']) > 0.01), JSON.stringify(x2).slice(0, 500));
+  t.check('…no interest left over, principal ₹1,79,700', near(x2['New Outstanding Interest'], 0) && near(x2['New Outstanding Principal'], 179700));
+  t.balanced(r2);
+  const w = t.step('Interest on Loans → working of the member', function () { return epfAdminInterestWorking(t.token, EPF_DRY_MEMBER_B_); });
+  t.ok(w);
+  const rc = (((w.result || {}).loans || [])[0] || {}).receipts || [];
+  t.check('…receipt 1: legacy ₹2,800 + ₹1,200 due, ₹3,000 taken, ₹1,000 interest left (carried forward)', rc[0] && near(rc[0].legacyDue, 2800) && near(rc[0].due, 4000) && near(rc[0].legacyPaid, 2800) && near(rc[0].interestLeft, 1000) && Math.abs(rc[0].difference) < 1, JSON.stringify(rc[0] || {}).slice(0, 400));
+  t.check('…receipt 2: ₹1,000 carried + ₹1,200 new = ₹2,200 due and taken, no difference', rc[1] && near(rc[1].otherDue, 1000) && near(rc[1].due, 2200) && near(rc[1].worked, 2200) && Math.abs(rc[1].difference) < 1, JSON.stringify(rc[1] || {}).slice(0, 400));
+}
+function epfDryRunInterestCarryForward() { return epfDryRunOne_('epfDryRunInterestCarryForward'); }
 
 function epfDryScPortalLoanEmi_(t) {
   let plan, lNov, lOld;
@@ -1769,7 +1802,7 @@ function epfDryScInterest_(t) {
   const kinds = (L.lines || []).map(function (y) { return y.kind; }), eE = emisOf(L);
   t.check('Dues table: 4 receipts and the ₹50,000 payout, in date order', kinds.filter(function (k) { return k === 'RECEIPT'; }).length === 4 && kinds.indexOf('PAYOUT') === kinds.lastIndexOf('RECEIPT') - 1, JSON.stringify(L.lines));
   t.check('…each EMI month is asked for once', eE.filter(function (e) { return e.first; }).length * 12000 === L.emiTotal, JSON.stringify(eE));
-  t.check('…October: ₹12,000 due on 10-10-2026 stands beside the first receipt', L.lines[0].kind === 'RECEIPT' && L.lines[0].emis[0].month === 'Oct-2026' && L.lines[0].emis[0].dueDate === '10-10-2026' && L.lines[0].emis[0].due === 12000, JSON.stringify(L.lines[0]));
+  t.check('…October: ₹12,000 due on 10-10-2026 stands beside the first receipt', (EPF_EMI_SHORT_TO_MONTH_ ? L.lines[0].kind === 'RECEIPT' && L.lines[0].emis[0].month === 'Oct-2026' && L.lines[0].emis[0].dueDate === '10-10-2026' && L.lines[0].emis[0].due === 12000 : eE.some(function (e) { return e.month === 'Oct-2026' && e.dueDate === '10-10-2026' && e.due === 12000 && e.first; })), JSON.stringify(L.lines[0]));
   t.check('…principal left on the last line = principal today', near((L.lines.filter(function (y) { return y.principalAfter != null; }).pop() || {}).principalAfter, L.now.principal));
   t.check('…EMI overdue agrees with the member’s loan screen', near(L.overdue, snap(E, plan).scheduledEmiArrears), L.overdue + ' / ' + snap(E, plan).scheduledEmiArrears);
 
@@ -1779,7 +1812,7 @@ function epfDryScInterest_(t) {
   t.check('…and the loan now carries it (balance today agrees)', g.now && Math.abs(g.now.difference) < 0.05, JSON.stringify(g.now));
 
   const eG = emisOf(g), hh = all.loans.find(function (x) { return x.loan === planH; }) || {}, ph = all.loans.find(function (x) { return x.loan === planF; }) || {};
-  t.check('GAMMA TWO: ₹5,000 is shown on the months it was booked to, the rest as not received', near(sum(eG.filter(function (e) { return e.paid; }), 'paid'), sum(g.receipts, 'amount')) && near(g.overdue, snap(G, planG).scheduledEmiArrears), JSON.stringify([eG, g.overdue]));
+  t.check('GAMMA TWO: ₹5,000 is shown on the months it was booked to (whole EMIs only; the ₹2,000 more is a part payment), the rest as not received', near(sum(eG.filter(function (e) { return e.paid; }), 'paid'), EPF_EMI_SHORT_TO_MONTH_ ? sum(g.receipts, 'amount') : 3000) && near(g.overdue, snap(G, planG).scheduledEmiArrears), JSON.stringify([eG, g.overdue]));
   t.check('ETA paid nothing: every EMI month to today is a "not received" line', (hh.lines || []).length >= 3 && hh.lines.every(function (y) { return y.kind === 'DUE' && y.emis[0].left === 3000; }) && hh.overdue === hh.lines.length * 3000 && near(hh.overdue, snap(H, planH).scheduledEmiArrears), JSON.stringify(hh).slice(0, 600));
   t.check('PHI closed the loan: no EMI is shown as still due', ph.closed && ph.emiLeft === 0 && ph.overdue === 0 && !ph.lines.some(function (y) { return y.kind === 'DUE'; }) && emisOf(ph).every(function (e) { return e.left === 0; }), JSON.stringify(ph).slice(0, 600));
 

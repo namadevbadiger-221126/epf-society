@@ -1,7 +1,7 @@
 // Keeps the launcher shell (this page and the icons) available offline, so
 // the home-screen icon always opens to the Society splash and an offline
 // message instead of a browser error. The portal itself is never cached.
-const CACHE = 'epf-society-app-v6';
+const CACHE = 'epf-society-app-v7';
 const SHELL = [
   './',
   'index.html',

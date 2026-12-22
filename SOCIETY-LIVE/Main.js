@@ -33,7 +33,9 @@ function doGet(e) {
   const output = indexTemplate
     .evaluate()
     .setTitle(APP_CONFIG.APP_NAME)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    // maximum-scale: an iPhone does not enlarge the page by itself when a box is
+    // tapped; members enlarge the content by pinching (MobileFitUI.html).
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
     // The installed app icon (GitHub Pages launcher) shows the portal full
     // screen inside its own page, which needs this.
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

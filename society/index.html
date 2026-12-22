@@ -9,7 +9,7 @@
        icon knows where to go. Opened from the installed icon (?launch=1 or
        an app window), it goes straight to the Society app. No Society
        address is written in this file. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>ಸಹಕಾರಿ</title>
   <meta name="description" content="Society app of The EPF Employees' Co-operative Credit Society Limited (R), Navanagar, Hubballi.">
   <meta name="theme-color" content="#383b45">
@@ -118,8 +118,15 @@
        bar. Needs the portal's XFrameOptionsMode ALLOWALL (Main.js doGet). */
     html.is-app,html.is-app body{height:100%;overflow:hidden;background:#383b45}
     html.is-app body{display:block;padding:0;min-height:0}
+    /* The phone's own zoom and pull-down would reload the app; the portal has its own pinch size. */
+    html.is-app,html.is-app body{overscroll-behavior:none;touch-action:pan-x pan-y}
     html.is-app main{display:none}
     #appFrame{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0);bottom:env(safe-area-inset-bottom,0);width:100%;height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border:0;background:#fff}
+    /* iPhone home-screen app: 100% can be shorter than the screen; 100vh is the whole screen. */
+    @supports (-webkit-touch-callout:none){
+      html.is-app,html.is-app body{height:100vh}
+      #appFrame{bottom:auto;height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+    }
     #appSplash{position:fixed;inset:0;display:grid;place-items:center;background:inherit;z-index:2;transition:opacity .3s}
     #appSplash img{width:120px;height:120px}
     #appSplash.off{opacity:0;pointer-events:none}

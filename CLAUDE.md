@@ -1705,6 +1705,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   place. Only when a list has 2+ cases and at least one view-only case;
   member screens unchanged. Styles: end of `SocietyExtras.html` (LIVE) and
   `ModernTheme.html` (APP). Preview with made-up rows: no page errors.
+- 22-12-2026 (owner: accounts@ app not in the phone's size; zooming in or
+  out refreshed the app; no theme, colour or font change):
+  `SOCIETY-LIVE/MobileFitUI.html` (included last, Society app only). Found:
+  six payment forms, the admin Tally history and Mismatch Review were wider
+  than the phone and cut off (one form column needs `minmax(0,1fr)`), and the
+  first page no longer fitted one screen. Pinch now changes the content's size
+  inside the app (`--epf-zoom` 0.8–2, "Normal size" button); the phone's own
+  zoom and pull-down-to-reload are off there and in `society/index.html`
+  (`maximum-scale=1`, `touch-action`, `overscroll-behavior`), because the
+  whole-page zoom is the likely cause of the reload on iPhone (not proven: no
+  iPhone here). After a reload a signed-in member returns to the open page
+  (sessionStorage `epfMemberOpenPage`). Checked at 320–412 px with made-up
+  data in Chromium, all member and administrator options; not yet on a real
+  phone or in Apps Script. The personal portal was not changed.
 - **Changes from now on:** a change made in `SOCIETY-APP/` must also be
   made in `SOCIETY-LIVE/` (same file, unless it is one of the Society
   versions listed above) until the owner decides which copy to keep.

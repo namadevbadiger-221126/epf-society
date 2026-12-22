@@ -30,6 +30,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
   { fn: 'epfDryRunPartPaymentToEmi', title: 'Receipts recorded as part payment counted as EMI / advance EMI in date order (ticked ones only; a real part payment and an after-top-up one stay), two administrators, no email', run: function (t) { epfDryScPartToEmi_(t); } },
   { fn: 'epfDryRunInterestCarryForward', title: 'Receipt less than the interest: legacy interest first, then current interest; the unpaid interest is carried forward (no interest on it) and cleared by the next receipt before principal', run: function (t) { epfDryScInterestCarry_(t); } },
+  { fn: 'epfDryRunLatePenaltyRule', title: 'Late penalty (owner, 22-12-2026): follows the total overdue, never taken from an EMI, waiver request first, then paid only as a separate penalty payment', run: function (t) { epfDryScLatePenalty_(t); } },
   { fn: 'epfDryRunOverdueByTotal', title: 'Overdue shown = total EMI due less total paid: EMI ₹12,000, ₹10,000 paid three times (each a part payment) → nothing overdue in Oct / Nov; the booking and penalty months are not changed', run: function (t) { epfDryScOverdueTotal_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
@@ -580,6 +581,74 @@ function epfDryScOverdueTotal_(t) {
   t.check('…agrees with the loan screen today', Math.abs((L.overdue || 0) - now.scheduledEmiArrears) < 0.02, (L.overdue || 0) + ' / ' + now.scheduledEmiArrears);
 }
 function epfDryRunOverdueByTotal() { return epfDryRunOne_('epfDryRunOverdueByTotal'); }
+
+function epfDryScLatePenalty_(t) {
+  let plan; const lines = [];
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_B_);
+    [2, 3, 4].forEach(function (d) { lines.push(epfDryBankLine_({ date: epfDryDate_(2026, 10, d), amount: 2000, ref: '69000000120' + d, narration: 'UPI/CR/69000000120' + d + '/DRYRUN BETA/MADEUPBANK/9000000002@ybl' })); });
+    lines.push(epfDryBankLine_({ date: epfDryDate_(2026, 12, 20), amount: 3000, ref: '690000001299', narration: 'UPI/CR/690000001299/DRYRUN BETA/MADEUPBANK/9000000002@ybl' }));
+  });
+  // The Society has not set a penalty start date; switch it on only inside this test.
+  EPF_LATE_PENALTY_START_CACHE_ = epfDryDate_(2026, 10, 1);
+  try {
+    const loanRow = function () { return epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0]; };
+    const snapAt = function (y, m, d) { return epfLoanDueSnapshot_(EPF_DRY_MEMBER_B_, loanRow(), epfDryDate_(y, m, d)); };
+    [0, 1, 2].forEach(function (i) {
+      t.ok(t.step('₹2,000 on 0' + (i + 2) + '-10-2026, before the first EMI (less than an EMI: a part payment of the loan)', function () {
+        return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lines[i], splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 2000, loanRef: plan }] });
+      }));
+    });
+    const s1 = t.step('Loan screen on 30-11-2026', function () { const x = snapAt(2026, 11, 30); return { arrears: x.scheduledEmiArrears, penalty: x.projectedPenaltyBeforeWaiver, booked: (x.emiPenaltyMonths || []).map(function (m) { return m.monthKey + ':' + m.unpaidAmount + ':' + m.pendingPenalty; }) }; });
+    t.check('…Oct and Nov are paid by the total (₹6,000 before they fell due): nothing overdue', s1.result && s1.result.arrears === 0, JSON.stringify(s1.result));
+    t.check('…and no late penalty, though no EMI month was booked to them', s1.result && !(s1.result.penalty > 0) && s1.result.booked.indexOf('2026-10:3000:0') >= 0, JSON.stringify(s1.result));
+    const s2 = t.step('Loan screen on 18-12-2026 (December EMI unpaid)', function () { const x = snapAt(2026, 12, 18); return { arrears: x.scheduledEmiArrears, penalty: x.projectedPenaltyBeforeWaiver, state: x.penaltyWaiver && x.penaltyWaiver.state, text: x.penaltyWaiver && x.penaltyWaiver.text, months: (x.emiPenaltyMonths || []).filter(function (m) { return m.pendingPenalty > 0; }).map(function (m) { return m.monthKey; }) }; });
+    t.check('…a penalty only for December, the month really overdue', s2.result && s2.result.penalty > 0 && s2.result.months.join() === '2026-12', JSON.stringify(s2.result));
+    t.check('…the member is asked to send a waiver request first', s2.result && s2.result.state === 'ASK' && /waiver request/.test(s2.result.text || ''), JSON.stringify(s2.result));
+    const pay = t.step('December EMI ₹3,000 on 20-12-2026', function () {
+      return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lines[3], splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] });
+    });
+    t.ok(pay);
+    t.check('…no penalty taken from the EMI (nothing to Penalty Income)', !(t.journal(pay)['Penalty Income'] || {}).cr);
+    const recorded = Number(epfReadCell_(loanRow(), 'Outstanding Penalty')) || 0;
+    t.check('…the penalty is kept on its own line (Outstanding Penalty)', recorded > 0, String(recorded));
+    const st1 = epfPenaltyWaiverState_(EPF_DRY_MEMBER_B_, plan, recorded, 0);
+    t.check('…state: waiver request asked for', st1.state === 'ASK' && st1.payable === 0, JSON.stringify(st1));
+    t.refused(t.step('Member tries to pay the penalty before any waiver request', function () {
+      const o = epfPayOptions_(EPF_DRY_MEMBER_B_, epfDryDate_(2026, 12, 21));
+      try { epfSmartPaymentPart_(o, { purpose: 'PENALTY', amount: recorded }, 'x'); return { success: true }; } catch (e) { return { success: false, message: e.message }; }
+    }), /waiver request/);
+    const asRes = function (fn) { try { fn(); return { success: true }; } catch (e) { return { success: false, message: e.message }; } };
+    t.refused(t.step('Administrator split taking penalty with interest / principal', function () { return asRes(function () { epfPenaltyPaymentCheck_(EPF_DRY_MEMBER_B_, plan, recorded, 100, 50, 0, false); }); }), /separate payment/);
+    t.refused(t.step('Penalty-only payment before the Society decided', function () { return asRes(function () { epfPenaltyPaymentCheck_(EPF_DRY_MEMBER_B_, plan, recorded, 100, 0, 0, false); }); }), /waiver request/);
+    let reqId = '';
+    t.ok(t.step('Member sends a waiver request', function () {
+      epfLoanPenaltyWaiverTable_();
+      reqId = 'PWR-DRY-1';
+      epfAppendRecord_('Loan Penalty Waiver Requests', { 'Waiver Request ID': reqId, 'Member ID': EPF_DRY_MEMBER_B_, 'Loan Account ID': plan, 'Requested At': epfDryDate_(2026, 12, 21),
+        'Penalty At Request': recorded, 'Amount Requested To Waive': recorded, 'Member Justification': 'DRYRUN made-up reason', 'Request Status': 'PENDING', 'Penalty Basis': 'RECORDED' });
+      return { success: true };
+    }));
+    t.check('…state: waiting for the Society', epfPenaltyWaiverState_(EPF_DRY_MEMBER_B_, plan, recorded, 0).state === 'WAITING');
+    t.refused(t.step('Penalty-only payment while the request is open', function () { return asRes(function () { epfPenaltyPaymentCheck_(EPF_DRY_MEMBER_B_, plan, recorded, 100, 0, 0, false); }); }), /still open/);
+    const dec = t.step('Society decides: rejected (made-up decision)', function () { return epfAdminReviewLoanPenaltyWaiverRequest(t.token, reqId, 'REJECT', 0, 'DRYRUN made-up decision of the Society'); });
+    t.ok(dec);
+    const st2 = epfPenaltyWaiverState_(EPF_DRY_MEMBER_B_, plan, recorded, 0);
+    t.check('…state: payable, the whole recorded penalty', st2.state === 'PAYABLE' && Math.abs(st2.payable - recorded) < 0.01, JSON.stringify(st2));
+    const o2 = epfPayOptions_(EPF_DRY_MEMBER_B_, epfDryDate_(2026, 12, 22));
+    const part = t.step('Member pays the penalty as its own payment', function () { return { success: true, part: epfSmartPaymentPart_(o2, { purpose: 'PENALTY', amount: recorded }, 'x') }; });
+    t.check('…recorded as a penalty-only payment of the loan', part.result && part.result.part && part.result.part.allocationChoice === 'PENALTY_ONLY' && part.result.part.loanRef === plan, JSON.stringify(part.result));
+    t.refused(t.step('…more than the penalty is refused', function () { try { epfSmartPaymentPart_(o2, { purpose: 'PENALTY', amount: recorded + 100 }, 'x'); return { success: true }; } catch (e) { return { success: false, message: e.message }; } }), /late penalty to pay/);
+    const al = t.step('Allocation of the penalty-only payment (preview)', function () {
+      return { success: true, a: epfLoanPaymentAllocation_(EPF_DRY_MEMBER_B_, { intimationId: 'DRY-PEN', loanAccountId: plan, paymentDate: epfDryDate_(2026, 12, 22), amount: recorded, paymentType: 'Part Payment of Loan', reviewAllocationMode: 'PENALTY_ONLY', reviewPreview: true }) };
+    });
+    const a = al.result && al.result.a || {};
+    t.check('…all to penalty, nothing to interest or principal, no new penalty assessed', a.penaltyPaid === Math.round(recorded * 100) / 100 && a.interestPaid === 0 && a.principalPaid === 0 && !(a.penaltyAdded > 0) && a.outstandingPenalty === 0, JSON.stringify(a).slice(0, 300));
+    t.check('…interest is not paid by it and stays due (no interest on interest)', a.outstandingInterest > 0, String(a.outstandingInterest));
+  } finally { EPF_LATE_PENALTY_START_CACHE_ = undefined; }
+}
+function epfDryRunLatePenaltyRule() { return epfDryRunOne_('epfDryRunLatePenaltyRule'); }
 
 function epfDryScPortalLoanEmi_(t) {
   let plan, lNov, lOld;

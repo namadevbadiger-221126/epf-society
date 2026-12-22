@@ -4815,6 +4815,8 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   options = options || {};
   const legacyOnly=payload.loanAllocationChoice==='LEGACY_INTEREST_ONLY'&&['Loan EMI','Part Payment of Loan'].indexOf(paymentType)>=0;
   if(legacyOnly)paymentType='Part Payment of Loan';
+  const penaltyOnly=payload.loanAllocationChoice==='PENALTY_ONLY'&&['Loan EMI','Part Payment of Loan'].indexOf(paymentType)>=0;
+  if(penaltyOnly)paymentType='Part Payment of Loan';
   let amount = Number(payload.amount);
   const numberOfShares = paymentType === 'Share Contribution' ? Number(payload.numberOfShares) : 0;
   let shareValueAmount = 0;
@@ -4879,7 +4881,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   }
   const details = {
     paymentType: paymentType,
-    reviewAllocationMode:legacyOnly?'LEGACY_INTEREST_ONLY':'',
+    reviewAllocationMode:legacyOnly?'LEGACY_INTEREST_ONLY':(penaltyOnly?'PENALTY_ONLY':''),
     paymentIntent: epfLimit_(epfRequired_(payload.paymentIntent, 'Choose whether you already paid or want to pay now'), 80, 'Payment intent'),
     paymentDate: Utilities.formatDate(paymentDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'),
     amount: amount,
@@ -5607,11 +5609,30 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
     }
   });
 
+  // Late penalty follows the overdue shown (LoanOverdue.js, LatePenalty.js):
+  // a month counts as paid on the day the total paid towards the loan since
+  // the schedule start covered it, so a member with nothing overdue is never
+  // charged a penalty, whichever months the receipts were booked to.
+  const penaltyByTotal = typeof EPF_OVERDUE_BY_TOTAL_ === 'undefined' || EPF_OVERDUE_BY_TOTAL_;
+  const coveredOn = {};
+  if (penaltyByTotal && emi > 0) {
+    let creditSoFar = 0, nextIndex = 0;
+    (verifiedEvents || []).filter(function (event) {
+      return event && event.repayment && event.date && event.date.getTime() <= asOfDate.getTime() &&
+        (!baselineDate || localDate(event.date).getTime() > baselineDate.getTime());
+    }).sort(function (a, b) { return a.date.getTime() - b.date.getTime(); }).forEach(function (event) {
+      creditSoFar += epfLoanPaidTowardsEmi_(event.row, event.total, event.penalty);
+      while (nextIndex < installments.length && creditSoFar + 0.005 >= emi * (nextIndex + 1)) {
+        coveredOn[installments[nextIndex].monthKey] = localDate(event.date);
+        nextIndex++;
+      }
+    });
+  }
   let totalUnassessed = 0;
   const rows = installments.map(function (item) {
     const paid = Math.min(emi, item.paid);
     const unpaid = Math.max(0, emi - paid);
-    const penaltyEnd = item.paidDate && unpaid <= 0.01 ? item.paidDate : asOfDate;
+    const penaltyEnd = penaltyByTotal ? (coveredOn[item.monthKey] || asOfDate) : (item.paidDate && unpaid <= 0.01 ? item.paidDate : asOfDate);
     const daysLate = penaltyEnd.getTime() > item.penaltyStart.getTime() ? Math.floor((penaltyEnd.getTime() - item.penaltyStart.getTime()) / 86400000) : 0;
     // No late penalty unless the Society has set LATE_PENALTY_START_DATE (owner, 21-12-2026).
     const gross = (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(item.dueDate)) ? daysLate * 100 : 0;
@@ -5914,7 +5935,10 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
   } catch (ignoreWaiverReadError) {}
   const projectedPenalty = Math.max(0, grossProjectedPenalty - approvedEstimatedWaiver);
   const totalPenaltyPending = Math.round((recordedPenalty + projectedPenalty) * 100) / 100;
-  const waiverBasis = totalPenaltyPending > 500 ? (recordedPenalty > 0 ? 'RECORDED' : (projectedPenalty > 0 ? 'ESTIMATED' : '')) : '';
+  // Owner, 22-12-2026: every member with a penalty is asked for a waiver
+  // request first (no ₹500 floor); see LatePenalty.js.
+  const waiverBasis = totalPenaltyPending > 0.5 ? (recordedPenalty > 0 ? 'RECORDED' : (projectedPenalty > 0 ? 'ESTIMATED' : '')) : '';
+  const penaltyWaiver = typeof epfPenaltyWaiverState_ === 'function' && !isFestivalAdvance ? epfPenaltyWaiverState_(memberId, accountId, recordedPenalty, projectedPenalty) : null;
   const waiverAvailableAmount = waiverBasis === 'RECORDED' ? recordedPenalty : (waiverBasis === 'ESTIMATED' ? projectedPenalty : 0);
   const futurePenalty = projectedPenalty;
   const lastEmi = lastEmiEvent ? {date:lastEmiEvent.date, amount:lastEmiEvent.total} : null;
@@ -5966,7 +5990,8 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     projectedPenaltyBeforeWaiver:Math.round(grossProjectedPenalty * 100) / 100,
     approvedEstimatedWaiver:Math.round(Math.min(approvedEstimatedWaiver, grossProjectedPenalty) * 100) / 100,
     waiverAvailableAmount:Math.round(waiverAvailableAmount * 100) / 100, waiverBasis:waiverBasis,
-    penalty:totalPenaltyPending, totalPenaltyPending:totalPenaltyPending, waiverEligible:totalPenaltyPending > 500,
+    penalty:totalPenaltyPending, totalPenaltyPending:totalPenaltyPending, waiverEligible:totalPenaltyPending > 0.5,
+    penaltyWaiver:penaltyWaiver, penaltyPayableNow:penaltyWaiver ? penaltyWaiver.payable : 0,
     totalDue:Math.round((principal + currentInterestEstimate + futureInterest + recordedPenalty + futurePenalty) * 100) / 100,
     // Owner's rule 20-12-2026: late penalty is never taken from a payment
     // automatically, so the amount that closes the loan leaves it out.
@@ -6037,9 +6062,9 @@ function epfSubmitLoanPenaltyWaiverRequest(token, loanAccountId, amountInput, ju
     const dueNow = epfLoanDueSnapshot_(member.memberId, loan, asOfInput || new Date());
     const estimatedPenalty = Math.max(0, Number(dueNow.projectedPenalty) || 0);
     const totalPenaltyPending = Math.max(0, Number(dueNow.totalPenaltyPending) || (currentPenalty + estimatedPenalty));
-    const penaltyBasis = totalPenaltyPending > 500 ? (currentPenalty > 0 ? 'RECORDED' : (estimatedPenalty > 0 ? 'ESTIMATED' : '')) : '';
+    const penaltyBasis = totalPenaltyPending > 0.5 ? (currentPenalty > 0 ? 'RECORDED' : (estimatedPenalty > 0 ? 'ESTIMATED' : '')) : '';
     const availablePenalty = penaltyBasis === 'RECORDED' ? currentPenalty : estimatedPenalty;
-    if (!penaltyBasis) throw new Error('A waiver request is available only when total recorded plus estimated penalty pending is more than ₹500.');
+    if (!penaltyBasis) throw new Error('No late penalty is pending on this loan, so there is nothing to ask the Society to waive.');
     if (amount > availablePenalty) throw new Error('The requested waiver cannot exceed the ' + penaltyBasis.toLowerCase() + ' penalty of ₹' + availablePenalty.toLocaleString('en-IN') + '.');
     const table = epfLoanPenaltyWaiverTable_();
     const open = table.records.find(function (row) {
@@ -6282,7 +6307,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
   const loanPaymentType = epfNormalize_(details.paymentType);
   let selectedEmiMonths = [];
   let emiPenaltyAllocations = {};
-  if (!afterTopUp && details.reviewAllocationMode !== 'LEGACY_INTEREST_ONLY' && ['loanemi', 'advanceemi', 'partpaymentofloan', 'foreclosureofloanaccount'].indexOf(loanPaymentType) >= 0) {
+  if (!afterTopUp && details.reviewAllocationMode !== 'LEGACY_INTEREST_ONLY' && details.reviewAllocationMode !== 'PENALTY_ONLY' && ['loanemi', 'advanceemi', 'partpaymentofloan', 'foreclosureofloanaccount'].indexOf(loanPaymentType) >= 0) {
     const firstEmi = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
     if (isFestivalAdvance && firstEmi) {
       const graceEnd = new Date(firstEmi.getFullYear(), firstEmi.getMonth(), firstEmi.getDate() + 3);
@@ -6310,6 +6335,18 @@ function epfLoanPaymentAllocation_(memberId, details) {
         emiPenaltyAllocations[key] = monthPenalty;
         penaltyAdded += monthPenalty;
       });
+      // Penalty follows the total overdue (LatePenalty.js): the penalty pending
+      // to the payment date is assessed on whichever months really ran late,
+      // not on the months this receipt happens to be booked to. Kept apart
+      // from the payment (never taken from it).
+      if (typeof EPF_OVERDUE_BY_TOTAL_ === 'undefined' || EPF_OVERDUE_BY_TOTAL_) {
+        (duePreview.emiPenaltyMonths || []).forEach(function (item) {
+          const key = String(item.monthKey), monthPenalty = Math.max(0, Number(item.pendingPenalty) || 0);
+          if (!monthPenalty || emiPenaltyAllocations[key]) return;
+          emiPenaltyAllocations[key] = monthPenalty;
+          penaltyAdded += monthPenalty;
+        });
+      }
     } else if (!isFestivalAdvance && ['partpaymentofloan','foreclosureofloanaccount'].indexOf(loanPaymentType) >= 0) {
       // A general part-payment or foreclosure is not tied to one selected EMI
       // month. Assess all currently unpaid regular-loan EMI months through
@@ -6373,6 +6410,15 @@ function epfLoanPaymentAllocation_(memberId, details) {
     if((principalPaid>0||penaltyPaid>0)&&interestPaid+0.005<interestDue&&c.override!==true)
       throw new Error('Clear all interest before principal, or explicitly authorize an administrator exception.');
   }
+  if (details.reviewAllocationMode === 'PENALTY_ONLY') {
+    // A separate payment for the late penalty alone (LatePenalty.js): nothing
+    // to interest or principal, and only once the Society has decided the
+    // member's waiver request.
+    if (isFestivalAdvance) throw new Error('A Festival Advance has no separate late-penalty payment.');
+    interestPaid = 0; principalPaid = 0; penaltyPaid = amount;
+    if (penaltyPaid > penaltyDue + 0.005) throw new Error('The amount is more than the late penalty pending (₹' + penaltyDue.toLocaleString('en-IN') + ').');
+  }
+  if (typeof epfPenaltyPaymentCheck_ === 'function') epfPenaltyPaymentCheck_(memberId, accountId, oldPenalty, penaltyPaid, interestPaid, principalPaid, isFestivalAdvance);
   if (afterTopUp) {
     // The whole amount reduces principal. The balance carried into the top-up
     // did not count this money, so interest was charged on it meanwhile; that
@@ -6562,7 +6608,7 @@ function epfPostLoanPayment_(intimationId, memberId, details, receiptNumber, ver
         'Verification Status': 'PENDING', 'Verified By': verifiedBy,
         'Accounting Status': 'POSTING', 'New Outstanding Principal': allocation.outstandingPrincipal,
         'New Outstanding Interest': allocation.outstandingInterest, 'New Outstanding Penalty': allocation.outstandingPenalty,
-        'Remarks': marker + (allocation.afterTopUp?' | '+allocation.afterTopUp.text+' Approved by '+details.reviewAfterTopUpBy:'') + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (allocation.extraInterest?' | Legacy interest balance ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
+        'Remarks': marker + (allocation.afterTopUp?' | '+allocation.afterTopUp.text+' Approved by '+details.reviewAfterTopUpBy:'') + (details.reviewAllocationMode==='LEGACY_INTEREST_ONLY'?' | Legacy interest only':'') + (details.reviewAllocationMode==='PENALTY_ONLY'?' | Late penalty only (separate payment)':'') + (allocation.extraInterest?' | Legacy interest balance ₹' + allocation.extraInterest + ' ' + epfExtraInterestPeriodText_(details.reviewExtraInterestFrom, details.reviewExtraInterestTo) + ' by ' + details.reviewExtraInterestBy:'') + ' | Late days: ' + allocation.lateDays + ' | Penalty assessed: ₹' + allocation.penaltyAdded + (allocation.estimatedWaiverApplied ? ' | Approved estimated waiver applied: ₹' + allocation.estimatedWaiverApplied : '')
       });
       allocation.transactionId = transactionId;
       transaction = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Transaction ID')) === transactionId; });

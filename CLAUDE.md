@@ -53,6 +53,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
+| `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
@@ -1428,6 +1429,32 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   taken from later receipts / not known). **Correct them only after the owner
   approves.** Dry run `epfDryRunVoidLegacyInterest` (21 checks; all 647 pass in
   both apps). Code stamp 23-12-2026 03:30. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "Interest on interest should not be … penalty … should
+  not be recovered automatically … paid separately … before that, each member
+  should be asked to submit waive off request"; coordinator's reading):
+  **late penalty rule** (both apps, `LatePenalty.js`). (1) No interest on
+  interest (unchanged). (2) Penalty on its own line (Outstanding Penalty).
+  (3) Never taken from a loan payment; paid only as a **separate payment**:
+  allocation mode `PENALTY_ONLY` (member purpose `PENALTY` "Late penalty
+  (separate payment)" in Upload a Payment, offered only when payable;
+  Payment Verification kind "Late penalty only"); an Administrator split may
+  hold penalty only (`epfPenaltyPaymentCheck_` in `epfLoanPaymentAllocation_`).
+  (4) **Waiver request first**: `epfPenaltyWaiverState_` → NONE / ASK /
+  WAITING / PAYABLE / DECIDED; payable only when a request made on/after the
+  latest assessment (Penalty Due) was decided (approved, partly or rejected);
+  the ₹500 floor for waiver requests is gone. Snapshot gives `penaltyWaiver`
+  and `penaltyPayableNow`; loan due panel, pay-now box, EMI reminder (penalty
+  never in the amount asked) and recovery notice (late charge only when
+  PAYABLE) follow it. **Penalty follows the total overdue**: in
+  `epfLoanEmiPenaltySchedule_` a month's penalty ends the day the total paid
+  since the schedule start covered it (`coveredOn`), and an EMI payment
+  assesses the penalty pending on any month, not only the booked ones; so
+  nothing overdue = no penalty. Penalty stays OFF until
+  `LATE_PENALTY_START_DATE` is set (Society to decide date and amount). Not
+  decided yet: what happens when a member never sends a waiver request (such
+  a penalty is simply never asked for). Dry run `epfDryRunLatePenaltyRule`
+  (28 checks; all 675 pass in both apps). Code stamp 23-12-2026 04:00. Not
+  yet tested in Apps Script.
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).

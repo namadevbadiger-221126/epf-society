@@ -59,7 +59,7 @@ function openPaymentAllocationReview_(id,source) {
   const esc=escapeHtml, money=n=>n==null?'Not recorded':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
   let context=null,lines=[],previewInput=null,locked=null,sequence=0;
   const kindGroups=[['Loan repayment',[['EMI','EMI instalments'],['LOAN_BALANCE','Part payment of loan balance'],['FORECLOSURE','Foreclosure (close the loan)'],['ADVANCE','Festival advance repayment']]],
-    ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only']]],
+    ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only'],['PENALTY_ONLY','Late penalty only (separate payment, after the waiver decision)']]],
     ['Shares and fees',[['SHARE','Share contribution and fee'],['PROCESSING_FEE','Loan processing fee']]]];
   const EXTRA_KINDS=['FORECLOSURE','LOAN_BALANCE','CUSTOM'];
   const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.classList.remove('gw-loading');n.classList.add('pa-err');
@@ -130,7 +130,7 @@ function openPaymentAllocationReview_(id,source) {
       if(!r||!r.success){fail(r&&r.message||'Could not load payment.');return;}
       if(r.locked){renderLocked(r);return;}
       context=r;const o=r.original;
-      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?'SHARE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
+      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.allocationMode==='PENALTY_ONLY'?'PENALTY_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?'SHARE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
         o.category==='Foreclosure of Loan Account'?'FORECLOSURE':o.category==='Part Payment of Loan'?'LOAN_BALANCE':o.category==='Loan EMI'?'EMI':'';
       lines=[{kind,amount:o.amount,loanAccountId:o.loanAccountId||'',emiMonths:o.emiMonths||[],
         numberOfShares:r.numberOfShares||5,applicationId:r.applicationId||'',custom:{interest:0,penalty:0,principal:0},override:false,extraInterest:0}];

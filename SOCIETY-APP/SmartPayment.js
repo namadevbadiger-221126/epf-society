@@ -206,6 +206,10 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
       emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
       payoff: due ? (due.payableWithoutPenalty != null ? due.payableWithoutPenalty : due.totalDue) : epfLoanOutstandingAmount_(loan),
       penaltyPending: due ? Number(due.penalty) || 0 : 0,
+      // LatePenalty.js: payable only after the Society decided a waiver request.
+      penaltyPayable: due && due.penaltyWaiver ? Number(due.penaltyWaiver.payable) || 0 : 0,
+      penaltyState: due && due.penaltyWaiver ? due.penaltyWaiver.state : 'NONE',
+      penaltyText: due && due.penaltyWaiver ? due.penaltyWaiver.text : '',
       principal: due ? due.principal : 0,
       interest: due ? due.interest : 0,
       dueNow: Math.round(months.reduce(function (sum, item) { const d = epfParseLoanDate_(item.dueDate); return sum + (d && d.getTime() <= paymentDate.getTime() ? Number(item.unpaidAmount) || 0 : 0); }, 0) * 100) / 100,
@@ -319,6 +323,18 @@ function epfSmartPaymentPart_(options, part, label) {
     if (Math.abs(fee.amount - amount) > 0.01) throw new Error('The processing fee for this loan is ₹' + fee.amount.toLocaleString('en-IN') + '.');
     return { purpose: purpose, amount: amount, paymentType: 'Loan Processing Fee', applicationId: fee.applicationId, account: options.plan,
       text: 'Processing fee for ' + fee.loanType + ' (application ' + fee.applicationId + ').' };
+  }
+  if (purpose === 'PENALTY') {
+    // Late penalty: a separate payment for the penalty alone, only after the
+    // Society decided the member's waiver request (LatePenalty.js).
+    const loan = options.loans.find(function (l) { return l.ref === String(part.loanRef || ''); }) || options.loans.find(function (l) { return l.penaltyPayable > 0.5; });
+    if (!loan || !(loan.penaltyPayable > 0.5)) {
+      const asked = options.loans.find(function (l) { return l.penaltyState === 'ASK' || l.penaltyState === 'WAITING'; });
+      throw new Error(asked ? asked.penaltyText : 'No late penalty is to be paid now.');
+    }
+    if (amount > loan.penaltyPayable + 0.005) throw new Error('The late penalty to pay is ₹' + loan.penaltyPayable.toLocaleString('en-IN') + '.');
+    return { purpose: purpose, amount: amount, paymentType: 'Part Payment of Loan', loanRef: loan.ref, allocationChoice: 'PENALTY_ONLY', account: options.plan,
+      text: (options.plan || 'Loan account') + ' · late penalty only, ₹' + amount.toLocaleString('en-IN') + ' (a separate payment; nothing goes to interest or principal).' };
   }
   if (purpose === 'LOAN' || purpose === 'FESTIVAL') {
     if (!options.loans.length) throw new Error('No running loan was found in your PLAN account.');

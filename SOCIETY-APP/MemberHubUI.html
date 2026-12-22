@@ -388,8 +388,10 @@ function hubCard_(name, value, title, sub, on, extra, kn) {
   return '<div class="hub-choice"><label class="hub-choice-head"><input type="radio" name="' + name + '" value="' + hubEsc_(value) + '"' + (on ? ' checked' : '') + '><span><strong>' + hubEsc_(title) + '</strong>' + (kn ? '<span lang="kn">' + kn + '</span>' : '') +
     '<span class="hub-dim">' + hubEsc_(sub || '') + '</span></span></label>' + (extra ? '<div class="hub-sub" data-sub="' + hubEsc_(value) + '">' + extra + '</div>' : '') + '</div>';
 }
-const HUB_PURPOSE_KN_ = { LOAN: 'ಸಾಲ ಮರುಪಾವತಿ', SHARES: 'ಷೇರು ವಂತಿಗೆ', FEE: 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ', FESTIVAL: 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ', SHAREFEE: 'ಷೇರು ಶುಲ್ಕ' };
-const HUB_PURPOSE_NAME_ = { LOAN: 'Loan repayment', SHARES: 'Share contribution', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', SHAREFEE: 'Share fee payable' };
+const HUB_PURPOSE_KN_ = { LOAN: 'ಸಾಲ ಮರುಪಾವತಿ', SHARES: 'ಷೇರು ವಂತಿಗೆ', FEE: 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ', FESTIVAL: 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ', SHAREFEE: 'ಷೇರು ಶುಲ್ಕ', PENALTY: 'ತಡ ದಂಡ' };
+const HUB_PURPOSE_NAME_ = { LOAN: 'Loan repayment', SHARES: 'Share contribution', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', SHAREFEE: 'Share fee payable', PENALTY: 'Late penalty (separate payment)' };
+// Late penalty: offered only once the Society decided the member's waiver request (LatePenalty.js).
+function hubPenaltyLoan_(o) { return (o.loans || []).find(function (l) { return l.penaltyPayable > 0.5; }) || null; }
 function hubFeesReceivedHtml_(list) {
   return (list || []).map(function (f) {
     return '<div class="hub-alert is-good"><strong>Already received: do not pay again.</strong> These are the payment details.</div>' +
@@ -426,9 +428,11 @@ function hubPayNowForm_(box, o, hint) {
     SHARES: 'You hold ' + Number(o.shares.current || 0).toLocaleString('en-IN') + ' shares · ₹525 buys 5 shares',
     FEE: fees.length ? 'Due ' + hubMoney_(fees.reduce(function (s, f) { return s + f.amount; }, 0)) : sent.length ? 'Sent, being checked' : (o.feesReceived || []).length ? 'Already received' : 'Nothing due',
     FESTIVAL: festival.length ? 'Balance today ' + hubMoney_(festival[0].payoff) : 'Nothing due',
-    SHAREFEE: o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : '₹5 a share, if you paid for shares without it'
+    SHAREFEE: o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : '₹5 a share, if you paid for shares without it',
+    PENALTY: hubPenaltyLoan_(o) ? hubMoney_(hubPenaltyLoan_(o).penaltyPayable) + ' as decided by the Society' : ''
   };
   const list = o.shares.feeDue > 0.005 ? ['SHAREFEE', 'LOAN', 'SHARES', 'FEE', 'FESTIVAL'] : ['LOAN', 'SHARES', 'SHAREFEE', 'FEE', 'FESTIVAL'];
+  if (hubPenaltyLoan_(o)) list.push('PENALTY');
   const loanPart = function (which) {
     const mine = which === 'FESTIVAL' ? festival : loans;
     if (!mine.length) return { html: '<div class="hub-alert is-good">' + (which === 'FESTIVAL' ? 'No Festival Advance is running. Nothing is due.' : 'No loan is running. Nothing is due.') + '</div>', amount: 0 };
@@ -449,12 +453,15 @@ function hubPayNowForm_(box, o, hint) {
         how === 'PART' ? '<span class="hub-stepper"><button type="button" data-part="-500" aria-label="₹500 less">−</button><output aria-live="polite">' + hubMoney_(part) + '</output><button type="button" data-part="500" aria-label="₹500 more">+</button></span><span class="hub-dim">Press − or + to change by ₹500</span>' : '') : '') +
       hubCard_('payHow', 'CLOSE', l.festival ? 'Pay the full balance' : 'Close the loan', hubMoney_(payoff), how === 'CLOSE') + '</div>' +
       '<div class="hub-alert ' + (still > 0.5 ? 'is-warn' : 'is-good') + '" aria-live="polite">' + (still > 0.5 ? '<strong>' + hubMoney_(still) + ' of the EMI still to pay.</strong> ' : '') + 'Balance after this payment: ' + hubMoney_(after) +
-      (l.penaltyPending > 0.5 ? '<br><span class="hub-dim">Late penalty of ' + hubMoney_(l.penaltyPending) + ' is not included; the Society decides it separately.</span>' : '') + '</div>' };
+      (l.penaltyPending > 0.5 ? '<br><span class="hub-dim">Late penalty of ' + hubMoney_(l.penaltyPending) + ' is not included. ' + hubEsc_(l.penaltyText || 'The Society decides it separately.') + '</span>' : '') + '</div>' };
   };
   const draw = function (focus) {
     let part = { html: '', amount: 0 };
     if (state.purpose === 'LOAN' || state.purpose === 'FESTIVAL') part = loanPart(state.purpose);
-    else if (state.purpose === 'SHARES') {
+    else if (state.purpose === 'PENALTY') {
+      const pl = hubPenaltyLoan_(o);
+      part = { amount: pl ? pl.penaltyPayable : 0, html: pl ? '<div class="hub-alert is-warn">' + hubEsc_(pl.penaltyText) + '</div>' + hubRows_([['Loan account', pl.ref], ['Late penalty to pay', hubMoney_(pl.penaltyPayable)]]) : '' };
+    } else if (state.purpose === 'SHARES') {
       const kept = o.shares.kept || 0;
       part = { amount: state.rest && kept > 0 ? Math.round((525 - kept) * 100) / 100 : state.shares * 105 };
       part.html = (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
@@ -600,6 +607,7 @@ function hubPurposeList_(o) {
   if (o.shares.feeDue > 0.005) list.push('SHAREFEE', 'SHARES'); else list.push('SHARES', 'SHAREFEE');
   if ((o.fees || []).some(function (f) { return !f.alreadySubmitted; })) list.push('FEE');
   if (loans.some(function (l) { return l.festival; })) list.push('FESTIVAL');
+  if (hubPenaltyLoan_(o)) list.push('PENALTY');
   return list;
 }
 const HUB_UPLOAD_STEPS_ = '<ol class="hub-steps" aria-label="Steps"><li>1 Upload receipt</li><li aria-current="step">2 Choose purpose</li><li>3 Done</li></ol>';
@@ -676,6 +684,7 @@ function renderSmartPaymentDetails_() {
   };
   const card = {
     LOAN: function () { return loanCard('LOAN'); }, FESTIVAL: function () { return loanCard('FESTIVAL'); },
+    PENALTY: function () { const pl = hubPenaltyLoan_(o); return hubCard_('purpose', 'PENALTY', HUB_PURPOSE_NAME_.PENALTY, pl ? pl.ref + ' · ' + hubMoney_(pl.penaltyPayable) + ' as decided by the Society' : '', first === 'PENALTY', '', HUB_PURPOSE_KN_.PENALTY); },
     SHAREFEE: function () { return hubCard_('purpose', 'SHAREFEE', HUB_PURPOSE_NAME_.SHAREFEE, o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : 'For shares paid without the ₹5 share fee', first === 'SHAREFEE', '', HUB_PURPOSE_KN_.SHAREFEE); },
     FEE: function () {
       return hubCard_('purpose', 'FEE', HUB_PURPOSE_NAME_.FEE, openFees.map(function (f) { return f.applicationId + ' · ' + hubMoney_(f.amount) + (f.deadline ? ', pay by ' + f.deadline : ''); }).join(' · '), first === 'FEE',
@@ -725,6 +734,7 @@ function renderSmartPaymentDetails_() {
     if (pp === 'FEE') return feeFor().amount;
     if (pp === 'SHAREFEE') return o.shares.feeDue > 0.005 ? Math.min(t, o.shares.feeDue) : t;
     if (pp === 'SHARES') return sharesAmount();
+    if (pp === 'PENALTY') { const pl = hubPenaltyLoan_(o); return pl ? Math.min(t, pl.penaltyPayable) : 0; }
     const l = loanFor(pp); return l ? Math.min(t, Math.round(l.payoff * 100) / 100) : 0;
   };
   const fail = function (msg, name) { status.textContent = msg; status.classList.add('is-error'); if (name && form.elements[name] && form.elements[name].focus) form.elements[name].focus(); };
@@ -745,6 +755,7 @@ function renderSmartPaymentDetails_() {
   const collect = function () {
     const pp = purpose(), primary = { purpose: pp, amount: primaryAmount() };
     if (pp === 'LOAN' || pp === 'FESTIVAL') primary.loanRef = loanFor(pp).ref;
+    if (pp === 'PENALTY') primary.loanRef = (hubPenaltyLoan_(o) || {}).ref || '';
     if (pp === 'FEE') primary.applicationId = feeFor().applicationId;
     const data = { pi: p.pi, resendOf: p.editOf || '', amount: total(), paymentDate: form.elements.paymentDate.value, reference: form.elements.reference.value.trim(), paymentMode: form.elements.paymentMode.value, primary: primary };
     const rest = chosen('rest');

@@ -7174,6 +7174,15 @@ function epfEnsurePaymentReverificationLog_() {
  * receipt is marked void, the posted journal is reversed, and supported member
  * balance registers are restored. Unsafe downstream dependencies are blocked.
  */
+// Interest a verified loan payment took off the loan, which comes back when it
+// is voided. "Interest Amount" already includes the "Legacy Interest Paid" part.
+// Legacy interest an administrator entered for that payment only was never on
+// the loan, so it does not come back (it is entered again with the payment).
+function epfLoanTxInterestTaken_(row) {
+  const entered = String(epfReadCell_(row,'Remarks') || '').match(/(?:Legacy interest balance|Extra interest) ₹([\d,.]+)/);
+  return Math.round(((Number(epfReadCell_(row,'Interest Amount')) || 0) - (entered ? Number(entered[1].replace(/,/g,'')) || 0 : 0))*100)/100;
+}
+
 function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
   let lock = null, lockHeld = false;
   try {
@@ -7259,7 +7268,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       const currentPrincipal = Number(epfReadCell_(loan,'Outstanding Principal')) || 0;
       const currentInterest = Number(epfReadCell_(loan,'Outstanding Interest')) || 0;
       const currentPenalty = Number(epfReadCell_(loan,'Outstanding Penalty')) || 0;
-      const txPrincipal = Number(epfReadCell_(targetLoanTx,'Principal Amount')) || 0, txInterest = (Number(epfReadCell_(targetLoanTx,'Interest Amount')) || 0) + (Number(epfReadCell_(targetLoanTx,'Legacy Interest Paid')) || 0);
+      const txPrincipal = Number(epfReadCell_(targetLoanTx,'Principal Amount')) || 0, txInterest = epfLoanTxInterestTaken_(targetLoanTx);
       if (laterMovements.length) {
         // Duplicate removed from the middle: the loan now owes what this copy took off.
         const rate = Number(epfReadCell_(loan,'Annual Interest Rate')) || 0;
@@ -7272,7 +7281,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       if (laterMovements.length) { /* balances worked out above */ }
       else if (![afterPrincipal,afterInterest,afterPenalty].every(function (n) { return isFinite(n); }) || Math.abs(currentPrincipal-afterPrincipal)>0.02 || Math.abs(currentInterest-afterInterest)>0.02 || Math.abs(currentPenalty-afterPenalty)>0.02) throw new Error('The saved loan balance no longer equals this payment’s closing snapshot. Reconcile the loan movements before voiding so a later balance is not overwritten.');
       const restoredPrincipal = Math.round((afterPrincipal + (Number(epfReadCell_(targetLoanTx,'Principal Amount')) || 0))*100)/100;
-      const restoredInterest = Math.round((afterInterest + (Number(epfReadCell_(targetLoanTx,'Interest Amount')) || 0) + (Number(epfReadCell_(targetLoanTx,'Legacy Interest Paid')) || 0))*100)/100;
+      const restoredInterest = Math.round((afterInterest + txInterest)*100)/100;
       const restoredPenalty = Math.max(0,Math.round((afterPenalty + (Number(epfReadCell_(targetLoanTx,'Penalty Amount')) || 0) - (Number(epfReadCell_(targetLoanTx,'Penalty Due')) || 0))*100)/100);
       if (restoredPrincipal < 0 || restoredInterest < 0) throw new Error('The reversed loan balance would be invalid. Ask the Society to reconcile this account manually.');
       if (!laterShift) restoredLoanBalances = {principal:restoredPrincipal,interest:restoredInterest,penalty:restoredPenalty};
@@ -7384,7 +7393,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       if (String(epfReadCell_(loan,'Loan Closure Transaction ID') || '').trim() === String(epfReadCell_(targetLoanTx,'Transaction ID') || '').trim()) {
         epfSetRecordFields_(loanTable,loan,{'Loan Status':'ACTIVE','Loan Closure Date':'','Loan Closure Transaction ID':'','Loan Closure Reason':'','Loan Closed By':''});
       }
-      epfSetRecordFields_(loanTxTable,targetLoanTx,{'Verification Status':'VOIDED_AFTER_VERIFICATION','Accounting Status':'REVERSED','Void Reason':reason,'Voided By':admin.userId,'Voided At':new Date(),'Remarks':String(epfReadCell_(targetLoanTx,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason});
+      epfSetRecordFields_(loanTxTable,targetLoanTx,{'Verification Status':'VOIDED_AFTER_VERIFICATION','Accounting Status':'REVERSED','Void Reason':reason,'Voided By':admin.userId,'Voided At':new Date(),'Remarks':String(epfReadCell_(targetLoanTx,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason + ' | Interest put back ₹' + epfLoanTxInterestTaken_(targetLoanTx)});
       const ledgerTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER, ['Ledger Entry ID','Verification Status','Accounting Status','Remarks','Void Reason','Voided By','Voided At']);
       const ledgerEntryId = String(epfReadCell_(targetLoanTx,'Transaction ID') || '').trim();
       ledgerTable.records.filter(function (row) { return String(epfReadCell_(row,'Ledger Entry ID') || '').trim() === ledgerEntryId; }).forEach(function (row) {

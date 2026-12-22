@@ -379,10 +379,23 @@ function ieLegacyForm_() {
   if (ieLegacy_) ieLegacyDraw_(); else ieRead_('epfAdminLegacyInterestList', [], function (r) { ieLegacy_ = r; ieLegacyDraw_(); });
 }
 
+// Loans left with too much interest by a payment removed before the correction of 23-12-2026.
+function ieVoided_(r) {
+  const list = r.voidRows || [];
+  if (!list.length) return '<p class="ie-note">Removed payments: ' + (r.voidChecked ? r.voidChecked + ' checked, no loan has too much interest because of them.' : 'none has left too much interest on a loan.') + '</p>';
+  return '<div class="ie-card" id="ie-voided"><h4>Too much interest after a payment was removed (' + list.length + ')</h4><p>Earlier, removing a payment put its legacy interest back on the loan twice. That is corrected for new removals. The loans below still carry the mistake. Nothing is changed here: the amounts are corrected only after the Society approves.</p>' +
+    '<div class="ie-scroll"><table class="report-table"><thead><tr><th scope="col">Member and loan</th><th scope="col">Payment removed</th><th scope="col">Too much interest now due</th><th scope="col">Taken from later receipts</th><th scope="col">What it means</th></tr></thead><tbody>' + list.map(function (x) {
+      const means = x.unsure ? 'Up to ' + ieMoney_(x.over) + ' too much. It could not be worked out from this loan’s records; please check it by hand.' :
+        [x.onLoan >= 1 ? 'The member is being asked for ' + ieMoney_(x.onLoan) + ' too much interest.' : '', x.taken >= 1 ? ieMoney_(x.taken) + ' of later receipts went to interest instead of principal' + (x.closed ? ', so the member paid that much too much to close the loan.' : ', so the principal is that much too high.') : ''].filter(Boolean).join(' ');
+      return '<tr><td>' + ieWho_(x) + '<br><small>' + escapeHtml(x.loan) + (x.closed ? ' · closed' : '') + '</small></td><td>' + x.payments.map(function (p) { return escapeHtml(p.date) + ' · ' + ieMoney_(p.amount) + '<br><small>' + escapeHtml(p.payment) + (p.voided ? ' · removed ' + escapeHtml(p.voided) : '') + '</small>'; }).join('<br>') + '</td>' +
+        (x.unsure ? '<td>Not known</td><td>Not known</td>' : ieTd_(x.onLoan) + ieTd_(x.taken)) + '<td>' + means + '</td></tr>';
+    }).join('') + '</tbody></table></div></div>';
+}
+
 function ieLegacyDraw_() {
   const r = ieLegacy_, t = r.totals;
   const box = function (label, v) { return '<div><small>' + label + '</small><strong>' + ieMoney_(v) + '</strong></div>'; };
-  document.getElementById('ie-body').innerHTML = '<p>' + r.rows.length + ' members’ open loans, as on ' + escapeHtml(r.today) + '.</p><div class="ie-strip">' + box('Worked out', t.worked) + box('Put on the loans', t.onLoan + t.entered) + box('Paid', t.paid) + box('Left to pay', t.left) + (t.missing >= 1 ? box('Not yet on the loans', t.missing) : '') + '</div>' +
+  document.getElementById('ie-body').innerHTML = '<p>' + r.rows.length + ' members’ open loans, as on ' + escapeHtml(r.today) + '.</p><div class="ie-strip">' + box('Worked out', t.worked) + box('Put on the loans', t.onLoan + t.entered) + box('Paid', t.paid) + box('Left to pay', t.left) + (t.missing >= 1 ? box('Not yet on the loans', t.missing) : '') + '</div>' + ieVoided_(r) +
     '<div class="ie-row"><label class="portal-field"><span>Search member</span><input id="ie-search" autocomplete="off"></label><button type="button" class="secondary-action-button" id="ie-csv">Download (CSV for Excel)</button></div><div id="ie-table"></div>';
   const chosen = function () { const q = document.getElementById('ie-search').value.toLowerCase().trim(); return r.rows.filter(function (x) { return !q || (x.name + ' ' + x.memberId + ' ' + x.loan).toLowerCase().indexOf(q) >= 0; }); };
   const detail = function (x) {

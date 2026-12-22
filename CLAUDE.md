@@ -1416,10 +1416,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   member). PDF = HTML converted by Google (`getAs`), nothing saved in Drive;
   if that fails the page opens to print. Dry run now 57 checks. Code stamp
   23-12-2026 02:30. The PDF is not yet tested in Apps Script.
-  **Found, not fixed:** voiding a verified loan payment puts its legacy
-  interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
-  "Legacy Interest Paid", but the first already includes the second; same sum
-  in `PnbReset.js`, where the later loan balance step corrects it).
+  Same day (owner: "Yes please fix"): **voiding a loan payment put its legacy
+  interest back twice** ("Interest Amount" + "Legacy Interest Paid", though the
+  first already includes the second). Fixed in both apps:
+  `epfLoanTxInterestTaken_` (PortalIntegration; used by both void routes and by
+  PnbReset) = Interest Amount less legacy interest an administrator entered for
+  that payment only (it was never on the loan). New voids write "Interest put
+  back ₹…" in the Loan Transactions remarks. Loans left too high by an earlier
+  void are LISTED, not changed: Interest on Loans → Legacy interest → "Too much
+  interest after a payment was removed" (`epfIsVoidCheck_`: too much now due /
+  taken from later receipts / not known). **Correct them only after the owner
+  approves.** Dry run `epfDryRunVoidLegacyInterest` (21 checks; all 647 pass in
+  both apps). Code stamp 23-12-2026 03:30. Not yet tested in Apps Script.
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).

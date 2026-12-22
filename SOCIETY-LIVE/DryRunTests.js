@@ -49,6 +49,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPaymentAfterTopUp', title: 'Old payment dated before a loan top-up: refused, then recorded after the top-up as a principal reduction (bank date kept, interest meanwhile shown)', run: function (t) { epfDryScAfterTopUp_(t); } },
   { fn: 'epfDryRunPaymentReviewRounds', title: 'Payment Verification in two rounds: ask the member to edit (email, nothing posted), corrected payment only Accept or Reject; Audit Cell refused', run: function (t) { epfDryScPaymentReviewRounds_(t); } },
   { fn: 'epfDryRunRecoveryDigital', title: 'Loan recovery without paper: notice prepared, approved and signed with a code by another person, opened and answered through the link, employer before salary agreement', run: function (t) { epfDryScRecovery_(t); } },
+  { fn: 'epfDryRunVoidLegacyInterest', title: 'Voiding a payment that paid legacy interest puts it back once; loans an earlier void left too high are listed (read only)', run: function (t) { epfDryScVoidLegacy_(t); } },
   { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
@@ -1973,4 +1974,80 @@ function epfDryScTallyEarlierYears_(t) {
   t.check('the member still sees only from 01-04-2026', own.loan.openingDate === '01-04-2026' && !own.loan.rows.length && !own.notes.some(function (n) { return /2020/.test(n); }) && closing(own) === closing(before));
   const table = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true).records;
   t.check('nothing posted in the books', !table.some(function (r) { return String(epfReadCell_(r, 'Member ID')) === A; }));
+}
+
+// Voiding a loan payment that paid legacy interest gives the loan back exactly
+// the interest it had (once), and the office sees loans an earlier void left too high.
+function epfDryRunVoidLegacyInterest() { return epfDryRunOne_('epfDryRunVoidLegacyInterest'); }
+function epfDryScVoidLegacy_(t) {
+  const A = 'CS9000000005', B = 'CS9000000006', C = 'CS9000000007', D = 'CS9000000008', S = EPF_PORTAL_SHEETS;
+  const r2 = function (v) { return Math.round(v * 100) / 100; }, near = function (a, b) { return Math.abs(Number(a) - b) < 0.05; };
+  let n = 0;
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN VOID ONE MADEUP'); epfDryMember_(B, 'DRYRUN VOID TWO MADEUP'); epfDryMember_(C, 'DRYRUN VOID THREE MADEUP'); epfDryMember_(D, 'DRYRUN VOID FOUR MADEUP');
+    const legacy = { 'Outstanding Interest': 1200, 'Legacy Interest Balance at Opening': 1200, 'Legacy Interest Base Amount': 1200, 'Opening Interest': 1200 };
+    [A, B, D].forEach(function (id) { epfDryPortalLoan_(id, legacy); });
+    epfDryPortalLoan_(C, { 'Opening Interest': 0 });
+  });
+  const pay = function (id, date, amount, extra) {
+    const line = epfDryBankLine_({ date: date, amount: amount, ref: '69000000097' + (++n), narration: 'UPI/CR/69000000097' + n + '/DRYRUN/MADEUPBANK/' + id.slice(2) + '@ybl' });
+    epfDrySnapshot_();
+    const ref = 'PLAN-' + id.slice(2), lines = [{ type: 'MEMBER', memberId: id, purpose: 'LOAN', amount: r2(amount - (extra || 0)), loanRef: ref }];
+    if (extra) lines.push({ memberId: id, purpose: 'LEGACY', amount: extra, loanRef: ref });
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: lines });
+  };
+  const loan = function (id) { const r = epfReadTable_(S.LOANS, false).records.find(function (x) { return epfReadCell_(x, 'Member ID') === id; }); return { principal: Number(epfReadCell_(r, 'Outstanding Principal')), interest: Number(epfReadCell_(r, 'Outstanding Interest')) }; };
+  const txOf = function (step) { return t.added(step, S.LOAN_TRANSACTIONS)[0].fields; };
+  const piOf = function (step) { return (String(txOf(step)['Remarks']).match(/PI-\d+-[A-Z0-9]+/) || [])[0]; };
+  const voidIt = function (pi, shift) {
+    EPF_VOID_DUPLICATE_SHIFT_ = shift ? pi : null;
+    try { return epfVoidVerifiedPaymentRecord(t.token, pi, 'INTIMATION', 'Dry run: this payment was accepted twice by mistake.'); } finally { EPF_VOID_DUPLICATE_SHIFT_ = null; }
+  };
+  const list = function () { return epfAdminLegacyInterestList(t.token); };
+  const find = function (r, id) { return (r.voidRows || []).find(function (x) { return x.memberId === id; }); };
+  const oct = r2(100000 * 0.08 * 31 / 365), right = r2(1200 + oct);
+
+  const a = t.step('₹5,000 paid on 31-10-2026 with ₹1,200 legacy interest due', function () { return pay(A, epfDryDate_(2026, 10, 31), 5000); });
+  t.ok(a);
+  t.check('…₹1,200 of the interest is legacy interest', near(txOf(a)['Legacy Interest Paid'], 1200) && near(txOf(a)['Interest Amount'], right), JSON.stringify(txOf(a)).slice(0, 400));
+  t.ok(t.step('That payment is voided', function () { return voidIt(piOf(a)); }));
+  t.check('…the loan is back to ₹1,00,000 and interest ₹' + right + ' (legacy once, not twice)', near(loan(A).principal, 100000) && near(loan(A).interest, right), JSON.stringify(loan(A)));
+  t.check('…and it is not listed as too high', !find(list(), A) && list().voidChecked === 0, JSON.stringify(list().voidRows));
+  const a2 = t.step('The same payment recorded again', function () { return pay(A, epfDryDate_(2026, 10, 31), 5000); });
+  t.ok(a2);
+  t.check('…splits the same as the first time', near(txOf(a2)['Interest Amount'], right) && near(txOf(a2)['Legacy Interest Paid'], 1200) && near(txOf(a2)['Principal Amount'], 5000 - right), JSON.stringify(txOf(a2)).slice(0, 400));
+
+  const b1 = t.step('Copy of a payment on 10-10-2026, then the real one on 31-10-2026', function () { return pay(B, epfDryDate_(2026, 10, 10), 5000); });
+  t.ok(b1);
+  t.ok(t.step('…the real one', function () { return pay(B, epfDryDate_(2026, 10, 31), 5000); }));
+  const mid = loan(B), took = Number(txOf(b1)['Interest Amount']);
+  t.ok(t.step('The copy in the middle is removed (later entry kept)', function () { return voidIt(piOf(b1), true); }));
+  t.check('…interest goes up by the ₹' + took + ' it had taken, once', near(loan(B).interest, mid.interest + took) && near(loan(B).principal, mid.principal + Number(txOf(b1)['Principal Amount'])), JSON.stringify([mid, loan(B)]));
+
+  const c = t.step('Payment with ₹300 legacy interest entered by hand (it was not on the loan)', function () { return pay(C, epfDryDate_(2026, 10, 31), 5300, 300); });
+  t.ok(c);
+  t.check('…interest ₹' + r2(oct + 300) + ' recorded', near(txOf(c)['Interest Amount'], oct + 300), JSON.stringify(txOf(c)).slice(0, 500));
+  t.ok(t.step('…and voided', function () { return voidIt(piOf(c)); }));
+  t.check('…the loan is back to its own interest ₹' + oct + '; the ₹300 is not left on it', near(loan(C).interest, oct) && near(loan(C).principal, 100000), JSON.stringify(loan(C)));
+
+  // As the earlier code left it: legacy interest twice, no note of what was put back.
+  const d = t.step('A payment voided by the earlier code', function () { return pay(D, epfDryDate_(2026, 10, 31), 5000); });
+  t.ok(d);
+  t.step('…with the old mistake put in by hand', function () {
+    voidIt(piOf(d));
+    const lt = epfReadTable_(S.LOANS, false), l = lt.records.find(function (x) { return epfReadCell_(x, 'Member ID') === D; });
+    epfSetRecordFields_(lt, l, { 'Outstanding Interest': r2(right + 1200) });
+    const tt = epfReadTable_(S.LOAN_TRANSACTIONS, false), x = tt.records.find(function (y) { return epfReadCell_(y, 'Member ID') === D; });
+    epfSetRecordFields_(tt, x, { 'Remarks': String(epfReadCell_(x, 'Remarks')).replace(/ \| Interest put back.*$/, '') });
+    epfCacheDirty_();
+    return null;
+  }, true);
+  const seen = t.step('Legacy interest view: the office sees it', list);
+  t.ok(seen);
+  const x1 = find(seen.result, D) || { payments: [] };
+  t.check('…only this loan is listed, ₹1,200 too much now due', seen.result.voidRows.length === 1 && near(x1.onLoan, 1200) && x1.taken === 0 && x1.payments.length === 1 && x1.payments[0].payment === piOf(d), JSON.stringify(seen.result.voidRows));
+  t.check('…nothing is changed by looking', !seen.changes.some(function (c2) { return c2.added.length || c2.changed.length; }) && near(loan(D).interest, right + 1200));
+  t.ok(t.step('A later receipt of ₹5,000 on 30-11-2026', function () { return pay(D, epfDryDate_(2026, 11, 30), 5000); }));
+  const x2 = find(list(), D) || {};
+  t.check('…now ₹1,200 of that receipt is shown as taken for interest instead of principal', near(x2.taken, 1200) && near(x2.onLoan, 0), JSON.stringify(x2));
 }

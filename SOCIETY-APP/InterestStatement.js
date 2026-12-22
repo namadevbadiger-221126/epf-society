@@ -412,7 +412,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
     if (Math.abs(difference) >= 1) why.push('Recorded interest is ' + epfIsMoney_(Math.abs(difference)) + (difference > 0 ? ' more' : ' less') + ' than this working. Usual causes: a loan payout or the legacy interest balance was put on the loan after this receipt was recorded, or a receipt was removed. Nothing is changed here.');
     const legacyPaid = Math.min(x.interest, x.legacy);
     receipts.push({
-      date: fmt(x.date), type: x.label, months: x.months, amount: total, payment: x.payment || x.receipt || x.id, reference: x.reference,
+      row: x.row, date: fmt(x.date), type: x.label, months: x.months, amount: total, payment: x.payment || x.receipt || x.id, reference: x.reference,
       principalBefore: r2(before), rate: rate, segments: segments.map(function (g) { return { from: g.from, to: g.to, days: g.days, principal: g.principal, interest: g.interest }; }),
       days: segments.reduce(function (s, g) { return s + g.days; }, 0), fresh: r2(fresh), legacyDue: legacyDue, otherDue: otherDue, due: due,
       addedLegacy: r2(x.addedLegacy), addedFor: (x.remarks.match(/(?:Legacy interest balance|Extra interest) ₹[\d,.]+ for (\d{2}-\d{2}-\d{4} to \d{2}-\d{2}-\d{4})/) || [])[1] || '',
@@ -534,7 +534,59 @@ function epfIsLegacyList_() {
     return row;
   }).sort(function (a, b) { return a.name.localeCompare(b.name) || a.loan.localeCompare(b.loan); });
   Object.keys(totals).forEach(function (f) { totals[f] = r2(totals[f]); });
-  return { success: true, today: fmt(today), rows: rows, totals: totals };
+  return Object.assign({ success: true, today: fmt(today), rows: rows, totals: totals }, epfIsVoidCheck_(names, txs, loans, today));
+}
+
+// Loans left with too much interest by a payment voided before 23-12-2026:
+// the void then put the legacy interest of that payment back twice. Read only.
+// Voids made since then carry "Interest put back" in the remarks and are right.
+function epfIsVoidCheck_(names, txs, loans, today) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
+  const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+  const byLoan = Object.create(null);
+  let checked = 0;
+  epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records.forEach(function (r) {
+    if (epfNormalize_(epfReadCell_(r, 'Verification Status')) !== 'voidedafterverification') return;
+    const x = epfIsTx_(r), over = r2((Number(epfReadCell_(r, 'Legacy Interest Paid')) || 0) + x.addedLegacy);
+    if (!x.date || over < 1 || /\| Interest put back ₹/.test(x.remarks)) return;
+    checked++;
+    x.over = over;
+    x.voided = epfCbDate_(epfReadCell_(r, 'Voided At'));
+    const loan = loans.find(function (l) { return epfLoanAccountIdMatches_(epfReadCell_(l, 'Loan Account ID'), x.account) && epfMemberIdMatches_(epfReadCell_(l, 'Member ID'), x.memberId); });
+    if (!loan) return;
+    const g = byLoan[loan._rowNumber] = byLoan[loan._rowNumber] || { loan: loan, list: [] };
+    g.list.push(x);
+  });
+  const rows = Object.keys(byLoan).map(function (k) {
+    const loan = byLoan[k].loan, list = byLoan[k].list, last = list[list.length - 1];
+    const memberId = String(epfReadCell_(loan, 'Member ID')).trim(), account = String(epfReadCell_(loan, 'Loan Account ID')).trim();
+    const who = names[epfIsKey_(memberId)] || { id: memberId, name: '' }, over = r2(list.reduce(function (s, x) { return s + x.over; }, 0));
+    const opening = epfCbDate_(epfReadCell_(loan, 'Opening Balance Date')), stored = epfReadCell_(loan, 'Legacy Interest Balance at Opening');
+    let onLoan = 0, taken = 0, unsure = false;
+    if (opening && opening.getTime() === EPF_CB_BOOK_START_.getTime() && stored !== '' && stored != null) {
+      // The loan's own working, from its stored opening balance, shows what is too much.
+      try {
+        const w = epfIsLoanWorking_(memberId, loan, txs.filter(function (x) { return epfLoanAccountIdMatches_(x.account, account) && epfMemberIdMatches_(x.memberId, memberId); }), loans, today);
+        if (w && w.now) onLoan = Math.min(over, Math.max(0, w.now.difference));
+        const first = Math.min.apply(null, list.map(function (x) { return x.row; }));
+        taken = Math.min(r2(over - onLoan), r2(((w && w.receipts) || []).reduce(function (s, x) { return s + (x.row > first && x.difference >= 1 ? x.difference : 0); }, 0)));
+      } catch (error) { unsure = true; }
+    } else {
+      // No stored opening balance: only a loan untouched since the void can be told.
+      const asOf = epfCbDate_(epfReadCell_(loan, 'Outstanding As Of Date')), now = Number(epfReadCell_(loan, 'Outstanding Interest')) || 0;
+      const right = (Number(epfReadCell_(last.record, 'New Outstanding Interest')) || 0) + epfLoanTxInterestTaken_(last.record);
+      if (asOf && asOf.getTime() === last.date.getTime() && Math.abs(now - right) < 0.05) return null;
+      if (asOf && asOf.getTime() === last.date.getTime() && Math.abs(now - right - last.over) < 0.05) onLoan = last.over;
+      else unsure = true;
+    }
+    // A paisa of rounding between two workings is not a difference.
+    if (Math.abs(over - onLoan) < 0.05) onLoan = over; else if (Math.abs(over - taken) < 0.05) taken = over;
+    onLoan = r2(onLoan); taken = r2(taken);
+    if (!unsure && onLoan < 1 && taken < 1) return null;
+    return { memberId: who.id, name: who.name, loan: account, closed: !epfLoanIsOpen_(loan), over: over, onLoan: onLoan, taken: taken, unsure: unsure,
+      payments: list.map(function (x) { return { date: fmt(x.date), payment: x.payment || x.receipt || x.id, amount: r2(x.total || x.principal + x.interest), over: x.over, voided: fmt(x.voided) }; }) };
+  }).filter(Boolean).sort(function (a, b) { return a.name.localeCompare(b.name) || a.loan.localeCompare(b.loan); });
+  return { voidRows: rows, voidChecked: checked };
 }
 
 // The legacy interest balance of one loan: how it was worked out from the

@@ -80,7 +80,7 @@ function epfReminderEmail_(key, type, memberId, loanAccountId, dueDate, amount, 
 function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
   const account=String(epfReadCell_(loan,'Loan Account ID')||'').trim();
   const memberId=String(epfReadCell_(loan,'Member ID')||'').trim();
-  if(!account||!memberId||(typeof epfLoanIsBulk_==='function'&&epfLoanIsBulk_(loan)))return {months:[],pending:[]};
+  if(!account||!memberId||(typeof epfLoanIsBulk_==='function'&&epfLoanIsBulk_(loan)))return {months:[],pending:[],unpaid:[],provisional:0};
   const events=(sourceData.transactions||[]).filter(function(r){
     return epfLoanAccountIdMatches_(epfReadCell_(r,'Loan Account ID'),account)&&
       epfMemberIdMatches_(epfReadCell_(r,'Member ID'),memberId)&&
@@ -111,9 +111,23 @@ function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
     const row=(sourceData.intimations||[]).find(function(r){return String(epfReadCell_(r,'Intimation ID')||'').trim()===id;});
     if(!id||!row||!epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId)||
        ['pending','pendingverification','submitted','underreview'].indexOf(epfNormalize_(epfReadCell_(row,'Verification Status')))<0)return;
+    // Not in the bank statement: it no longer counts as paid (ProvisionalPayments.js).
+    if(epfPvState_(row,[a]).state==='NOT_IN_BANK')return;
     pending.push({id:id,months:epfLoanEmiMonthKeys_({emiMonths:epfReadCell_(a,'EMI Months'),emiMonth:epfReadCell_(a,'EMI Month')})});
   });
-  return {months:months,pending:pending};
+  // Any other money sent for this loan and subject to the bank check (part
+  // payments too) covers the oldest months first.
+  const named=pending.reduce(function(all,p){return all.concat(p.months);},[]);
+  const sent=(sourceData.allocations||[]).reduce(function(sum,a){
+    if(epfPvKind_(a)!=='LOAN'||!epfLoanAccountIdMatches_(epfReadCell_(a,'Loan Account ID'),account)||!epfMemberIdMatches_(epfReadCell_(a,'Member ID'),memberId))return sum;
+    const id=String(epfReadCell_(a,'Intimation ID')||'').trim();
+    const row=(sourceData.intimations||[]).find(function(r){return String(epfReadCell_(r,'Intimation ID')||'').trim()===id;});
+    if(!row||epfPvState_(row,[a]).state!=='PROVISIONAL')return sum;
+    return sum+(Number(epfReadCell_(a,'Component Amount'))||0);
+  },0);
+  const usedByName=months.filter(function(m){return named.indexOf(m.monthKey)>=0;}).reduce(function(s,m){return s+(Number(m.unpaidAmount)||0);},0);
+  const still=epfPvCoverMonths_(months.filter(function(m){return named.indexOf(m.monthKey)<0;}),Math.max(0,sent-usedByName),'unpaidAmount').months;
+  return {months:months,pending:pending,unpaid:still,provisional:epfCbRound_(sent)};
 }
 
 function epfMemberLoanPaymentIntimationExists_(loan, monthKey, sourceData) {
@@ -126,7 +140,7 @@ function epfMemberLoanPaymentIntimationExists_(loan, monthKey, sourceData) {
   });
   if (matching.some(function (allocation) {
     const row = intimations.find(function (item) { return String(epfReadCell_(item, 'Intimation ID')).trim() === String(epfReadCell_(allocation, 'Intimation ID')).trim(); });
-    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return false;
+    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || epfPvState_(row, [allocation]).state === 'NOT_IN_BANK') return false;
     const submitted = epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date');
     return submitted && epfReminderMonthKey_(submitted instanceof Date ? submitted : new Date(submitted)) === monthKey;
   })) return true;
@@ -158,6 +172,9 @@ function epfSendDueLoanReminders_() {
     const email = String(member && (epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email')) || '').trim();
     if (!email) return;
     const emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
+    // Money just sent and subject to the bank check is not asked for again.
+    const sentNow = epfPvLoanMoney_(memberId, accountId);
+    if (sentNow > 0.5 && sentNow + 0.5 >= emi) return;
     const principal = Math.max(0, Number(epfReadCell_(loan, 'Outstanding Principal')) || 0);
     const annualRate = Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0;
     const emiInterest = Math.round(principal * annualRate / 1200 * 100) / 100;
@@ -176,13 +193,13 @@ function epfSendDueLoanReminders_() {
     // the member's waiver request; until then the member is asked to send one.
     const penaltyNow = Math.round((arrearsPenalty + lateFee) * 100) / 100;
     const penaltyState = penaltyNow > 0.5 && typeof epfPenaltyWaiverState_ === 'function' ? epfPenaltyWaiverState_(memberId, accountId, arrearsPenalty, lateFee) : null;
-    const amount = Math.round((emi + arrearsInterest + lateInterest) * 100) / 100;
+    const amount = Math.round(Math.max(0, emi + arrearsInterest + lateInterest - sentNow) * 100) / 100;
     const serviceUrl = ScriptApp.getService().getUrl();
     if (!serviceUrl) throw new Error('Web app URL is unavailable.');
     const paymentLink = serviceUrl + '?loanEmi=1&loanAccountId=' + encodeURIComponent(accountId) + '&amount=' + encodeURIComponent(amount);
     const firstName = String(epfReadCell_(member, 'Full Name') || 'Member');
     const currentInterest = Math.round((emiInterest + lateInterest) * 100) / 100;
-    const lateLines = penaltyNow > 0.5 ? '\n\nLate penalty (not included in the amount above): ₹' + penaltyNow.toLocaleString('en-IN') + '\n' + (penaltyState && penaltyState.text ? penaltyState.text : 'Please first send a penalty-waiver request from My Loan Account; it is paid separately only after the Society decides.') : '';
+    const lateLines = (sentNow > 0.5 ? '\n\nYour payment of ₹' + sentNow.toLocaleString('en-IN') + ' is received, subject to bank check, and is already taken off the amount above.' : '') + (penaltyNow > 0.5 ? '\n\nLate penalty (not included in the amount above): ₹' + penaltyNow.toLocaleString('en-IN') + '\n' + (penaltyState && penaltyState.text ? penaltyState.text : 'Please first send a penalty-waiver request from My Loan Account; it is paid separately only after the Society decides.') : '');
     const body = 'Date: ' + Utilities.formatDate(today, EPF_LOAN_REMINDER_TZ, 'dd MMMM yyyy') + '\nLoan Account: ' + accountId + '\nDue date: ' + Utilities.formatDate(dueDate, EPF_LOAN_REMINDER_TZ, 'dd MMMM yyyy') + '\n\nDear ' + firstName + ',\n\nOur records show that the EMI intimation for this month has not yet been submitted. Please pay and submit the intimation through the Member Portal link below.\n\nScheduled EMI: ₹' + emi.toLocaleString('en-IN') + '\n  Principal component: ₹' + emiPrincipal.toLocaleString('en-IN') + '\n  Scheduled interest component: ₹' + emiInterest.toLocaleString('en-IN') + (lateDays ? '\n  Additional interest after due date: ₹' + lateInterest.toLocaleString('en-IN') + '\nCurrent-cycle interest through ' + Utilities.formatDate(today, EPF_LOAN_REMINDER_TZ, 'dd MMM yyyy') + ': ₹' + currentInterest.toLocaleString('en-IN') : '\nInterest through due date: ₹' + currentInterest.toLocaleString('en-IN')) + '\nOutstanding principal: ₹' + principal.toLocaleString('en-IN') + '\nEarlier outstanding interest: ₹' + arrearsInterest.toLocaleString('en-IN') + '\nTotal requested intimation: ₹' + amount.toLocaleString('en-IN') + lateLines + '\n\nSubmit EMI payment intimation: ' + paymentLink + '\n\nThis is a payment intimation request. The Society will verify the payment before issuing a receipt. If you have already submitted this month’s intimation, please disregard this reminder.\n\nFor The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
     const key = 'EMI|' + accountId + '|' + monthKey;
     if (epfReminderEmail_(key, 'EMI', memberId, accountId, dueDate, amount, email, 'Loan EMI payment reminder – ' + accountId, body, 'One scheduled EMI reminder per month; administrator may send additional manual reminders.')) sent++;
@@ -226,7 +243,7 @@ function epfSharePaymentIntimationSubmitted_(memberId, monthKey) {
   return allocations.some(function (allocation) {
     if (String(epfReadCell_(allocation, 'Member ID')).trim() !== String(memberId).trim() || epfNormalize_(epfReadCell_(allocation, 'Payment Category')) !== 'sharecontribution') return false;
     const row = intimations.find(function (item) { return String(epfReadCell_(item, 'Intimation ID')).trim() === String(epfReadCell_(allocation, 'Intimation ID')).trim(); });
-    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return false;
+    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || epfPvState_(row, [allocation]).state === 'NOT_IN_BANK') return false;
     const date = epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date');
     return date && epfReminderMonthKey_(date instanceof Date ? date : new Date(date)) === monthKey;
   });
@@ -446,11 +463,11 @@ function epfAdminReminderCandidates_(memberFilter) {
       const months=due.months.filter(function(m){return p.months.indexOf(m.monthKey)>=0;});
       months.forEach(function(m){pendingKeys[m.monthKey]=true;});
       if(months.length||!p.months.length)add(member,'EMI_PENDING_VERIFICATION',p.id,
-        'Payment '+p.id+' for '+loanType+' · '+accountId+' is awaiting Society verification. '+
+        'Payment '+p.id+' for '+loanType+' · '+accountId+epfPvWaitingWords_(reminderPaymentData.intimations.find(function(r){return String(epfReadCell_(r,'Intimation ID')||'').trim()===p.id;})||{},reminderPaymentData.allocations.filter(function(a){return String(epfReadCell_(a,'Intimation ID')||'').trim()===p.id;}))+' '+
         (months.length?'Due months: '+months.map(function(m){return m.month;}).join(', ')+'. ':'The EMI month was not recorded. ')+
         'Do not submit the same payment again.');
     });
-    const unpaid=due.months.filter(function(m){return !pendingKeys[m.monthKey];});
+    const unpaid=due.unpaid.filter(function(m){return !pendingKeys[m.monthKey];});
     if(unpaid.length)add(member,'EMI',accountId,'Unpaid EMI: '+unpaid.map(function(m){return m.month+' (due '+m.dueDate+', ₹'+m.unpaidAmount.toLocaleString('en-IN')+')';}).join('; ')+
       '. Loan type: '+loanType+'. Loan account: '+accountId+'. Interest and penalty are shown on the payment page.',
       unpaid.reduce(function(s,m){return s+Number(m.unpaidAmount);},0));
@@ -506,7 +523,7 @@ function epfAdminReminderCandidates_(memberFilter) {
     const reference = String(epfReadCell_(row, 'UPI Transaction ID / UTR') || '').trim();
     add(member, 'PAYMENT_PENDING_VERIFICATION', id,
       'Payment intimation ' + id + ' for ' + category + ' dated ' + dateText + (amount ? ', ₹' + amount.toLocaleString('en-IN') : '') +
-      (mode ? ', ' + mode : '') + (reference ? ', reference ' + reference : '') + ' is awaiting Society verification. Do not submit the same payment again.', amount);
+      (mode ? ', ' + mode : '') + (reference ? ', reference ' + reference : '') + epfPvWaitingWords_(row, [allocation]) + ' Do not submit the same payment again.', amount);
   });
   intimations.forEach(function (row) {
     if (['rejected','correctionrequested','returned'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return;

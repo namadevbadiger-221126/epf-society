@@ -56,6 +56,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
+| `SOCIETY-APP/ProvisionalPayments.js` | Payments a member submits, shown at once as "Received, subject to bank check"; worked out only, never posted (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
 | `SOCIETY-APP/TallyEarlierYears.js`, `TallyEarlierYearsUI.html` | Tally years 01-04-2020 to 31-03-2026 for administrators, display only (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
@@ -1297,6 +1298,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the screen opens. **Never call it, or return `options`, from the functions
   that work without login.** Dry run: 51 member-payment checks, all 682 pass in
   both apps. Code stamp 23-12-2026 05:00. Not yet tested in Apps Script.
+  Same day (owner chose "A"): **payments accounted provisionally** (both apps,
+  `ProvisionalPayments.js`). A submitted payment whose receipt was read and that
+  needs no office check shows at once as "Received, subject to bank check" with
+  the balance after it (Pay now, latest transactions, My Loan Account, Shares
+  Details). **Nothing is posted**: the state is worked out from the PENDING
+  Payment Intimations row (`epfPvState_`), so the real entry can never count it
+  twice, and Journal, Tally export, interest statement and reconciliation do not
+  see it. Dues, next EMI and EMI reminders leave the money out; follow-up
+  reminders and notices are refused while it is unconfirmed. It goes away when
+  accepted, rejected or sent back, or when the PNB statement covers the payment
+  date + 3 days without it (new columns `Bank Check` NOT_FOUND / DIFFERS and
+  `Bank Check At`; the reason shows after login, no email for it). Payment
+  Verification shows `Member Sees`. Without login only "received" is said, no
+  balance. **Shares Details is portal action `shares`; `loadMyShares` /
+  `getMyShares` are not used by any screen.** Dry run
+  `epfDryRunProvisionalPayments` (26 checks). Code stamp 23-12-2026 07:00. Not
+  yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

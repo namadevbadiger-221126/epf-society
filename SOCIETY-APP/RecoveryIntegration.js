@@ -245,11 +245,12 @@ function epfGetAdminRecoveryReview(token) {
         }
         if (candidate.consecutive > 0) {
           const memberId = String(epfReadCell_(loan,'Member ID') || '').trim(), member = epfGetMemberRecord_(memberId);
-          early.push({ loanAccountId:String(epfReadCell_(loan,'Loan Account ID') || '').trim(), memberId:memberId, memberName:String(member && epfReadCell_(member,'Full Name') || ''), missed:candidate.consecutive });
+          early.push({ provisional:epfPvLoanMoney_(memberId, epfReadCell_(loan,'Loan Account ID')), loanAccountId:String(epfReadCell_(loan,'Loan Account ID') || '').trim(), memberId:memberId, memberName:String(member && epfReadCell_(member,'Full Name') || ''), missed:candidate.consecutive });
         }
         return null;
       }
       const existing = existingByLoan[candidate.loanAccountId];
+      candidate.provisional = epfPvLoanMoney_(candidate.memberId, candidate.loanAccountId); // sent by the member, not yet confirmed by the bank
       candidate.caseId = existing ? String(epfReadCell_(existing,'Case ID') || '') : '';
       candidate.caseStatus = existing ? String(epfReadCell_(existing,'Case Status') || '') : '';
       candidate.assignedOfficer = existing ? String(epfReadCell_(existing,'Assigned Officer Name') || '') : '';
@@ -393,8 +394,16 @@ function epfRecoveryRecipients_(contacts) {
   return { to:member.email,bcc:contacts.filter(function (item) { return item.email !== member.email; }).map(function (item) { return item.email; }).join(',') };
 }
 
+// A member who has just sent money is not pressed before the bank check.
+function epfRecoverySentNotConfirmed_(row) {
+  const money = epfPvLoanMoney_(epfReadCell_(row,'Member ID'), epfReadCell_(row,'Loan Account ID'));
+  return money > 0.5 ? 'The member has sent ₹' + money.toLocaleString('en-IN') + ' for this loan. It is not yet confirmed by the bank statement. Wait until the administrator accepts or rejects it in Payment Verification.' : '';
+}
+
 function epfRecoveryNoticeReadinessError_(row, unresolvedConfirmed) {
   if (epfNormalize_(epfReadCell_(row,'Case Status')) === 'closed') return 'This recovery case is closed.';
+  const sentNow = epfRecoverySentNotConfirmed_(row);
+  if (sentNow) return sentNow;
   if (!epfParseLoanDate_(epfReadCell_(row,'Last Reminder Sent Date'))) return 'Send the reminder first.';
   const deadline = epfParseLoanDate_(epfReadCell_(row,'Response Deadline'));
   const today = epfRecoveryToday_();
@@ -465,6 +474,8 @@ function epfRecoverySendReminder(token, caseId, reminderData) {
   const found = epfRecoveryCase_(caseId);
   if (!epfRecoveryCaseAssignedTo_(found.row,officer)) return { success:false,message:'This case is not assigned to your Loan Follow-up Officer account.' };
   epfRecoveryAssertCurrentSnapshot_(found.row);
+  const sentNow = epfRecoverySentNotConfirmed_(found.row);
+  if (sentNow) return { success:false, message:sentNow };
   const data = reminderData || {};
   let emailStatus = 'SEND_FAILED';
   let errorText = '';

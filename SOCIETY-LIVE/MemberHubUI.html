@@ -118,6 +118,7 @@ html[data-theme="light"] .hub-btn.is-primary{color:#FFFFFF}
 .hub-table{width:100%;border-collapse:collapse;font-size:14px}
 .hub-table th,.hub-table td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--hub-line);vertical-align:top}
 .hub-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:560px){.hub-recent thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hub-recent tr{display:flex;flex-wrap:wrap;gap:0 14px;padding:8px 0;border-bottom:1px solid var(--hub-line)}.hub-recent td{border:0;padding:2px 0}.hub-recent td:last-child{flex-basis:100%}}
 .hub-spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--hub-line);border-top-color:var(--hub-accent);animation:hubSpin 0.9s linear infinite;display:inline-block;vertical-align:middle}
 @keyframes hubSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.hub-spin{animation:none}.hub-btn{transition:none}}
@@ -179,6 +180,29 @@ function hubRatingLabel_(rating) {
   return { excellent: 'Excellent', good: 'Good', current: 'Up to date', clear: 'No loan', fair: 'Fair', none: 'New', attention: 'Overdue', overdue: 'Overdue' }[rating] || 'Status';
 }
 
+// Payments in the member's account before the bank confirms them (server:
+// ProvisionalPayments.js). kind: '' = all, 'SHARES' = share payments only.
+function hubWaitingHtml_(v, kind) {
+  if (!v) return '';
+  const mine = function (list) { return (list || []).filter(function (x) { return kind !== 'SHARES' || x.forShares; }); };
+  const items = mine(v.items), office = mine(v.waiting), gone = mine(v.removed);
+  if (!items.length && !office.length && !gone.length) return '';
+  const row = function (x, chip, tone, more) {
+    return '<li><div class="hub-loan-head"><strong>' + hubMoney_(x.amount) + ' · ' + hubEsc_(x.purpose) + '</strong><span class="hub-chip ' + tone + '">' + chip + '</span></div><span class="hub-dim">' + hubEsc_([x.pi, x.date ? 'paid on ' + x.date : ''].filter(Boolean).join(' · ')) + '</span>' + more + '</li>';
+  };
+  const after = function (x) {
+    const a = x.after || {}, out = [];
+    if (a.loan != null) out.push('Loan balance after it: <strong>' + hubMoney_(a.loan) + '</strong>');
+    if (a.shares != null) out.push('Shares after it: <strong>' + hubCount_(a.shares) + '</strong> (+' + hubCount_(x.shares) + ')');
+    return out.length ? '<p>' + out.join('<br>') + '</p>' : '';
+  };
+  return '<section class="hub hub-card" style="margin:14px 0"><h3>Payments subject to bank check</h3>' +
+    (items.length ? '<p class="hub-dim">These payments are in your account now. They become final when they match the Society’s bank statement. If a payment is not in the bank, it is taken out and the reason is shown here.</p>' : '') +
+    '<ul class="hub-list">' + items.map(function (x) { return row(x, 'Received, subject to bank check', 'is-warn', after(x)); }).join('') +
+    office.map(function (x) { return row(x, 'Being checked by the office', 'is-dim', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') +
+    gone.map(function (x) { return row(x, 'Not counted', 'is-bad', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') + '</ul></section>';
+}
+
 function renderLoanHub_(r) {
   const content = hubContent_();
   const rec = r.record || {}, c = r.contribution || {};
@@ -197,6 +221,7 @@ function renderLoanHub_(r) {
   html.push('<section class="hub-card hub-standing" aria-labelledby="hub-standing-title"><div class="hub-meter is-' + hubEsc_(rec.rating) + '" aria-hidden="true">' + hubEsc_(hubRatingLabel_(rec.rating)) + '</div><div>' +
     '<h3 id="hub-standing-title">Repayment record: ' + hubEsc_(rec.headline || '') + '</h3>' +
     '<p class="hub-dim">' + (rec.onTime || rec.late ? hubEsc_(rec.onTime + ' EMI(s) paid on time and ' + rec.late + ' late in the last 12 months, from payments recorded in the portal.') : 'Based on payments recorded in the portal. Older Tally payments are not counted here.') + '</p></div></section>');
+  html.push(hubWaitingHtml_(r.provisional, ''));
   // Loans
   const loans = r.loans || [];
   let loanHtml = '<section class="hub-card" aria-labelledby="hub-loans-title"><h3 id="hub-loans-title">Loans in ' + hubEsc_(r.plan || 'your PLAN account') + '</h3>';
@@ -211,7 +236,7 @@ function renderLoanHub_(r) {
       (l.festival ? '' : '<div class="hub-figure"><small>Monthly EMI</small><strong>' + hubMoney_(l.emi) + '</strong></div>') +
       (l.nextDue ? '<div class="hub-figure"><small>Next EMI · ' + hubEsc_(l.nextDue.month) + '</small><strong>' + hubEsc_(l.nextDue.date) + '</strong></div>' : '') +
       (l.overdueCount ? '<div class="hub-figure"><small>Overdue with penalty</small><strong>' + hubMoney_(l.overdueAmount) + '</strong></div>' : '') +
-      '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' +
+      '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' + hubAfterWaiting_(l) +
       '</div>' +
       '<p class="hub-dim">' + (l.lastPaid ? 'Last EMI received ' + hubEsc_(l.lastPaid.date) + ' (' + hubMoney_(l.lastPaid.amount) + '). ' : '') + (l.disbursedOn ? 'Disbursed ' + hubEsc_(l.disbursedOn) + '. ' : '') + 'Internal reference ' + hubEsc_(l.ref) + '.</p></div>';
   });
@@ -286,6 +311,7 @@ function hubBulkLinesHtml_(q) {
     (q.lines || []).map(function (x) { return '<tr><td>' + hubEsc_(x.label) + '</td><td class="num">' + hubMoney_(x.amount) + '</td>' + (q.split ? '<td class="num">' + hubMoney_(x.paid) + '</td>' : '') + '</tr>'; }).join('') +
     '<tr><th scope="row">To close the loan</th><th class="num">' + hubMoney_(q.payoff) + '</th>' + (q.split ? '<th class="num">' + hubMoney_(q.split.legacyInterest + q.split.interest + q.split.principal) + '</th>' : '') + '</tr></tbody></table>';
 }
+function hubAfterWaiting_(l) { return l.provisional ? '<div class="hub-figure"><small>To close today, after ' + hubMoney_(l.provisional.amount) + ' subject to bank check</small><strong>' + hubMoney_(l.provisional.after) + '</strong></div>' : ''; }
 function hubBulkLoanHtml_(l) {
   const q = l.quote || {};
   const today = new Date(), iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
@@ -294,7 +320,7 @@ function hubBulkLoanHtml_(l) {
     '<div class="hub-figure"><small>Principal outstanding</small><strong>' + hubMoney_(l.principal) + '</strong></div>' +
     (q.legacyInterest > 0.005 ? '<div class="hub-figure"><small>Legacy interest balance (from Tally)</small><strong>' + hubMoney_(q.legacyInterest) + '</strong></div>' : '') +
     '<div class="hub-figure"><small>Interest to today' + (q.interestFrom ? ' (from ' + hubEsc_(q.interestFrom) + ')' : '') + '</small><strong>' + hubMoney_(q.interest) + '</strong></div>' +
-    '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' +
+    '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' + hubAfterWaiting_(l) +
     '</div>' +
     '<p class="hub-dim">You repay this loan in amounts of your choice, when you can. Each payment pays the interest up to the day you pay (the legacy interest balance first, if any), and the rest reduces the principal. Interest is ' + hubEsc_(q.rate || '') + '% a year on the principal, worked out for each day.</p>' +
     '<form class="hub-card" data-bulk-calc data-ref="' + hubEsc_(l.ref) + '" novalidate style="margin-top:10px"><h3 style="margin:0 0 8px">Work out the interest to a payment date</h3><div class="hub-fields">' +
@@ -429,12 +455,20 @@ function hubLoanRows_(l, day) {
     x.legacy > 0.005 ? ['Legacy interest balance', hubMoney_(x.legacy)] : null, x.carried > 0.005 ? ['Unpaid interest carried forward', hubMoney_(x.carried)] : null,
     x.fresh > 0.005 || !many ? [fresh, hubMoney_(x.fresh > 0.005 ? x.fresh : many ? 0 : l.interest - x.legacy - x.carried)] : null, many ? ['Total interest to ' + day, hubMoney_(l.interest)] : null]);
 }
-function hubShareRows_(s) { return [['Shares you hold', hubCount_(s.current)], ['Share balance (₹100 a share)', hubMoney_(s.value == null ? s.current * 100 : s.value)]]; }
+// Balance recorded, the payments still subject to the bank check, and the balance after them.
+function hubBalanceRows_(l, name) {
+  const v = l.provisional;
+  return v ? [['Recorded balance', hubMoney_(l.recordedPayoff)], ['Received, subject to bank check', '−' + hubMoney_(v.amount)], [name + ' after it', hubMoney_(l.payoff)]] : [[name, hubMoney_(l.payoff)]];
+}
+function hubShareRows_(s) {
+  return [['Shares you hold', hubCount_(s.current)], ['Share balance (₹100 a share)', hubMoney_(s.value == null ? s.current * 100 : s.value)]]
+    .concat(s.provisional ? [['Received, subject to bank check', '+' + hubCount_(s.provisional.shares) + ' shares'], ['Shares after it', hubCount_(s.provisional.after)]] : []);
+}
 function hubLatestHtml_(rows, shares) {
   if (!rows.length) return '<p class="hub-dim">No transactions to show yet.</p>';
   const one = function (x) {
-    const more = shares ? [(x.shares > 0 ? '+' : '−') + hubCount_(Math.abs(x.shares)) + ' shares'] : [x.months, x.principal > 0.005 || x.interest > 0.005 ? 'interest ' + hubMoney_(x.interest) + (x.legacy > 0.005 ? ' (legacy ' + hubMoney_(x.legacy) + ')' : '') + ', principal ' + hubMoney_(x.principal) : ''];
-    return '<li><span style="display:flex;justify-content:space-between;gap:12px"><strong>' + hubEsc_(x.text) + '</strong><strong style="white-space:nowrap">' + hubMoney_(x.amount) + '</strong></span><span class="hub-dim">' + hubEsc_([x.date].concat(more, x.receipt).filter(Boolean).join(' · ')) + '</span></li>';
+    const more = shares && !x.shares ? [] : shares ? [(x.shares > 0 ? '+' : '−') + hubCount_(Math.abs(x.shares)) + ' shares'] : [x.months, x.principal > 0.005 || x.interest > 0.005 ? 'interest ' + hubMoney_(x.interest) + (x.legacy > 0.005 ? ' (legacy ' + hubMoney_(x.legacy) + ')' : '') + ', principal ' + hubMoney_(x.principal) : ''];
+    return '<li><span style="display:flex;justify-content:space-between;gap:12px"><strong>' + hubEsc_(x.text) + '</strong><strong style="white-space:nowrap">' + hubMoney_(x.amount) + '</strong></span>' + (x.waiting ? '<span><span class="hub-chip is-warn">' + hubEsc_(x.waiting) + '</span></span>' : '') + '<span class="hub-dim">' + hubEsc_([x.date].concat(more, x.receipt).filter(Boolean).join(' · ')) + '</span></li>';
   };
   return '<ul class="hub-list">' + rows.slice(0, 3).map(one).join('') + '</ul>' + (rows.length > 3 ? '<details style="margin-top:10px"><summary>Show ' + (rows.length - 3) + ' more</summary><ul class="hub-list" style="margin-top:10px">' + rows.slice(3).map(one).join('') + '</ul></details>' : '');
 }
@@ -498,7 +532,7 @@ function hubPayNowForm_(box, o, hint) {
     const amount = how === 'EMI' ? emiPay : how === 'PART' ? part : payoff, after = Math.max(0, Math.round((payoff - amount) * 100) / 100), still = Math.max(0, Math.round((emi - amount) * 100) / 100);
     const pick = mine.length > 1 ? '<p><strong>Which loan?</strong></p><div class="hub-choices">' + mine.map(function (x) { return hubCard_('payLoan', x.ref, x.label, x.ref + ' · balance ' + hubMoney_(x.payoff), x.ref === l.ref); }).join('') + '</div>' : '';
     return { amount: amount, loan: l, html: pick + '<p><strong>Your loan before this payment</strong></p>' +
-      hubRows_(hubLoanRows_(l, o.asOf).concat([['Balance today', hubMoney_(payoff)], !l.bulk && !l.festival ? ['EMI due now', emi > 0.5 ? hubMoney_(emi) : 'Nothing'] : null])) +
+      hubRows_(hubLoanRows_(l, o.asOf).concat(hubBalanceRows_(l, 'Balance today'), [!l.bulk && !l.festival ? ['EMI due now', emi > 0.5 ? hubMoney_(emi) : 'Nothing'] : null])) +
       '<p><strong>How much do you want to pay?</strong></p><div class="hub-choices">' +
       (emiPay > 0 ? hubCard_('payHow', 'EMI', emi > 0.5 ? 'EMI due' : 'Next EMI', hubMoney_(emiPay) + (emi > 0.5 ? '' : ' · ' + next.month), how === 'EMI') : '') +
       (payoff > 500 ? hubCard_('payHow', 'PART', 'Part payment', how === 'PART' ? '' : 'Any amount in steps of ₹500', how === 'PART',
@@ -518,7 +552,7 @@ function hubPayNowForm_(box, o, hint) {
       part = { amount: state.rest && kept > 0 ? Math.round((525 - kept) * 100) / 100 : state.shares * 105 };
       part.html = hubRows_(hubShareRows_(o.shares)) + (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
         (state.rest ? '' : '<span class="hub-stepper"><button type="button" data-more="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.shares + ' shares</output><button type="button" data-more="5" aria-label="Five more shares">+</button></span>' +
-        hubRows_([['Share value', hubMoney_(state.shares * 100)], ['Share fee (₹5 a share)', hubMoney_(state.shares * 5)], ['Shares after this payment', Number((o.shares.current || 0) + state.shares).toLocaleString('en-IN')]]));
+        hubRows_([['Share value', hubMoney_(state.shares * 100)], ['Share fee (₹5 a share)', hubMoney_(state.shares * 5)], ['Shares after this payment', hubCount_((o.shares.provisional ? o.shares.provisional.after : o.shares.current || 0) + state.shares)]]));
       part.latest = hubLatestSlot_('SHARES');
     } else if (state.purpose === 'SHAREFEE' && !(o.shares.feeDue > 0.005)) part = { amount: state.feeShares * 5, html: '<p>For how many shares is the fee?</p><span class="hub-stepper"><button type="button" data-feemore="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.feeShares + ' shares</output><button type="button" data-feemore="5" aria-label="Five more shares">+</button></span>' +
         hubRows_([['Share fee (₹5 a share)', hubMoney_(state.feeShares * 5)]]) + '<div class="hub-alert is-warn">No unpaid share fee is recorded for you yet. You can still pay it. The Society office finds the shares it is for and records it.</div>' };
@@ -619,9 +653,9 @@ function hubLoadRecentPayments_(box) {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { box.innerHTML = '<p class="hub-dim">' + hubEsc_(r && r.message || 'Recent payments could not be loaded.') + '</p>'; return; }
     if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
-    const chip = function (s) { return s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
-    box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
-      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
+    const chip = function (s, check) { return check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
+    box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table hub-recent"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
+      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status, p.check) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
         '</td></tr>'; }).join('') +
       '</tbody></table></div>';
     // Payments the office sent back come first on the page.
@@ -860,7 +894,7 @@ function renderSmartPaymentDetails_() {
   const drawAbout = function () {
     const pp = purpose(), l = pp === 'LOAN' || pp === 'FESTIVAL' ? loanFor(pp) : null;
     about.hidden = !l && pp !== 'SHARES';
-    const html = l ? '<h3>Your loan before this payment, on ' + hubEsc_(o.asOf || '') + '</h3>' + hubRows_(hubLoanRows_(l, o.asOf).concat([['Balance', hubMoney_(l.payoff)], !l.bulk && !l.festival ? ['EMI due', l.dueNow > 0.5 ? hubMoney_(l.dueNow) : 'Nothing'] : null])) + hubLatestSlot_('LOAN', l.ref)
+    const html = l ? '<h3>Your loan before this payment, on ' + hubEsc_(o.asOf || '') + '</h3>' + hubRows_(hubLoanRows_(l, o.asOf).concat(hubBalanceRows_(l, 'Balance'), [!l.bulk && !l.festival ? ['EMI due', l.dueNow > 0.5 ? hubMoney_(l.dueNow) : 'Nothing'] : null])) + hubLatestSlot_('LOAN', l.ref)
       : pp === 'SHARES' ? '<h3>Your share balance</h3>' + hubRows_(hubShareRows_(o.shares)) + hubLatestSlot_('SHARES') : '';
     if (html === aboutKey) return;
     aboutKey = html; about.innerHTML = html; hubLatestFill_(about);
@@ -931,15 +965,16 @@ function renderSmartPaymentDetails_() {
 
 function renderSmartPaymentDone_(r) {
   const content = hubContent_(), parts = r.plan && r.plan.parts || [], owed = parts.find(function (x) { return x.mode === 'NOFEE'; });
-  content.innerHTML = '<h2>' + (r.accepted ? 'Payment accepted' : r.office ? 'Sent to the Society office' : 'Payment received for checking') + '</h2><div class="hub">' +
+  content.innerHTML = '<h2>' + (r.accepted ? 'Payment accepted' : r.office ? 'Sent to the Society office' : r.provisional ? 'Received, subject to bank check' : 'Payment received for checking') + '</h2><div class="hub">' +
     '<ol class="hub-steps" aria-label="Steps"><li>1 Upload receipt</li><li>2 Choose purpose</li><li aria-current="step">3 Done</li></ol>' +
     '<div class="hub-pi"><small class="hub-dim">Payment number</small><strong>' + hubEsc_(r.pi) + '</strong><small class="hub-dim">Keep this number. Use it if you contact the Society about this payment.</small></div>' +
     '<div class="hub-alert is-good" role="status"><strong>Thank you.</strong> ' + hubEsc_(r.message) + '</div>' +
-    '<section class="hub-card"><h3>Recorded as</h3><ul class="hub-list hub-plan">' + parts.map(function (part) { return '<li><strong>' + hubMoney_(part.amount) + '</strong><span>' + hubEsc_(part.text) + '</span>' + (part.still > 0.5 ? '<span><strong>' + hubMoney_(part.still) + ' still to pay</strong></span>' : '') + '</li>'; }).join('') + '</ul></section>' +
+    '<section class="hub-card"><h3>Recorded as</h3><ul class="hub-list hub-plan">' + parts.map(function (part) { return '<li><strong>' + hubMoney_(part.amount) + '</strong><span>' + hubEsc_(part.text) + '</span>' + (part.still > 0.5 ? '<span><strong>' + hubMoney_(part.still) + ' still to pay</strong></span>' : '') +
+      (part.after != null && (r.provisional || r.accepted) && part.mode !== 'PART' ? hubRows_(part.purpose === 'SHARES' ? [['Shares before', hubCount_(part.before)], ['Shares after' + (r.provisional ? ', subject to bank check' : ''), hubCount_(part.after)]] : [['Balance before', hubMoney_(part.before)], ['Balance after' + (r.provisional ? ', subject to bank check' : ''), hubMoney_(part.after)]]) : '') + '</li>'; }).join('') + '</ul></section>' +
     '<div class="hub-alert ' + (r.mailedTo ? 'is-good' : 'is-warn') + '">' + (r.mailedTo ? '<strong>An email was sent to ' + hubEsc_(r.mailedTo) + '.</strong> Please open it and check the details.' : '<strong>No email was sent.</strong> Your email address is not registered with the Society, or the email could not be sent. Update it in My Profile.') +
       ' If anything is wrong, reply to that email or use Enquiry / Grievance, with the payment number ' + hubEsc_(r.pi) + '.</div>' +
     (owed ? '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(owed.feeDue) + '.</strong> It stays in your dues until paid.<div class="hub-actions" style="margin-top:10px"><button class="hub-btn is-primary" type="button" data-payfee>Pay ' + hubMoney_(owed.feeDue) + ' now</button></div></div>' : '') +
-    (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>First: waiting for the bank match</strong><span>Your bank reference and amount are compared with the Society’s bank statement.</span></li><li><strong>Then: accepted, and your balance is updated</strong><span>The receipt and the balance go to your registered email. Subject to audit by the Society.</span></li></ul>') +
+    (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>' + (r.provisional ? 'Now: in your account, subject to bank check' : r.notInBank ? 'Now: not found in the bank statement' : 'Now: waiting for the bank match') + '</strong><span>' + (r.notInBank ? 'It is not counted in your account. The Society office checks it.' : 'Your bank reference and amount are compared with the Society’s bank statement.') + '</span></li><li><strong>Then: final</strong><span>The receipt and the balance go to your registered email. Subject to audit by the Society. If the money is not in the bank, the payment is taken out of your account and you see the reason in My Loan Account.</span></li></ul>') +
     '<div class="hub-actions"><button class="hub-btn' + (owed ? '' : ' is-primary') + '" type="button" data-go="my-loan">Go to my loan account</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
   const fee = content.querySelector('[data-payfee]');
   if (fee) fee.onclick = function () { hubPay_.hint = 'SHAREFEE'; window.epfPay.showQr({ amount: owed.feeDue, title: HUB_PURPOSE_NAME_.SHAREFEE, kn: HUB_PURPOSE_KN_.SHAREFEE, note: hubPayNote_('Share fee'), paid: hubPaidUpload_ }); };

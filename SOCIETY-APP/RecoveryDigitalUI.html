@@ -21,7 +21,7 @@
   function rdEarlyHtml_(rows) {
     rows = rows || [];
     return '<h3>First and second missed instalment (' + rows.length + ')</h3>' + (rows.length
-      ? '<p>Send a friendly reminder now, from Member Reminders. No case is needed yet.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member</th><th>Loan account</th><th>Missed in a row</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + escapeHtml((r.memberName || 'Member') + ' · ' + r.memberId) + '</td><td>' + escapeHtml(r.loanAccountId) + '</td><td>' + escapeHtml(r.missed) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      ? '<p>Send a friendly reminder now, from Member Reminders. No case is needed yet.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member</th><th>Loan account</th><th>Missed in a row</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + escapeHtml((r.memberName || 'Member') + ' · ' + r.memberId) + '</td><td>' + escapeHtml(r.loanAccountId) + (r.provisional > 0.5 ? '<br><small>Sent by the member, not yet confirmed by the bank: ' + recoveryMoney(r.provisional) + '</small>' : '') + '</td><td>' + escapeHtml(r.missed) + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="empty-state">None.</p>');
   }
 

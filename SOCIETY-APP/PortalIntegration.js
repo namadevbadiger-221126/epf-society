@@ -2983,6 +2983,8 @@ function epfMemberAction_(member, action, payload) {
     const rows = epfMemberRowsById_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, memberId);
     const result = epfRowsResult_(rows, ['Transaction Date', 'Transaction Type', 'Number of Shares', 'Share Value', 'Total Amount', 'Receipt Number', 'Remarks']);
     result.balanceSummary = epfMemberBalanceSummary_(memberId);
+    // Share payments subject to the bank check (ProvisionalPayments.js); not in the balance.
+    result.provisional = epfSafeCall_(function () { return epfPvView_(memberId); }, null);
     return result;
   }
   if (action === 'nominee') {
@@ -3295,6 +3297,7 @@ function epfAdminAction_(admin, action, payload) {
     // Send pending items and prior decisions together. The UI shows pending
     // work first and keeps completed/rejected submissions in its audit history.
     const sourceRows=epfPaymentReviewRows_();
+    const pvAllocations=epfSafeCall_(function(){return epfPvAllocations_();},{});
     const allTransactions=epfPaymentTransactionHistory_('');
     const reviewLogs=epfReadTable_('Payment Reverification Log',false).records;
     const latestReverification={},latestCheck={};
@@ -3323,9 +3326,11 @@ function epfAdminAction_(admin, action, payload) {
       row['Duplicate Match Acknowledged']=epfReadCell_(row,'Duplicate Match Acknowledged')||'Not recorded';
       const latest=latestReverification[String(row._Source||'').toUpperCase()+'|'+recordId];
       row['Latest Re-verification']=reviewText(latest);
+      const seen=row['Verification Status']==='PENDING'&&row['Intimation ID']?epfSafeCall_(function(){return epfPvState_(row,pvAllocations[String(row['Intimation ID']).trim()]||[]);},{state:''}).state:'';
+      row['Member Sees']={PROVISIONAL:'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
       return row;
     });
-    const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note','Review Round','Resubmitted At','Correction Requested At']);
+    const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note','Review Round','Resubmitted At','Correction Requested At','Member Sees']);
     const extraInterest={};
     epfSafeCall_(function(){epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,false).records.forEach(function(r){
       const rem=String(epfReadCell_(r,'Remarks')||'');if(!/Extra interest|Legacy interest balance/.test(rem))return;

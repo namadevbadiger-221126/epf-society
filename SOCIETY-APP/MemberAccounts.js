@@ -323,6 +323,8 @@ function epfGetMemberLoanHub(token) {
     const numbers = epfMemberAccountNumbers_(memberId);
     const loans = epfGetMemberLoans_(memberId);
     const dueByLoan = {};
+    // Payments subject to the bank check (ProvisionalPayments.js).
+    const provisional = epfSafeCall_(function () { return epfPvView_(memberId); }, null) || { items: [], waiting: [], removed: [], loans: {}, shares: null };
     const today = epfParseLoanDate_(new Date());
     const lines = loans.map(function (loan) {
       const id = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
@@ -333,9 +335,13 @@ function epfGetMemberLoanHub(token) {
       dueByLoan[id] = bulk ? null : due;
       const months = due && Array.isArray(due.emiPenaltyMonths) ? due.emiPenaltyMonths : [];
       // Overdue = total EMI due less total paid (LoanOverdue.js); pending penalty still by month.
-      const overdue = (due && Array.isArray(due.overdueMonths) ? due.overdueMonths : []).filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); });
+      const waiting = provisional.loans[id] || null;
+      const cover = epfPvCoverMonths_((due && Array.isArray(due.overdueMonths) ? due.overdueMonths : []).filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); }), waiting ? waiting.amount : 0, 'unpaidAmount');
+      const overdue = cover.months;
+      // The repayment record and its notes ask for the same amount.
+      if (waiting && dueByLoan[id]) dueByLoan[id] = Object.assign({}, due, { overdueMonths: overdue });
       const penaltyDue = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); }).reduce(function (s, item) { return s + (Number(item.pendingPenalty) || 0); }, 0);
-      const next = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() >= today.getTime(); })[0] || null;
+      const next = epfPvCoverMonths_(months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() >= today.getTime(); }), cover.left, 'unpaidAmount').months[0] || null;
       return {
         ref: id,
         loanType: String(epfReadCell_(loan, 'Loan Type') || 'Loan'),
@@ -345,7 +351,7 @@ function epfGetMemberLoanHub(token) {
         interest: due ? due.interest : 0,
         penalty: due ? due.penalty : 0,
         payoff: quote ? quote.payoff : (due ? due.totalDue : epfLoanOutstandingAmount_(loan)),
-        bulk: bulk, quote: quote,
+        bulk: bulk, quote: quote, provisional: waiting,
         emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
         disbursedOn: epfToClientValue_(epfReadCell_(loan, 'Disbursement Date')),
         overdueCount: bulk ? 0 : overdue.length,

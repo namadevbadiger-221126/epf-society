@@ -45,6 +45,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunBulkRepayment', title: 'Bulk repayment loan (no monthly EMI): set by an administrator, interest to the chosen payment date (legacy interest balance first), part payment from a bank line, closure', run: function (t) { epfDryScBulkRepayment_(t); } },
   { fn: 'epfDryRunPaymentAfterTopUp', title: 'Old payment dated before a loan top-up: refused, then recorded after the top-up as a principal reduction (bank date kept, interest meanwhile shown)', run: function (t) { epfDryScAfterTopUp_(t); } },
   { fn: 'epfDryRunPaymentReviewRounds', title: 'Payment Verification in two rounds: ask the member to edit (email, nothing posted), corrected payment only Accept or Reject; Audit Cell refused', run: function (t) { epfDryScPaymentReviewRounds_(t); } },
+  { fn: 'epfDryRunRecoveryDigital', title: 'Loan recovery without paper: notice prepared, approved and signed with a code by another person, opened and answered through the link, employer before salary agreement', run: function (t) { epfDryScRecovery_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -1516,4 +1517,125 @@ function epfDryScMemberPay_(t) {
   t.check('refused, nothing stored', unknown.result.success === false && /not in the members list/.test(unknown.result.message), JSON.stringify(unknown.result));
   epfDrySeed_(EPF_PORTAL_SHEETS.SETTINGS, { 'Setting Name': 'PAYMENT_CONFIRM_BY', 'Setting Value': 'OFFICE', 'Status': 'Active' }); epfCacheDirty_();
   t.check('Settings PAYMENT_CONFIRM_BY = OFFICE switches it off', epfPayAcceptMatched_(t.token, 'DRYRUN-ADMIN', '').off === true);
+}
+
+// Loan recovery without paper (22-12-2026).
+function epfDryRunRecoveryDigital() { return epfDryRunOne_('epfDryRunRecoveryDigital'); }
+
+function epfDryScRecovery_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, D = 'CS9000000004';
+  let officer = '', otherOfficer = '', admin2 = '', caseId = '';
+  const inDays = function (n) { const d = epfRecoveryToday_(); return Utilities.formatDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), EPF_RECOVERY_TZ, 'yyyy-MM-dd'); };
+  const officerToken = function (id) {
+    epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': id, 'Email ID': id.toLowerCase() + '@example.invalid', 'User Name': 'Dry Run Officer', 'User Role': 'Recovery Officer', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Recovery' });
+    const token = 'DRYRUN-' + Utilities.getUuid(), key = 'EPF_RECOVERY_SESSION_' + token;
+    CacheService.getScriptCache().put(key, JSON.stringify({ userId: id }), 900); EPF_DRY_RUN_.cacheKeys.push(key);
+    return token;
+  };
+  const row = function () { epfCacheDirty_(); return epfRecoveryCase_(caseId).row; };
+  const get = function (f) { return epfReadCell_(row(), f); };
+  const otp = function () { return EPF_DRY_RUN_.lastOtp; };
+  const wrong = function () { return otp() === '000000' ? '111111' : '000000'; };
+  const link = function (type) { return EPF_DRY_RUN_.rdLinks[type]; };
+  const refused = function (name, step, why) { t.check(name, step.result && step.result.success === false && why.test(step.result.message), JSON.stringify(step.result)); };
+  const pdfs = function () { return EPF_DRY_RUN_.rdPdfs || []; };
+  const mails = function () { return EPF_DRY_RUN_.emails; };
+
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDryMember_(C, 'DRYRUN GAMMA MADEUP'); epfDryMember_(D, 'DRYRUN DELTA MADEUP');
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Repayment Pattern']);
+    epfDryPortalLoan_(A, { 'Outstanding Interest': 2000, 'Outstanding Penalty': 150 });
+    epfDryPortalLoan_(B, { 'Repayment Pattern': 'BULK' });
+    const now = epfRecoveryToday_();
+    epfDryPortalLoan_(D, { 'First EMI Date': new Date(now.getFullYear(), now.getMonth() - 1, 5) });
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRYRUN-9000000001', 'Member ID': A, 'Surety Member ID': C, 'Nominee Email ID': 'nominee@example.invalid' });
+    officer = officerToken('DRYRUN-OFFICER'); otherOfficer = officerToken('DRYRUN-OFFICER2'); admin2 = epfDryAdminToken_('DRYRUN-ADMIN2');
+  });
+
+  const list = t.step('Recovery Review opens', function () { return epfGetAdminRecoveryReview(t.token); });
+  t.ok(list);
+  const cand = (list.result.candidates || []).find(function (c) { return c.memberId === A; });
+  t.check('three missed EMIs listed', !!cand && cand.consecutive >= 3, JSON.stringify(list.result.candidates));
+  t.check('bulk repayment loan is not in any list', JSON.stringify([list.result.candidates, list.result.holds, list.result.early]).indexOf(B) < 0);
+  t.check('one or two missed EMIs listed early', (list.result.early || []).some(function (e) { return e.memberId === D && e.missed < 3; }), JSON.stringify(list.result.early));
+  if (!cand) return;
+  const assign = t.step('Assign the case', function () { return epfAdminAssignRecoveryCase(t.token, cand.loanAccountId, cand.outstanding, 'DRYRUN-OFFICER', 'true', 'Dry run ledger check'); });
+  t.ok(assign); caseId = assign.result.caseId;
+  const detail = epfGetRecoveryCaseDetail(officer, caseId);
+  t.check('recipients: member and surety, never the nominee', detail.contacts.map(function (c) { return c.role; }).join() === 'Member,Surety' && JSON.stringify(detail.contacts).indexOf('nominee') < 0, JSON.stringify(detail.contacts));
+
+  const form = { checked: 'true', legalBasisReference: 'Made-up clause 7', paymentInstructions: 'Made-up UPI ID', responseDeadline: inDays(30), surety: 'true' };
+  refused('no notice before the reminder', t.step('Notice before the reminder', function () { return epfRecoveryPrepareNotice(officer, caseId, form); }), /reminder first/i);
+  epfSetRecordFields_(epfRecoveryCase_(caseId).tables.cases, row(), { 'Case Status': 'REMINDER_SENT', 'Last Reminder Sent Date': epfParseLoanDate_(inDays(-20)), 'Response Deadline': epfParseLoanDate_(inDays(-5)) });
+  epfCacheDirty_(); epfDrySnapshot_();
+  refused('another officer cannot prepare it', t.step('Another officer', function () { return epfRecoveryPrepareNotice(otherOfficer, caseId, form); }), /not assigned/);
+  const before = mails().length;
+  t.ok(t.step('Officer prepares the notice', function () { return epfRecoveryPrepareNotice(officer, caseId, form); }));
+  t.check('waiting for approval, nothing sent, no PDF yet', get('Legal Notice Dispatch Status') === EPF_RD_AWAITING && mails().length === before && !pdfs().length);
+  refused('officer cannot approve', t.step('Officer tries to approve', function () { return epfAdminApproveRecoveryNotice(officer, caseId, { otp: '123456', legalApproval: 'x', checked: 'true' }); }), /./);
+  refused('the return needs a reason', t.step('Return without a reason', function () { return epfAdminReturnRecoveryNotice(t.token, caseId, 'no'); }), /10 letters/);
+  t.ok(t.step('Administrator returns it', function () { return epfAdminReturnRecoveryNotice(t.token, caseId, 'Dry run: correct the clause.'); }));
+  t.ok(t.step('Officer sends it again', function () { return epfRecoveryPrepareNotice(officer, caseId, form); }));
+
+  const shown = (epfGetAdminRecoveryReview(t.token).cases || []).find(function (c) { return c['Case ID'] === caseId; }).notice || {};
+  t.check('administrator reads the full text first', /A\. Overdue instalments, payable now: ₹/.test(shown.text) && /B\. Full loan balance, for your information only: ₹1,02,000\.00/.test(shown.text) && !shown.blocked, JSON.stringify(shown));
+  t.check('late charge is Nil while the Society has not started it', epfRdPenaltyOn_() || /Late charge: Nil/.test(shown.text), shown.text);
+  const approve = { legalApproval: 'Made-up adviser, 01-12-2026', checked: 'true', suretyChecked: 'true' };
+  refused('no approval without a code', t.step('Approve without a code', function () { return epfAdminApproveRecoveryNotice(t.token, caseId, approve); }), /code/i);
+  t.ok(t.step('Signing code', function () { return epfAdminRecoverySigningCode(t.token, caseId); }));
+  refused('wrong code refused', t.step('Wrong code', function () { return epfAdminApproveRecoveryNotice(t.token, caseId, Object.assign({ otp: wrong() }, approve)); }), /not correct/);
+  refused('another administrator cannot use this code', t.step('Code of another administrator', function () { return epfAdminApproveRecoveryNotice(admin2, caseId, Object.assign({ otp: otp() }, approve)); }), /expired|not correct/);
+  refused('legal adviser’s approval is needed', t.step('No legal approval', function () { return epfAdminApproveRecoveryNotice(t.token, caseId, { otp: otp(), checked: 'true', suretyChecked: 'true' }); }), /Legal adviser/);
+  const sent = t.step('Approve, sign and send', function () { return epfAdminApproveRecoveryNotice(t.token, caseId, Object.assign({ otp: otp() }, approve)); });
+  t.ok(sent);
+  t.check('two separate PDFs: notice and surety letter', pdfs().length === 2 && /NOTICE OF OVERDUE/.test(pdfs()[0].content) && /LETTER TO THE SURETY/.test(pdfs()[1].content));
+  t.check('the PDF never says DRAFT, is signed, and says it is not an eSign', pdfs().every(function (p) { return !/draft/i.test(p.content) && /SIGNED ELECTRONICALLY/.test(p.content) && /not an Aadhaar eSign/.test(p.content); }));
+  t.check('the surety does not see the full balance', pdfs().length === 2 && pdfs()[1].content.indexOf('1,02,000') < 0);
+  t.check('case: sent, not yet opened, approver kept', /EMAIL_ACCEPTED/.test(get('Legal Notice Dispatch Status')) && get('Legal Notice Service Status') === 'SENT – NOT YET OPENED' && get('Notice Approved By') === 'DRYRUN-ADMIN' && get('Notice Prepared By') === 'DRYRUN-OFFICER');
+  refused('it cannot be sent twice', t.step('Approve again', function () { return epfAdminApproveRecoveryNotice(t.token, caseId, Object.assign({ otp: otp() }, approve)); }), /not waiting/);
+  const recs = epfRdTable_().records;
+  t.check('records hold fingerprints, not the link itself', recs.length >= 2 && recs.every(function (r) { return /^[a-f0-9]{64}$/.test(epfReadCell_(r, 'Document SHA-256')) && JSON.stringify(r).indexOf(link('NOTICE')) < 0; }));
+
+  const info = epfRecoverySignInfo(link('NOTICE'));
+  t.check('before the code the page shows no name or amount', info.success && !/ALPHA|₹|PLAN-/.test(JSON.stringify(info)), JSON.stringify(info));
+  t.check('a made-up link is refused', epfRecoverySignInfo('ab').success === false && epfRecoverySignInfo(new Array(65).join('a')).success === false);
+  t.ok(t.step('Member asks for a code', function () { return epfRecoverySignSendCode(link('NOTICE'), 'OPEN', ''); }));
+  refused('wrong code does not open it', t.step('Wrong opening code', function () { return epfRecoverySignOpen(link('NOTICE'), wrong()); }), /not correct/);
+  const open = t.step('Member opens the notice', function () { return epfRecoverySignOpen(link('NOTICE'), otp()); });
+  t.ok(open);
+  t.check('opening time recorded in the case', get('Legal Notice Service Status') === 'OPENED WITH ONE-TIME CODE' && !!get('Legal Notice Service Date'));
+  refused('a session of one document does not fit another', t.step('Session on the surety link', function () { return epfRecoverySignSubmit(link('SURETY_LETTER'), open.result.session, { choice: 'NOTED' }); }), /too long/);
+  t.ok(t.step('Member disputes the amount', function () { return epfRecoverySignSubmit(link('NOTICE'), open.result.session, { choice: 'DISPUTE', note: 'I paid one instalment in November.' }); }));
+  t.check('case is disputed', get('Case Status') === 'DISPUTED');
+  refused('one answer only', t.step('Second answer', function () { return epfRecoverySignSubmit(link('NOTICE'), open.result.session, { choice: 'PLAN' }); }), /already recorded/);
+  t.ok(t.step('Officer follow-up keeps the dispute open', function () { return epfRecoveryRecordFollowUp(officer, caseId, { kind: 'FOLLOW-UP', details: 'Called the member.' }); }));
+  t.check('still disputed', get('Case Status') === 'DISPUTED');
+  refused('the dispute needs an answer', t.step('Reconfirm without an answer', function () { return epfAdminRefreshRecoveryCase(t.token, caseId, cand.outstanding, 'true', 'Checked', ''); }), /dispute/i);
+  const n = mails().length;
+  t.ok(t.step('Administrator answers', function () { return epfAdminRefreshRecoveryCase(t.token, caseId, cand.outstanding, 'true', 'Checked', 'The November amount was for shares.'); }));
+  t.check('answer emailed to the member', get('Case Status') === 'DISPUTE_ANSWERED' && mails().length === n + 1 && mails()[n].to === A.toLowerCase() + '@example.invalid', JSON.stringify(mails().slice(n)));
+
+  const terms = { amount: 1500, months: 6, firstDate: inDays(10), approval: 'Made-up resolution 1' };
+  refused('salary agreement only after the employer', t.step('Salary agreement first', function () { return epfAdminRecoveryRequestConsent(t.token, caseId, 'SALARY_DEDUCTION', {}); }), /employer must agree first/);
+  const pay = Object.assign({ officialName: 'DRYRUN PAYOFFICER', officialPost: 'Made-up pay office', officialEmail: 'payoffice@example.invalid' }, terms);
+  refused('employer contacted only if the member asked', t.step('Employer without the member', function () { return epfAdminRecoveryRequestConsent(t.token, caseId, 'EMPLOYER_CONSENT', pay); }), /only after the member/);
+  t.ok(t.step('Ask the employer', function () { return epfAdminRecoveryRequestConsent(t.token, caseId, 'EMPLOYER_CONSENT', Object.assign({ memberAsked: 'true' }, pay)); }));
+  const answer = function (type, choice) {
+    t.ok(t.step(type + ': code to open', function () { return epfRecoverySignSendCode(link(type), 'OPEN', ''); }));
+    const o = t.step(type + ': open', function () { return epfRecoverySignOpen(link(type), otp()); }); t.ok(o);
+    refused(type + ': no agreement without the second code', t.step(type + ': agree without a code', function () { return epfRecoverySignSubmit(link(type), o.result.session, { choice: choice }); }), /code/i);
+    t.ok(t.step(type + ': signing code', function () { return epfRecoverySignSendCode(link(type), 'SIGN', o.result.session); }));
+    t.ok(t.step(type + ': ' + choice, function () { return epfRecoverySignSubmit(link(type), o.result.session, { choice: choice, otp: otp() }); }));
+    return o.result.text;
+  };
+  const employerText = answer('EMPLOYER_CONSENT', 'AGREE');
+  t.check('the employer sees no overdue amount or loan balance', !/overdue|balance|PLAN-/i.test(employerText), employerText);
+  t.ok(t.step('Now the member’s salary agreement', function () { return epfAdminRecoveryRequestConsent(t.token, caseId, 'SALARY_DEDUCTION', {}); }));
+  t.check('it carries the employer’s amount', /₹1,500\.00 a month from my salary for 6 months/.test(answer('SALARY_DEDUCTION', 'AGREE')) && get('Case Status') === 'SALARY_DEDUCTION_AGREED');
+  t.check('signed copies kept', epfRdForClient_(caseId).filter(function (r) { return r.status === 'AGREED' && r.pdf && /^[a-f0-9]{64}$/.test(r.sha); }).length === 2, JSON.stringify(epfRdForClient_(caseId)));
+  t.ok(t.step('Repayment plan', function () { return epfAdminRecoveryRequestConsent(t.token, caseId, 'REPAYMENT_PLAN', terms); }));
+  answer('REPAYMENT_PLAN', 'DECLINE');
+  t.check('a refusal changes nothing in the case', get('Case Status') === 'SALARY_DEDUCTION_AGREED');
+  t.check('no entry in the books at any time', !epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true).records.some(function (r) { return String(epfReadCell_(r, 'Member ID')) === A; }));
+  t.ok(t.step('Close the case', function () { return epfAdminCloseRecoveryCase(t.token, caseId, 'Dry run finished'); }));
 }

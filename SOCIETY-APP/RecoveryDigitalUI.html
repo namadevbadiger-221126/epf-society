@@ -1,0 +1,119 @@
+<style>
+  /* These boxes had a white ground under light text in the Dark and Crystal looks: let the dark card show. */
+  html[data-theme="dark"] .recovery-form,html[data-theme="dark"] .recovery-fact{background:transparent}
+</style>
+<script>
+  // Recovery without paper: screens for RecoveryDigital.js (administrator and
+  // Loan Follow-up Officer). Uses the portal's own classes, no new colours.
+  function rdDaysAhead_(days) {
+    const d = new Date(Date.now() + days * 86400000), p = function (n) { return ('0' + n).slice(-2); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function rdField_(label, control) { return '<label class="portal-field"><span>' + label + '</span>' + control + '</label>'; }
+  function rdTick_(name, text) { return '<label class="declaration-checkbox"><input name="' + name + '" type="checkbox" value="true" required><span>' + text + '</span></label>'; }
+  function rdDoc_(text) { return '<div class="record-check-note rd-doc" tabindex="0" style="white-space:pre-wrap;overflow-wrap:anywhere;text-align:left">' + escapeHtml(text) + '</div>'; }
+  function rdNextHtml_(item) { return item.nextStep ? '<p class="record-check-note"><strong>Next step:</strong> ' + escapeHtml(item.nextStep) + '</p>' : ''; }
+
+  function rdStepsHtml_() {
+    return '<details class="recovery-holds"><summary>How a case moves (no paper)</summary><ol><li>1st and 2nd missed EMI: send a reminder from Member Reminders.</li><li>3rd missed EMI, Day 0: confirm the ledger and assign the case.</li><li>By Day 7: the officer sends the reminder. The member gets 15 days.</li><li>About Day 25: the officer prepares the notice. An administrator reads it, signs it with a one-time code and the portal sends it.</li><li>The member opens it with a one-time code and replies there. The portal records the time.</li><li>No payment or reply after 30 days: the Board decides the next step.</li></ol></details>';
+  }
+
+  function rdEarlyHtml_(rows) {
+    rows = rows || [];
+    return '<h3>First and second missed instalment (' + rows.length + ')</h3>' + (rows.length
+      ? '<p>Send a friendly reminder now, from Member Reminders. No case is needed yet.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member</th><th>Loan account</th><th>Missed in a row</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + escapeHtml((r.memberName || 'Member') + ' · ' + r.memberId) + '</td><td>' + escapeHtml(r.loanAccountId) + '</td><td>' + escapeHtml(r.missed) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<p class="empty-state">None.</p>');
+  }
+
+  function rdWaitingHtml_(cases) {
+    const rows = (cases || []).filter(function (c) { return c.notice && String(c['Case Status']).toLowerCase() !== 'closed'; });
+    if (!rows.length) return '';
+    return '<h3>Notices waiting for your approval (' + rows.length + ')</h3>' + rows.map(function (c) {
+      const id = escapeHtml(c['Case ID']), n = c.notice;
+      let h = '<article class="recovery-case"><h3>Notice ' + escapeHtml(c['Notice Number'] || '') + ' · ' + escapeHtml(c['Member Name'] || c['Member ID']) + '</h3><p>Case ' + id + ' · prepared by ' + escapeHtml(c['Notice Prepared By'] || '') + ' · goes to: ' + escapeHtml(c['Legal Notice Recipients'] || 'Member') + '</p>';
+      if (n.sending) h += '<p class="record-check-note">This notice is being sent. If this stays for more than 10 minutes, look in the Sent mail first. Return it only if it was not sent.</p>';
+      else {
+        h += '<details class="recovery-holds" open><summary>1. Read the notice</summary>' + rdDoc_(n.text) + '</details>';
+        if (n.suretyText) h += '<details class="recovery-holds" open><summary>Letter to the surety</summary>' + rdDoc_(n.suretyText) + (n.suretyTopUp ? '<p class="member-record-error" role="alert">Later loans were added to this account. The surety may be liable only for the loan they agreed to.</p>' : '') + '</details>';
+        if (n.blocked) h += '<p class="member-record-error" role="alert">' + escapeHtml(n.blocked) + ' Use “Reconfirm ledger snapshot” in this case below. The figures in the notice then follow the ledger.</p>';
+        else h += '<form class="portal-form recovery-form rd-approve" data-case="' + id + '">' + rdField_('2. Legal adviser who approved this notice format, and the date', '<input name="legalApproval" maxlength="300" required>') + rdTick_('checked', 'I read the notice and checked the ledger today.') + (n.suretyText ? rdTick_('suretyChecked', 'The surety’s consent covers this loan.') : '') +
+          '<button class="secondary-action-button rd-code" type="button">3. Send me a signing code</button>' + rdField_('4. Signing code from your email', '<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>') + '<button class="action-button" type="submit">Approve, sign and send</button><p class="inline-message" role="status"></p></form>';
+      }
+      return h + '<form class="portal-form recovery-form rd-return" data-case="' + id + '">' + rdField_('Not right? Tell the officer what to correct', '<input name="reason" minlength="10" maxlength="500" required>') + '<button class="secondary-action-button" type="submit">Return to the officer</button><p class="inline-message" role="status"></p></form></article>';
+    }).join('');
+  }
+
+  function rdDisputeHtml_(item) {
+    return String(item['Case Status']).toUpperCase() === 'DISPUTED'
+      ? '<p class="member-record-error" role="alert">Disputed: ' + escapeHtml(item['Dispute Summary'] || '') + '</p>' + rdField_('Answer to the dispute (emailed to the person who raised it)', '<textarea name="disputeAnswer" minlength="10" maxlength="1500" required></textarea>') : '';
+  }
+
+  function rdRecordsHtml_(rows) {
+    rows = rows || [];
+    if (!rows.length) return '';
+    return '<details class="recovery-holds"><summary>Digital documents and signatures (' + rows.length + ')</summary>' + rows.map(function (r) {
+      const link = /^https:\/\//i.test(String(r.pdf || '')) ? '<p><a href="' + escapeHtml(r.pdf) + '" target="_blank" rel="noopener">Open PDF</a></p>' : '';
+      return '<article class="recovery-case"><h4>' + escapeHtml(r.title) + '</h4><p>' + escapeHtml(r.to + ' · ' + r.email) + '</p><div class="recovery-facts">' + recoveryFact('Status', r.status) + recoveryFact('Sent', r.sent) + recoveryFact('Opened with one-time code', r.opened || 'Not opened yet') + recoveryFact('Answer', r.decision ? r.decision + ' (' + r.decided + ')' : 'No answer yet') + '</div>' + (r.reply ? '<p>Message: ' + escapeHtml(r.reply) + '</p>' : '') + link + '<p style="overflow-wrap:anywhere">Record ' + escapeHtml(r.id) + ' · fingerprint (SHA-256) ' + escapeHtml(r.sha) + '</p></article>';
+    }).join('') + '</details>';
+  }
+
+  function rdConsentHtml_(item) {
+    const agreed = (item.digital || []).some(function (r) { return r.type === 'EMPLOYER_CONSENT' && r.status === 'AGREED'; });
+    const terms = rdField_('Amount a month (₹)', '<input name="amount" type="number" min="1" step="0.01" required>') + rdField_('Number of months', '<input name="months" type="number" min="1" max="120" step="1" required>') + rdField_('First date', '<input name="firstDate" type="date" required>');
+    const form = function (type, title, body, button) { return '<h4>' + title + '</h4><form class="portal-form recovery-form rd-consent" data-type="' + type + '" data-case="' + escapeHtml(item['Case ID']) + '">' + body + '<button class="secondary-action-button" type="submit">' + button + '</button><p class="inline-message" role="status"></p></form>'; };
+    return '<details class="recovery-holds"><summary>Ask for a digital agreement (repayment plan, salary deduction)</summary>' +
+      form('REPAYMENT_PLAN', 'Repayment plan', terms + rdField_('Board approval (resolution number and date)', '<input name="approval" maxlength="300" required>'), 'Send the plan to the member') +
+      '<p class="record-check-note">Salary deduction has two steps. The law asks for the employer’s written consent before the member signs. Ask your legal adviser whether this one-time-code sign-off is enough, or whether an Aadhaar eSign or DSC is needed.</p>' +
+      form('EMPLOYER_CONSENT', 'Salary deduction, step 1: employer', rdField_('Name of the pay officer', '<input name="officialName" maxlength="120" required>') + rdField_('Post and office', '<input name="officialPost" maxlength="160" required>') + rdField_('Official email', '<input name="officialEmail" type="email" required>') + terms + rdTick_('memberAsked', 'The member asked for salary deduction, or agreed that we contact the employer.'), 'Ask the employer') +
+      (agreed ? form('SALARY_DEDUCTION', 'Salary deduction, step 2: member', '<p>The employer agreed. The amount and months are taken from that consent.</p>', 'Send the agreement to the member') : '<h4>Salary deduction, step 2: member</h4><p>Opens after the employer agrees.</p>') + '</details>';
+  }
+
+  function rdOfficerNoticeHtml_(item, contacts) {
+    const status = String(item['Legal Notice Dispatch Status'] || ''), surety = (contacts || []).find(function (c) { return c.role === 'Surety'; });
+    let h = '<h3>Notice</h3>';
+    if (status.indexOf('EMAIL_ACCEPTED') >= 0) return h + '<p>Sent on ' + escapeHtml(item['Legal Notice Dispatch Date'] || '') + ' · ' + escapeHtml(item['Legal Notice Service Status'] || '') + '</p>';
+    if (status.indexOf('AWAITING') === 0 || status === 'SENDING') return h + '<p class="record-check-note">Notice ' + escapeHtml(item['Notice Number'] || '') + ' is with the administrator for approval. Nothing has been sent to the member yet.</p>';
+    if (item['Notice Return Reason']) h += '<p class="member-record-error" role="alert">Returned by the administrator: ' + escapeHtml(item['Notice Return Reason']) + '</p>';
+    if (!item.noticeCanPrepare) return h + '<p class="record-check-note">' + escapeHtml(item.noticeReadinessMessage || 'A notice is not possible yet.') + '</p>';
+    return h + '<p>The portal writes the notice with the overdue amount and the full balance shown separately. An administrator must approve and sign it before it is sent.</p><form class="portal-form recovery-form" id="rd-prepare">' +
+      rdField_('Loan agreement or bye-law clause', '<input name="legalBasisReference" maxlength="500" value="' + escapeHtml(item['Legal Basis Reference'] || '') + '" required>') +
+      rdField_('How to pay (Society account / UPI ID)', '<textarea name="paymentInstructions" maxlength="1200" required>' + escapeHtml(item['Legal Notice Payment Instructions'] || '') + '</textarea>') +
+      rdField_('Pay or reply by', '<input type="date" name="responseDeadline" value="' + rdDaysAhead_(30) + '" required>') +
+      rdField_('Extra paragraph (optional)', '<textarea name="noticeBody" maxlength="3000">' + escapeHtml(item['Legal Notice Body'] || '') + '</textarea>') +
+      (surety ? '<label class="declaration-checkbox"><input name="surety" type="checkbox" value="true"><span>Also send a separate letter to the surety, ' + escapeHtml(surety.name) + '</span></label>' : '') +
+      rdTick_('checked', 'I checked the replies, the amounts and the loan document. The matter is still not settled.') + '<button class="action-button" type="submit">Send to the administrator for approval</button><p class="inline-message" role="status"></p></form>';
+  }
+
+  // One form → one server call; the result or reason shows right under the button.
+  function rdSend_(form, button, wait, fn, args, done) {
+    button.disabled = true; recoveryActionMessage(form, wait, false);
+    const fail = function (e) { button.disabled = false; recoveryActionMessage(form, e && e.message || 'This could not be saved. Try again.', true); };
+    const run = google.script.run.withFailureHandler(fail).withSuccessHandler(function (r) { if (r && r.success) done(r); else fail(r); });
+    run[fn].apply(run, args);
+  }
+  function rdValues_(form) { const o = {}; new FormData(form).forEach(function (v, k) { o[k] = v; }); return o; }
+
+  function rdWireAdmin_(content) {
+    const reload = function (r) { loadAdminRecoveryReview(r.message); };
+    content.querySelectorAll('.rd-approve').forEach(function (form) {
+      const code = form.querySelector('.rd-code');
+      code.addEventListener('click', function () { rdSend_(form, code, 'Sending the code…', 'epfAdminRecoverySigningCode', [adminSessionToken, form.dataset.case], function (r) { code.disabled = false; recoveryActionMessage(form, r.message, false); form.elements.otp.focus(); }); });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!window.confirm('Sign this notice and send it now? A sent notice cannot be taken back.')) return;
+        rdSend_(form, form.querySelector('[type="submit"]'), 'Signing and sending… please wait', 'epfAdminApproveRecoveryNotice', [adminSessionToken, form.dataset.case, rdValues_(form)], reload);
+      });
+    });
+    content.querySelectorAll('.rd-return').forEach(function (form) { form.addEventListener('submit', function (e) { e.preventDefault(); rdSend_(form, form.querySelector('button'), 'Returning…', 'epfAdminReturnRecoveryNotice', [adminSessionToken, form.dataset.case, form.elements.reason.value], reload); }); });
+    content.querySelectorAll('.rd-consent').forEach(function (form) { form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!window.confirm('Send this request by email now?')) return;
+      rdSend_(form, form.querySelector('button'), 'Sending…', 'epfAdminRecoveryRequestConsent', [adminSessionToken, form.dataset.case, form.dataset.type, rdValues_(form)], reload);
+    }); });
+  }
+
+  function rdWireOfficer_(content, caseId) {
+    const form = content.querySelector('#rd-prepare');
+    if (form) form.addEventListener('submit', function (e) { e.preventDefault(); rdSend_(form, form.querySelector('button'), 'Sending for approval…', 'epfRecoveryPrepareNotice', [recoverySessionToken, caseId, rdValues_(form)], function (r) { openRecoveryOfficerCase(caseId, r.message); }); });
+  }
+</script>

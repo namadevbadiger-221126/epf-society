@@ -54,6 +54,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
+| `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -1299,6 +1300,33 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   round-2 payments to the office. The existing reconciliation is unchanged.
   Dry run `epfDryRunPaymentReviewRounds` (19 checks; all 429 pass in both
   apps). Not yet tested in Apps Script.
+- 22-12-2026 (owner: "digital process only and no physical papers signatures
+  only through digital sign and otp consent"; also agreed to the earlier
+  advice): **loan recovery without paper** (both apps; `RecoveryDigital.js`,
+  `RecoveryDigitalUI.html`, `RecoverySignPage.html`, changed
+  `RecoveryIntegration.js`). The officer (label now **Loan Follow-up
+  Officer**; role code `RECOVERY_OFFICER` kept, "Loan Follow-up Officer" also
+  accepted) only prepares a notice. A **different** person, an administrator,
+  reads it in Recovery Review, enters the legal adviser's approval and signs
+  with an emailed code (bound to the text); only then are the PDF made and the
+  email sent. Overdue amount and full balance are separate; late charge Nil
+  while penalty is off. Surety gets a separate letter without the full
+  balance; nominees get nothing. Each document has a link
+  (`?recoverySign=<64 hex>`, only its hash stored) opened with a code: opening
+  time, reply (pay on a date, plan, salary, dispute) and agreements (second
+  code) are stored with SHA-256 in sheet **Recovery Digital Records**.
+  Agreements: repayment plan; employer's consent, then salary deduction (that
+  order is enforced, s.34). A dispute blocks the notice until the
+  administrator's answer is emailed. BULK loans are never in the list; 1–2
+  missed EMIs show as an early list. **A portal code is not an Aadhaar eSign
+  or DSC** and every signed PDF says so; the legal adviser must say whether
+  the salary agreement and employer's consent need one. Bugs fixed:
+  `epfReadCell_` turned "Outstanding Confirmed As Of" into a number, so every
+  reminder / notice was refused as "snapshot is out of date" (`asof` now a
+  date field); recovery boxes were white with light text in Dark / Crystal.
+  Dry run `epfDryRunRecoveryDigital` (69 checks; all 512 pass in both apps);
+  screens checked in a browser with made-up data. The reminder's PDF, real
+  PDFs and emails are not covered. Not yet tested in Apps Script.
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).

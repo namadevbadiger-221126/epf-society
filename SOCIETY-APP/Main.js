@@ -22,6 +22,9 @@ function doGet(e) {
   if (consentToken) return epfRenderLoanEmailConsentPage_(consentToken);
   const loanFeeToken = e && e.parameter ? String(e.parameter.loanFee || '') : '';
   if (loanFeeToken) return epfRenderLoanFeeIntimationPage_(loanFeeToken);
+  // Notices and agreements of a loan recovery case (RecoveryDigital.js).
+  const recoverySignToken = e && e.parameter ? String(e.parameter.recoverySign || '') : '';
+  if (recoverySignToken) return epfRenderRecoverySignPage_(recoverySignToken);
   // The page runs inside Apps Script's sandbox iframe, where window.location.search
   // does not contain the web-app URL's query string. Pass the parameters in from
   // the server so email deep links (?loanEmi=1, ?meetings=1, ?newMember=1, ...) work.
@@ -76,7 +79,7 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   let textBody = (hasGreeting ? '' : 'Greetings from the Society.\n\n') + originalBody;
   if (options.recoveryOfficerCorrespondence === true) {
     if (!/\n\s*(?:regards|sincerely|yours faithfully|with thanks)\s*[,!]?\s*\n/i.test(textBody)) {
-      textBody += '\n\nYours faithfully,\nRecovery Officer / Advocate\nFor ' + APP_CONFIG.SOCIETY_NAME + ' (R)\n' + APP_CONFIG.SOCIETY_LOCATION;
+      textBody += '\n\nYours faithfully,\nLoan Follow-up Officer\nFor ' + APP_CONFIG.SOCIETY_NAME + ' (R)\n' + APP_CONFIG.SOCIETY_LOCATION;
     }
   } else {
     textBody = epfApplySocietyAdminSignature_(textBody);

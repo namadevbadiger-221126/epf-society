@@ -35,7 +35,8 @@ function epfEnsureRecoverySheets_() {
     'Legal Notice Recipients','Legal Notice Matter Unresolved Confirmed','Legal Notice Contract Terms Confirmed','Legal Notice Recipients Confirmed',
     'Legal Process Confirmed','Legal Notice PDF URL','Legal Notice Dispatch Status','Legal Notice Dispatch Date',
     'Legal Notice Service Status','Legal Notice Service Method','Legal Notice Service Date','Legal Notice Service Reference',
-    'Legal Notice Service Evidence URL','Case Closed Date','Case Notes'
+    'Legal Notice Service Evidence URL','Case Closed Date','Case Notes',
+    'Notice Number','Notice Prepared By','Notice Prepared At','Notice Return Reason','Notice Approved By','Notice Approved At','Notice Approval Reference','Notice Legal Adviser Approval'
   ]);
   const activity = epfEnsureRecoverySheet_(EPF_RECOVERY_ACTIVITY_SHEET, [
     'Activity ID','Case ID','Loan Account ID','Application ID','Member ID','Event Date','Actor User ID','Actor Role',
@@ -50,7 +51,7 @@ function epfRecoveryOfficerAllowed_(record) {
   const access = epfNormalize_(epfReadCell_(record, 'Access Level'));
   const login = epfNormalize_(epfReadCell_(record, 'Login Status'));
   const session = epfNormalize_(epfReadCell_(record, 'Session Status'));
-  const roleAllowed = ['recoveryofficer','recoveryadvocate','advocate'].indexOf(role) >= 0;
+  const roleAllowed = ['recoveryofficer','loanfollowupofficer','recoveryadvocate','advocate'].indexOf(role) >= 0;
   const accessAllowed = access.indexOf('recovery') >= 0 || access.indexOf('advocate') >= 0;
   return roleAllowed && accessAllowed && login === 'active' && (!session || session === 'active');
 }
@@ -71,16 +72,16 @@ function epfFindRecoveryOfficer_(identifier) {
 function epfGenerateRecoveryOfficerOTP(identifier) {
   try {
     const match = epfFindRecoveryOfficer_(identifier);
-    if (!match) return { success:false, message:'An active Recovery Officer account was not found. Ask the Society administrator to activate your Users & Access row.' };
+    if (!match) return { success:false, message:'An active Loan Follow-up Officer account was not found. Ask the Society administrator to activate your Users & Access row.' };
     const email = String(epfReadCell_(match.record, 'Email ID') || '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('A valid email is required for Recovery Officer sign-in.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('A valid email is required for Loan Follow-up Officer sign-in.');
     epfReserveOtpRequest_('RECOVERY_EMAIL', email);
     const otp = epfNewOtpCode_();
     const salt = Utilities.getUuid();
     CacheService.getScriptCache().put(epfRecoveryOfficerIdentifierKey_(identifier), JSON.stringify({ hash:epfHash_(otp + salt), salt:salt, attempts:0 }), 600);
-    epfSendSocietyEmail_({ to:email, subject:'EPF Society Recovery Officer sign-in OTP', includePortalLink:false, body:'Your Recovery Officer sign-in code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.' });
-    return { success:true, message:'OTP sent to the email registered for this Recovery Officer account.' };
-  } catch (error) { return { success:false, message:error.message || 'Recovery Officer OTP could not be sent.' }; }
+    epfSendSocietyEmail_({ to:email, subject:'EPF Society Loan Follow-up Officer sign-in OTP', includePortalLink:false, body:'Your Loan Follow-up Officer sign-in code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.' });
+    return { success:true, message:'OTP sent to the email registered for this Loan Follow-up Officer account.' };
+  } catch (error) { return { success:false, message:error.message || 'Loan Follow-up Officer OTP could not be sent.' }; }
 }
 
 function epfCreateRecoveryOfficerSession(identifier, enteredOtp) {
@@ -99,26 +100,26 @@ function epfCreateRecoveryOfficerSession(identifier, enteredOtp) {
       return { success:false, message:'The OTP is incorrect.' };
     }
     const match = epfFindRecoveryOfficer_(identifier);
-    if (!match) { cache.remove(key); return { success:false, message:'This Recovery Officer account is no longer active.' }; }
+    if (!match) { cache.remove(key); return { success:false, message:'This Loan Follow-up Officer account is no longer active.' }; }
     const userId = String(epfReadCell_(match.record, 'User ID') || epfReadCell_(match.record, 'Email ID')).trim();
     const token = Utilities.getUuid();
     cache.put('EPF_RECOVERY_SESSION_' + token, JSON.stringify({ userId:userId }), 21600);
     cache.remove(key);
     epfOtpSucceeded_('RECOVERY_EMAIL', identifier);
-    return { success:true, token:token, message:'Recovery Officer authenticated successfully.' };
-  } catch (error) { return { success:false, message:error.message || 'Recovery Officer sign-in failed.' }; }
+    return { success:true, token:token, message:'Loan Follow-up Officer authenticated successfully.' };
+  } catch (error) { return { success:false, message:error.message || 'Loan Follow-up Officer sign-in failed.' }; }
 }
 
 function epfRequireRecoveryOfficer_(token) {
-  if (!token) throw new Error('Recovery Officer session not found. Please sign in again.');
+  if (!token) throw new Error('Loan Follow-up Officer session not found. Please sign in again.');
   const cache = CacheService.getScriptCache();
   const cached = cache.get('EPF_RECOVERY_SESSION_' + token);
-  if (!cached) throw new Error('Recovery Officer session expired. Please sign in again.');
+  if (!cached) throw new Error('Loan Follow-up Officer session expired. Please sign in again.');
   const session = JSON.parse(cached);
   const record = epfAdminRows_().records.find(function (row) { return String(epfReadCell_(row, 'User ID') || epfReadCell_(row, 'Email ID')).trim() === session.userId; });
   if (!record || !epfRecoveryOfficerAllowed_(record)) {
     cache.remove('EPF_RECOVERY_SESSION_' + token);
-    throw new Error('Recovery Officer access is no longer active.');
+    throw new Error('Loan Follow-up Officer access is no longer active.');
   }
   return { userId:session.userId, email:String(epfReadCell_(record, 'Email ID') || '').trim(), name:String(epfReadCell_(record, 'Full Name') || epfReadCell_(record, 'User Name') || session.userId), role:'RECOVERY_OFFICER' };
 }
@@ -130,6 +131,8 @@ function epfRecoveryNextDue_(firstDue, index) {
 function epfRecoverySchedule_(loan) {
   const loanType = String(epfReadCell_(loan, 'Loan Type') || '').trim();
   if (epfIsFestivalLoan_(loan) || loanType.toLowerCase() === 'festival advance') return { eligible:false, reason:'Festival Advance has a single repayment date, not monthly instalments.' };
+  // Bulk repayment loans have no monthly EMI, so no missed instalments (owner, 21-12-2026).
+  if (typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan)) return { eligible:false, reason:'Bulk repayment loan: no monthly instalments.' };
   const firstDue = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
   const principal = Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
   const rate = Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0;
@@ -242,7 +245,7 @@ function epfGetAdminRecoveryReview(token) {
       const accountId = String(epfReadCell_(row,'Loan Account ID') || '').trim();
       if (accountId && epfNormalize_(epfReadCell_(row,'Case Status')) !== 'closed') existingByLoan[accountId] = row;
     });
-    const holds = [];
+    const holds = [], early = [];
     const candidates = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.filter(function (loan) { return epfNormalize_(epfReadCell_(loan,'Loan Status')) === 'active'; }).map(function (loan) {
       const candidate = epfRecoveryCandidateForLoan_(loan, transactions, asOf);
       if (!candidate.eligible) {
@@ -250,6 +253,10 @@ function epfGetAdminRecoveryReview(token) {
           const memberId = String(epfReadCell_(loan,'Member ID') || '').trim();
           const member = epfGetMemberRecord_(memberId);
           holds.push({ loanAccountId:String(epfReadCell_(loan,'Loan Account ID') || '').trim(),memberId:memberId,memberName:String(member && epfReadCell_(member,'Full Name') || ''),reason:candidate.reason || 'This account needs ledger reconciliation before recovery screening.',pendingTransactionCount:Number(candidate.pendingTransactionCount) || 0 });
+        }
+        if (candidate.consecutive > 0) {
+          const memberId = String(epfReadCell_(loan,'Member ID') || '').trim(), member = epfGetMemberRecord_(memberId);
+          early.push({ loanAccountId:String(epfReadCell_(loan,'Loan Account ID') || '').trim(), memberId:memberId, memberName:String(member && epfReadCell_(member,'Full Name') || ''), missed:candidate.consecutive });
         }
         return null;
       }
@@ -262,6 +269,7 @@ function epfGetAdminRecoveryReview(token) {
     const cases = tables.cases.records.slice().reverse().map(function (row) {
       const result = {};
       tables.cases.headers.forEach(function (field) { result[field] = epfToClientValue_(epfReadCell_(row,field)); });
+      result.nextStep = epfRdNextStep_(row); result.notice = epfRdAdminNotice_(row); result.digital = epfRdForClient_(epfReadCell_(row,'Case ID'));
       return result;
     });
     return { success:true, asOf:Utilities.formatDate(asOf,EPF_RECOVERY_TZ,'dd-MMM-yyyy'), candidates:candidates.map(function (candidate) {
@@ -269,7 +277,7 @@ function epfGetAdminRecoveryReview(token) {
       data.oldestUnpaid = candidate.oldestUnpaid ? Utilities.formatDate(candidate.oldestUnpaid,EPF_RECOVERY_TZ,'dd-MMM-yyyy') : '';
       data.latestDue = candidate.latestDue ? Utilities.formatDate(candidate.latestDue,EPF_RECOVERY_TZ,'dd-MMM-yyyy') : '';
       return data;
-    }), holds:holds, cases:cases, officers:epfRecoveryActiveOfficers_(), message:candidates.length ? '' : 'No scheduled regular loans currently meet the three-consecutive-unpaid-instalment review threshold.' };
+    }), holds:holds, early:early, cases:cases, officers:epfRecoveryActiveOfficers_(), message:candidates.length ? '' : 'No scheduled regular loans currently meet the three-consecutive-unpaid-instalment review threshold.' };
   } catch (error) { return { success:false, message:error.message || 'Recovery review could not be loaded.' }; }
 }
 
@@ -295,13 +303,12 @@ function epfRecoveryContacts_(row) {
   const appId = String(epfReadCell_(row,'Application ID') || '').trim();
   const app = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.find(function (record) { return String(epfReadCell_(record,'Application ID') || '').trim() === appId; });
   const memberEmail = String(member && (epfReadCell_(member,'Email ID') || epfReadCell_(member,'Email')) || '').trim();
-  const nominees = epfMemberNomineeRows_(memberId, true).map(function (record) { return { name:String(epfReadCell_(record,'Nominee Name') || '').trim(), email:String(epfReadCell_(record,'Email ID') || '').trim(), role:'Nominee' }; }).filter(function (record) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email); });
+  // Nominees are neither borrowers nor sureties: they get no recovery letters (owner, 22-12-2026).
   const suretyId = String(app && epfReadCell_(app,'Surety Member ID') || '').trim();
   const surety = suretyId ? epfGetMemberRecord_(suretyId) : null;
   const suretyEmail = String(surety && (epfReadCell_(surety,'Email ID') || epfReadCell_(surety,'Email')) || '').trim();
   const contacts = [];
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberEmail)) contacts.push({ role:'Member', name:String(member && epfReadCell_(member,'Full Name') || 'Member'), email:memberEmail });
-  nominees.forEach(function (nominee) { contacts.push(nominee); });
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suretyEmail)) contacts.push({ role:'Surety', name:String(surety && epfReadCell_(surety,'Full Name') || 'Surety'), email:suretyEmail });
   return contacts.filter(function (contact,index) { return contacts.findIndex(function (other) { return epfNormalize_(other.email) === epfNormalize_(contact.email); }) === index; });
 }
@@ -329,7 +336,7 @@ function epfAdminAssignRecoveryCase(token, loanAccountId, confirmedAmount, offic
     const amount = Number(confirmedAmount);
     if (!isFinite(amount) || Math.abs(amount - candidate.outstanding) > 0.01) throw new Error('Confirmed outstanding must match the current Loans ledger total of ₹' + candidate.outstanding.toLocaleString('en-IN') + '. Reconcile the ledger first if it differs.');
     const officer = epfRecoveryActiveOfficers_().find(function (entry) { return entry.userId === String(officerUserId || '').trim(); });
-    if (!officer) throw new Error('Choose an active Recovery Officer / advocate account.');
+    if (!officer) throw new Error('Choose an active Loan Follow-up Officer / advocate account.');
     let record = tables.cases.records.slice().reverse().find(function (row) { return String(epfReadCell_(row,'Loan Account ID') || '').trim() === accountId && epfNormalize_(epfReadCell_(row,'Case Status')) !== 'closed'; });
     const wasExisting = Boolean(record);
     const caseId = record ? String(epfReadCell_(record,'Case ID')) : epfNewId_('REC');
@@ -357,6 +364,7 @@ function epfGetRecoveryOfficerCases(token) {
     const cases = tables.cases.records.filter(function (row) { return epfRecoveryCaseAssignedTo_(row,officer); }).map(function (row) {
       const result = {};
       tables.cases.headers.forEach(function (field) { result[field] = epfToClientValue_(epfReadCell_(row,field)); });
+      result.nextStep = epfRdNextStep_(row);
       result.contacts = epfRecoveryContacts_(row);
       return result;
     });
@@ -368,7 +376,7 @@ function epfGetRecoveryCaseDetail(token, caseId) {
   try {
     const officer = epfRequireRecoveryOfficer_(token);
     const found = epfRecoveryCase_(caseId);
-    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Recovery Officer account.');
+    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Loan Follow-up Officer account.');
     const activity = found.tables.activity.records.filter(function (row) { return String(epfReadCell_(row,'Case ID') || '').trim() === String(caseId).trim(); }).map(function (row) {
       const result = {}; found.tables.activity.headers.forEach(function (field) { result[field] = epfToClientValue_(epfReadCell_(row,field)); }); return result;
     });
@@ -381,22 +389,14 @@ function epfGetRecoveryCaseDetail(token, caseId) {
     if (!noticeReadinessMessage) noticeReadinessMessage = snapshotReadinessMessage;
     detail.recoverySnapshotCurrent = !snapshotReadinessMessage;
     detail.recoverySnapshotMessage = snapshotReadinessMessage;
+    detail.nextStep = epfRdNextStep_(found.row);
+    detail.digital = epfRdForClient_(caseId);
     detail.noticeCanPrepare = !noticeReadinessMessage;
     detail.noticeReadinessMessage = noticeReadinessMessage;
     const loan = epfReadTable_(EPF_PORTAL_SHEETS.LOANS,true).records.find(function (row) { return String(epfReadCell_(row,'Loan Account ID') || '').trim() === String(epfReadCell_(found.row,'Loan Account ID') || '').trim(); });
     detail.currentLedgerOutstanding = loan ? epfLoanOutstandingAmount_(loan) : null;
     return { success:true,case:detail,contacts:epfRecoveryContacts_(found.row),activity:activity };
   } catch (error) { return { success:false,message:error.message || 'Recovery case details could not be loaded.' }; }
-}
-
-function epfRecoverySelectedContacts_(row, selectedEmails) {
-  const available = epfRecoveryContacts_(row);
-  const selected = Array.isArray(selectedEmails) ? selectedEmails.map(function (email) { return String(email || '').trim(); }) : [];
-  if (!selected.length) throw new Error('Select at least the member as a recipient.');
-  const contacts = selected.map(function (email) { return available.find(function (item) { return epfNormalize_(item.email) === epfNormalize_(email); }); });
-  if (contacts.some(function (item) { return !item; })) throw new Error('A selected recipient does not match the current member, nominee, or surety record.');
-  if (!contacts.some(function (item) { return item.role === 'Member'; })) throw new Error('The member must be included as a recipient.');
-  return contacts;
 }
 
 function epfRecoveryRecipients_(contacts) {
@@ -406,14 +406,15 @@ function epfRecoveryRecipients_(contacts) {
 
 function epfRecoveryNoticeReadinessError_(row, unresolvedConfirmed) {
   if (epfNormalize_(epfReadCell_(row,'Case Status')) === 'closed') return 'This recovery case is closed.';
-  if (!epfParseLoanDate_(epfReadCell_(row,'Last Reminder Sent Date'))) return 'Send and record a polite reminder before considering a legal notice.';
+  if (!epfParseLoanDate_(epfReadCell_(row,'Last Reminder Sent Date'))) return 'Send the reminder first.';
   const deadline = epfParseLoanDate_(epfReadCell_(row,'Response Deadline'));
   const today = epfRecoveryToday_();
   const deadlinePassed = Boolean(deadline && deadline.getTime() < today.getTime());
   const caseStatus = epfNormalize_(epfReadCell_(row,'Case Status'));
-  const unresolvedResponse = ['responsereceived','disputed','promisemissed'].indexOf(caseStatus) >= 0;
+  const unresolvedResponse = ['responsereceived','disputeanswered','promisemissed'].indexOf(caseStatus) >= 0;
   const confirmed = String(unresolvedConfirmed || epfReadCell_(row,'Legal Notice Matter Unresolved Confirmed') || '').toLowerCase() === 'true' || epfNormalize_(unresolvedConfirmed || epfReadCell_(row,'Legal Notice Matter Unresolved Confirmed')) === 'yes';
   if (!deadlinePassed && !(unresolvedResponse && confirmed)) return 'The reminder deadline has not passed. A notice can be considered earlier only for a recorded unresolved response or dispute confirmed by the advocate.';
+  if (caseStatus === 'disputed') return 'The amount is disputed. The administrator must check it and answer first (Recovery Review).';
   const promiseDate = epfParseLoanDate_(epfReadCell_(row,'Payment Promise Date'));
   if (promiseDate && Number(epfReadCell_(row,'Payment Promise Amount')) > 0 && promiseDate.getTime() >= today.getTime()) return 'A payment promise is still within its recorded date. Review the case after that date if it remains unresolved.';
   return '';
@@ -457,7 +458,7 @@ function epfCreateRecoveryArrearsStatement_(row, officer) {
   body.appendParagraph('Ledger outstanding as of the confirmed date: ₹' + (Number(epfReadCell_(row,'Confirmed Outstanding Amount'))||0).toLocaleString('en-IN'));
   body.appendParagraph('Principal: ₹' + (Number(epfReadCell_(row,'Ledger Principal'))||0).toLocaleString('en-IN') + ' | Interest: ₹' + (Number(epfReadCell_(row,'Ledger Interest'))||0).toLocaleString('en-IN') + ' | Penalty recorded: ₹' + (Number(epfReadCell_(row,'Ledger Penalty'))||0).toLocaleString('en-IN'));
   body.appendParagraph('This statement reflects the Society-confirmed loan ledger snapshot and verified instalment entries recorded above. Contact the Society promptly if you believe a payment is missing or an entry is disputed.');
-  body.appendParagraph('Prepared by Recovery Officer: ' + officer.name);
+  body.appendParagraph('Prepared by Loan Follow-up Officer: ' + officer.name);
   epfJustifyDocument_(doc); doc.saveAndClose();
   const folderIter=epfDriveFoldersByName_('EPF Society Recovery Records');
   const folder=folderIter.hasNext()?folderIter.next():epfDriveCreateFolder_('EPF Society Recovery Records');
@@ -473,12 +474,14 @@ function epfCreateRecoveryArrearsStatement_(row, officer) {
 function epfRecoverySendReminder(token, caseId, reminderData) {
   const officer = epfRequireRecoveryOfficer_(token);
   const found = epfRecoveryCase_(caseId);
-  if (!epfRecoveryCaseAssignedTo_(found.row,officer)) return { success:false,message:'This case is not assigned to your Recovery Officer account.' };
+  if (!epfRecoveryCaseAssignedTo_(found.row,officer)) return { success:false,message:'This case is not assigned to your Loan Follow-up Officer account.' };
   epfRecoveryAssertCurrentSnapshot_(found.row);
   const data = reminderData || {};
   let emailStatus = 'SEND_FAILED';
   let errorText = '';
-  const contacts = epfRecoverySelectedContacts_(found.row,data.recipients);
+  // The reminder carries the member's own statement: it goes to the member only.
+  const contacts = epfRecoveryContacts_(found.row).filter(function (item) { return item.role === 'Member'; });
+  if (!contacts.length) throw new Error('The member has no valid email on record. Correct the member record first.');
   const deadline = epfParseLoanDate_(data.responseDeadline);
   const today = epfRecoveryToday_();
   if (!deadline || deadline.getTime() <= today.getTime()) throw new Error('Set a response deadline after today, in line with Society policy.');
@@ -488,7 +491,7 @@ function epfRecoverySendReminder(token, caseId, reminderData) {
   const recipients = epfRecoveryRecipients_(contacts);
   const deadlineText = Utilities.formatDate(deadline,EPF_RECOVERY_TZ,'dd MMMM yyyy');
   const subject = 'Society loan account reminder – ' + String(epfReadCell_(found.row,'Loan Account ID'));
-  const body = 'Date: ' + Utilities.formatDate(new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy') + '\nCase reference: ' + caseId + '\nLoan account: ' + epfReadCell_(found.row,'Loan Account ID') + '\n\nDear Member,\n\nOn behalf of The EPF Employees’ Co-operative Credit Society Limited, this is a polite reminder regarding the overdue loan instalments shown in the Society-verified account statement below. Please review the figures and contact the Society or the undersigned if you believe any item is incorrect.\n\nConsecutive unpaid instalments recorded: ' + epfReadCell_(found.row,'Consecutive Unpaid Instalments') + '\nOldest unpaid due date: ' + Utilities.formatDate(epfParseLoanDate_(epfReadCell_(found.row,'Oldest Unpaid Due Date')),EPF_RECOVERY_TZ,'dd MMMM yyyy') + '\nUnpaid scheduled instalment amount: ₹' + (Number(epfReadCell_(found.row,'Arrears Amount')) || 0).toLocaleString('en-IN') + '\nVerified ledger outstanding as of ' + Utilities.formatDate(epfParseLoanDate_(epfReadCell_(found.row,'Outstanding Confirmed As Of')) || new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy') + ': ₹' + outstanding.toLocaleString('en-IN') + '\n  Principal: ₹' + (Number(epfReadCell_(found.row,'Ledger Principal')) || 0).toLocaleString('en-IN') + '\n  Interest: ₹' + (Number(epfReadCell_(found.row,'Ledger Interest')) || 0).toLocaleString('en-IN') + '\n  Penalty recorded: ₹' + (Number(epfReadCell_(found.row,'Ledger Penalty')) || 0).toLocaleString('en-IN') + '\n\nPayment instructions:\n' + instructions + '\n\nPlease contact the Society / Recovery Officer and respond by ' + deadlineText + '. If payment has already been made, share the date and receipt or bank reference so the Society can reconcile it. This is a reminder and request for discussion; it is not a legal notice or a determination of disputed liability.' + (extra ? '\n\n' + extra : '') + '\n\nYours faithfully,\n' + officer.name + '\nRecovery Officer on behalf of The EPF Employees’ Co-operative Credit Society Limited';
+  const body = 'Date: ' + Utilities.formatDate(new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy') + '\nCase reference: ' + caseId + '\nLoan account: ' + epfReadCell_(found.row,'Loan Account ID') + '\n\nDear Member,\n\nOn behalf of The EPF Employees’ Co-operative Credit Society Limited, this is a polite reminder regarding the overdue loan instalments shown in the Society-verified account statement below. Please review the figures and contact the Society or the undersigned if you believe any item is incorrect.\n\nConsecutive unpaid instalments recorded: ' + epfReadCell_(found.row,'Consecutive Unpaid Instalments') + '\nOldest unpaid due date: ' + Utilities.formatDate(epfParseLoanDate_(epfReadCell_(found.row,'Oldest Unpaid Due Date')),EPF_RECOVERY_TZ,'dd MMMM yyyy') + '\nUnpaid scheduled instalment amount: ₹' + (Number(epfReadCell_(found.row,'Arrears Amount')) || 0).toLocaleString('en-IN') + '\nVerified ledger outstanding as of ' + Utilities.formatDate(epfParseLoanDate_(epfReadCell_(found.row,'Outstanding Confirmed As Of')) || new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy') + ': ₹' + outstanding.toLocaleString('en-IN') + '\n  Principal: ₹' + (Number(epfReadCell_(found.row,'Ledger Principal')) || 0).toLocaleString('en-IN') + '\n  Interest: ₹' + (Number(epfReadCell_(found.row,'Ledger Interest')) || 0).toLocaleString('en-IN') + '\n  Penalty recorded: ₹' + (Number(epfReadCell_(found.row,'Ledger Penalty')) || 0).toLocaleString('en-IN') + '\n\nPayment instructions:\n' + instructions + '\n\nPlease contact the Society / Loan Follow-up Officer and respond by ' + deadlineText + '. If payment has already been made, share the date and receipt or bank reference so the Society can reconcile it. This is a reminder and request for discussion; it is not a legal notice or a determination of disputed liability.' + (extra ? '\n\n' + extra : '') + '\n\nYours faithfully,\n' + officer.name + '\nLoan Follow-up Officer on behalf of The EPF Employees’ Co-operative Credit Society Limited';
   const arrearsPdf = epfCreateRecoveryArrearsStatement_(found.row,officer);
   try { epfSendSocietyEmail_({ to:recipients.to,bcc:recipients.bcc,subject:subject,body:body,attachments:[arrearsPdf.getBlob()],name:'The EPF Employees’ Co-operative Credit Society Limited',recoveryOfficerCorrespondence:true }); emailStatus = 'EMAIL_ACCEPTED_BY_GMAIL'; }
   catch (error) { errorText = error.message || 'Email could not be submitted.'; }
@@ -503,7 +506,7 @@ function epfRecoveryRecordFollowUp(token, caseId, followUpData) {
   try {
     const officer = epfRequireRecoveryOfficer_(token);
     const found = epfRecoveryCase_(caseId);
-    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Recovery Officer account.');
+    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Loan Follow-up Officer account.');
     const data = followUpData || {};
     const kind = String(data.kind || '').trim().toUpperCase();
     if (['REPLY','PAYMENT PROMISE','DISPUTE','FOLLOW-UP'].indexOf(kind) < 0) throw new Error('Choose reply, payment promise, dispute, or follow-up.');
@@ -516,6 +519,8 @@ function epfRecoveryRecordFollowUp(token, caseId, followUpData) {
     const followDate = data.nextFollowUpDate ? epfParseLoanDate_(data.nextFollowUpDate) : null;
     if (data.nextFollowUpDate && !followDate) throw new Error('Enter a valid next follow-up date.');
     let status = kind === 'PAYMENT PROMISE' ? 'PAYMENT_PROMISE' : (kind === 'DISPUTE' ? 'DISPUTED' : (kind === 'FOLLOW-UP' ? 'FOLLOW_UP' : 'RESPONSE_RECEIVED'));
+    // A dispute stays open until the administrator answers it.
+    if (status !== 'PAYMENT_PROMISE' && epfNormalize_(epfReadCell_(found.row,'Case Status')) === 'disputed') status = 'DISPUTED';
     epfSetRecordFields_(found.tables.cases,found.row,{
       'Case Status':status,'Next Follow-up Date':followDate || epfReadCell_(found.row,'Next Follow-up Date'),
       'Payment Promise Date':promiseDate || epfReadCell_(found.row,'Payment Promise Date'),
@@ -527,106 +532,19 @@ function epfRecoveryRecordFollowUp(token, caseId, followUpData) {
   } catch (error) { return { success:false,message:error.message || 'Recovery follow-up could not be saved.' }; }
 }
 
-function epfGenerateRecoveryNoticeDraft(token, caseId, noticeData) {
-  try {
-    const officer = epfRequireRecoveryOfficer_(token);
-    const found = epfRecoveryCase_(caseId);
-    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Recovery Officer account.');
-    const data = noticeData || {};
-    if (String(data.unresolvedConfirmed || '').toLowerCase() !== 'true') throw new Error('Confirm that the response or non-response remains unresolved under Society policy.');
-    const readinessError = epfRecoveryNoticeReadinessError_(found.row,'true');
-    if (readinessError) throw new Error(readinessError);
-    const contacts = epfRecoverySelectedContacts_(found.row,data.recipients);
-    if (String(data.contractTermsConfirmed || '').toLowerCase() !== 'true' || String(data.recipientsConfirmed || '').toLowerCase() !== 'true' || String(data.legalProcessConfirmed || '').toLowerCase() !== 'true') throw new Error('Confirm the current amount and contract terms, recipients, and proper legal process before preparing a notice.');
-    const legalBasis = epfLimit_(epfRequired_(data.legalBasisReference,'Contract / bye-law reference checked'),500,'Legal basis reference');
-    const noticeBody = epfLimit_(epfRequired_(data.noticeBody,'Legal notice text prepared by the advocate'),5000,'Legal notice text');
-    const instructions = epfLimit_(epfRequired_(data.paymentInstructions,'Payment instructions'),1200,'Payment instructions');
-    const deadline = epfParseLoanDate_(data.responseDeadline);
-    if (!deadline || deadline.getTime() <= epfRecoveryToday_().getTime()) throw new Error('Set a notice response deadline after today in accordance with the applicable process.');
-    const currentSnapshot = epfRecoveryAssertCurrentSnapshot_(found.row);
-    const loan = currentSnapshot.loan;
-    const confirmedAmount = Number(epfReadCell_(found.row,'Confirmed Outstanding Amount')) || 0;
-    const member = epfGetMemberRecord_(String(epfReadCell_(found.row,'Member ID') || '').trim());
-    const loanType = String(epfReadCell_(loan,'Loan Type') || 'Loan');
-    const dateText = Utilities.formatDate(new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy');
-    const deadlineText = Utilities.formatDate(deadline,EPF_RECOVERY_TZ,'dd MMMM yyyy');
-    const contactsText = contacts.map(function (item) { return item.role + ': ' + item.name + ' <' + item.email + '>'; }).join('\n');
-    const doc = epfDocumentCreate_('Recovery Legal Notice Draft – ' + caseId);
-    const body = doc.getBody(); body.clear(); body.setMarginTop(48).setMarginBottom(48).setMarginLeft(54).setMarginRight(54);
-    const title = body.appendParagraph('DRAFT FOR ADVOCATE REVIEW'); title.setAlignment(DocumentApp.HorizontalAlignment.CENTER); title.editAsText().setBold(true).setFontSize(14).setForegroundColor('#17365D');
-    body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED').setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setFontSize(12);
-    body.appendParagraph('Date: ' + dateText + ' | Recovery Case: ' + caseId + ' | Loan Account: ' + epfReadCell_(found.row,'Loan Account ID'));
-    body.appendParagraph('To:\n' + contactsText);
-    body.appendParagraph('Subject: Loan account demand / notice for advocate review'); body.appendParagraph('');
-    body.appendParagraph('Reference checked: ' + legalBasis);
-    body.appendParagraph('Loan type: ' + loanType + ' | Society-recorded member ID: ' + epfReadCell_(found.row,'Member ID'));
-    body.appendParagraph('Outstanding confirmed by the Society: ₹' + confirmedAmount.toLocaleString('en-IN') + ' as of ' + Utilities.formatDate(epfParseLoanDate_(epfReadCell_(found.row,'Outstanding Confirmed As Of')) || new Date(),EPF_RECOVERY_TZ,'dd MMMM yyyy'));
-    body.appendParagraph('Principal: ₹' + (Number(epfReadCell_(found.row,'Ledger Principal')) || 0).toLocaleString('en-IN') + ' | Interest: ₹' + (Number(epfReadCell_(found.row,'Ledger Interest')) || 0).toLocaleString('en-IN') + ' | Penalty recorded: ₹' + (Number(epfReadCell_(found.row,'Ledger Penalty')) || 0).toLocaleString('en-IN'));
-    body.appendParagraph(noticeBody);
-    body.appendParagraph('Payment instructions:\n' + instructions);
-    body.appendParagraph('Response deadline: ' + deadlineText);
-    body.appendParagraph('Prepared by the assigned Recovery Officer / advocate: ' + officer.name);
-    body.appendParagraph('This draft must be checked, signed as appropriate, and sent only after the advocate confirms its amount, contract terms, recipients, and applicable legal process.');
-    epfJustifyDocument_(doc); doc.saveAndClose();
-    const folderIter = epfDriveFoldersByName_('EPF Society Recovery Records');
-    const folder = folderIter.hasNext() ? folderIter.next() : epfDriveCreateFolder_('EPF Society Recovery Records');
-    const source = DriveApp.getFileById(doc.getId());
-    const pdf = folder.createFile(source.getAs(MimeType.PDF).setName('Recovery Legal Notice Draft - ' + caseId + '.pdf'));
-    folder.addFile(source); DriveApp.getRootFolder().removeFile(source);
-    pdf.addViewer(officer.email);
-    const societySetting = epfSettingRecord_(['SOCIETY_EMAIL','SECRETARY_EMAIL']);
-    if (societySetting && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(societySetting.value || '').trim())) pdf.addViewer(String(societySetting.value).trim());
-    const savedRecipients = contacts.map(function (item) { return item.role + ': ' + item.email; }).join('; ');
-    epfSetRecordFields_(found.tables.cases,found.row,{
-      'Case Status':'NOTICE_DRAFTED','Legal Basis Reference':legalBasis,'Legal Notice Body':noticeBody,
-      'Legal Notice Response Deadline':deadline,'Legal Notice Payment Instructions':instructions,
-      'Legal Notice Recipients':savedRecipients,'Legal Notice Matter Unresolved Confirmed':'YES','Legal Notice Contract Terms Confirmed':'YES','Legal Notice Recipients Confirmed':'YES',
-      'Legal Process Confirmed':'YES','Legal Notice PDF URL':pdf.getUrl(),'Legal Notice Dispatch Status':'DRAFT - NOT SENT'
-    });
-    epfRecoveryLog_(found.tables,found.row,officer,{ 'Activity Type':'LEGAL NOTICE DRAFT GENERATED','Recipients':savedRecipients,'Details':'Advocate-confirmed reference: ' + legalBasis + '. Draft generated; not sent.','Follow-up Date':deadline,'Delivery / Dispatch Status':'DRAFT - NOT SENT','File URL':pdf.getUrl() });
-    return { success:true,message:'Legal notice draft PDF saved to the case. It has not been sent.',pdfUrl:pdf.getUrl() };
-  } catch (error) { return { success:false,message:error.message || 'Legal notice draft could not be prepared.' }; }
-}
-
-function epfDispatchRecoveryLegalNotice(token, caseId, confirmDispatch) {
-  try {
-    const officer = epfRequireRecoveryOfficer_(token);
-    const found = epfRecoveryCase_(caseId);
-    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Recovery Officer account.');
-    const readinessError = epfRecoveryNoticeReadinessError_(found.row);
-    if (readinessError) throw new Error(readinessError);
-    if (String(confirmDispatch || '').toLowerCase() !== 'true') throw new Error('Confirm that the final notice and required legal checks are complete before dispatch.');
-    const pdfUrl = String(epfReadCell_(found.row,'Legal Notice PDF URL') || '').trim();
-    if (!pdfUrl || epfNormalize_(epfReadCell_(found.row,'Legal Notice Dispatch Status')) !== 'draftnotsent') throw new Error('Generate a current notice draft before dispatch.');
-    if (epfNormalize_(epfReadCell_(found.row,'Legal Notice Matter Unresolved Confirmed')) !== 'yes' || epfNormalize_(epfReadCell_(found.row,'Legal Notice Contract Terms Confirmed')) !== 'yes' || epfNormalize_(epfReadCell_(found.row,'Legal Notice Recipients Confirmed')) !== 'yes' || epfNormalize_(epfReadCell_(found.row,'Legal Process Confirmed')) !== 'yes') throw new Error('The unresolved matter, amount / contract, recipients, and legal-process confirmations are required.');
-    epfRecoveryAssertCurrentSnapshot_(found.row);
-    const saved = String(epfReadCell_(found.row,'Legal Notice Recipients') || '').split(';').map(function (item) { return item.trim(); }).filter(Boolean);
-    const current = epfRecoveryContacts_(found.row);
-    const contacts = saved.map(function (item) { const email = item.substring(item.indexOf(':')+1).trim(); return current.find(function (contact) { return epfNormalize_(contact.email) === epfNormalize_(email); }); }).filter(Boolean);
-    if (!contacts.length || !contacts.some(function (item) { return item.role === 'Member'; })) throw new Error('The saved recipients no longer match the current records. Regenerate the notice after rechecking recipient details.');
-    const recipients = epfRecoveryRecipients_(contacts);
-    const fileIdMatch = pdfUrl.match(/[-\w]{25,}/);
-    if (!fileIdMatch) throw new Error('The saved notice PDF link is not a valid Drive file URL.');
-    const pdf = DriveApp.getFileById(fileIdMatch[0]);
-    epfSendSocietyEmail_({ to:recipients.to,bcc:recipients.bcc,subject:'Legal notice – Society loan account ' + epfReadCell_(found.row,'Loan Account ID'),body:'Please find attached the legal notice for the above Society loan account. This email dispatch will be recorded in the recovery case. Any separate postal or personal service should also be documented in the case service record.\n\nFor The EPF Employees’ Co-operative Credit Society Limited\nRecovery Officer / Advocate: ' + officer.name,attachments:[pdf.getBlob()],name:'The EPF Employees’ Co-operative Credit Society Limited',recoveryOfficerCorrespondence:true });
-    const sentAt = new Date();
-    epfSetRecordFields_(found.tables.cases,found.row,{ 'Case Status':'LEGAL_NOTICE_SENT','Legal Notice Dispatch Status':'EMAIL_ACCEPTED_BY_GMAIL - DELIVERY NOT CONFIRMED','Legal Notice Dispatch Date':sentAt });
-    epfRecoveryLog_(found.tables,found.row,officer,{ 'Activity Type':'LEGAL NOTICE DISPATCHED BY EMAIL','Recipients':contacts.map(function (item) { return item.role + ': ' + item.email; }).join('; '),'Subject':'Legal notice – Society loan account ' + epfReadCell_(found.row,'Loan Account ID'),'File URL':pdfUrl,'Delivery / Dispatch Status':'Email accepted by Gmail; delivery/service not confirmed.' });
-    return { success:true,message:'Notice email was accepted by Gmail for sending. This does not prove delivery or legal service; record any separate service evidence in the case.' };
-  } catch (error) { return { success:false,message:error.message || 'Legal notice could not be dispatched.' }; }
-}
+// Preparing, approving, signing and sending a notice: RecoveryDigital.js.
 
 function epfRecordRecoveryService(token, caseId, serviceData) {
   try {
     const officer = epfRequireRecoveryOfficer_(token);
     const found = epfRecoveryCase_(caseId);
-    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Recovery Officer account.');
+    if (!epfRecoveryCaseAssignedTo_(found.row,officer)) throw new Error('This case is not assigned to your Loan Follow-up Officer account.');
     if (epfNormalize_(epfReadCell_(found.row,'Legal Notice Dispatch Status')).indexOf('emailacceptedbygmail') < 0) throw new Error('Record service only after a notice dispatch has been recorded.');
     const data = serviceData || {};
     const method = epfLimit_(epfRequired_(data.method,'Service method'),100,'Service method');
     const serviceDate = epfParseLoanDate_(data.serviceDate);
     if (!serviceDate || serviceDate.getTime() > epfRecoveryToday_().getTime()) throw new Error('Enter a valid service date that is not in the future.');
-    const reference = epfLimit_(epfRequired_(data.reference,'Service tracking / reference'),300,'Service reference');
+    const reference = epfLimit_(epfRequired_(data.reference,'Message or tracking reference'),300,'Service reference');
     const evidenceUrl = epfLimit_(data.evidenceUrl || '',500,'Service evidence link');
     const status = String(data.status || 'RECORDED').trim().toUpperCase();
     if (['SERVED','ATTEMPTED','RETURNED','RECORDED'].indexOf(status) < 0) throw new Error('Choose served, attempted, returned, or recorded.');
@@ -636,7 +554,7 @@ function epfRecordRecoveryService(token, caseId, serviceData) {
   } catch (error) { return { success:false,message:error.message || 'Legal notice service record could not be saved.' }; }
 }
 
-function epfAdminRefreshRecoveryCase(token, caseId, confirmedAmount, confirmedLedger, reviewRemarks) {
+function epfAdminRefreshRecoveryCase(token, caseId, confirmedAmount, confirmedLedger, reviewRemarks, disputeAnswer) {
   try {
     const admin = epfRequireAdmin_(token);
     const found = epfRecoveryCase_(caseId);
@@ -648,12 +566,24 @@ function epfAdminRefreshRecoveryCase(token, caseId, confirmedAmount, confirmedLe
     if (!isFinite(amount) || Math.abs(amount-current) > 0.01) throw new Error('Confirmed outstanding must match the current loan ledger total of ₹' + current.toLocaleString('en-IN') + '.');
     const candidate = epfRecoveryCandidateForLoan_(loan,epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,true).records,epfRecoveryToday_());
     if (!candidate.eligible) throw new Error(candidate.reason || 'This loan no longer meets the review threshold. Ask the administrator to close or resolve the case.');
+    // A disputed amount: the answer goes to the person who disputed it, then the case goes on.
+    const disputed = epfNormalize_(epfReadCell_(found.row,'Case Status')) === 'disputed';
+    let answerText = '';
+    if (disputed) {
+      answerText = epfLimit_(epfRequired_(disputeAnswer,'Answer to the dispute'),1500,'Answer to the dispute');
+      if (answerText.length < 10) throw new Error('Write the answer to the dispute in at least 10 letters. It is emailed.');
+      const role = /^Surety: /.test(String(epfReadCell_(found.row,'Dispute Summary') || '')) ? 'Surety' : 'Member';
+      const person = epfRecoveryContacts_(found.row).find(function (item) { return item.role === role; });
+      if (!person) throw new Error('The ' + role.toLowerCase() + ' has no valid email on record, so the answer cannot be sent.');
+      epfSendSocietyEmail_({ to:person.email,subject:'Answer to your question – recovery case ' + caseId,includePortalLink:false,body:'Dear ' + person.name + ',\n\nYou told us that an amount or entry was not correct. We checked it.\n\n' + answerText });
+    }
     epfSetRecordFields_(found.tables.cases,found.row,{
+      'Case Status':disputed ? 'DISPUTE_ANSWERED' : epfReadCell_(found.row,'Case Status'),
       'Consecutive Unpaid Instalments':candidate.consecutive,'Oldest Unpaid Due Date':candidate.oldestUnpaid,'Latest Due Date':candidate.latestDue,
       'Arrears Amount':candidate.arrearsAmount,'Overdue Instalment Details':JSON.stringify(candidate.consecutiveDueRows.map(function (entry) { return { date:Utilities.formatDate(entry.date,EPF_RECOVERY_TZ,'yyyy-MM-dd'), scheduled:entry.scheduled, credited:entry.credited, remaining:entry.remaining }; })),'Ledger Principal':candidate.principal,'Ledger Interest':candidate.interest,'Ledger Penalty':candidate.penalty,
       'Confirmed Outstanding Amount':amount,'Outstanding Confirmed As Of':candidate.asOf,'Review Confirmed By':admin.userId,'Review Remarks':note
     });
-    epfAppendRecord_(EPF_RECOVERY_ACTIVITY_SHEET,{ 'Activity ID':epfNewId_('RCA'),'Case ID':caseId,'Loan Account ID':epfReadCell_(found.row,'Loan Account ID'),'Application ID':epfReadCell_(found.row,'Application ID'),'Member ID':epfReadCell_(found.row,'Member ID'),'Event Date':new Date(),'Actor User ID':admin.userId,'Actor Role':'ADMIN','Activity Type':'LEDGER RECONFIRMED','Details':'Current ledger and verified payments reviewed. Confirmed ₹' + amount.toLocaleString('en-IN') + '. ' + note });
+    epfAppendRecord_(EPF_RECOVERY_ACTIVITY_SHEET,{ 'Activity ID':epfNewId_('RCA'),'Case ID':caseId,'Loan Account ID':epfReadCell_(found.row,'Loan Account ID'),'Application ID':epfReadCell_(found.row,'Application ID'),'Member ID':epfReadCell_(found.row,'Member ID'),'Event Date':new Date(),'Actor User ID':admin.userId,'Actor Role':'ADMIN','Activity Type':'LEDGER RECONFIRMED','Details':'Current ledger and verified payments reviewed. Confirmed ₹' + amount.toLocaleString('en-IN') + '. ' + note + (answerText ? ' Dispute answered by email: ' + answerText : '') });
     return { success:true,message:'Current ledger and arrears were reconfirmed in the recovery case.' };
   } catch (error) { return { success:false,message:error.message || 'Recovery ledger could not be reconfirmed.' }; }
 }

@@ -111,7 +111,7 @@
     root.classList.add('gw-ready');
   }
 
-  const KN = { 'User Guide': 'ಬಳಕೆದಾರರ ಕೈಪಿಡಿ', 'Come in': 'ಒಳಗೆ ಬನ್ನಿ', 'Log in': 'ಲಾಗಿನ್', 'App Preview': 'ಆ್ಯಪ್ ಮುನ್ನೋಟ', 'Yes': 'ಹೌದು', 'No': 'ಇಲ್ಲ', 'Administrator': 'ಆಡಳಿತಗಾರರು', 'Recovery Officer': 'ವಸೂಲಾತಿ ಅಧಿಕಾರಿ', 'Email OTP': 'ಇಮೇಲ್ ಒಟಿಪಿ', 'SMS OTP': 'ಎಸ್ಎಂಎಸ್ ಒಟಿಪಿ', 'Password': 'ಪಾಸ್‌ವರ್ಡ್', 'Yes, I am accepted': 'ಹೌದು' };
+  const KN = { 'User Guide': 'ಬಳಕೆದಾರರ ಕೈಪಿಡಿ', 'Come in': 'ಒಳಗೆ ಬನ್ನಿ', 'Log in': 'ಲಾಗಿನ್', 'App Preview': 'ಆ್ಯಪ್ ಮುನ್ನೋಟ', 'Yes': 'ಹೌದು', 'No': 'ಇಲ್ಲ', 'Administrator': 'ಆಡಳಿತಗಾರರು', 'Loan Follow-up Officer': 'ಸಾಲ ಅನುಸರಣಾ ಅಧಿಕಾರಿ', 'Email OTP': 'ಇಮೇಲ್ ಒಟಿಪಿ', 'SMS OTP': 'ಎಸ್ಎಂಎಸ್ ಒಟಿಪಿ', 'Password': 'ಪಾಸ್‌ವರ್ಡ್', 'Yes, I am accepted': 'ಹೌದು' };
   const ICON = { 'App Preview': "<i class=\"fp\"><b><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 10a2 2 0 0 0-2 2c0 1.020-.1 2.510-.260 4M14 13.120c0 2.380 0 6.380-1 8.880M17.290 21.020c.120-.600.430-2.300.500-3.020M2 12a10 10 0 0 1 18-6M2 16h.010M21.800 16c.200-2 .131-5.354 0-6M5 19.500C5.500 18 6 15 6 12a6 6 0 0 1 .340-2M8.650 22c.210-.660.450-1.320.570-2M9 6.800a6 6 0 0 1 9 5.200v2\"/><\/svg><\/b><\/i>", 'User Guide': "<i class=\"fp\"><b><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.500\" stroke-linejoin=\"round\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 6.200C9.800 4.700 6.900 4.300 3 4.500v13.600c3.900-.200 6.800.200 9 1.700 2.200-1.500 5.100-1.900 9-1.700V4.500c-3.900-.200-6.800.200-9 1.700Zm0 0v13.600M6 8.500c1.300 0 2.300.200 3.300.500M6 12c1.300 0 2.300.200 3.300.500M18 8.500c-1.300 0-2.300.200-3.300.500M18 12c-1.300 0-2.300.200-3.300.500\"/><\/svg><\/b><\/i>" };
   function opt(name, act) {
     const inner = '<span class="nm"><b class="kn" lang="kn">' + KN[name] + '</b><small>' + name + '</small></span>' + (ICON[name] || '<i><b></b></i>');
@@ -125,7 +125,7 @@
   const FORM = '<slot name="form"></slot>';
 
   let step = '', num = '', office = '', admission = null, gateNote = '', doorTimer;
-  const roleName = function () { return office === 'ADMIN' ? 'Administrator' : 'Recovery Officer'; };
+  const roleName = function () { return office === 'ADMIN' ? 'Administrator' : 'Loan Follow-up Officer'; };
   const who = function () { return office ? roleName() + ' login' : 'Mobile number <b>' + esc(num) + '</b>'; };
   const change = function () { return office ? back('office', 'Change email or mobile') : back('mobile', 'Change mobile number'); };
 
@@ -237,7 +237,7 @@
     preview: function () { switchLoginTab('MEMBER'); playScene('preview', 'App Preview', 'ಆ್ಯಪ್ ಮುನ್ನೋಟ', 0, openDeveloperPreview); },
     yes: function () { office = ''; switchLoginTab('MEMBER'); show('mobile'); },
     others: function () {
-      m.querySelector('.room').innerHTML = '<h2 tabindex="-1">Choose your login</h2>' + opt('Administrator', 'admin') + opt('Recovery Officer', 'recovery') + back('member', 'I am a member');
+      m.querySelector('.room').innerHTML = '<h2 tabindex="-1">Choose your login</h2>' + opt('Administrator', 'admin') + opt('Loan Follow-up Officer', 'recovery') + back('member', 'I am a member');
       m.querySelector('.hint').textContent = 'For Society office use';
       m.querySelector('.room h2').focus({ preventScroll: true }); fitOptions();
     },

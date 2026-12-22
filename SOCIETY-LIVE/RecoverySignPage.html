@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Society document</title>
+<style>body{font-family:Arial,sans-serif;background:#eef3fa;color:#12325b;margin:0;padding:16px}.card{max-width:680px;margin:16px auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 8px 28px #17355b22}h1{font-size:21px;color:#0b376e;margin:0 0 10px}h2{font-size:18px;color:#0b376e}p,label,li{line-height:1.5;font-size:16px}.doc{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafd;border:1px solid #c9d7e8;border-radius:10px;padding:14px;line-height:1.5;font-size:15px}.field{display:block;margin:12px 0}.field span{display:block;font-weight:bold;margin-bottom:6px}.field input,.field textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #6f87a5;border-radius:9px;font:inherit}.choice{display:flex;gap:10px;align-items:flex-start;padding:11px;border:1px solid #c9d7e8;border-radius:9px;margin:8px 0;cursor:pointer}.choice input{margin-top:4px}button{background:#075fbd;color:#fff;border:0;border-radius:9px;padding:13px 18px;font:bold 16px Arial;cursor:pointer;margin:4px 8px 4px 0}button.second{background:#fff;color:#075fbd;border:1px solid #075fbd}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f0a500;outline-offset:2px}.error{color:#a52323}.small{font-size:14px;color:#48617e}[hidden]{display:none!important}</style></head>
+<body><main class="card">
+<h1>The EPF Employees’ Co-operative Credit Society Limited</h1>
+<h2 id="title" tabindex="-1">Loading… / ಲೋಡ್ ಆಗುತ್ತಿದೆ…</h2>
+<section id="gate" hidden>
+  <p>We will send a one-time code to <strong id="email"></strong>.<br>ಈ ಇಮೇಲ್‌ಗೆ ಒಂದು ಬಾರಿಯ ಕೋಡ್ ಕಳುಹಿಸುತ್ತೇವೆ.</p>
+  <button id="send" type="button">Send code / ಕೋಡ್ ಕಳುಹಿಸಿ</button>
+  <form id="openForm" hidden><label class="field"><span>One-time code / ಒಂದು ಬಾರಿಯ ಕೋಡ್</span><input id="openCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button type="submit">Open the document / ದಾಖಲೆ ತೆರೆಯಿರಿ</button></form>
+  <p class="small">The time you open the document is recorded. ನೀವು ದಾಖಲೆ ತೆರೆದ ಸಮಯ ದಾಖಲಾಗುತ್ತದೆ.</p>
+</section>
+<section id="view" hidden>
+  <div class="doc" id="doc" tabindex="0" aria-label="Document"></div>
+  <p id="answered" hidden></p>
+  <form id="answer" hidden><h2>Your answer / ನಿಮ್ಮ ಉತ್ತರ</h2><div id="choices"></div>
+    <div id="pay" hidden><label class="field"><span>I will pay on / ಪಾವತಿಸುವ ದಿನಾಂಕ</span><input id="payDate" type="date"></label><label class="field"><span>Amount (₹) / ಮೊತ್ತ</span><input id="payAmount" type="number" min="1" step="0.01"></label></div>
+    <label class="field"><span>Message / ಸಂದೇಶ</span><textarea id="note" rows="4" maxlength="1500"></textarea></label>
+    <div id="sign" hidden><p class="small">Your answer needs a second code. This works as your confirmation in the Society Portal. It is not an Aadhaar eSign or a digital signature certificate.</p><button class="second" type="button" id="sendSign">Send signing code / ಸಹಿ ಕೋಡ್ ಕಳುಹಿಸಿ</button><label class="field"><span>Signing code / ಸಹಿ ಕೋಡ್</span><input id="signCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label></div>
+    <button type="submit">Submit answer / ಉತ್ತರ ಸಲ್ಲಿಸಿ</button></form>
+</section>
+<p id="msg" role="status" aria-live="polite"></p>
+</main>
+<script>
+(function () {
+  var link = <?!= linkJson ?>, session = '', isConsent = false, $ = function (id) { return document.getElementById(id); };
+  function msg(t, bad) { $('msg').textContent = t || ''; $('msg').className = bad ? 'error' : ''; }
+  function call(fn, args, button, wait, ok) {
+    if (button) button.disabled = true; msg(wait);
+    var done = function (r) { if (button) button.disabled = false; if (r && r.success) ok(r); else msg(r && r.message || 'Something went wrong. Please try again.', true); };
+    var run = google.script.run.withSuccessHandler(done).withFailureHandler(function (e) { done({ message: e && e.message }); });
+    run[fn].apply(run, args);
+  }
+  call('epfRecoverySignInfo', [link], null, '', function (r) { $('title').textContent = r.title; $('email').textContent = r.email; $('gate').hidden = false; });
+  setTimeout(function () { if ($('gate').hidden && $('msg').className === 'error') $('title').textContent = 'This document cannot be opened'; }, 4000);
+  $('send').onclick = function () { call('epfRecoverySignSendCode', [link, 'OPEN', ''], this, 'Sending the code…', function (r) { msg(r.message); $('openForm').hidden = false; $('openCode').focus(); }); };
+  $('openForm').onsubmit = function (e) {
+    e.preventDefault();
+    call('epfRecoverySignOpen', [link, $('openCode').value], this.querySelector('button'), 'Opening…', function (r) {
+      session = r.session; isConsent = r.consent; msg(''); $('gate').hidden = true; $('view').hidden = false; $('doc').textContent = r.text; $('title').focus();
+      if (r.answered || r.closed) { $('answered').hidden = false; $('answered').textContent = r.answered ? 'Your answer: ' + r.answered : 'The Society has closed this case. No answer is needed.'; return; }
+      var list = r.consent ? [['AGREE', 'I agree / ನಾನು ಒಪ್ಪುತ್ತೇನೆ'], ['DECLINE', 'I do not agree / ನಾನು ಒಪ್ಪುವುದಿಲ್ಲ']]
+        : r.member ? [['PAY', 'I will pay on a date / ನಾನು ಈ ದಿನಾಂಕದಂದು ಪಾವತಿಸುತ್ತೇನೆ'], ['PLAN', 'I need a repayment plan / ಕಂತು ಯೋಜನೆ ಬೇಕು'], ['SALARY', 'I want to pay from my salary; the Society may ask my employer / ಸಂಬಳದಿಂದ ಪಾವತಿಸಲು ಬಯಸುತ್ತೇನೆ; ಸೊಸೈಟಿ ನನ್ನ ಉದ್ಯೋಗದಾತರನ್ನು ಕೇಳಬಹುದು'], ['DISPUTE', 'I already paid, or the amount is wrong / ಈಗಾಗಲೇ ಪಾವತಿಸಿದ್ದೇನೆ ಅಥವಾ ಮೊತ್ತ ತಪ್ಪಾಗಿದೆ']]
+        : [['NOTED', 'I have read this letter / ಈ ಪತ್ರವನ್ನು ಓದಿದ್ದೇನೆ'], ['DISPUTE', 'I am not the surety, or something is wrong / ನಾನು ಜಾಮೀನುದಾರನಲ್ಲ ಅಥವಾ ತಪ್ಪಿದೆ']];
+      list.forEach(function (c) { var l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); l.className = 'choice'; i.type = 'radio'; i.name = 'choice'; i.value = c[0]; i.required = true; s.textContent = c[1]; l.appendChild(i); l.appendChild(s); $('choices').appendChild(l); i.onchange = function () { $('pay').hidden = this.value !== 'PAY'; }; });
+      $('sign').hidden = !r.consent; $('answer').hidden = false;
+    });
+  };
+  $('sendSign').onclick = function () { call('epfRecoverySignSendCode', [link, 'SIGN', session], this, 'Sending the code…', function (r) { msg(r.message); $('signCode').focus(); }); };
+  $('answer').onsubmit = function (e) {
+    e.preventDefault();
+    var c = this.querySelector('input[name=choice]:checked');
+    if (isConsent && !$('signCode').value.trim()) { msg('Enter the signing code first.', true); $('signCode').focus(); return; }
+    call('epfRecoverySignSubmit', [link, session, { choice: c && c.value, note: $('note').value, payDate: $('payDate').value, payAmount: $('payAmount').value, otp: $('signCode').value }], this.querySelector('button[type=submit]'), 'Saving…', function (r) { $('answer').hidden = true; msg(r.message + ' You can close this page.'); });
+  };
+})();
+</script></body></html>

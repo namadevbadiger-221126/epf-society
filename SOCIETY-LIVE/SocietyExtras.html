@@ -375,7 +375,7 @@
   var step = '', num = '', admission = null;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function role() { return typeof currentPortal === 'undefined' ? 'MEMBER' : currentPortal; }
-  function roleName() { return role() === 'ADMIN' ? 'Administrator' : role() === 'RECOVERY' ? 'Recovery Officer' : 'Member'; }
+  function roleName() { return role() === 'ADMIN' ? 'Administrator' : role() === 'RECOVERY' ? 'Loan Follow-up Officer' : 'Member'; }
   function smsOn() { return typeof memberSmsOtpAvailable !== 'undefined' && memberSmsOtpAvailable; }
   function tenDigits(v) {
     var d = String(v || '').replace(/[\s()+-]/g, '');
@@ -412,7 +412,7 @@
     },
     others: function () {
       return dots(1) + '<h3>Who are you logging in as?</h3><p lang="kn" class="sx-kn">ಯಾರಾಗಿ ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
-        choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('recovery', 'Recovery Officer', 'ವಸೂಲಾತಿ ಅಧಿಕಾರಿ');
+        choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('recovery', 'Loan Follow-up Officer', 'ಸಾಲ ಅನುಸರಣಾ ಅಧಿಕಾರಿ');
     },
     othersEnd: function () { return btn('who', 'Back', 'sx-back'); },
     whoEnd: function () { return btn('gate', 'Back to the first page', 'sx-back'); },
@@ -551,7 +551,7 @@
   /* The nameplate still turns between Member and Administrator: go to the matching step 2. */
   var plateBtn = document.getElementById('loginNameplate');
   if (plateBtn) plateBtn.addEventListener('click', function () { document.getElementById('loginId').value = ''; num = ''; show('id'); });
-  /* Old links: ?newMember=1 opens the Application ID form; ?recovery=1 opens the Recovery Officer step. */
+  /* Old links: ?newMember=1 opens the Application ID form; ?recovery=1 opens the Loan Follow-up Officer step. */
   var baseShowNew = window.showNewMemberAccess;
   if (typeof baseShowNew === 'function') window.showNewMemberAccess = function () { var r = baseShowNew.apply(this, arguments); if (step !== 'newform') show('newform'); return r; };
   var baseSwitch = window.switchLoginTab;

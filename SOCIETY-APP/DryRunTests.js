@@ -34,6 +34,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
   { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
   { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
+  { fn: 'epfDryRunSharesPartCash', title: 'Shares paid ₹100 through the bank and the rest in cash (one share record, bank and cash entries)', run: function (t) { epfDryScSharesCash_(t); } },
   { fn: 'epfDryRunClosureLegacyInterest', title: 'Loan closure from a bank line with the legacy interest balance the member paid (recorded as in Payment Verification)', run: function (t) { epfDryScClosureLegacy_(t); } },
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
   { fn: 'epfDryRunPnbReset', title: 'PNB reset: clear every PNB entry from 01-10-2026 (two administrators), Tally history kept, months in order, loan payout put back', run: function (t) { epfDryScPnbReset_(t); } },
@@ -48,6 +49,7 @@ function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
 function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
+function epfDryRunSharesPartCash() { return epfDryRunOne_('epfDryRunSharesPartCash'); }
 function epfDryRunClosureLegacyInterest() { return epfDryRunOne_('epfDryRunClosureLegacyInterest'); }
 function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
 function epfDryRunAuditReallocation() { return epfDryRunOne_('epfDryRunAuditReallocation'); }
@@ -1053,6 +1055,31 @@ function epfDryScClosureLegacy_(t) {
   t.check('the bank line is linked to the payment', t.changed(rec, 'Reconciliation Queue', 'Matched Portal Intimation ID').some(function (c) { return /^PI-/.test(c.to); }), JSON.stringify(t.changed(rec, 'Reconciliation Queue')).slice(0, 300));
   const b2 = epfAdminCashBankBook(t.token, '', '');
   t.check('reconciliation: the closure counts as in the statement', b2.brs && !((b2.brs.items && b2.brs.items.receipts) || []).length, JSON.stringify(b2.brs && b2.brs.items).slice(0, 300));
+}
+
+// Owner, 22-12-2026: a member sent ₹100 by UPI towards shares and paid the
+// rest in cash. Made-up: 5 shares = ₹525; ₹100 bank on 24-11, ₹425 cash on 25-11.
+function epfDryScSharesCash_(t) {
+  const D = 'CS9000000007';
+  epfDrySetup_(t, function () { epfDryMember_(D, 'DRYRUN ETA MADEUP'); });
+  const line = epfDryBankLine_({ date: epfDryDate_(2026, 11, 24), amount: 100, ref: '669400000997', narration: 'UPI/CR/669400000997/DRYRUN ETA', balance: 700000 });
+  const lines = [{ type: 'MEMBER', memberId: D, purpose: 'SHARES_CASH', amount: 100, shares: 5, cashDate: '2026-11-25', cashReceipt: 'CR-DRYRUN-7' }];
+  const bad = t.step('Without the cash receipt number', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: line, lines: [{ type: 'MEMBER', memberId: D, purpose: 'SHARES_CASH', amount: 100, shares: 5, cashDate: '2026-11-25' }] }] }); });
+  const badText = JSON.stringify(bad && bad.result || bad);
+  t.check('refused without the cash receipt number, nothing written', /cash receipt number/.test(badText) && !t.added(bad, EPF_PORTAL_SHEETS.JOURNAL).length, badText.slice(0, 300));
+  const rec = t.step('Record ₹100 bank + ₹425 cash for 5 shares', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: line, lines: lines }] }); });
+  t.ok(rec);
+  const sh = t.added(rec, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS);
+  t.check('one share record for all 5 shares (₹500), dated 25-11-2026', sh.length === 1 && Number(sh[0].fields['Number of Shares']) === 5 && Number(sh[0].fields['Total Amount']) === 500, JSON.stringify(sh.map(function (x) { return x.fields; })).slice(0, 400));
+  const jr = t.added(rec, EPF_PORTAL_SHEETS.JOURNAL);
+  const amt = function (acc, side) { return jr.filter(function (r) { return r.fields['Account Name'] === acc; }).reduce(function (a, r) { return a + (Number(r.fields[side]) || 0); }, 0); };
+  t.check('Bank ₹100 and Cash in Hand ₹425 debited; Share Capital ₹500 and Share Fee Income ₹25 credited', Math.abs(amt('Bank', 'Debit') - 100) < 0.01 && Math.abs(amt('Cash in Hand', 'Debit') - 425) < 0.01 && Math.abs(amt('Share Capital', 'Credit') - 500) < 0.01 && Math.abs(amt('Share Fee Income', 'Credit') - 25) < 0.01,
+    JSON.stringify(jr.map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })));
+  t.balanced(rec);
+  t.check('the bank line is linked to both entries', t.changed(rec, 'Reconciliation Queue', 'Matched Portal Intimation ID').some(function (c) { return (c.to.match(/JRN-/g) || []).length === 2; }), JSON.stringify(t.changed(rec, 'Reconciliation Queue')).slice(0, 300));
+  const b = epfAdminCashBankBook(t.token, '', '');
+  const cash = (b.accounts || []).find(function (a) { return a.key === 'CASH'; }) || {};
+  t.check('Cash book receipts include the ₹425', Math.abs(Number(cash.receipts) - 425) < 0.01, JSON.stringify(cash));
 }
 
 // Owner, 22-12-2026: the split form had no loan interest or legacy interest

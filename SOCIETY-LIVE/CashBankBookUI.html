@@ -31,6 +31,9 @@
   .cb-root .cb-q-line [data-f="for"], .cb-root .cb-q-line [data-f="ledger"] { width:210px; }
   .cb-root .cb-q-line [data-f="amount"] { width:110px; }
   .cb-root .cb-q-line [data-f="del"] { min-width:34px; padding:2px 10px; }
+  .cb-root .cb-q-line [data-f="sh"] { width:90px; }
+  .cb-root .cb-q-line [data-f="cdate"] { width:150px; }
+  .cb-root .cb-q-line [data-f="crec"] { width:140px; }
   .cb-root .cb-q-foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .cb-root .cb-q-ok { font-weight:700; }
   .cb-root .cb-q-bar { position:sticky; bottom:76px; z-index:3; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; padding:8px; border-radius:14px; background:rgba(20,16,18,.85); }
@@ -772,6 +775,27 @@ function cbLoanInterestOptions_(l) {
     '<option value="LEGACY:' + ref + '">Legacy interest balance on ' + ref + ' (from Tally, not charged earlier)</option>';
 }
 
+// Shares paid partly through this bank line and partly in cash (22-12-2026).
+const CB_SHARES_CASH_OPTION_ = '<option value="SHARES_CASH">Shares – part paid here, the rest in cash</option>';
+function cbSharesCashFields_(prefix) {
+  return '<input data-f="sh" name="' + prefix + 'sh" type="number" min="5" step="5" placeholder="Shares" aria-label="Number of shares (all of them)" hidden>' +
+    '<input data-f="cdate" name="' + prefix + 'cdate" type="date" aria-label="Date the cash was received" title="Date the cash was received" hidden>' +
+    '<input data-f="crec" name="' + prefix + 'crec" placeholder="Cash receipt no." aria-label="Cash receipt number" hidden>' +
+    '<span data-f="cnote" class="cb-note" hidden></span>';
+}
+function cbSharesCashShow_(r, on, bankPart) {
+  ['sh', 'cdate', 'crec', 'cnote'].forEach(function (k) { const el = r.querySelector('[data-f="' + k + '"]'); if (el) el.hidden = !on; });
+  if (!on) return;
+  const n = Number(r.querySelector('[data-f="sh"]').value) || 0, note = r.querySelector('[data-f="cnote"]');
+  note.textContent = n ? n + ' shares = ' + cbMoney_(n * 105) + '; cash part ' + cbMoney_(Math.max(0, n * 105 - (Number(bankPart) || 0))) : 'Enter all the shares, the cash date and the cash receipt number.';
+}
+function cbSharesCashRead_(r, x) {
+  x.shares = Number(r.querySelector('[data-f="sh"]').value) || 0;
+  x.cashDate = r.querySelector('[data-f="cdate"]').value;
+  x.cashReceipt = r.querySelector('[data-f="crec"]').value.trim();
+  return !x.shares ? 'enter the number of shares' : !x.cashDate ? 'enter the cash date' : !x.cashReceipt ? 'enter the cash receipt number' : '';
+}
+
 function cbQuickAddLine_(box, s, line) {
   const credit = s.direction === 'CREDIT';
   const ledgers = credit ? (cbData_.inLedgers || []) : (cbData_.outLedgers || []);
@@ -781,7 +805,7 @@ function cbQuickAddLine_(box, s, line) {
     '<input data-f="member" list="cb-mem-all" placeholder="Name or CS…" autocomplete="off" aria-label="Member">' +
     '<select data-f="for" aria-label="For"><option value="">For…</option></select>' +
     '<select data-f="ledger" aria-label="Ledger" hidden><option value="">Ledger…</option>' + ledgers.map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select>' +
-    '<input data-f="amount" type="number" min="0.01" step="0.01" placeholder="₹" aria-label="Amount">' +
+    '<input data-f="amount" type="number" min="0.01" step="0.01" placeholder="₹" aria-label="Amount">' + cbSharesCashFields_('q') +
     '<button type="button" class="secondary-action-button" data-f="del" title="Remove this line" aria-label="Remove this line">×</button>';
   box.querySelector('[data-q-lines]').appendChild(r);
   const f = function (k) { return r.querySelector('[data-f="' + k + '"]'); };
@@ -799,7 +823,7 @@ function cbQuickAddLine_(box, s, line) {
       if (!o || o.error) { sel.innerHTML = '<option value="">' + escapeHtml((o && o.error) || 'Member not found') + '</option>'; cbQuickCheck_(box, s); return; }
       sel.innerHTML = '<option value="">For…</option>' +
         (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('') +
-        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
+        '<option value="SHARES">Shares (₹105 each, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') +
         (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + '</option>'; }).join('') +
         ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style</option>');
       if (want) {
@@ -822,8 +846,10 @@ function cbQuickAddLine_(box, s, line) {
     if (opt) f('member').value = opt.value;
     fillFor('');
   };
-  f('for').onchange = f('ledger').onchange = function () { cbQuickCheck_(box, s); };
-  f('amount').oninput = function () { cbQuickCheck_(box, s); };
+  const shareCash = function () { cbSharesCashShow_(r, f('type').value !== 'LEDGER' && f('for').value === 'SHARES_CASH', f('amount').value); };
+  f('for').onchange = f('ledger').onchange = function () { shareCash(); cbQuickCheck_(box, s); };
+  f('amount').oninput = function () { shareCash(); cbQuickCheck_(box, s); };
+  ['sh', 'cdate', 'crec'].forEach(function (k) { f(k).oninput = f(k).onchange = function () { shareCash(); cbQuickCheck_(box, s); }; });
   f('del').onclick = function () { if (box.querySelectorAll('.cb-q-line').length > 1) { r.remove(); cbQuickCheck_(box, s); } };
   if (line.type !== 'LEDGER') fillFor(line.purpose || ''); else cbQuickCheck_(box, s);
 }
@@ -844,6 +870,7 @@ function cbQuickRead_(box, s) {
       const x = { type: 'MEMBER', memberId: f('member').value.trim(), purpose: bits[0], amount: amount };
       if (bits[0] === 'LOAN' || bits[0] === 'LOANINT' || bits[0] === 'LEGACY') x.loanRef = bits.slice(1).join(':');
       if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
+      if (bits[0] === 'SHARES_CASH') { const miss = cbSharesCashRead_(r, x); if (miss) problems.push('line ' + (n + 1) + ': ' + miss); }
       lines.push(x);
     }
     if (!(amount > 0)) problems.push('line ' + (n + 1) + ': enter the amount');
@@ -1395,7 +1422,8 @@ function cbPostForm_(cell, s, startKind) {
         r.innerHTML = '<label class="portal-field"><span>Member</span><input name="smember" list="cb-members3" autocomplete="off" placeholder="Name or CS…"></label>' +
           '<label class="portal-field"><span>For</span><select name="sfor"><option value="">Choose the member first, or a ledger</option>' + splitLedgers + '</select></label>' +
           '<label class="portal-field"><span>Amount (₹)</span><input type="number" name="samt" min="0.01" step="0.01"></label>' +
-          '<button type="button" class="secondary-action-button" data-split-del>Remove line</button>';
+          '<button type="button" class="secondary-action-button" data-split-del>Remove line</button>' +
+          '<div class="cb-q-line" style="flex-basis:100%">' + cbSharesCashFields_('s') + '</div>';
         holder.appendChild(r);
         const m = r.querySelector('[name="smember"]'), f = r.querySelector('[name="sfor"]');
         m.onchange = function () {
@@ -1405,12 +1433,15 @@ function cbPostForm_(cell, s, startKind) {
           google.script.run.withSuccessHandler(function (o) {
             const loans = (o.loans || []).map(function (l) { return '<option value="LOAN:' + escapeHtml(l.ref) + '">Loan ' + escapeHtml(l.ref + ' · ' + l.label) + ' (EMI ' + cbMoney_(l.emi) + ')</option>' + cbLoanInterestOptions_(l); }).join('');
             const fees = (o.fees || []).map(function (x) { return '<option value="FEE:' + escapeHtml(x.applicationId) + '">Processing fee ' + cbMoney_(x.amount) + ' · ' + escapeHtml(x.applicationId) + '</option>'; }).join('');
-            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
+            f.innerHTML = '<option value="">Choose…</option>' + loans + '<option value="SHARES">Shares (₹105 a share incl. ₹5 fee, groups of 5)</option>' + CB_SHARES_CASH_OPTION_ + '<option value="SHARES_NOFEE">Shares WITHOUT the share fee (₹100 each; the ₹5 fee becomes share fee due)</option>' + (Number(o.shareFeeDue) > 0 ? '<option value="SHARE_FEE_DUE">Share fee due, paid now (due ' + cbMoney_(o.shareFeeDue) + ')</option>' : '') + fees +
               ((o.loans || []).length ? '' : '<option value="TALLY_LOAN">Loan into PLAN, Tally-style (loan only in Tally)</option>') + splitLedgers;
           }).withFailureHandler(function (e) { f.innerHTML = '<option value="">' + escapeHtml((e && e.message) || 'Member not found') + '</option>'; })
             .epfAdminCashBankMemberOptions(adminSessionToken, m.value, s.iso);
         };
-        r.querySelector('[name="samt"]').oninput = left;
+        const shareCash = function () { cbSharesCashShow_(r, f.value === 'SHARES_CASH', r.querySelector('[name="samt"]').value); };
+        r.querySelector('[name="samt"]').oninput = function () { left(); shareCash(); };
+        f.addEventListener('change', shareCash);
+        r.querySelector('[data-f="sh"]').oninput = shareCash;
         // Down to one line (22-12-2026: it refused below two lines without saying so).
         r.querySelector('[data-split-del]').onclick = function () {
           if (holder.children.length > 1) { r.remove(); left(); return; }
@@ -1483,6 +1514,7 @@ function cbPostForm_(cell, s, startKind) {
         if (bits[0] === 'LOAN' || bits[0] === 'LOANINT' || bits[0] === 'LEGACY') x.loanRef = bits.slice(1).join(':');
         if (bits[0] === 'FEE') x.applicationId = bits.slice(1).join(':');
         if (!x.memberId || !v || !x.amount) throw new Error('Line ' + (i + 1) + ': choose the member, what it is for and the amount.');
+        if (bits[0] === 'SHARES_CASH') { const miss = cbSharesCashRead_(r, x); if (miss) throw new Error('Line ' + (i + 1) + ': ' + miss + '.'); }
         return x;
       });
     }

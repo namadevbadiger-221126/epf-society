@@ -424,7 +424,8 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   let lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
-      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim() };
+      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(),
+      shares: Number(x.shares) || 0, cashDate: String(x.cashDate || '').trim(), cashReceipt: String(x.cashReceipt || '').trim() };
   }).filter(function (x) { return x.memberId || x.ledger || x.amount; });
   if (!lines.length) throw new Error('Enter at least one line.');
   if (lines.length > 20) throw new Error('At most 20 lines for one bank line.');
@@ -436,7 +437,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
     } else {
       if (!x.memberId) throw new Error(at + 'choose the member.');
-      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
+      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'SHARES_CASH', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE'] : ['LOAN_PAID'];
       if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
       // Interest due on a portal loan is part of the loan payment (the portal
       // takes interest first, then principal), so it joins the loan line.
@@ -472,7 +473,8 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   const groups = [];
   const feeKind = function (x) { return x.purpose === 'SHARES_NOFEE' || x.purpose === 'SHARE_FEE_DUE'; };
   lines.filter(function (x) { return x.type !== 'LEDGER'; }).forEach(function (x) {
-    let g = groups.find(function (y) { return y.memberId.toUpperCase() === x.memberId.toUpperCase() && !!y.feeGroup === feeKind(x); });
+    if (x.purpose === 'SHARES_CASH') { groups.push({ memberId: x.memberId, lines: [x], shareCash: true }); return; }
+    let g = groups.find(function (y) { return !y.shareCash && y.memberId.toUpperCase() === x.memberId.toUpperCase() && !!y.feeGroup === feeKind(x); });
     if (!g) groups.push(g = { memberId: x.memberId, lines: [], feeGroup: feeKind(x) });
     g.lines.push(x);
   });
@@ -482,7 +484,11 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     const member = epfGetMemberRecord_(g.memberId);
     if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
     g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
-    if (!credit) {
+    if (g.shareCash) {
+      g.route = 'SHARECASH';
+      g.sc = epfCbShareCashPrepare_(g, date);
+      g.texts = [g.sc.text];
+    } else if (!credit) {
       const numbers = epfSafeCall_(function () { return epfMemberAccountNumbers_(g.memberId); }, {}) || {};
       g.route = 'PAID'; g.plan = String(epfReadCell_(member, 'PLAN Number') || numbers.plan || ('PLAN-' + g.memberId.replace(/^CS/i, ''))).trim();
       g.texts = ['₹' + g.total.toLocaleString('en-IN') + ' loan paid into ' + g.plan];
@@ -536,6 +542,14 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     postOrder.forEach(function (o) {
       const g = o.g, gi = o.gi;
       const suffix = '-M' + (gi + 1) + idTag, label = (lines.length > 1 ? 'part of this bank line' : '');
+      if (g.route === 'SHARECASH') {
+        const lock = LockService.getScriptLock(); lock.waitLock(20000);
+        try {
+          const ids = epfCbShareCashPost_(admin, row, bankRowId, suffix, g, (note ? note + ' · ' : '') + label);
+          ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
+        } finally { lock.releaseLock(); }
+        return;
+      }
       if (g.route === 'ALLOC') {
         const id = epfCbAllocPost_(token, bankRowId, g.memberId, iso, g.total, ref, g.alloc,
           'Recorded by the office from the Punjab National Bank statement line ' + bankRowId + (label ? ' (' + label + ')' : '') + (note ? ' · ' + note : ''));
@@ -708,6 +722,71 @@ function epfCbBulkPost_(token, admin, req) {
 // bank amount, one Foreclosure line whose "legacy interest balance" (stored as
 // the extra interest of the allocation) is the amount above the payoff, for
 // the period from the last Tally interest entry to the loan's balance date.
+// Shares paid partly through this bank line and the rest in cash (owner,
+// 22-12-2026: ₹100 by UPI, the rest of the share contribution in cash). The
+// line's amount is the bank part; the line also gives the number of shares,
+// the cash date and the cash receipt number. Total = shares × ₹105.
+function epfCbShareCashPrepare_(g, bankDate) {
+  const x = g.lines[0];
+  const member = epfGetMemberRecord_(g.memberId);
+  if (!member) throw new Error('No member was found with Member ID ' + g.memberId + '.');
+  g.name = String(epfReadCell_(member, 'Full Name') || g.memberId);
+  const n = Math.round(x.shares);
+  if (!(n >= 5) || n % 5 || Math.abs(n - x.shares) > 1e-9) throw new Error(g.name + ': enter the number of shares (groups of 5: 5, 10, 15 …).');
+  const total = n * 105, bank = epfCbRound_(x.amount), cash = epfCbRound_(total - bank);
+  if (!(cash > 0)) throw new Error(g.name + ': ' + n + ' shares are ₹' + total.toLocaleString('en-IN') + '; the bank part ₹' + bank.toLocaleString('en-IN') + ' already covers them, so nothing was paid in cash. Choose "Shares" instead.');
+  const cashDate = epfCbDate_(x.cashDate);
+  if (!cashDate) throw new Error(g.name + ': enter the date the cash ₹' + cash.toLocaleString('en-IN') + ' was received.');
+  const today = new Date(); today.setHours(23, 59, 59, 0);
+  if (cashDate > today) throw new Error(g.name + ': the cash date cannot be after today.');
+  if (cashDate < EPF_CB_BOOK_START_) throw new Error(g.name + ': the cash date is before 01-10-2026, the start of the portal\'s cash book.');
+  if (Math.abs(cashDate - bankDate) > 62 * 86400000) throw new Error(g.name + ': the cash date is more than two months from the bank date; record the two payments separately.');
+  if (!x.cashReceipt) throw new Error(g.name + ': enter the cash receipt number (the Society\'s receipt given for the cash).');
+  // The same cash already in the portal's cash book for this member?
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const twin = epfSafeCall_(function () {
+    return (epfCbJournalEntries_() || []).find(function (e) {
+      return String(e.memberId || '').toUpperCase() === g.memberId.toUpperCase() && Math.abs(epfCbRound_(e.move.CASH) - cash) < 0.01 && e.date && Math.abs(e.date - cashDate) <= 31 * 86400000;
+    });
+  }, null);
+  if (twin) throw new Error(g.name + ': ₹' + cash.toLocaleString('en-IN') + ' in cash is already in the cash book (' + (twin.sourceId || twin.id) + ', ' + Utilities.formatDate(twin.date, tz, 'dd-MM-yyyy') + '). Remove that cash entry in Cash & Bank → Cash Book first (or record only the bank part), so the cash is not counted twice.');
+  const capital = n * 100, fee = n * EPF_SHARE_FEE_PER_SHARE_;
+  const bankCapital = Math.min(bank, capital), bankFee = epfCbRound_(bank - bankCapital);
+  const dmy = function (d) { return Utilities.formatDate(d, tz, 'dd-MM-yyyy'); };
+  return { shares: n, total: total, bank: bank, cash: cash, cashDate: cashDate, cashReceipt: epfLimit_(x.cashReceipt, 60, 'Cash receipt number'),
+    bankCapital: epfCbRound_(bankCapital), bankFee: bankFee, cashCapital: epfCbRound_(capital - bankCapital), cashFee: epfCbRound_(fee - bankFee),
+    text: '₹' + total.toLocaleString('en-IN') + ' for ' + n + ' shares (₹100 + ₹5 fee each): ₹' + bank.toLocaleString('en-IN') + ' through this bank line + ₹' + cash.toLocaleString('en-IN') + ' in cash on ' + dmy(cashDate) + ' (cash receipt ' + x.cashReceipt + ')' };
+}
+
+// Two Journal entries (bank part on the bank date, cash part on the cash
+// date) and ONE share register row for all the shares, dated when the last
+// part was paid. The cash entry is marked as confirmed in the cash book.
+function epfCbShareCashPost_(admin, row, bankRowId, suffix, g, note) {
+  const sc = g.sc;
+  const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
+  const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(bankRowId);
+  const narr = String(epfReadCell_(row, 'Narration') || '').trim();
+  const credits = function (capital, fee) {
+    const l = [];
+    if (capital > 0) l.push({ accountName: 'Share Capital', debit: 0, credit: capital, description: sc.shares + ' shares (part)' });
+    if (fee > 0) l.push({ accountName: 'Share Fee Income', debit: 0, credit: fee, description: 'Share fee on ' + sc.shares + ' shares (part)' });
+    return l;
+  };
+  const bankJ = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: g.memberId,
+    description: 'Shares: bank part from the PNB statement; rest in cash (receipt ' + sc.cashReceipt + ')' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId,
+    lines: [{ accountName: 'Bank', debit: sc.bank, credit: 0, description: 'Received in PNB · ' + narr.slice(0, 80) }].concat(credits(sc.bankCapital, sc.bankFee)) }, true);
+  const cashJ = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'CASHSHR-' + bankRowId + suffix, date: sc.cashDate, memberId: g.memberId,
+    description: 'Shares: cash part, receipt ' + sc.cashReceipt + '; bank part on PNB line ' + bankRowId + (note ? ' · ' + note : ''), paymentMode: 'Cash', reference: sc.cashReceipt, preparedBy: admin.userId,
+    lines: [{ accountName: 'Cash in Hand', debit: sc.cash, credit: 0, description: 'Cash received, receipt ' + sc.cashReceipt }].concat(credits(sc.cashCapital, sc.cashFee)) }, true);
+  const last = sc.cashDate > date ? sc.cashDate : date;
+  epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + bankRowId + suffix, 'Member ID': g.memberId, 'Transaction Date': last, 'Transaction Type': 'Purchase',
+    'Number of Shares': sc.shares, 'Share Value': 100, 'Total Amount': sc.shares * 100, 'Payment Mode': 'Bank + Cash', 'Bank/UPI Reference': ref, 'Receipt Number': bankJ,
+    'Verified By': admin.userId, 'Remarks': sc.text + '. Journal ' + bankJ + ' (bank) and ' + cashJ + ' (cash); share fee ₹' + (sc.shares * EPF_SHARE_FEE_PER_SHARE_) + ' to Share Fee Income.', 'Verification Status': 'VERIFIED' });
+  epfCbWriteLog_(admin.userId, { 'Action': 'CASH_CONFIRM', 'Journal Entry ID': cashJ, 'Account': 'Cash in Hand', 'Amount': sc.cash, 'Received From / Paid To': g.name + ' (' + g.memberId + ')',
+    'Note': 'Cash part of a share contribution, receipt ' + sc.cashReceipt + '; bank part on PNB line ' + bankRowId });
+  return [bankJ, cashJ];
+}
+
 // Allocation lines for a member group with a legacy interest balance: one
 // line per loan (Foreclosure when what is left after the legacy interest
 // balance closes the loan on the bank date, else Part payment), shares and

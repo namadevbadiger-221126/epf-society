@@ -1054,6 +1054,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   extra interest with its period (`epfCbLegacyPeriod_`), posted before the
   other groups; refused → payment withdrawn. Dry run
   `epfDryRunSplitLegacyInterest` (7 checks). Code stamp 22-12-2026 02:20.
+  Same day (owner: ₹100 came by UPI towards shares, the rest of the share
+  contribution was paid in cash): member purpose **Shares – part paid here,
+  the rest in cash** (`SHARES_CASH`, Quick entry and split form; extra boxes
+  shares / cash date / cash receipt no.). `epfCbShareCashPrepare_` /
+  `epfCbShareCashPost_` (CashBankSuggest.js): total = shares × ₹105, line
+  amount = bank part; Journal `BANKROW-<id>` (Dr Bank) on the bank date and
+  `CASHSHR-<id>` (Dr Cash in Hand, reference = cash receipt) on the cash
+  date, Share Capital first then Share Fee Income; ONE Share Transactions row
+  for all shares dated the later date (Payment Mode "Bank + Cash"); the cash
+  entry is logged CASH_CONFIRM. Refused when the same cash for the member is
+  already in the Cash Book (31 days). Dry run `epfDryRunSharesPartCash`
+  (7 checks). Code stamp 22-12-2026 07:45.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

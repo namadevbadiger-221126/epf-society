@@ -3328,6 +3328,7 @@ function epfAdminAction_(admin, action, payload) {
       row['Latest Re-verification']=reviewText(latest);
       const seen=row['Verification Status']==='PENDING'&&row['Intimation ID']?epfSafeCall_(function(){return epfPvState_(row,pvAllocations[String(row['Intimation ID']).trim()]||[]);},{state:''}).state:'';
       row['Member Sees']={PROVISIONAL:'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
+      if(row['Member Report'])row['Member Sees']+=(row['Member Sees']?' ':'')+'The member reported that something is wrong: '+row['Member Report'];
       return row;
     });
     const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note','Review Round','Resubmitted At','Correction Requested At','Member Sees']);
@@ -5196,13 +5197,14 @@ function epfEnsureShareTransaction_(intimationId, memberId, details, receiptNumb
   });
 }
 
-function epfSendPaymentConfirmationEmail_(memberId, receiptNumber, details, previewOnly) {
+// pi: the member's payment number, for its private link (PaymentLink.js).
+function epfSendPaymentConfirmationEmail_(memberId, receiptNumber, details, previewOnly, pi) {
   const started = Date.now();
-  try { return epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly); }
+  try { return epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly, pi); }
   finally { if (!previewOnly) epfProfileAdd_('email', '', Date.now() - started); }
 }
 
-function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly) {
+function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, details, previewOnly, pi) {
   const member = epfGetMemberRecord_(memberId);
   const email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
   if (!email || email.indexOf('@') < 1) return { sent: false, message: previewOnly?'No valid member email is on file.':'The payment was recorded, but no valid member email is on file.' };
@@ -5259,11 +5261,13 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
     } else lines.push('Monthly payment is due by the 5th.');
   }
   if (!previewOnly) epfSafeCall_(function () { return epfPayBalanceLines_(memberId, details); }, []).forEach(function (line) { lines.push(line); });
+  const link = previewOnly ? null : epfPaymentLinkFor_(pi, memberId, email);
+  epfPaymentLinkLines_(link).forEach(function (line) { lines.push(line); });
   lines.push('', 'The EPF Employees’ Co-operative Credit Society Limited');
   const subject='EPF Society payment receipt – ' + (receiptNumber || memberId);
   if(previewOnly)return {to:email,subject:subject,body:lines.join('\n')};
   try {
-    epfSendSocietyEmail_({ to: email, subject: subject, body: lines.join('\n') });
+    epfSendSocietyEmail_({ to: email, subject: subject, body: lines.join('\n'), actionLink: link });
     return { sent: true, message: '' };
   } catch (error) {
     return { sent: false, message: 'The payment was recorded, but receipt email could not be sent: ' + (error.message || 'email service error') };
@@ -6755,7 +6759,7 @@ function epfReconsiderRejectedPaymentIntimation(token, recordId, source, remarks
     const member = epfGetMemberRecord_(memberId);
     const email = String(member && (epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email')) || '').trim();
     if (email) {
-      try { epfSendSocietyEmail_({ to: email, subject: 'EPF Society payment intimation reopened – ' + recordId, body: 'Your previously rejected payment intimation ' + recordId + ' has been reopened for Society reconsideration. You do not need to submit a duplicate payment intimation. The Society will review the existing submission again.\n\nSociety note: ' + note }); } catch (ignore) {}
+      try { const link = isIntimation ? epfPaymentLinkFor_(recordId, memberId, email) : null; epfSendSocietyEmail_({ to: email, subject: 'EPF Society payment intimation reopened – ' + recordId, actionLink: link, body: 'Your previously rejected payment intimation ' + recordId + ' has been reopened for Society reconsideration. You do not need to submit a duplicate payment intimation. The Society will review the existing submission again.\n\nSociety note: ' + note + epfPaymentLinkLines_(link).join('\n') }); } catch (ignore) {}
     }
     return { success: true, message: 'Payment intimation reopened as Pending. The existing record will be reviewed again; no duplicate receipt was created.' };
   } catch (error) { return { success: false, message: error.message || 'Payment could not be reopened.' }; }
@@ -6938,7 +6942,7 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
         SpreadsheetApp.flush();
         const confirmed = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Intimation ID')) === String(recordId); });
         if (!confirmed || epfNormalize_(epfReadCell_(confirmed, 'Verification Status')) !== 'verified') throw new Error('Receipt ' + receiptNumber + ' was created, but the payment status did not save as Verified. Check the Payment Intimations row before retrying.');
-        if (!wasAlreadyVerified) emailResult = epfSendPaymentConfirmationEmail_(String(epfReadCell_(record, 'Member ID')), receiptNumber, details);
+        if (!wasAlreadyVerified) emailResult = epfSendPaymentConfirmationEmail_(String(epfReadCell_(record, 'Member ID')), receiptNumber, details, false, recordId);
       } else {
         epfSetRecordFields_(table, record, { 'Verification Status': normalizedStatus, 'Verified By': admin.userId, 'Verification Date': new Date(), 'Verification Remarks': epfLimit_(remarks, 1000, 'Remarks') });
         epfSetPostDisbursementPenaltyStatus_(recordId, 'REJECTED', '', admin.userId);
@@ -7517,7 +7521,8 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     if (email && email.indexOf('@') > 0) {
       const name = String(member && (epfReadCell_(member,'Full Name') || epfReadCell_(member,'Member Name')) || 'Member');
       const body = 'Date: ' + Utilities.formatDate(new Date(),'Asia/Kolkata','dd MMMM yyyy') + '\n\nDear ' + name + ',\n\nThe Society has reviewed your accepted payment submission and voided it because the recorded details were found to be incorrect. It no longer counts toward your active account balance.\n\nPayment reference: ' + id + '\nPurpose: ' + category + '\nPayment date: ' + (paymentDate instanceof Date ? Utilities.formatDate(paymentDate,'Asia/Kolkata','dd-MMM-yyyy') : String(paymentDate || 'not recorded')) + '\nAmount recorded: ₹' + totalAmount.toLocaleString('en-IN') + '\nReceipt(s): ' + (receiptNumbers.join(', ') || 'not listed') + '\n\nAdministrator reason: ' + reason + '\n\n' + (reversalJournalId ? 'The accounting journal was reversed under reference ' + reversalJournalId + '. ' : 'No posted accounting journal was linked to this receipt. ') + (reopenedBankRows ? 'A linked bank statement row was reopened for Society review. ' : '') + 'The original record is retained in the Society audit history. If you made the payment and still need it recorded, contact the Society to submit or verify the corrected details.\n\nFor The EPF Employees’ Co-operative Credit Society Limited';
-      try { epfSendSocietyEmail_({to:email,subject:'Society payment record voided – ' + id,body:body}); emailStatus = 'SENT'; }
+      const link = sourceKey === 'INTIMATION' ? epfPaymentLinkFor_(id, memberId, email) : null;
+      try { epfSendSocietyEmail_({to:email,subject:'Society payment record voided – ' + id,body:body + epfPaymentLinkLines_(link).join('\n'),actionLink:link}); emailStatus = 'SENT'; }
       catch (mailError) { emailStatus = 'FAILED'; emailError = String(mailError && mailError.message || mailError || 'Email delivery failed.').slice(0,500); }
     }
     const savedLog = epfReadTable_('Payment Reverification Log',true).records.find(function (row) { return String(epfReadCell_(row,'Log ID') || '') === logId; });

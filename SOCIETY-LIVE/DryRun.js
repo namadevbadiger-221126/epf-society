@@ -421,7 +421,7 @@ function epfDrySeed_(sheetName, record, bookApi) {
 }
 
 function epfDryEmailSent_(options) {
-  EPF_DRY_RUN_.emails.push({ to: String(options && options.to || ''), subject: String(options && options.subject || '') });
+  EPF_DRY_RUN_.emails.push({ to: String(options && options.to || ''), subject: String(options && options.subject || ''), body: String(options && options.body || ''), link: options && options.actionLink && options.actionLink.url || '' });
   return null;
 }
 

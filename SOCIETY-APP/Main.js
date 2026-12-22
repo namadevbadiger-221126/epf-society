@@ -22,6 +22,9 @@ function doGet(e) {
   if (consentToken) return epfRenderLoanEmailConsentPage_(consentToken);
   const loanFeeToken = e && e.parameter ? String(e.parameter.loanFee || '') : '';
   if (loanFeeToken) return epfRenderLoanFeeIntimationPage_(loanFeeToken);
+  // Private link of one payment, from the emails about it (PaymentLink.js).
+  const paymentKey = e && e.parameter ? String(e.parameter.payment || '') : '';
+  if (paymentKey) return epfRenderPaymentLinkPage_(paymentKey);
   // Notices and agreements of a loan recovery case (RecoveryDigital.js).
   const recoverySignToken = e && e.parameter ? String(e.parameter.recoverySign || '') : '';
   if (recoverySignToken) return epfRenderRecoverySignPage_(recoverySignToken);
@@ -84,12 +87,17 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   } else {
     textBody = epfApplySocietyAdminSignature_(textBody);
   }
-  if (includePortalLink) textBody += '\n\nOpen Society Portal: ' + portalUrl;
+  // actionLink { url, label }: a private link for this message only, in place of the portal button.
+  const actionLink = options.actionLink && /^https:\/\//.test(String(options.actionLink.url || '')) ? options.actionLink : null;
+  delete options.actionLink;
+  const htmlText = textBody;
+  if (actionLink) textBody += '\n\n' + actionLink.label + ': ' + actionLink.url;
+  else if (includePortalLink) textBody += '\n\nOpen Society Portal: ' + portalUrl;
   options.body = textBody;
   const subjectText = String(options.subject || 'Society update').trim();
   if (!/^(EPF Society|The EPF Employees)/i.test(subjectText)) options.subject = 'EPF Society – ' + subjectText;
-  const emailContent = options.htmlBody ? String(options.htmlBody) : epfEmailHtml_(textBody);
-  options.htmlBody = epfSocietyEmailFrame_(emailContent, textBody, includePortalLink);
+  const emailContent = options.htmlBody ? String(options.htmlBody) : epfEmailHtml_(actionLink ? htmlText : textBody);
+  options.htmlBody = epfSocietyEmailFrame_(emailContent, textBody, includePortalLink, actionLink);
   const inlineImages = epfSocietyEmailInlineImages_();
   if (Object.keys(inlineImages).length) options.inlineImages = Object.assign({}, options.inlineImages || {}, inlineImages);
   return epfDeliverSocietyEmail_(options);
@@ -216,7 +224,7 @@ function epfApplySocietyAdminSignature_(body) {
   return letter + expectedEnding;
 }
 
-function epfSocietyEmailFrame_(content, plainText, includePortalLink) {
+function epfSocietyEmailFrame_(content, plainText, includePortalLink, actionLink) {
   const escapeHtml = function (value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   };
@@ -236,7 +244,7 @@ function epfSocietyEmailFrame_(content, plainText, includePortalLink) {
   const hasClosing = /\b(regards|sincerely|yours faithfully|with thanks)\s*[,!]?/i.test(source.slice(-700));
   const signature = hasClosing ? '' : '<p style="margin:20px 0 4px">Regards,</p><p style="margin:0;font-weight:bold;color:#123b68">The Society Office</p><p style="margin:2px 0 16px;color:#5c6874">' + escapeHtml(APP_CONFIG.SOCIETY_NAME) + ' (R)<br>' + escapeHtml(APP_CONFIG.SOCIETY_LOCATION) + '</p>';
   const appUrl = ScriptApp.getService().getUrl();
-  const portalButton = includePortalLink === false ? '' : '<p style="margin:18px 0 4px"><a href="' + escapeHtml(appUrl) + '" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0d6859;color:#fff;text-decoration:none;font-weight:bold">Open Society Portal</a></p>';
+  const portalButton = includePortalLink === false && !actionLink ? '' : '<p style="margin:18px 0 4px"><a href="' + escapeHtml(actionLink ? actionLink.url : appUrl) + '" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0d6859;color:#fff;text-decoration:none;font-weight:bold">' + escapeHtml(actionLink ? actionLink.label : 'Open Society Portal') + '</a></p>';
   const footer = includePortalLink === false
     ? 'This is an official Society OTP notification. Use the Society app screen where you requested this code. Never share the OTP with anyone.'
     : 'This is an official communication from the Society. Please use the private link or portal screen specified in this message and contact the Society office if any detail appears incorrect.';

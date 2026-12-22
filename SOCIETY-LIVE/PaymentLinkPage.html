@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" data-look="<?= look ?>"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Your payment</title>
+<style>
+:root{--page:#e6e7ea;--card:#fff;--ink:#17202c;--dim:#4c5868;--line:#cfd6de;--head:#0b3d6b;--soft:#f1f5f9;--btn:linear-gradient(180deg,#1c3f7c,#122c5c);--btnInk:#fff;--edge:#cfd6de}
+[data-look=society]{--page:#f6efe2;--card:#fffdf8;--ink:#2c2a33;--dim:#5b5561;--line:#e4d8c0;--head:#4a2c45;--soft:#faf4e8;--btn:linear-gradient(120deg,#e3b65a,#b5632f);--btnInk:#231507;--edge:#c9a24b}
+*{box-sizing:border-box}
+body{font-family:"DM Sans","Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.5;background:var(--page);color:var(--ink);margin:0;padding:14px}
+main{max-width:620px;margin:10px auto;background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:20px}
+.org{margin:0;color:var(--dim);font-size:14px}
+h1{font-size:22px;line-height:1.3;color:var(--head);margin:4px 0 12px;overflow-wrap:anywhere}
+h2{font-size:18px;color:var(--head);margin:22px 0 8px}
+p{margin:0 0 10px}
+h1:focus{outline:none}
+.state{border:1px solid var(--line);border-left-width:5px;border-radius:12px;background:var(--soft);padding:12px 14px;margin-bottom:14px}
+.state strong{display:block}
+.good{border-left-color:#1d7a46}.warn{border-left-color:#a86a00}.bad{border-left-color:#a12626}.dim{border-left-color:#6a7686}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding:8px 0}
+dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}#receipts dd{white-space:nowrap}
+label.field{display:block;margin:0 0 12px}label.field span{display:block;margin-bottom:4px;color:var(--dim)}
+input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;font:inherit;color:#17202c;background:#fff;border:1px solid #8a94a1;border-radius:10px;padding:10px 12px;min-height:46px}
+label.tick{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px}label.tick input{width:20px;height:20px;margin:2px 0 0;flex:none}
+button{font:inherit;font-weight:700;border-radius:12px;padding:12px 16px;min-height:46px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin-top:8px}
+button.main{background:var(--btn);color:var(--btnInk);border-color:transparent}
+button:disabled{opacity:.6;cursor:progress}
+:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
+#msg:not(:empty){border-radius:12px;padding:10px 12px;margin:12px 0;background:var(--soft);border:1px solid var(--line)}
+#msg.error{border-color:#a12626;color:#8d1f1f;background:#fdf1f0}
+details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}summary{font-weight:700;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}
+#reported{margin-top:14px}
+.foot{font-size:14px;color:var(--dim);margin:18px 0 0}.foot a{color:inherit}
+[hidden]{display:none!important}
+@media print{body{background:#fff;padding:0}main{border:0}form,details,button,#msg,.foot{display:none!important}}
+</style></head>
+<body><main>
+<p class="org">The EPF Employees’ Co-operative Credit Society Limited</p>
+<h1 id="title" tabindex="-1">Loading… / ಲೋಡ್ ಆಗುತ್ತಿದೆ…</h1>
+<p id="msg" role="status" aria-live="polite"></p>
+<div id="view" hidden>
+  <div id="state" class="state"><strong id="chip"></strong><span id="text"></span></div>
+  <dl id="rows"></dl>
+  <section id="receipt" hidden><h2>Receipt / ರಸೀದಿ</h2><dl id="receipts"></dl><button type="button" id="print">Print or save the receipt</button></section>
+  <form id="edit" hidden novalidate><h2>Edit and send again / ತಿದ್ದಿ ಮತ್ತೆ ಕಳುಹಿಸಿ</h2>
+    <p>You can correct it once. After that the office accepts or rejects it.</p>
+    <label class="field"><span>This payment is for</span><select name="purpose"></select></label>
+    <label class="field"><span>Amount paid (₹)</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal" required></label>
+    <label class="field"><span>Paid on</span><input name="paymentDate" type="date" required></label>
+    <label class="field"><span>Bank reference (UTR / UPI)</span><input name="reference" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>New receipt, only if the first one was wrong (picture or PDF, up to 5 MB)</span><input name="file" type="file" accept="image/jpeg,image/png,application/pdf"></label>
+    <label class="tick" id="askPayer" hidden><input type="checkbox" name="payerConfirmed"><span>This person paid for me.</span></label>
+    <label class="tick" id="askSeparate" hidden><input type="checkbox" name="separatePayment"><span>This is a separate payment.</span></label>
+    <label class="tick"><input type="checkbox" name="consent"><span>The details are correct, and the Society may keep the receipt to check the payment.</span></label>
+    <button class="main" type="submit">Send again</button>
+  </form>
+  <p id="reported" class="state dim" hidden></p>
+  <details id="report"><summary>Something is wrong / ಏನೋ ತಪ್ಪಾಗಿದೆ</summary>
+    <form id="reportForm" novalidate><label class="field"><span>Write what is wrong, or that you did not make this payment</span><textarea name="note" rows="4" maxlength="1000"></textarea></label>
+    <button class="main" type="submit">Send to the Society office</button></form>
+  </details>
+</div>
+<p class="foot" id="foot">This page shows one payment only. For your balance and other payments, <a id="portal">log in to the Society portal</a>.<span id="until"></span></p>
+</main>
+<script>
+(function () {
+  var key = <?!= keyJson ?>, portal = <?!= portalJson ?>, $ = function (id) { return document.getElementById(id); };
+  if (portal) $('portal').href = portal;
+  function money(n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN'); }
+  function msg(t, bad) { $('msg').textContent = t || ''; $('msg').className = bad ? 'error' : ''; }
+  function call(fn, args, button, wait, ok, bad) {
+    if (button) button.disabled = true; msg(wait);
+    var done = function (r) {
+      if (button) button.disabled = false;
+      if (r && r.success) { ok(r); return; }
+      msg(r && r.message || 'Something went wrong. Please try again.', true);
+      if (button) $('msg').scrollIntoView({ block: 'center' });
+      if (bad) bad(r || {});
+    };
+    var run = google.script.run.withSuccessHandler(done).withFailureHandler(function (e) { done({ message: e && e.message }); });
+    run[fn].apply(run, args);
+  }
+  function rows(box, list) {
+    box.textContent = '';
+    list.forEach(function (x) {
+      if (!x[1]) return;
+      var d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd');
+      t.textContent = x[0]; v.textContent = x[1]; d.appendChild(t); d.appendChild(v); box.appendChild(d);
+    });
+  }
+  function show(r) {
+    $('title').textContent = 'Payment ' + r.pi; $('view').hidden = false; msg(r.message || '');
+    $('state').className = 'state ' + r.tone; $('chip').textContent = r.chip; $('text').textContent = r.text;
+    rows($('rows'), [['Amount', money(r.amount)], ['Paid on', r.date], ['For', r.purpose], ['Paid by', r.mode], ['Bank reference', r.reference]]);
+    $('receipt').hidden = !r.receipts.length;
+    rows($('receipts'), r.receipts.map(function (x) { return [x.head + ' · ' + x.number, money(x.amount)]; }));
+    $('reported').hidden = !r.reported; $('report').hidden = !!r.reported;
+    if (r.reported) $('reported').textContent = 'You told the Society on ' + r.reported.at + ': ' + r.reported.text;
+    $('until').textContent = ' The link works until ' + r.until + '.';
+    var f = $('edit'); f.hidden = !r.edit;
+    if (r.edit) {
+      var s = f.elements.purpose; s.textContent = '';
+      if (!r.edit.purpose) s.appendChild(new Option('Choose', ''));
+      r.edit.purposes.forEach(function (p) { s.appendChild(new Option(p.name, p.id, false, p.id === r.edit.purpose)); });
+      f.elements.amount.value = r.edit.amount; f.elements.paymentDate.value = r.edit.date; f.elements.paymentDate.max = r.edit.today; f.elements.reference.value = r.edit.reference;
+    }
+    $('title').focus();
+  }
+  call('epfPaymentLinkInfo', [key], null, '', show, function () { $('title').textContent = 'This link cannot be opened'; });
+  $('print').onclick = function () { window.print(); };
+  $('edit').onsubmit = function (e) {
+    e.preventDefault();
+    var f = this, button = f.querySelector('button[type=submit]'), file = f.elements.file.files[0];
+    if (!f.elements.consent.checked) { msg('Tick the box that the details are correct.', true); $('msg').scrollIntoView({ block: 'center' }); return; }
+    if (file && file.size > 5 * 1024 * 1024) { msg('The file is larger than 5 MB. Choose a smaller picture or PDF.', true); $('msg').scrollIntoView({ block: 'center' }); return; }
+    var send = function (data) {
+      call('epfPaymentLinkResend', [key, { purpose: f.elements.purpose.value, amount: f.elements.amount.value, paymentDate: f.elements.paymentDate.value, reference: f.elements.reference.value, file: data,
+        payerConfirmed: String(f.elements.payerConfirmed.checked), separatePayment: String(f.elements.separatePayment.checked), consent: 'true' }], button, 'Sending… please wait', show, function (r) {
+        if (r.ask === 'payer') $('askPayer').hidden = false;
+        if (r.ask === 'separate') $('askSeparate').hidden = false;
+      });
+    };
+    if (!file) { send(null); return; }
+    var reader = new FileReader();
+    reader.onload = function () { send({ name: file.name, mimeType: file.type, dataUrl: reader.result }); };
+    reader.onerror = function () { msg('The file could not be read. Choose it again.', true); };
+    reader.readAsDataURL(file);
+  };
+  $('reportForm').onsubmit = function (e) {
+    e.preventDefault();
+    call('epfPaymentLinkReport', [key, this.elements.note.value], this.querySelector('button'), 'Sending… please wait', show);
+  };
+})();
+</script></body></html>

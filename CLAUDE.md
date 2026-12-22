@@ -57,6 +57,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/ProvisionalPayments.js` | Payments a member submits, shown at once as "Received, subject to bank check"; worked out only, never posted (both apps). |
+| `SOCIETY-APP/PaymentLink.js`, `PaymentLinkPage.html` | Private link in the payment emails: opens that one payment without login (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
 | `SOCIETY-APP/TallyEarlierYears.js`, `TallyEarlierYearsUI.html` | Tally years 01-04-2020 to 31-03-2026 for administrators, display only (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
@@ -1315,6 +1316,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `getMyShares` are not used by any screen.** Dry run
   `epfDryRunProvisionalPayments` (26 checks). Code stamp 23-12-2026 07:00. Not
   yet tested in Apps Script.
+  Same day (owner: the confirmation email with a "private link for accessing
+  particular details only"): **private link of one payment** (both apps,
+  `PaymentLink.js`, `PaymentLinkPage.html`, `?payment=<64 hex>`). The emails
+  "payment recorded", "please correct", receipt, voided and reopened carry it in
+  place of the portal button (`actionLink` of `epfSendSocietyEmail_`). It shows
+  that payment, its live status and its receipt, "Edit and send again" only when
+  the office asked, and "Something is wrong" (goes to Requests & Grievances;
+  columns `Member Report`, `Member Report At`; a waiting payment becomes an
+  office check). Not a login: no name, account, balance or other payment, and
+  **nothing returned to that page may contain them**. Sheet **Payment Links**
+  keeps only the key's hash; it ends after 30 days or when the registered email
+  changes. No code (owner). Loan consent, processing fee, member details and
+  recovery emails already open only their own item; reminders and meeting
+  emails open the login first. Dry run `epfDryRunPaymentLink` (25 checks). Code
+  stamp 23-12-2026 08:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

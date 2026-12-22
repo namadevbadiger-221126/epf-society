@@ -371,6 +371,7 @@ function epfPaySendRecorded_(memberId, pi, x) {
   const member = epfGetMemberRecord_(memberId);
   const email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
   if (email.indexOf('@') < 1) return false;
+  const link = epfPaymentLinkFor_(pi, memberId, email);
   const main = x.parts[0], noFee = x.parts.find(function (p) { return p.mode === 'NOFEE'; }), part = x.parts.find(function (p) { return p.mode === 'PART'; });
   const body = [x.again ? 'Your corrected payment is recorded again and goes back to the Society office.' : (x.office ? 'Your payment is recorded. It is not yet accepted.' : 'Your payment is received, subject to bank check. It shows in your account now and becomes final when it matches the Society’s bank statement.'), '',
     'Payment number: ' + pi, 'Amount: ' + epfPayRupees_(x.total), 'Paid on: ' + epfPayDay_(x.date), 'Bank reference: ' + (x.reference || 'not given')]
@@ -381,10 +382,11 @@ function epfPaySendRecorded_(memberId, pi, x) {
   });
   if (noFee) body.push('', 'Share fee payable: ' + epfPayRupees_(noFee.feeDue) + ' (₹5 a share). Please pay it; it stays in your dues until it is paid.');
   if (part) body.push('', 'Still to pay for 5 shares: ' + epfPayRupees_(part.still) + '. The money is kept for you, and the shares are added when the rest is paid.');
-  body.push('', x.office ? 'What happens next: the Society office checks the receipt and tells you.' : 'What happens next: the payment is compared with the bank statement. When it is accepted, the receipt and your balance come to this email. If it is not in the bank, it is taken out of your account and you see the reason after login.',
-    '', 'Please check these details. If anything is wrong, or if you did not make this payment, reply to this email with the payment number ' + pi + ', or log in and use Enquiry / Grievance.');
+  body.push('', x.office ? 'What happens next: the Society office checks the receipt and tells you.' : 'What happens next: the payment is compared with the bank statement. When it is accepted, the receipt and your balance come to this email. If it is not in the bank, it is taken out of your account and ' + (link ? 'the link below shows' : 'you see') + ' the reason' + (link ? '' : ' after login') + '.',
+    '', 'Please check these details. If anything is wrong, or if you did not make this payment, ' + (link ? 'open the link below and press “Something is wrong”, or ' : '') + 'reply to this email with the payment number ' + pi + ', or log in and use Enquiry / Grievance.');
+  epfPaymentLinkLines_(link).forEach(function (line) { body.push(line); });
   const subject = noFee ? 'Share fee payable ' + epfPayRupees_(noFee.feeDue) : part ? 'Part payment received – ' + epfPayRupees_(part.still) + ' still to pay' : 'Payment recorded – ' + epfPayRupees_(x.total);
-  epfSendSocietyEmail_({ to: email, subject: 'EPF Society – ' + subject + ' – ' + pi,
+  epfSendSocietyEmail_({ to: email, subject: 'EPF Society – ' + subject + ' – ' + pi, actionLink: link,
     body: ['Dear ' + (String(epfReadCell_(member, 'Full Name') || '').trim() || 'Member') + ',', ''].concat(body, ['', 'The EPF Employees’ Co-operative Credit Society Limited']).join('\n') });
   return !!main;
 }

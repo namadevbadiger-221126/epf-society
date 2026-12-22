@@ -29,7 +29,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunShareFeeDue', title: 'Share fee due: shares paid without the fee, fee paid later, over-payment refused', run: function (t) { epfDryScShareFeeDue_(t); } },
   { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
   { fn: 'epfDryRunPartPaymentToEmi', title: 'Receipts recorded as part payment counted as EMI / advance EMI in date order (ticked ones only; a real part payment and an after-top-up one stay), two administrators, no email', run: function (t) { epfDryScPartToEmi_(t); } },
-  { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, leftover as part payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
+  { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
@@ -469,6 +469,7 @@ function epfDryScPartToEmi_(t) {
     ltx('LTX-DRYP3', epfDryDate_(2026, 11, 20), 'Part Payment', 4500);                       // ₹4,500: EMI + advance
     ltx('LTX-DRYP4', epfDryDate_(2026, 11, 25), 'Part Payment', 10000);                      // a real part payment
     ltx('LTX-DRYP5', epfDryDate_(2026, 11, 26), 'Part Payment', 2000, null, 'Paid 01-10-2026, before the loan top-up of 20-10-2026');
+    ltx('LTX-DRYP6', epfDryDate_(2026, 11, 28), 'EMI Payment', 1000, { '2027-01': 1000 });            // short of a whole EMI
   });
   const view = t.step('Member-wise Transactions: the part payments with no EMI month are pointed out', function () { return epfAdminMemberTransactions(t.token, EPF_DRY_MEMBER_B_); });
   t.check('…LTX-DRYP1 and LTX-DRYP3 noted, the after-top-up one not', /LTX-DRYP1[^"]*part payment|Recorded as a part payment \(LTX-DRYP1/.test(JSON.stringify(view.result || {})) && /LTX-DRYP3/.test(JSON.stringify((view.result || {}).emi || view.result || {})) && !/Recorded as a part payment \(LTX-DRYP5/.test(JSON.stringify(view.result || {})), JSON.stringify(view.result || {}).slice(0, 300));
@@ -477,10 +478,11 @@ function epfDryScPartToEmi_(t) {
   const row = function (r, id) { return ((r.result || {}).rows || []).find(function (x) { return x.id === id; }) || {}; };
   t.check('…12-10 part payment → EMI Payment for Oct 2026', row(pv, 'LTX-DRYP1').newType === 'EMI Payment' && /^Oct-2026/.test(row(pv, 'LTX-DRYP1').after), JSON.stringify(row(pv, 'LTX-DRYP1')));
   t.check('…10-11 EMI now counts for Nov 2026 (date order)', /^Nov-2026/.test(row(pv, 'LTX-DRYP2').after) && row(pv, 'LTX-DRYP2').changed);
+  t.check('…the ₹1,000 EMI receipt (less than a whole EMI) becomes a part payment with no month', row(pv, 'LTX-DRYP6').newType === 'Part Payment' && /no EMI month/.test(row(pv, 'LTX-DRYP6').after), JSON.stringify(row(pv, 'LTX-DRYP6')));
   t.check('…the after-top-up part payment is kept with its reason', ((pv.result || {}).kept || []).some(function (k) { return k.id === 'LTX-DRYP5' && /top-up/.test(k.keep); }));
   t.check('…preview changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
   const pv2 = t.step('Untick the ₹10,000 real part payment', function () { return epfAdminReorderEmiMonths(t.token, EPF_DRY_MEMBER_B_, plan, '', '', false, '', ['LTX-DRYP1', 'LTX-DRYP3']); });
-  t.check('…20-11 ₹4,500 → Advance EMI Payment: Dec 2026 ₹3,000 + Jan 2027 ₹1,500', row(pv2, 'LTX-DRYP3').newType === 'Advance EMI Payment' && /Dec-2026 ₹3,000, Jan-2027 ₹1,500/.test(row(pv2, 'LTX-DRYP3').after), JSON.stringify(row(pv2, 'LTX-DRYP3')));
+  t.check('…20-11 ₹4,500 → Advance EMI Payment for Dec 2026 only; the ₹1,500 more stays a part payment (owner\'s rule)', row(pv2, 'LTX-DRYP3').newType === 'Advance EMI Payment' && row(pv2, 'LTX-DRYP3').after === 'Dec-2026 ₹3,000', JSON.stringify(row(pv2, 'LTX-DRYP3')));
   t.check('…₹10,000 stays a part payment', ((pv2.result || {}).kept || []).some(function (k) { return k.id === 'LTX-DRYP4' && !k.keep; }) && !row(pv2, 'LTX-DRYP4').id);
   const prep = t.step('Prepare it for approval', function () {
     return epfAdminPrepareCleanup(t.token, { action: 'REORDER_EMI', memberId: EPF_DRY_MEMBER_B_, loan: plan, start: (pv2.result || {}).start, convert: ['LTX-DRYP1', 'LTX-DRYP3'], reason: 'Dry run: receipts were EMIs, recorded as part payments.' });
@@ -493,12 +495,12 @@ function epfDryScPartToEmi_(t) {
   const go = t.step('A second administrator approves it', function () { return epfAdminDecideCleanup(token2, reqId, 'APPROVE', 'Checked the preview'); });
   t.ok(go);
   const types = t.changed(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'Transaction Type');
-  t.check('…types changed: Part Payment → EMI Payment and Advance EMI Payment (2 rows, not the ₹10,000)', types.length === 2 && types.some(function (c) { return c.to === 'EMI Payment'; }) && types.some(function (c) { return c.to === 'Advance EMI Payment'; }), JSON.stringify(types));
+  t.check('…types changed: Part Payment → EMI Payment and Advance EMI Payment, the ₹1,000 EMI → Part Payment (3 rows, not the ₹10,000)', types.length === 3 && types.some(function (c) { return c.from === 'EMI Payment' && c.to === 'Part Payment'; }) && types.some(function (c) { return c.to === 'EMI Payment'; }) && types.some(function (c) { return c.to === 'Advance EMI Payment'; }), JSON.stringify(types));
   t.check('…no money moved: no Journal, Loans row and amounts unchanged', !t.added(go, EPF_PORTAL_SHEETS.JOURNAL).length && !t.changed(go, EPF_PORTAL_SHEETS.LOANS).length &&
     !t.changed(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'Total Amount').length && !t.changed(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'Interest Amount').length && !t.changed(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'Principal Amount').length);
-  t.check('…each change written to Verified EMI Allocation Audit', t.added(go, 'Verified EMI Allocation Audit').length === 3, String(t.added(go, 'Verified EMI Allocation Audit').length));
+  t.check('…each change written to Verified EMI Allocation Audit', t.added(go, 'Verified EMI Allocation Audit').length === 4, String(t.added(go, 'Verified EMI Allocation Audit').length));
   t.check('…no email to the member', !(EPF_DRY_RUN_.emails || []).length);
-  const due = t.step('Due panel on 21-12-2026: Oct, Nov, Dec paid; Jan 2027 has ₹1,500 still to pay', function () {
+  const due = t.step('Due panel on 21-12-2026: Oct, Nov, Dec paid', function () {
     const r = epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0];
     return (epfLoanDueSnapshot_(EPF_DRY_MEMBER_B_, r, epfDryDate_(2026, 12, 21)).emiPenaltyMonths || []).map(function (m) { return m.monthKey + ':' + m.unpaidAmount; });
   });
@@ -520,8 +522,14 @@ function epfDryScPortalLoanEmi_(t) {
   const lines = [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 6500, loanRef: plan }];
   const pv = t.step('Preview ₹6,500 to the loan (2 EMIs of ₹3,000 + ₹500 more)', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lNov, splits: lines, preview: true }); });
   t.ok(pv);
-  t.check('preview: whole EMIs as EMI, the ₹500 more towards the next EMI (not a part payment)', /EMI for Oct 2026, Nov 2026\. ₹500 towards the Dec 2026 EMI/.test(JSON.stringify(pv.result || {})) && !/part payment/i.test(JSON.stringify(pv.result || {})), JSON.stringify(pv.result || {}).slice(0, 400));
+  t.check('preview: whole EMIs as EMI, the ₹500 more a part payment in the same payment (owner\'s rule)', /EMI for Oct 2026, Nov 2026\. ₹500 more does not make up a regular EMI: it is a part payment/.test(JSON.stringify(pv.result || {})), JSON.stringify(pv.result || {}).slice(0, 400));
   t.check('preview changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const pvShort = t.step('Preview ₹2,000 (less than the ₹3,000 EMI) on 20-11-2026 (Oct and Nov EMIs due)', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 20), amount: 2000, ref: '690000000605', narration: 'UPI/CR/690000000605/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    epfDrySnapshot_();
+    return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 2000, loanRef: plan }], preview: true });
+  });
+  t.check('…booked as a part payment of the loan, the EMI month stays to be paid', /Part payment of the loan: ₹2,000 does not make up the EMI/.test(JSON.stringify(pvShort.result || {})), JSON.stringify(pvShort.result || {}).slice(0, 300));
   const go = t.step('Record it', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lNov, splits: lines }); });
   t.ok(go);
   t.balanced(go);
@@ -530,12 +538,12 @@ function epfDryScPortalLoanEmi_(t) {
   t.check('no late penalty taken from the payment', !(t.journal(go)['Penalty Income'] || {}).cr);
   t.check('Loans row principal reduced', t.changed(go, EPF_PORTAL_SHEETS.LOANS, 'Outstanding Principal').some(function (c) { return Number(c.to) < Number(c.from); }), JSON.stringify(t.changed(go, EPF_PORTAL_SHEETS.LOANS)));
   const ltx = t.added(go, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS);
-  t.check('one loan payment (interest to the payment date taken once), Oct, Nov and Dec 2026 in it', ltx.length === 1 && /2026-12/.test(String(ltx[0].fields['EMI Months'] || '')) && Number(ltx[0].fields['Interest Amount']) > 0, JSON.stringify(ltx.map(function (a) { return a.fields; })).slice(0, 400));
-  const after = t.step('Due panel after it: Oct and Nov paid, Dec has ₹2,500 still to pay', function () {
+  t.check('one loan payment (interest to the payment date taken once), EMI for Oct and Nov 2026 only', ltx.length === 1 && /2026-11/.test(String(ltx[0].fields['EMI Months'] || '')) && !/2026-12/.test(String(ltx[0].fields['EMI Months'] || '')) && Number(ltx[0].fields['Interest Amount']) > 0, JSON.stringify(ltx.map(function (a) { return a.fields; })).slice(0, 400));
+  const after = t.step('Due panel after it: Oct and Nov paid, Dec EMI ₹3,000 still to pay (the ₹500 reduced the principal)', function () {
     const row = epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0];
     return (epfLoanDueSnapshot_(EPF_DRY_MEMBER_B_, row, epfDryDate_(2026, 11, 21)).emiPenaltyMonths || []).map(function (m) { return m.monthKey + ':' + m.unpaidAmount; });
   });
-  t.check('…Dec 2026 shows ₹2,500 unpaid and Oct / Nov are not overdue', (after.result || []).indexOf('2026-12:2500') >= 0 && !(after.result || []).some(function (x) { return /^2026-1[01]:/.test(x); }), JSON.stringify(after.result));
+  t.check('…Dec 2026 shows ₹3,000 unpaid and Oct / Nov are not overdue', (after.result || []).indexOf('2026-12:3000') >= 0 && !(after.result || []).some(function (x) { return /^2026-1[01]:/.test(x); }), JSON.stringify(after.result));
   const old = t.step('Refused: an older bank line (15-11-2026) to the same loan after the 20-11-2026 payment', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lOld, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] }); });
   t.refused(old, /cannot be put in before later loan entries/);
   const same = t.step('A second payment on the same day (20-11-2026, ₹3,000, another reference) is accepted', function () {

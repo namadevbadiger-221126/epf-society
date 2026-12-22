@@ -226,6 +226,10 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
 
 // Decides how a loan payment is recorded, so the member never picks EMI
 // months or payment categories by hand.
+// Owner, 22-12-2026: whether money short of a whole EMI counts towards that
+// month (true) or is a part payment of the loan with no month (false).
+const EPF_EMI_SHORT_TO_MONTH_ = false;
+
 function epfPlanLoanPayment_(loan, amount) {
   const amt = Math.round(Number(amount) * 100) / 100;
   if (!(amt > 0)) throw new Error('Enter the amount paid towards the loan.');
@@ -242,10 +246,13 @@ function epfPlanLoanPayment_(loan, amount) {
   }
   if (loan.payoff > 0 && amt >= loan.payoff - 1) return { paymentType: 'Foreclosure of Loan Account', emiMonths: [], text: 'Full closure of this loan (principal and interest payable now: ₹' + Math.round(loan.payoff).toLocaleString('en-IN') + ')' + (loan.penaltyPending > 0.5 ? '. Late penalty of ₹' + Math.round(loan.penaltyPending).toLocaleString('en-IN') + ' is not included; the Society decides it separately.' : '.') };
   if (loan.ecs) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Your EMIs are collected by ECS, so this is recorded as an extra payment towards the loan balance.' };
-  // EMIs are counted by the EMI amount, oldest first: whole due months, then
-  // (owner, 22-12-2026) anything more goes on to the next months as advance
-  // EMI, the last of them part paid, instead of a separate "part payment of
-  // loan". One payment, so the interest to the payment date is taken once.
+  // Owner's rule (22-12-2026): interest to the receipt date first, the rest
+  // to principal (epfLoanPaymentAllocation_). The receipt pays whole EMIs:
+  // the oldest unpaid month that is due first; when none is due, the current
+  // month (then the next) as advance EMI. Money that does not make up a
+  // regular EMI is a part payment of the loan (reduces the principal, no
+  // month) – unless EPF_EMI_SHORT_TO_MONTH_ is on, when it counts towards the
+  // next month, which then stays due only for the shortfall.
   // Late penalty for those months stays due (the Society decides it).
   const covered = [];
   let left = amt, partial = null;
@@ -253,11 +260,11 @@ function epfPlanLoanPayment_(loan, amount) {
   for (let i = 0; i < schedule.length; i++) {
     const need = schedule[i].amount;
     if (left + 0.5 >= need) { covered.push(schedule[i]); left = Math.max(0, Math.round((left - need) * 100) / 100); continue; }
-    if (left > 0.5) { partial = { m: schedule[i], paid: left }; left = 0; }
+    if (left > 0.5 && EPF_EMI_SHORT_TO_MONTH_) { partial = { m: schedule[i], paid: left }; left = 0; }
     break;
   }
   const used = covered.concat(partial ? [partial.m] : []);
-  if (!used.length) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: 'Recorded as a part payment towards the loan (no EMI month is open on this loan).' };
+  if (!used.length) return { paymentType: 'Part Payment of Loan', emiMonths: [], text: schedule.length ? 'Part payment of the loan: ₹' + amt.toLocaleString('en-IN') + ' does not make up the EMI of ₹' + Math.round(schedule[0].amount).toLocaleString('en-IN') + ' for ' + schedule[0].month + '. Interest to the payment date is taken first, the rest reduces the principal; ' + schedule[0].month + ' EMI stays to be paid.' : 'Recorded as a part payment towards the loan (no EMI month is open on this loan).' };
   const paymentType = used.some(function (m) { return !m.isDue; }) ? 'Advance EMI' : 'Loan EMI';
   const rs = function (n) { return '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN'); };
   const penalty = Math.round(used.reduce(function (s, m) { return s + (m.penalty || 0); }, 0) * 100) / 100;
@@ -266,7 +273,7 @@ function epfPlanLoanPayment_(loan, amount) {
   let text = covered.length ? 'EMI for ' + covered.map(function (m) { return m.month + (m.isDue ? '' : ' (in advance)'); }).join(', ') + '.' : '';
   if (partial) text += (text ? ' ' : '') + rs(partial.paid) + ' towards the ' + partial.m.month + ' EMI' + (partial.m.isDue ? '' : ' (in advance)') + '; ' + rs(partial.m.amount - partial.paid) + ' of it is still to pay.';
   if (penalty > 0.5) text += ' Late penalty of ' + rs(penalty) + ' for these months is not taken from this payment; it stays pending until the Society decides (collect or waive).';
-  if (left > 0.5) text += ' ₹' + left.toLocaleString('en-IN') + ' more will be noted for the Society office to apply to the loan.';
+  if (left > 0.5) text += ' ' + rs(left) + ' more does not make up a regular EMI: it is a part payment of the loan (reduces the principal, no EMI month).';
   return { paymentType: paymentType, emiMonths: used.map(function (m) { return m.monthKey; }), leftover: left, partialMonth: partial ? partial.m.monthKey : '', text: text };
 }
 

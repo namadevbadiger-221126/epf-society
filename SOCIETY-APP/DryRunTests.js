@@ -1080,6 +1080,14 @@ function epfDryScSharesCash_(t) {
   const b = epfAdminCashBankBook(t.token, '', '');
   const cash = (b.accounts || []).find(function (a) { return a.key === 'CASH'; }) || {};
   t.check('Cash book receipts include the ₹425', Math.abs(Number(cash.receipts) - 425) < 0.01, JSON.stringify(cash));
+  // Membership fee at the old ₹25 rate, kept on the member's ID.
+  const line2 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 4), amount: 25, ref: '621500000998', narration: 'UPI/CR/621500000998/DRYRUN ETA', balance: 700025 });
+  const mf = t.step('Record ₹25 membership fee (old rate)', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: line2, lines: [{ type: 'MEMBER', memberId: D, purpose: 'MEMBERSHIP_FEE', amount: 25 }] }] }); });
+  t.ok(mf);
+  const mj = t.added(mf, EPF_PORTAL_SHEETS.JOURNAL);
+  t.check('Membership Fee Income ₹25 credited on the member\'s ID', mj.some(function (r) { return r.fields['Account Name'] === 'Membership Fee Income' && Math.abs(Number(r.fields['Credit']) - 25) < 0.01; }) && mj.every(function (r) { return String(r.fields['Member ID'] || D) === D; }),
+    JSON.stringify(mj.map(function (r) { return [r.fields['Account Name'], r.fields['Credit'], r.fields['Member ID']]; })));
+  t.balanced(mf);
 }
 
 // Owner, 22-12-2026: the split form had no loan interest or legacy interest

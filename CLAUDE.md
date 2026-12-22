@@ -1066,6 +1066,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   entry is logged CASH_CONFIRM. Refused when the same cash for the member is
   already in the Cash Book (31 days). Dry run `epfDryRunSharesPartCash`
   (7 checks). Code stamp 22-12-2026 07:45.
+  Same day (owner: membership application fees paid at the old ₹25 rate):
+  member purpose **Membership (entry) fee – old ₹25 or ₹100**
+  (`MEMBERSHIP_FEE`, Quick entry and split form), Tally-style through
+  `epfCbLedgerPrepare_` / `epfCbLedgerPost_` (fee group): Dr Bank, Cr
+  Membership Fee Income with the Member ID on the Journal; at most ₹100.
+  The ₹100 rule for NEW membership applications (payment check and final
+  approval in PortalIntegration.js) is unchanged. Dry run checks added to
+  `epfDryRunSharesPartCash` (10). Code stamp 22-12-2026 08:00.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

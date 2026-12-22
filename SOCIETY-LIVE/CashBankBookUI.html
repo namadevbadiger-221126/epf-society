@@ -776,7 +776,8 @@ function cbLoanInterestOptions_(l) {
 }
 
 // Shares paid partly through this bank line and partly in cash (22-12-2026).
-const CB_SHARES_CASH_OPTION_ = '<option value="SHARES_CASH">Shares – part paid here, the rest in cash</option>';
+const CB_SHARES_CASH_OPTION_ = '<option value="SHARES_CASH">Shares – part paid here, the rest in cash</option>' +
+  '<option value="MEMBERSHIP_FEE">Membership (entry) fee – old ₹25 or ₹100</option>';
 function cbSharesCashFields_(prefix) {
   return '<input data-f="sh" name="' + prefix + 'sh" type="number" min="5" step="5" placeholder="Shares" aria-label="Number of shares (all of them)" hidden>' +
     '<input data-f="cdate" name="' + prefix + 'cdate" type="date" aria-label="Date the cash was received" title="Date the cash was received" hidden>' +

@@ -135,7 +135,7 @@ function pfRenderRegister_(filter) {
         '<td><button class="secondary-button" type="button" data-recent="' + i + '">Recent entries</button><button class="secondary-button" type="button" data-open="' + esc(m.id) + '">Full portfolio</button></td></tr>' +
         '<tr class="pf-recent" id="pf-recent-' + i + '" hidden><td colspan="7">' + (m.recent.length ? '<table class="data-table"><thead><tr><th>Date</th><th>Account</th><th>Particulars</th><th>Voucher</th><th class="num">Debit</th><th class="num">Credit</th><th>From</th></tr></thead><tbody>' +
           m.recent.map(function (e) { return '<tr><td class="pf-date">' + esc(e.date) + '</td><td>' + esc(e.account) + '</td><td>' + esc(e.particulars) + '</td><td>' + esc(e.voucher) + '</td><td class="num">' + (e.debit ? pfMoney_(e.debit) : '') + '</td><td class="num">' + (e.credit ? pfMoney_(e.credit) : '') + '</td><td>' + esc(e.source) + '</td></tr>'; }).join('') +
-          '</tbody></table>' : '<p class="pf-note">No entries since 01-04-2026; the balance is the Tally opening.</p>') + '</td></tr>';
+          '</tbody></table>' : '<p class="pf-note">No entries since 01-04-2026; the balance is the Tally opening. Press Full portfolio for earlier years.</p>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   const show = document.getElementById('pf-reg-show');
   show.onchange = function () { pfRegShow_ = show.value; pfRenderRegister_(document.getElementById('pf-reg-find').value); };
@@ -246,7 +246,7 @@ function pfRenderTab_() {
     html += '<h4>Loans availed</h4>' + (s.loansAvailed.length
       ? '<div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Voucher</th><th>Source</th><th class="num">Amount</th></tr></thead><tbody>' +
         s.loansAvailed.map(function (a) { return '<tr><td class="pf-date">' + escapeHtml(a.date) + '</td><td>' + escapeHtml(a.voucherNo) + '</td><td>' + escapeHtml(a.source) + '</td><td class="num">' + pfMoney_(a.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>'
-      : '<p class="pf-note">No loan advance is recorded after 01-04-2026. Loans taken earlier are inside the opening balance.</p>');
+      : '<p class="pf-note">No loan advance is recorded after ' + escapeHtml(r.tallyFrom || '01-04-2026') + '. Loans taken earlier are inside the opening balance.</p>');
     if (s.portalLoans.length) {
       html += '<h4>Loan accounts in the portal</h4><div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Loan ID</th><th>Type</th><th>Disbursed on</th><th class="num">Disbursed</th><th class="num">EMI</th><th class="num">Rate %</th><th class="num">Outstanding principal</th><th>Status</th></tr></thead><tbody>' +
         s.portalLoans.map(function (l) { return '<tr><td>' + escapeHtml(l.loanId) + '</td><td>' + escapeHtml(l.loanType) + '</td><td class="pf-date">' + escapeHtml(l.disbursedOn) + '</td><td class="num">' + pfMoney_(l.disbursed) + '</td><td class="num">' + pfMoney_(l.emi) + '</td><td class="num">' + escapeHtml(String(l.rate || '')) + '</td><td class="num">' + pfMoney_(l.outstanding) + '</td><td>' + escapeHtml(l.status) + '</td></tr>'; }).join('') + '</tbody></table></div>';

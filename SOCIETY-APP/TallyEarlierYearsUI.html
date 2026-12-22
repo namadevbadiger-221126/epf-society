@@ -1,0 +1,138 @@
+<script>
+// Tally years 01-04-2020 to 31-03-2026 for administrators: the box on "Tally
+// Ledger & Voucher History" that loads the archive workbook once. The workbook
+// is read here in the browser; only its voucher and opening lines are sent.
+// Server: TallyEarlierYears.js.
+const TEY_START_ = '2020-04-01', TEY_END_ = '2026-04-01', TEY_CHUNK_ = 2000;
+
+function teyCall_(name, args) {
+  return new Promise(function (resolve, reject) {
+    const run = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    run[name].apply(run, [adminSessionToken].concat(args || []));
+  });
+}
+
+// afterLoad runs once new years are in use.
+function teyBox_(box, afterLoad) {
+  if (!box) return;
+  teyCall_('epfAdminTallyEarlierStatus').then(function (s) {
+    if (!box.isConnected) return;
+    if (s.loaded) {
+      box.innerHTML = '<p class="record-check-note">Tally years on record: ' + escapeHtml(s.first) + ' to ' + escapeHtml(s.last) + ' (' + Number(s.rows).toLocaleString('en-IN') + ' voucher lines), then the Tally vouchers from 01-04-2026. Members see only from 01-04-2026.</p>';
+      return;
+    }
+    box.innerHTML = '<section class="data-record"><h3>Add the Tally years from 01-04-2020</h3>' +
+      (s.problem ? '<p class="inline-message is-error">' + escapeHtml(s.problem) + '</p>' : '') +
+      '<p>The portal has Tally vouchers only from 01-04-2026. Choose your Tally archive workbook once and administrators will see every year from 01-04-2020. It is checked against the Tally opening of 01-04-2026 first; present balances do not change, and members still see only from 01-04-2026.</p>' +
+      '<label class="portal-field"><span>Tally archive workbook (.xlsx), for example Tally_Historical_Ledger_Archive_20200401_to_20260930.xlsx</span><input type="file" accept=".xlsx"></label>' +
+      '<button type="button" class="action-button">Check and add these years</button><p role="status"></p></section>';
+    const input = box.querySelector('input'), button = box.querySelector('button'), note = box.querySelector('[role=status]');
+    const say = function (text, bad) { note.textContent = text; note.classList.toggle('is-error', !!bad); note.classList.toggle('inline-message', !!bad); };
+    button.onclick = function () {
+      const file = input.files && input.files[0];
+      if (!file) { say('Choose the workbook first.', true); return; }
+      button.disabled = true;
+      teyLoad_(file, say).then(function (r) {
+        if (!r.success) { button.disabled = false; say(r.message, true); return; }
+        box.innerHTML = '<p class="record-check-note" role="status">✓ ' + escapeHtml(r.message) + '</p>';
+        if (afterLoad) afterLoad();
+      }).catch(function (e) { button.disabled = false; say(e && e.message || 'The workbook could not be added.', true); });
+    };
+  }).catch(function (e) { if (box.isConnected) box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(e && e.message || 'The earlier Tally years could not be checked.') + '</p>'; });
+}
+
+async function teyLoad_(file, say) {
+  say('Checking the workbook… please wait');
+  const data = await teyReadWorkbook_(await file.arrayBuffer());
+  const begun = await teyCall_('epfAdminTallyEarlierBegin');
+  for (let i = 0; i < data.vouchers.length; i += TEY_CHUNK_) {
+    say('Saving ' + i.toLocaleString('en-IN') + ' of ' + data.vouchers.length.toLocaleString('en-IN') + ' voucher lines… please wait');
+    await teyCall_('epfAdminTallyEarlierChunk', [begun.uploadId, i, data.vouchers.slice(i, i + TEY_CHUNK_)]);
+  }
+  say('Checking every ledger against 01-04-2026… please wait');
+  return teyCall_('epfAdminTallyEarlierFinish', [begun.uploadId, data.vouchers.length, data.openings, file.name]);
+}
+
+/* ---------- reading the .xlsx in the browser ---------- */
+
+async function teyReadWorkbook_(buffer) {
+  const files = teyZipEntries_(buffer);
+  const text = async function (name) { return files[name] ? teyUnzip_(buffer, files[name]) : ''; };
+  const xml = function (s) { return new DOMParser().parseFromString(s, 'application/xml'); };
+  const tags = function (node, name) { return Array.from(node.getElementsByTagNameNS('*', name)); };
+  const book = await text('xl/workbook.xml');
+  if (!book) throw new Error('This is not an Excel .xlsx workbook.');
+  const target = {};
+  tags(xml(await text('xl/_rels/workbook.xml.rels')), 'Relationship').forEach(function (r) { target[r.getAttribute('Id')] = r.getAttribute('Target'); });
+  const bookXml = xml(book), date1904 = tags(bookXml, 'workbookPr').some(function (p) { return /^(1|true)$/.test(p.getAttribute('date1904') || ''); });
+  const sheets = {};
+  tags(bookXml, 'sheet').forEach(function (s) {
+    const id = s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    const path = String(target[id] || '');
+    sheets[s.getAttribute('name')] = path.charAt(0) === '/' ? path.slice(1) : 'xl/' + path;
+  });
+  const shared = tags(xml(await text('xl/sharedStrings.xml') || '<sst/>'), 'si').map(function (si) { return tags(si, 't').map(function (t) { return t.textContent; }).join(''); });
+  const rowsOf = async function (name) {
+    if (!sheets[name]) throw new Error('The workbook has no worksheet "' + name + '". Choose the historical archive that starts on 01-04-2020.');
+    const list = tags(xml(await text(sheets[name])), 'row').map(function (row) {
+      const out = [];
+      tags(row, 'c').forEach(function (c, i) {
+        const letters = String(c.getAttribute('r') || '').replace(/[^A-Z]/g, '');
+        const col = letters ? letters.split('').reduce(function (n, ch) { return n * 26 + ch.charCodeAt(0) - 64; }, 0) - 1 : i;
+        const type = c.getAttribute('t'), v = tags(c, 'v')[0];
+        out[col] = type === 'inlineStr' ? tags(c, 't').map(function (t) { return t.textContent; }).join('') : !v ? '' : type === 's' ? shared[Number(v.textContent)] : v.textContent;
+      });
+      return out;
+    });
+    const head = (list.shift() || []).map(function (h) { return String(h || '').trim(); });
+    return list.map(function (r) { const o = {}; head.forEach(function (h, i) { if (h) o[h] = r[i] == null ? '' : r[i]; }); return o; });
+  };
+  const need = function (rows, sheet, names) {
+    names.forEach(function (n) { if (!rows.length || !(n in rows[0])) throw new Error('Worksheet "' + sheet + '" needs the column "' + n + '".'); });
+  };
+  const opening = await rowsOf('Tally Opening Import'), voucher = await rowsOf('Tally Voucher Import');
+  need(opening, 'Tally Opening Import', ['Name', 'Group Name', 'Opening Dr', 'Opening Cr']);
+  need(voucher, 'Tally Voucher Import', ['Voucher Type', 'Date', 'Invoice Number', 'Ledger Name', 'Ledger Amt', 'DrCr']);
+  const vouchers = [];
+  voucher.forEach(function (r, i) {
+    if (!r['Ledger Name'] && !r['Date']) return;
+    const date = teyIso_(r['Date'], date1904);
+    if (!date) throw new Error('Worksheet "Tally Voucher Import", row ' + (i + 2) + ': the date is not valid.');
+    if (date < TEY_START_ || date >= TEY_END_) return;   // from 01-04-2026 the portal already has them
+    vouchers.push([date, r['Voucher Type'], r['Invoice Number'], r['Ledger Name'], /^d/i.test(r['DrCr']) ? 'Dr' : /^c/i.test(r['DrCr']) ? 'Cr' : '', r['Reference'] || '', r['Narration'] || '', Number(r['Ledger Amt'])]);
+  });
+  if (!vouchers.length) throw new Error('The workbook has no vouchers between 01-04-2020 and 31-03-2026.');
+  return { vouchers: vouchers, openings: opening.filter(function (r) { return r['Name']; }).map(function (r) { return [r['Name'], r['Group Name'], Number(r['Opening Dr']) || 0, Number(r['Opening Cr']) || 0]; }) };
+}
+
+function teyIso_(value, date1904) {
+  const s = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  const n = Number(s);
+  return n > 20000 && n < 100000 ? new Date(Date.UTC(1899, 11, 30) + (Math.floor(n) + (date1904 ? 1462 : 0)) * 86400000).toISOString().slice(0, 10) : '';
+}
+
+function teyZipEntries_(buffer) {
+  const v = new DataView(buffer), out = {};
+  let end = buffer.byteLength - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('This is not an Excel .xlsx workbook.');
+  let p = v.getUint32(end + 16, true);
+  for (let i = v.getUint16(end + 10, true); i > 0; i--) {
+    const nameLength = v.getUint16(p + 28, true);
+    out[new TextDecoder().decode(new Uint8Array(buffer, p + 46, nameLength))] = { method: v.getUint16(p + 10, true), size: v.getUint32(p + 20, true), at: v.getUint32(p + 42, true) };
+    p += 46 + nameLength + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+
+async function teyUnzip_(buffer, entry) {
+  const v = new DataView(buffer), from = entry.at + 30 + v.getUint16(entry.at + 26, true) + v.getUint16(entry.at + 28, true);
+  const bytes = new Uint8Array(buffer, from, entry.size);
+  if (entry.method === 0) return new TextDecoder().decode(bytes);
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser is too old to read the workbook. Use an up-to-date Chrome or Edge.');
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+</script>

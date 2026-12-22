@@ -31,7 +31,11 @@ exports.bridge = function () {
     ],
     'Portal Voucher Import': [
       ['Date', 'Voucher Type', 'Invoice Number', 'Ledger Name', 'Ledger Group', 'Member ID', 'Ledger Amt', 'DrCr', 'Narration']
-    ]
+    ],
+    // These two registers have their heading on row 5, from column B.
+    'Society Investment Register': [[''], [''], [''], [''], ['', 'Investment ID', 'Tally Ledger Name', 'Tally Group', 'Member ID']],
+    'Member FD Register': [[''], [''], [''], [''], ['', 'Deposit ID', 'Tally Ledger Name', 'Tally Group', 'Member ID', 'Deposit Date', 'Maturity Date', 'Interest Rate', 'Closing Balance as of 30-Sep-2026']],
+    'Member Snapshot Upload': [['Member ID', 'Opening Share Balance']]
   };
 };
 exports.archive = function (reconHeaders, logHeaders) {

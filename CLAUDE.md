@@ -1263,7 +1263,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Review Round 2, Resubmitted At, Correction History; then only Review and
   accept or Reject (a second ask is refused). Bank auto-acceptance leaves
   round-2 payments to the office. The existing reconciliation is unchanged.
-  Dry run `epfDryRunPaymentReviewRounds` (19 checks; all 410 pass in both
+  Dry run `epfDryRunPaymentReviewRounds` (19 checks; all 429 pass in both
   apps). Not yet tested in Apps Script.
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
@@ -1591,7 +1591,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - Local runner: `TZ=Asia/Kolkata node tests/dryrun-local/harness.js
   [function…] [--app=SOCIETY-LIVE]` loads every `.js` of the app into one
   Node scope with stand-ins for the Google services; all 142 checks passed
-  for both editions on 21-12-2026 (237 after the audit scenario was added; 410 on 22-12-2026). **When a feature changes, add or update
+  for both editions on 21-12-2026 (237 after the audit scenario was added; 429 on 22-12-2026). **When a feature changes, add or update
   its scenario and run the local runner.** Not yet run by the owner in Apps
   Script.
 - Found and fixed by it: payment dates (`epfSubmitPaymentIntimation_`) and

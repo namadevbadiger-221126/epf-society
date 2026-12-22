@@ -3972,6 +3972,7 @@
       };
       shareInput.addEventListener('input', updateShareAmount);
       updateShareAmount();
+      if (typeof hubOlderShareBox_ === 'function') hubOlderShareBox_();
     }
     if (isPayment) {
       societyUpiPaymentDetails_ = { upiId: '', payeeName: '' };

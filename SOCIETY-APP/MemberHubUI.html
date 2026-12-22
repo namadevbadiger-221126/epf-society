@@ -409,6 +409,58 @@ function hubPaidUpload_() {
   if (drop) { drop.scrollIntoView({ block: 'center' }); drop.querySelector('input').focus({ preventScroll: true }); } else openSmartPayment_({ hint: hubPay_.hint });
 }
 
+// Beside a payment: the interest in the loan balance and its latest
+// transactions, or the share balance and the latest share transactions.
+let hubLatest_ = null;
+function hubLatestLoad_(done) {
+  const mine = hubLatest_ = hubLatest_ || { waiting: [] };
+  if (mine.data) { done(mine.data); return; }
+  mine.waiting.push(done);
+  if (mine.asked) return;
+  mine.asked = true;
+  const end = function (r) { mine.data = r || { success: false }; mine.waiting.splice(0).forEach(function (f) { f(mine.data); }); if (!mine.data.success && hubLatest_ === mine) hubLatest_ = null; };
+  google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ success: false, message: e && e.message }); }).epfGetMyPayTransactions(memberSessionToken);
+}
+function hubCount_(n) { return Number(n || 0).toLocaleString('en-IN'); }
+function hubLoanRows_(l, day) {
+  const x = l.interestParts, many = x && [x.legacy, x.carried, x.fresh].filter(function (n) { return n > 0.005; }).length > 1;
+  const fresh = x && x.days > 0 ? 'Interest ' + x.from + ' to ' + x.to + ' (' + x.days + (x.days === 1 ? ' day' : ' days') + ' at ' + x.rate + '%)' : 'Interest to ' + day;
+  return [['Loan account', l.ref], ['Principal', hubMoney_(l.principal)]].concat(!x ? [['Interest to ' + day, hubMoney_(l.interest)]] : [
+    x.legacy > 0.005 ? ['Legacy interest balance', hubMoney_(x.legacy)] : null, x.carried > 0.005 ? ['Unpaid interest carried forward', hubMoney_(x.carried)] : null,
+    x.fresh > 0.005 || !many ? [fresh, hubMoney_(x.fresh > 0.005 ? x.fresh : many ? 0 : l.interest - x.legacy - x.carried)] : null, many ? ['Total interest to ' + day, hubMoney_(l.interest)] : null]);
+}
+function hubShareRows_(s) { return [['Shares you hold', hubCount_(s.current)], ['Share balance (₹100 a share)', hubMoney_(s.value == null ? s.current * 100 : s.value)]]; }
+function hubLatestHtml_(rows, shares) {
+  if (!rows.length) return '<p class="hub-dim">No transactions to show yet.</p>';
+  const one = function (x) {
+    const more = shares ? [(x.shares > 0 ? '+' : '−') + hubCount_(Math.abs(x.shares)) + ' shares'] : [x.months, x.principal > 0.005 || x.interest > 0.005 ? 'interest ' + hubMoney_(x.interest) + (x.legacy > 0.005 ? ' (legacy ' + hubMoney_(x.legacy) + ')' : '') + ', principal ' + hubMoney_(x.principal) : ''];
+    return '<li><span style="display:flex;justify-content:space-between;gap:12px"><strong>' + hubEsc_(x.text) + '</strong><strong style="white-space:nowrap">' + hubMoney_(x.amount) + '</strong></span><span class="hub-dim">' + hubEsc_([x.date].concat(more, x.receipt).filter(Boolean).join(' · ')) + '</span></li>';
+  };
+  return '<ul class="hub-list">' + rows.slice(0, 3).map(one).join('') + '</ul>' + (rows.length > 3 ? '<details style="margin-top:10px"><summary>Show ' + (rows.length - 3) + ' more</summary><ul class="hub-list" style="margin-top:10px">' + rows.slice(3).map(one).join('') + '</ul></details>' : '');
+}
+function hubLatestSlot_(kind, ref) { return '<div data-latest="' + kind + '" data-ref="' + hubEsc_(ref || '') + '"><p><strong>' + (kind === 'SHARES' ? 'Latest share transactions' : 'Latest transactions of this loan') + '</strong></p><div data-latest-body><p class="hub-dim"><span class="hub-spin" aria-hidden="true"></span> Loading…</p></div></div>'; }
+function hubLatestFill_(root) {
+  root.querySelectorAll('[data-latest]').forEach(function (slot) {
+    hubLatestLoad_(function (r) {
+      const body = slot.querySelector('[data-latest-body]');
+      if (!r.success) { body.innerHTML = '<p class="hub-dim">' + hubEsc_(r.message || 'The latest transactions could not be loaded. You can still pay.') + '</p>'; return; }
+      const kind = slot.dataset.latest, loan = r.loans.find(function (l) { return l.ref === slot.dataset.ref; });
+      const box = slot.querySelector('[data-share-now]'); if (box) box.innerHTML = hubRows_(hubShareRows_(r.shares));
+      body.innerHTML = hubLatestHtml_(kind === 'SHARES' ? r.shares.rows : loan ? loan.rows : [], kind === 'SHARES');
+    });
+  });
+}
+// The older share contribution form (Scripts.html) shows the same share balance.
+function hubOlderShareBox_() {
+  const form = document.getElementById('portal-action-form');
+  if (!form || !memberSessionToken) return;
+  hubLatest_ = null;
+  const card = document.createElement('section'); card.className = 'hub hub-card'; card.style.marginBottom = '16px';
+  card.innerHTML = '<h3>Your share balance</h3>' + hubLatestSlot_('SHARES');
+  card.querySelector('[data-latest]').insertAdjacentHTML('afterbegin', '<div data-share-now></div>');
+  form.before(card); hubLatestFill_(card);
+}
+
 function hubPayNow_(box, hint) {
   box.innerHTML = '<p class="hub-status"><span class="hub-spin" aria-hidden="true"></span> Working out your dues as of today…</p>';
   google.script.run.withSuccessHandler(function (r) {
@@ -446,14 +498,14 @@ function hubPayNowForm_(box, o, hint) {
     const amount = how === 'EMI' ? emiPay : how === 'PART' ? part : payoff, after = Math.max(0, Math.round((payoff - amount) * 100) / 100), still = Math.max(0, Math.round((emi - amount) * 100) / 100);
     const pick = mine.length > 1 ? '<p><strong>Which loan?</strong></p><div class="hub-choices">' + mine.map(function (x) { return hubCard_('payLoan', x.ref, x.label, x.ref + ' · balance ' + hubMoney_(x.payoff), x.ref === l.ref); }).join('') + '</div>' : '';
     return { amount: amount, loan: l, html: pick + '<p><strong>Your loan before this payment</strong></p>' +
-      hubRows_([['Loan account', l.ref], ['Principal', hubMoney_(l.principal)], ['Interest to ' + o.asOf, hubMoney_(l.interest)], ['Balance today', hubMoney_(payoff)]]) +
+      hubRows_(hubLoanRows_(l, o.asOf).concat([['Balance today', hubMoney_(payoff)], !l.bulk && !l.festival ? ['EMI due now', emi > 0.5 ? hubMoney_(emi) : 'Nothing'] : null])) +
       '<p><strong>How much do you want to pay?</strong></p><div class="hub-choices">' +
       (emiPay > 0 ? hubCard_('payHow', 'EMI', emi > 0.5 ? 'EMI due' : 'Next EMI', hubMoney_(emiPay) + (emi > 0.5 ? '' : ' · ' + next.month), how === 'EMI') : '') +
       (payoff > 500 ? hubCard_('payHow', 'PART', 'Part payment', how === 'PART' ? '' : 'Any amount in steps of ₹500', how === 'PART',
         how === 'PART' ? '<span class="hub-stepper"><button type="button" data-part="-500" aria-label="₹500 less">−</button><output aria-live="polite">' + hubMoney_(part) + '</output><button type="button" data-part="500" aria-label="₹500 more">+</button></span><span class="hub-dim">Press − or + to change by ₹500</span>' : '') : '') +
       hubCard_('payHow', 'CLOSE', l.festival ? 'Pay the full balance' : 'Close the loan', hubMoney_(payoff), how === 'CLOSE') + '</div>' +
       '<div class="hub-alert ' + (still > 0.5 ? 'is-warn' : 'is-good') + '" aria-live="polite">' + (still > 0.5 ? '<strong>' + hubMoney_(still) + ' of the EMI still to pay.</strong> ' : '') + 'Balance after this payment: ' + hubMoney_(after) +
-      (l.penaltyPending > 0.5 ? '<br><span class="hub-dim">Late penalty of ' + hubMoney_(l.penaltyPending) + ' is not included. ' + hubEsc_(l.penaltyText || 'The Society decides it separately.') + '</span>' : '') + '</div>' };
+      (l.penaltyPending > 0.5 ? '<br><span class="hub-dim">Late penalty of ' + hubMoney_(l.penaltyPending) + ' is not included. ' + hubEsc_(l.penaltyText || 'The Society decides it separately.') + '</span>' : '') + '</div>', latest: hubLatestSlot_('LOAN', l.ref) };
   };
   const draw = function (focus) {
     let part = { html: '', amount: 0 };
@@ -464,9 +516,10 @@ function hubPayNowForm_(box, o, hint) {
     } else if (state.purpose === 'SHARES') {
       const kept = o.shares.kept || 0;
       part = { amount: state.rest && kept > 0 ? Math.round((525 - kept) * 100) / 100 : state.shares * 105 };
-      part.html = (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
+      part.html = hubRows_(hubShareRows_(o.shares)) + (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
         (state.rest ? '' : '<span class="hub-stepper"><button type="button" data-more="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.shares + ' shares</output><button type="button" data-more="5" aria-label="Five more shares">+</button></span>' +
         hubRows_([['Share value', hubMoney_(state.shares * 100)], ['Share fee (₹5 a share)', hubMoney_(state.shares * 5)], ['Shares after this payment', Number((o.shares.current || 0) + state.shares).toLocaleString('en-IN')]]));
+      part.latest = hubLatestSlot_('SHARES');
     } else if (state.purpose === 'SHAREFEE' && !(o.shares.feeDue > 0.005)) part = { amount: state.feeShares * 5, html: '<p>For how many shares is the fee?</p><span class="hub-stepper"><button type="button" data-feemore="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.feeShares + ' shares</output><button type="button" data-feemore="5" aria-label="Five more shares">+</button></span>' +
         hubRows_([['Share fee (₹5 a share)', hubMoney_(state.feeShares * 5)]]) + '<div class="hub-alert is-warn">No unpaid share fee is recorded for you yet. You can still pay it. The Society office finds the shares it is for and records it.</div>' };
     else if (state.purpose === 'SHAREFEE') part = { amount: o.shares.feeDue, html: '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(o.shares.feeDue) + '.</strong> It is for shares you paid without the fee.</div>' };
@@ -478,7 +531,8 @@ function hubPayNowForm_(box, o, hint) {
         hubFeesReceivedHtml_(o.feesReceived) + (!f && !sent.length && !(o.feesReceived || []).length ? '<div class="hub-alert is-good">No processing fee is due from you.</div>' : '') };
     }
     box.innerHTML = '<div class="hub"><p><strong>What do you want to pay?</strong></p><div class="hub-choices">' + list.map(function (p) { return hubCard_('payFor', p, HUB_PURPOSE_NAME_[p], sub[p], p === state.purpose, '', HUB_PURPOSE_KN_[p]); }).join('') + '</div><div class="hub">' + part.html + '</div>' +
-      (part.amount > 0 ? '<button class="hub-btn is-primary" type="button" data-qr>Show QR for ' + hubMoney_(part.amount) + '</button>' : '') + '</div>';
+      (part.amount > 0 ? '<button class="hub-btn is-primary" type="button" data-qr>Show QR for ' + hubMoney_(part.amount) + '</button>' : '') + (part.latest || '') + '</div>';
+    hubLatestFill_(box);
     box.querySelectorAll('input[name=payFor]').forEach(function (i) { i.onchange = function () { state.purpose = i.value; draw('input[name=payFor]:checked'); }; });
     box.querySelectorAll('input[name=payLoan]').forEach(function (i) { i.onchange = function () { state.loan[state.purpose] = i.value; draw('input[name=payLoan]:checked'); }; });
     box.querySelectorAll('input[name=payHow]').forEach(function (i) { i.onchange = function () { state.how[part.loan.ref] = i.value; draw('input[name=payHow]:checked'); }; });
@@ -522,13 +576,14 @@ function hubOlderFormReceipt_(form, action, input) {
   let line = form.querySelector('[data-receipt-status]');
   if (!line) { line = document.createElement('p'); line.className = 'hub-status'; line.dataset.receiptStatus = '1'; line.setAttribute('role', 'status'); (input.closest('.portal-field') || input).appendChild(line); }
   const submit = form.querySelector('button[type="submit"]');
-  hubPay_ = { hint: HUB_FORM_HINT_[action] || '', fromForm: true };
+  hubPay_ = { hint: HUB_FORM_HINT_[action] || '', fromForm: true }; hubLatest_ = null;
   if (submit) submit.disabled = true; input.disabled = true;
   hubSendReceipt_(file, function (text) { line.classList.remove('is-error'); line.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Already paid is chosen. ' + hubEsc_(text); },
     function (text) { if (submit) submit.disabled = false; input.disabled = false; input.value = ''; line.textContent = text; line.classList.add('is-error'); });
 }
 
 function openSmartPayment_(payload) {
+  hubLatest_ = null;
   hubPay_ = { hint: payload && payload.hint || '', editOf: payload && payload.editOf || '', note: payload && payload.note || '' };
   const content = hubContent_();
   content.innerHTML = '<h2>Pay or upload a payment</h2><div class="hub">' + (hubPay_.editOf ? '<div class="hub-alert is-warn"><strong>New receipt for ' + hubEsc_(hubPay_.editOf) + '.</strong> ' + hubEsc_(hubPay_.note) + '</div>' : '') +
@@ -713,6 +768,7 @@ function renderSmartPaymentDetails_() {
     (p.checks && p.checks.length ? '<h3 style="margin-top:14px">' + (p.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why this receipt can be accepted') + '</h3>' + hubChecksHtml_(p.checks) : '') +
     '</section><section class="hub-card" data-same hidden></section>' +
     '<fieldset class="hub-card" style="margin:0"><legend><h3 style="margin:0">What is it for?</h3></legend><div class="hub-choices">' + purposes.map(function (x) { return card[x](); }).join('') + '</div></fieldset>' + feeSeen +
+    '<section class="hub-card hub" data-about hidden></section>' +
     '<section class="hub-card" data-rest hidden><h3>Where should the remaining <span data-rest-amount></span> go?</h3><div class="hub-choices" data-rest-choices></div></section>' +
     '<section class="hub-card" data-plan hidden aria-live="polite"><h3>This will be recorded as</h3><div class="hub" data-plan-list></div>' +
     '<label class="hub-check" style="margin-top:12px"><input type="checkbox" name="consent" value="true"><span>The details are correct, and the Society may store this receipt to check the payment.</span></label></section>' +
@@ -798,6 +854,17 @@ function renderSmartPaymentDetails_() {
     if (window.epfReadAlong_) window.epfReadAlong_(sameBox.querySelector('[data-say]'));
   };
   drawSame(p.similar);
+  // The loan or the shares chosen: balance on the payment date and latest transactions.
+  const about = form.querySelector('[data-about]');
+  let aboutKey = '';
+  const drawAbout = function () {
+    const pp = purpose(), l = pp === 'LOAN' || pp === 'FESTIVAL' ? loanFor(pp) : null;
+    about.hidden = !l && pp !== 'SHARES';
+    const html = l ? '<h3>Your loan before this payment, on ' + hubEsc_(o.asOf || '') + '</h3>' + hubRows_(hubLoanRows_(l, o.asOf).concat([['Balance', hubMoney_(l.payoff)], !l.bulk && !l.festival ? ['EMI due', l.dueNow > 0.5 ? hubMoney_(l.dueNow) : 'Nothing'] : null])) + hubLatestSlot_('LOAN', l.ref)
+      : pp === 'SHARES' ? '<h3>Your share balance</h3>' + hubRows_(hubShareRows_(o.shares)) + hubLatestSlot_('SHARES') : '';
+    if (html === aboutKey) return;
+    aboutKey = html; about.innerHTML = html; hubLatestFill_(about);
+  };
   // Asks the server for the dues on the payment date and shows before / after.
   const check = function (again) {
     clearTimeout(timer);
@@ -809,7 +876,7 @@ function renderSmartPaymentDetails_() {
     google.script.run.withSuccessHandler(function (r) {
       if (mine !== turn || !form.isConnected) return;
       if (!r || !r.success) { fail(r && r.message || 'The payment could not be checked.'); return; }
-      o = r.options || o; drawRest(); drawSame(r.similar);
+      o = r.options || o; drawRest(); drawAbout(); drawSame(r.similar);
       if (!again && JSON.stringify(collect()) !== sent) { check(true); return; }
       status.textContent = '';
       form.querySelector('[data-plan-list]').innerHTML = r.plan.parts.map(partHtml).join('');
@@ -825,7 +892,7 @@ function renderSmartPaymentDetails_() {
       form.querySelector('[data-shares-out]').textContent = n + ' shares';
       form.querySelector('[data-shares-cost]').textContent = shares || !sharesWhole() ? hubMoney_(n * 105) + ' for ' + n + ' shares, with the share fee' : hubMoney_(total()) + ' for shares';
     }
-    drawRest(); check();
+    drawRest(); drawAbout(); check();
   };
   form.addEventListener('change', function (e) {
     const n = e.target.name;

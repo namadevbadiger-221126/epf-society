@@ -114,7 +114,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     const isAdvance = type === 'LOAN' && isDr && epfIsLoanAdvanceVoucher_(voucherType);
     const isInterest = type === 'LOAN' && isDr && !isAdvance && row._interest;
     entries[type].push({
-      date: row['Date'], source: 'Tally', voucherType: voucherType, voucherNo: row['Invoice Number'],
+      date: row['Date'], source: 'Tally', ledger: String(row['Ledger Name'] || ''), voucherType: voucherType, voucherNo: row['Invoice Number'],
       particulars: isAdvance ? 'Loan availed' : isInterest ? 'Interest on loan' : epfPortfolioParticulars_(type, voucherType, isDr),
       reference: String(row['Reference'] || row['Narration'] || '').trim(),
       debit: isDr ? amount : 0, credit: isDr ? 0 : amount, isAdvance: isAdvance, isInterest: isInterest
@@ -143,7 +143,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     const isDr = /^d/i.test(String(row['DrCr'] || row['Dr/Cr'] || '').trim());
     const voucherType = String(row['Voucher Type'] || '').trim();
     entries[type].push({
-      date: date, source: 'Tally', voucherType: voucherType,
+      date: date, source: 'Tally', ledger: ledger, voucherType: voucherType,
       voucherNo: String(row['Invoice Number'] || row['Voucher Number'] || '').trim(),
       particulars: epfPortfolioParticulars_(type, voucherType, isDr),
       reference: String(row['Reference'] || row['Narration'] || '').trim(),
@@ -244,7 +244,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       periodDebit: periodDr, periodCredit: periodCr,
       graph: graph,
       rows: shown.map(function (e) {
-        return { date: fmt(e.date), source: e.source, voucherType: e.voucherType, voucherNo: e.voucherNo, particulars: e.particulars,
+        return { date: fmt(e.date), source: e.source, ledger: e.ledger || '', voucherType: e.voucherType, voucherNo: e.voucherNo, particulars: e.particulars,
           reference: e.reference, debit: e.debit, credit: e.credit, balance: Math.round(e.balance * 100) / 100 };
       }),
       _all: list

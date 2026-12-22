@@ -528,17 +528,27 @@ function epfDryScInterestCarry_(t) {
     return t.step(title, function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: amt, loanRef: plan }] }); });
   };
   const near = function (a, b) { return Math.abs(Number(a) - b) < 0.02; };
+  // The same interest beside the payment (Pay now and Upload a Payment).
+  const beside = function (date) { return epfPayOptions_(EPF_DRY_MEMBER_B_, date).loans[0]; };
+  const b1 = beside('2026-10-30'), p1 = b1.interestParts || {};
+  t.check('payment screen on 30-10-2026: legacy ₹2,800 and ₹1,200 for 30 days, together the interest in the balance', near(p1.legacy, 2800) && near(p1.carried, 0) && near(p1.fresh, 1200) && p1.days === 30 && p1.from === '01-10-2026' && near(p1.legacy + p1.carried + p1.fresh, b1.interest) && near(b1.payoff, 186500), JSON.stringify(b1).slice(0, 600));
   const r1 = pay('Receipt 1: ₹3,000 on 30-10-2026 (legacy ₹2,800 + October interest ₹1,200 due)', l1, 3000);
   t.ok(r1);
   const x1 = (t.added(r1, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0] || { fields: {} }).fields;
   t.check('…interest ₹3,000 (legacy ₹2,800 on its own + ₹200 current), principal nil', near(x1['Interest Amount'], 3000) && near(x1['Legacy Interest Paid'], 2800) && near(x1['Principal Amount'], 0), JSON.stringify(x1).slice(0, 500));
   t.check('…₹1,000 interest carried forward, principal still ₹1,82,500', near(x1['New Outstanding Interest'], 1000) && near(x1['New Outstanding Principal'], 182500));
+  const b2 = beside('2026-11-29'), p2 = b2.interestParts || {};
+  t.check('payment screen on 29-11-2026: ₹1,000 carried forward and ₹1,200 new, no legacy', near(p2.legacy, 0) && near(p2.carried, 1000) && near(p2.fresh, 1200) && p2.days === 30 && near(b2.interest, 2200), JSON.stringify(b2).slice(0, 600));
   const r2 = pay('Receipt 2: ₹5,000 on 29-11-2026', l2, 5000);
   t.ok(r2);
   const x2 = (t.added(r2, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)[0] || { fields: {} }).fields;
   t.check('…interest ₹2,200 (₹1,000 carried + ₹1,200 November, none on the carried interest), principal ₹2,800', near(x2['Interest Amount'], 2200) && near(x2['Principal Amount'], 2800) && !(Number(x2['Legacy Interest Paid']) > 0.01), JSON.stringify(x2).slice(0, 500));
   t.check('…no interest left over, principal ₹1,79,700', near(x2['New Outstanding Interest'], 0) && near(x2['New Outstanding Principal'], 179700));
   t.balanced(r2);
+  const lt = t.step('Latest transactions beside a loan payment', function () { return epfAdminViewAsMemberCall(t.token, EPF_DRY_MEMBER_B_, 'epfGetMyPayTransactions', ['']); });
+  t.ok(lt);
+  const lr = (((lt.result || {}).loans || [])[0] || {}).rows || [];
+  t.check('…newest first, with interest, legacy interest and principal of each', lr.length === 2 && lr[0].date === '29-11-2026' && near(lr[0].interest, 2200) && near(lr[0].principal, 2800) && lr[1].date === '30-10-2026' && near(lr[1].legacy, 2800), JSON.stringify(lr));
   const w = t.step('Interest on Loans → working of the member', function () { return epfAdminInterestWorking(t.token, EPF_DRY_MEMBER_B_); });
   t.ok(w);
   const rc = (((w.result || {}).loans || [])[0] || {}).receipts || [];
@@ -1682,6 +1692,15 @@ function epfDryScMemberPay_(t) {
   t.check('the fee due goes with it', epfShareFeeDueOf_(A) === 0, String(epfShareFeeDueOf_(A)));
   t.balanced(v);
 
+  // Share balance and latest share transactions beside a share contribution.
+  epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 8, 12), 'Voucher Type': 'Receipt', 'Invoice Number': 'S1-' + A, 'Ledger Name': 'S DRYRUN ' + A, 'Ledger Group': 'Share Capital', 'Member ID': A, 'Ledger Amt': 1500, 'DrCr': 'CR', 'Narration': 'Shares' });
+  const sl = t.step('Latest share transactions beside a share contribution', function () { return epfAdminViewAsMemberCall(t.token, A, 'epfGetMyPayTransactions', ['']); });
+  t.ok(sl);
+  const ss = (sl.result || {}).shares || { rows: [] }, sums = ss.rows.filter(function (x) { return !x.tally; });
+  t.check('…shares held × ₹100, newest first, Tally entries after the portal ones', ss.current > 0 && ss.value === ss.current * 100 && sums.length > 0 && ss.rows.length <= 5 && ss.rows.some(function (x) { return x.tally && x.shares === 15 && x.date === '12-08-2026'; }) && ss.rows[ss.rows.length - 1].tally === true, JSON.stringify(ss));
+  let shut = ''; try { shut = JSON.stringify(epfGetMyPayTransactions('')); } catch (error) { shut = 'false'; }
+  t.check('…nothing without login', /false/.test(shut) && !/rows/.test(shut), shut);
+
   // Without login: only the purpose is known.
   const g = epfPayGuessParts_(B, 'LOAN', 3000, '2026-11-20');
   t.check('without login: a loan repayment goes to the member’s running loan', g.primary.purpose === 'LOAN' && g.primary.loanRef === plan, JSON.stringify(g));
@@ -1716,7 +1735,7 @@ function epfDryScMemberPay_(t) {
   t.check('the reason for refusing is given in words', /Paid to MADEUP ELECTRICITY COMPANY, not to the Society/.test(checks), checks);
   const dues = t.step('Dues without login', function () { return epfPublicPaymentDues({ mobile: '9000000002' }); });
   const duesText = JSON.stringify(dues.result);
-  t.check('loan due shown; no name, balance or account number', dues.result.success && /"purpose":"LOAN"/.test(duesText) && !/DRYRUN|PLAN-|payoff|principal/.test(duesText), duesText);
+  t.check('loan due shown; no name, balance or account number', dues.result.success && /"purpose":"LOAN"/.test(duesText) && !/DRYRUN|PLAN-|payoff|principal|interestParts|rows/.test(duesText), duesText);
   const unknown = t.step('Without login: an unknown number is refused', function () { return epfPublicPaymentUpload({ mobile: '9000000077', purpose: 'LOAN', file: {} }); });
   t.check('refused, nothing stored', unknown.result.success === false && /not in the members list/.test(unknown.result.message), JSON.stringify(unknown.result));
   epfDrySeed_(EPF_PORTAL_SHEETS.SETTINGS, { 'Setting Name': 'PAYMENT_CONFIRM_BY', 'Setting Value': 'OFFICE', 'Status': 'Active' }); epfCacheDirty_();

@@ -229,6 +229,71 @@ function epfGetMemberPayScreen(token) {
   } catch (error) { return { success: false, message: error && error.message || 'Your dues could not be loaded.' }; }
 }
 
+// The interest in a loan's balance, in the order it is paid: legacy interest
+// balance, unpaid interest carried forward, interest since the last balance.
+// Null when the parts do not add up to the interest shown.
+function epfPayInterestParts_(memberId, loan, due, shown) {
+  if (!due || epfIsFestivalLoan_(loan)) return null;
+  const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+  const total = r2(shown == null ? due.interest : shown), recorded = Math.min(total, r2(due.recordedInterest));
+  const day = epfParseLoanDate_(due.asOfDate);
+  const legacy = epfSafeCall_(function () { return Math.min(recorded, r2(epfReviewLegacyInterest_(memberId, loan, day, { interest: recorded }))); }, 0);
+  const fresh = r2(total - recorded);
+  if (Math.abs(fresh - r2(due.interestFromSnapshot)) > 0.05) return null;
+  return { legacy: legacy, carried: r2(recorded - legacy), fresh: fresh, days: Number(due.interestDays) || 0,
+    from: epfPayDay_(due.interestPeriodStart), to: epfPayDay_(day), rate: Number(due.annualInterestRate) || 0 };
+}
+
+// Share balance and the latest share and loan transactions beside a payment.
+// Only for a signed-in member: nothing without login may call this.
+const EPF_PAY_LATEST_ = 5;
+function epfGetMyPayTransactions(token) {
+  try {
+    const member = epfRequireMember_(token);
+    return Object.assign({ success: true }, epfPayLatest_(member.memberId));
+  } catch (error) { return { success: false, message: error && error.message || 'Your latest transactions could not be loaded.' }; }
+}
+
+function epfPayLatest_(memberId) {
+  const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+  const visible = function (d) { return d && d > EPF_PORTFOLIO_CUTOVER_ && epfMemberHistoryVisible_(d); };
+  const newest = function (list) { return list.sort(function (a, b) { return b.at - a.at || b.row - a.row; }); };
+  const shares = epfShareBalance_(memberId);
+  const shareRows = newest(epfReadTable_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, false).records.filter(function (r) {
+    const status = epfNormalize_(epfReadCell_(r, 'Verification Status'));
+    return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && (!status || ['verified', 'approved', 'posted'].indexOf(status) >= 0) && visible(epfParseLoanDate_(epfReadCell_(r, 'Transaction Date')));
+  }).map(function (r) {
+    const count = Math.abs(Number(epfReadCell_(r, 'Number of Shares')) || 0), at = epfParseLoanDate_(epfReadCell_(r, 'Transaction Date'));
+    const out = /withdraw|refund|redeem/i.test(String(epfReadCell_(r, 'Transaction Type') || ''));
+    return { at: at, row: Number(r._rowNumber) || 0, date: epfPayDay_(at), text: out ? 'Shares withdrawn' : 'Share contribution', shares: out ? -count : count, amount: r2(count * 100), receipt: String(epfReadCell_(r, 'Receipt Number') || '').trim() };
+  }).filter(function (x) { return x.shares; }));
+  const txs = epfIsTxs_().filter(function (x) { return epfMemberIdMatches_(x.memberId, memberId) && visible(x.date) && (x.disbursement || x.repayment); });
+  const loans = epfGetMemberLoans_(memberId).map(function (loan) {
+    const ref = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
+    return { ref: ref, festival: epfIsFestivalLoan_(loan), rows: newest(txs.filter(function (x) { return epfLoanAccountIdMatches_(x.account, ref); }).map(function (x) {
+      return { at: x.date, row: x.row, date: epfPayDay_(x.date), text: x.disbursement ? 'Loan paid to you' : x.label || 'Repayment', out: x.disbursement, months: x.months, amount: r2(x.disbursement ? x.total || x.principal : x.total || x.principal + x.interest + x.penalty),
+        interest: x.disbursement ? 0 : r2(x.interest), legacy: x.disbursement ? 0 : r2(x.legacy), principal: x.disbursement ? 0 : r2(x.principal), receipt: x.receipt };
+    })) };
+  });
+  // Fewer than five in the portal: the entries before them come from Tally.
+  const few = function (x) { return x.length < EPF_PAY_LATEST_; };
+  const regular = loans.filter(function (l) { return !l.festival; });
+  if (few(shareRows) || loans.some(function (l) { return few(l.rows); })) epfSafeCall_(function () {
+    const book = epfMemberPortfolio_(memberId, '', '', false), tally = function (part) { return part.rows.filter(function (r) { return r.source === 'Tally' && (r.debit || r.credit); }).reverse(); };
+    tally(book.share).forEach(function (r) {
+      const amount = r2(r.credit || r.debit);
+      shareRows.push({ date: r.date, text: r.particulars, shares: (r.credit ? 1 : -1) * r2(amount / 100), amount: amount, receipt: '', tally: true });
+    });
+    tally(book.loan).forEach(function (r) {
+      const mine = /festival/i.test(r.ledger) ? loans.filter(function (l) { return l.festival; }) : regular;
+      // With two loans open, Tally's one ledger does not say which loan it was.
+      if (mine.length === 1) mine[0].rows.push({ date: r.date, text: r.particulars === 'Loan availed' ? 'Loan paid to you' : r.particulars, out: !!r.debit, amount: r2(r.debit || r.credit), months: '', receipt: '', tally: true });
+    });
+  }, null);
+  const last = function (list) { return list.slice(0, EPF_PAY_LATEST_).map(function (x) { delete x.at; delete x.row; return x; }); };
+  return { shares: { current: shares.shares, value: r2(shares.credit), rows: last(shareRows) }, loans: loans.map(function (l) { return { ref: l.ref, rows: last(l.rows) }; }) };
+}
+
 // Loan balance before and after a planned payment, and what is still to be paid.
 function epfPayPlanBalances_(options, plan) {
   (plan.parts || []).forEach(function (part) {

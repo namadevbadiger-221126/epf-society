@@ -1284,6 +1284,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     open by a press anywhere.
   Dry run `epfDryRunMemberPayments` 48 checks; all 441 pass in both apps.
   Code stamp 22-12-2026 14:15. Not yet tested in Apps Script.
+  23-12-2026 (owner: show the interest and the latest transactions when paying
+  a loan, the share balance and its latest transactions when paying shares;
+  both apps, after login only): Pay now and the upload screen show the loan's
+  interest in the order it is paid (`interestParts` on each loan of
+  `epfSmartPaymentOptions_`, from `epfPayInterestParts_`: legacy, carried
+  forward, new with dates, days and rate; adds up to the interest shown, else
+  one line), EMI due and the loan's last 5 transactions; for shares the balance
+  at ₹100 a share and the last 5 share transactions, also on the older share
+  form. Transactions come from `epfGetMyPayTransactions` (member read function,
+  in `EPF_VIEW_AS_ALLOWED_`; portal entries, then Tally from 01-04-2026) after
+  the screen opens. **Never call it, or return `options`, from the functions
+  that work without login.** Dry run: 51 member-payment checks, all 682 pass in
+  both apps. Code stamp 23-12-2026 05:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

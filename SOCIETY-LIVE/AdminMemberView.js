@@ -16,7 +16,7 @@ const EPF_VIEW_AS_ALLOWED_ = [
   'epfGetLoanPostDisbursementInfo', 'epfGetLoanPolicyPreview', 'epfGetLoanEligibilityPreview',
   'getLoanApplicationForm', 'getLoanSuretyDisplay', 'getMyLoanApplications', 'getMyLoans', 'getMyNominee',
   'getMyProfile', 'getMyShares', 'checkLoanConsentCompletion', 'getMyAccountSnapshot', 'epfGetFormDraftOwner', 'epfGetMyAccountChanges',
-  'epfGetMyBulkRepaymentQuote', 'epfGetMyInterestStatement', 'epfGetMemberPayScreen', 'epfMemberPaymentForEdit'
+  'epfGetMyBulkRepaymentQuote', 'epfGetMyInterestStatement', 'epfGetMemberPayScreen', 'epfGetMyPayTransactions', 'epfMemberPaymentForEdit'
 ];
 
 // Used by validateMemberSession: true only inside an administrator's view call.

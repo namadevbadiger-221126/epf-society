@@ -199,7 +199,7 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
       ref: ref, label: String(epfReadCell_(loan, 'Loan Type') || 'Loan'), festival: false, bulk: true, quote: quote,
       emi: 0, payoff: quote ? quote.payoff : (due ? (due.payableWithoutPenalty != null ? due.payableWithoutPenalty : due.totalDue) : epfLoanOutstandingAmount_(loan)),
       penaltyPending: due ? Number(due.penalty) || 0 : 0, principal: quote ? quote.principal : (due ? due.principal : 0), interest: quote ? quote.interestTotal : (due ? due.interest : 0), dueNow: 0,
-      ecs: false, months: [], memberId: memberId, paymentDate: epfBulkFmt_(paymentDate)
+      interestParts: epfPayInterestParts_(memberId, loan, due, quote ? quote.interestTotal : null), ecs: false, months: [], memberId: memberId, paymentDate: epfBulkFmt_(paymentDate)
     };
     return {
       ref: ref, label: String(epfReadCell_(loan, 'Loan Type') || 'Loan'), festival: epfIsFestivalLoan_(loan),
@@ -212,6 +212,7 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
       penaltyText: due && due.penaltyWaiver ? due.penaltyWaiver.text : '',
       principal: due ? due.principal : 0,
       interest: due ? due.interest : 0,
+      interestParts: epfPayInterestParts_(memberId, loan, due, null),
       dueNow: Math.round(months.reduce(function (sum, item) { const d = epfParseLoanDate_(item.dueDate); return sum + (d && d.getTime() <= paymentDate.getTime() ? Number(item.unpaidAmount) || 0 : 0); }, 0) * 100) / 100,
       ecs: !!linkedApp && epfNormalize_(epfReadCell_(linkedApp, 'Member Repayment Mode')) === 'ecsautodebit',
       months: months.map(function (item) {

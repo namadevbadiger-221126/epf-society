@@ -18,6 +18,7 @@
 .ie-root .ie-dues thead th{white-space:normal}
 .ie-root .ie-dues .ie-day{white-space:nowrap}
 .ie-root .ie-dues tr.ie-sub td,.ie-root .ie-dues tr.ie-total td,.ie-root .ie-dues tr.ie-total th{font-weight:700}
+.ie-root .ie-dues tr.ie-part td{font-weight:700;border-top:2px solid rgba(128,128,128,.6)}
 .ie-root details.ie-more>summary{cursor:pointer;font-weight:700;padding:8px 0}
 .ie-root .ie-check{display:inline-flex;gap:6px;align-items:center}
 </style>
@@ -161,8 +162,15 @@ function ieMembers_() {
 function ieWorkDraw_() {
   const r = ieWork_, body = document.getElementById('ie-body');
   if (!r.memberId) { ieAllReceipts_(); return; }
-  if (!r.loans.length) { body.innerHTML = '<p>This member has no loan in the portal from 01-10-2026.</p>'; return; }
-  body.innerHTML = '<div class="ie-row"><button type="button" class="action-button" id="ie-print">Print for the member</button> <button type="button" class="secondary-action-button" id="ie-csv">Download (CSV for Excel)</button> <button type="button" class="secondary-action-button" id="ie-back">All members</button></div>' + ieWorkHtml_(true);
+  const statement = '<div class="ie-row"><button type="button" class="secondary-action-button" id="ie-from-april">Interest statement from 01-04-2026</button></div><div id="ie-april"></div>';
+  const wire = function () {
+    document.getElementById('ie-from-april').onclick = function () {
+      ieStatement_(document.getElementById('ie-april'), function (pdf, done, failed) { google.script.run.withSuccessHandler(done).withFailureHandler(failed).epfAdminMemberInterestStatement(adminSessionToken, r.memberId, pdf); });
+    };
+  };
+  if (!r.loans.length) { body.innerHTML = '<p>This member has no loan in the portal from 01-10-2026.</p>' + statement; wire(); return; }
+  body.innerHTML = '<div class="ie-row"><button type="button" class="action-button" id="ie-print">Print for the member</button> <button type="button" class="secondary-action-button" id="ie-csv">Download (CSV for Excel)</button> <button type="button" class="secondary-action-button" id="ie-back">All members</button></div>' + statement + ieWorkHtml_(true);
+  wire();
   document.getElementById('ie-back').onclick = function () { ieMember_ = ''; ieWork_ = null; ieShow_('WORK'); };
   document.getElementById('ie-print').onclick = iePrint_;
   document.getElementById('ie-csv').onclick = function () {
@@ -312,6 +320,57 @@ function ieAllReceipts_() {
   document.getElementById('ie-search').oninput = draw;
   document.getElementById('ie-csv').onclick = function () { ieDuesCsv_(chosen(), 'dues-receipts-interest-' + ieWork_.today + '.csv'); };
   draw();
+}
+
+/* ---------- One member's interest statement from 01-04-2026 ----------
+   box = where it is shown; call(makePdf, done, failed) reads it from the
+   server. Used by the member (My Loan Account) and by the administrator. */
+function ieStatement_(box, call) {
+  box.classList.add('ie-root');
+  box.innerHTML = '<p role="status">Loading… please wait</p>';
+  const failed = function (e) { box.innerHTML = '<p class="inline-message is-error" role="alert"></p>'; box.firstChild.textContent = e && e.message || 'The interest statement could not be loaded.'; };
+  call(false, function (r) {
+    if (!r || !r.success) { failed(r); return; }
+    box.innerHTML = (r.empty ? '' : '<div class="ie-row"><button type="button" class="action-button" data-ie-pdf>Download statement (PDF)</button><button type="button" class="secondary-action-button" data-ie-xls>Download (CSV for Excel)</button></div><p role="status" data-ie-say></p>') + r.html;
+    if (r.empty) return;
+    const say = box.querySelector('[data-ie-say]'), pdf = box.querySelector('[data-ie-pdf]');
+    box.querySelector('[data-ie-xls]').onclick = function () { ieStatementCsv_(r); };
+    pdf.onclick = function () {
+      pdf.disabled = true; say.className = ''; say.textContent = 'Making the PDF… please wait';
+      const stop = function (e) { pdf.disabled = false; say.className = 'inline-message is-error'; say.textContent = e && e.message || 'The PDF could not be made.'; };
+      call(true, function (d) {
+        if (!d || !d.success) { stop(d); return; }
+        pdf.disabled = false;
+        if (d.pdf) {
+          const raw = atob(d.pdf), bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          const a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+          a.href = url; a.download = d.fileName + '.pdf'; document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 60000);
+          say.textContent = 'The statement is in your downloads: ' + d.fileName + '.pdf';
+          return;
+        }
+        const w = window.open('', '_blank');
+        if (!w) { stop({ message: 'The PDF could not be made and the browser blocked the print page. Allow pop-ups for the portal and press Download again.' }); return; }
+        w.document.write(d.page); w.document.close(); w.focus();
+        setTimeout(function () { w.print(); }, 300);
+        say.textContent = 'The statement opened in a new page. Choose Save as PDF or print it.';
+      }, stop);
+    };
+  }, failed);
+}
+
+function ieStatementCsv_(s) {
+  const rows = [['Member ID', 'Name', 'Loan', 'Source', 'Date', 'Particulars', 'Days', 'On principal', 'Interest charged', 'Interest paid', 'Interest due']];
+  const source = { TALLY: 'Tally', LEGACY: 'Legacy interest balance', PORTAL: 'Portal', RECEIPT: 'Receipt', PAYOUT: 'Loan paid or joined' };
+  const add = function (loan) { return function (x) { rows.push([s.memberId, s.name, loan, source[x.kind], x.date, x.text, x.days, x.principal, x.charged, x.received, x.due]); }; };
+  s.tally.forEach(add(''));
+  s.loans.forEach(function (l) { l.legacy.concat(l.portal).forEach(add(l.loan)); });
+  const t = s.totals;
+  rows.push([s.memberId, s.name, '', '', '', 'Total booked in Tally', '', '', t.tally, '', ''], [s.memberId, s.name, '', '', '', 'Total legacy interest', '', '', t.legacy, '', ''], [s.memberId, s.name, '', '', '', 'Total worked out by the portal', '', '', t.portal, '', ''],
+    [s.memberId, s.name, '', '', '', 'Total ' + s.from + ' to ' + s.to, '', '', t.charged, t.received, t.due]);
+  s.notes.forEach(function (n) { rows.push([s.memberId, s.name, '', '', '', 'Note: ' + n]); });
+  mtCsv_(s.fileName + '.csv', rows);
 }
 
 /* ---------- 3. Legacy interest ---------- */

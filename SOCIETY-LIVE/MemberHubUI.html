@@ -217,6 +217,9 @@ function renderLoanHub_(r) {
   });
   loanHtml += '</section>';
   html.push(loanHtml);
+  html.push('<section class="hub-card" aria-labelledby="hub-interest-title"><h3 id="hub-interest-title">Interest on your loan from 01-04-2026</h3>' +
+    '<p class="hub-dim">The interest booked in Tally, then the interest worked out by the portal up to today, with what you have paid.</p>' +
+    '<div class="hub-actions"><button class="hub-btn is-primary" type="button" id="hub-interest-show">Show my interest statement</button></div><div id="hub-interest" style="margin-top:14px"></div></section>');
   // Main actions
   html.push('<nav class="hub-actions" aria-label="Loan actions">' +
     '<button class="hub-btn is-primary" type="button" data-go="upload-payment">Upload a payment</button>' +
@@ -269,6 +272,10 @@ function renderLoanHub_(r) {
   content.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { hubCopy_(b, b.dataset.copy); }; });
   content.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { hubGo_(b.dataset.go, HUB_TITLES_[b.dataset.go] || b.textContent.trim()); }; });
   content.querySelectorAll('[data-bulk-calc]').forEach(hubWireBulkCalc_);
+  document.getElementById('hub-interest-show').onclick = function () {
+    // Server: InterestStatement.js; table and downloads: InterestStatementUI.html.
+    ieStatement_(document.getElementById('hub-interest'), function (pdf, done, failed) { google.script.run.withSuccessHandler(done).withFailureHandler(failed).epfGetMyInterestStatement(memberSessionToken, pdf); });
+  };
   hubLoadAccountChanges_();
 }
 

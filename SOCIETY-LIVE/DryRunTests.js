@@ -1796,6 +1796,29 @@ function epfDryScInterest_(t) {
   t.check('…a To date after today is refused', epfAdminInterestStatement(t.token, '2026-10-01', '2099-01-01').success === false);
   t.check('…refused without an administrator sign-in', epfAdminInterestStatement('no-such-token', '', '').success === false && epfAdminInterestWorking('no-such-token', '').success === false && epfAdminLegacyInterestList('no-such-token').success === false);
 
+  // One member's own statement from 01-04-2026: Tally, then legacy, then portal.
+  const my = t.step('EPSILON opens the interest statement in the member portal', function () { return epfAdminViewAsMemberCall(t.token, E, 'epfGetMyInterestStatement', ['', false]); });
+  t.ok(my);
+  t.check('…reads only: nothing changed', !my.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const M = my.result || { totals: {}, tally: [], loans: [], notes: [] }, mt = M.totals, ml = M.loans[0] || { legacy: [], portal: [] };
+  t.check('…from 01-04-2026: two Tally vouchers, ₹1,410', M.from === '01-04-2026' && M.tally.length === 2 && M.tally[0].date === '30-06-2026' && near(mt.tally, 1410), JSON.stringify(M.tally));
+  t.check('…legacy interest starts the day after the last Tally voucher and is ₹' + legacyE, ml.legacy.length === 2 && /^01-08-2026 to /.test(ml.legacy[0].date) && near(mt.legacy, legacyE), JSON.stringify(ml.legacy));
+  const periods = ml.portal.filter(function (x) { return x.kind === 'PORTAL'; }).map(function (x) { return x.date.split(' to '); });
+  const nextDay = function (v) { const p = v.split('-'); return Utilities.formatDate(new Date(+p[2], +p[1] - 1, +p[0] + 1), 'Asia/Kolkata', 'dd-MM-yyyy'); };
+  t.check('…portal interest from 01-10-2026 to today with no day left out or counted twice', periods[0][0] === '01-10-2026' && periods[periods.length - 1][1] === M.to && periods.every(function (p, i) { return !i || p[0] === nextDay(periods[i - 1][1]); }), JSON.stringify(periods));
+  t.check('…legacy + portal − paid = due = the interest on the member’s loan screen', near(mt.legacy + mt.portal - mt.received, mt.due) && near(mt.due, L.now.shownInterest) && near(mt.received, recE), JSON.stringify(mt));
+  t.check('…Tally interest is in the total but not in what is due', near(mt.charged, 1410 + mt.legacy + mt.portal) && M.notes.length === 1 && /only for months in which an EMI was received/.test(M.notes[0]), JSON.stringify([mt, M.notes]));
+  t.check('…only this member’s own record is in it', M.memberId === E && !/PHI|GAMMA|CS9000000006|CS9000000007/.test(JSON.stringify(M)) && !('members' in M));
+  t.check('…refused without a sign-in', !(epfGetMyInterestStatement('no-such-token') || {}).success && !epfAdminMemberInterestStatement('no-such-token', E).success);
+  const adm = epfAdminMemberInterestStatement(t.token, E, true);
+  t.check('…the administrator gets the same figures, with the PDF', adm.success && JSON.stringify(adm.totals) === JSON.stringify(mt) && !!adm.pdf);
+  const hOffice = epfAdminMemberInterestStatement(t.token, H), hOwn = epfAdminViewAsMemberCall(t.token, H, 'epfGetMyInterestStatement', ['']);
+  t.check('ETA: legacy interest not on the loan is named to the member without an amount, to the office with it', hOwn.notes.length === 1 && /office will check/.test(hOwn.notes[0]) && !/₹/.test(hOwn.notes[0]) && /₹/.test(hOffice.notes[0]) && hOwn.totals.legacy === 0, JSON.stringify([hOwn.notes, hOffice.notes]));
+  const gOwn = epfAdminViewAsMemberCall(t.token, G, 'epfGetMyInterestStatement', ['']), gr = (gOwn.loans[0] || {}).portal || [];
+  t.check('GAMMA TWO: interest not paid is carried forward after the receipt', gr.some(function (x) { return x.kind === 'RECEIPT' && near(x.due, lost); }) && near(gOwn.totals.portal - gOwn.totals.received, gOwn.totals.due), JSON.stringify(gr));
+  const fOwn = epfAdminViewAsMemberCall(t.token, F, 'epfGetMyInterestStatement', ['']);
+  t.check('PHI (closed loan): paid = charged, nothing due', near(fOwn.totals.received, fOwn.totals.portal) && fOwn.totals.due === 0, JSON.stringify(fOwn.totals));
+
   const lg = t.step('Legacy interest of every open loan', function () { return epfAdminLegacyInterestList(t.token); });
   t.ok(lg);
   t.check('…reads only: nothing changed', !lg.changes.some(function (c) { return c.added.length || c.changed.length; }));

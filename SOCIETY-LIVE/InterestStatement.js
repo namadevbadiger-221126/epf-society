@@ -24,6 +24,10 @@
  *   - Legacy interest: for each open loan, how the legacy interest balance
  *     from Tally was worked out, what is paid and what is left
  *     (epfAdminLegacyInterestList).
+ * And one statement for a single member (owner, 23-12-2026), which the member
+ * can download from My Loan Account: interest from 01-04-2026 to today, first
+ * as booked in Tally (Interest_on_advance), then the legacy interest balance,
+ * then as worked out by the portal (epfGetMyInterestStatement).
  * Read only: nothing is written anywhere. Late penalty is not interest and is
  * left out. Screen: InterestStatementUI.html.
  */
@@ -292,7 +296,7 @@ function epfIsTallyInterest_(from, to) {
     if (!key || !owner[key] || conflict[key] || !date || date < from || date > to) return;
     if (!/interest/i.test(String(r['Voucher Type'] || '')) || (kind[key] || kindOf(r)) !== 'LOAN') return;
     const amount = Math.abs(epfPortfolioNumber_(r['Ledger Amt'] || r['Amount']));
-    out.push({ memberId: owner[key], ledger: String(r['Ledger Name'] || '').trim(), amount: /^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim()) ? amount : -amount });
+    out.push({ memberId: owner[key], date: date, voucher: String(r['Invoice Number'] || r['Voucher Number'] || '').trim(), ledger: String(r['Ledger Name'] || '').trim(), amount: /^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim()) ? amount : -amount });
   });
   return out;
 }
@@ -383,7 +387,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
     if (!x.repayment) {
       principal += x.principal;
       if (x.joined) other += x.interest;
-      paidOut.push({ date: fmt(x.date), amount: r2(x.principal), text: x.joined ? 'Balance of another loan joined to this one' : 'Loan paid to the member' });
+      paidOut.push({ date: fmt(x.date), amount: r2(x.principal), interest: x.joined ? r2(x.interest) : 0, joined: !!x.joined, text: x.joined ? 'Balance of another loan joined to this one' : 'Loan paid to the member' });
       lines.push({ kind: 'PAYOUT', day: x.date, payout: paidOut.length - 1, principalAfter: r2(principal) });
       return;
     }
@@ -411,6 +415,7 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
       date: fmt(x.date), type: x.label, months: x.months, amount: total, payment: x.payment || x.receipt || x.id, reference: x.reference,
       principalBefore: r2(before), rate: rate, segments: segments.map(function (g) { return { from: g.from, to: g.to, days: g.days, principal: g.principal, interest: g.interest }; }),
       days: segments.reduce(function (s, g) { return s + g.days; }, 0), fresh: r2(fresh), legacyDue: legacyDue, otherDue: otherDue, due: due,
+      addedLegacy: r2(x.addedLegacy), addedFor: (x.remarks.match(/(?:Legacy interest balance|Extra interest) ₹[\d,.]+ for (\d{2}-\d{2}-\d{4} to \d{2}-\d{2}-\d{4})/) || [])[1] || '',
       worked: expected, interest: r2(x.interest), legacyPaid: r2(legacyPaid), principal: r2(x.principal), penalty: r2(x.penalty),
       principalAfter: r2(Math.max(0, before - x.principal)), interestLeft: r2(Math.max(0, due - x.interest)), difference: difference, why: why
     });
@@ -429,8 +434,14 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
     const shown = epfIsDueAt_(memberId, loan, today, txs, loans);
     result.now = { date: fmt(today), principal: r2(principal), interest: worked, legacy: r2(legacy), segments: segments.map(function (g) { return { from: g.from, to: g.to, days: g.days, principal: g.principal, interest: g.interest }; }),
       shownPrincipal: shown.principal, shownInterest: shown.interest, difference: r2(shown.interest - worked) };
-  } else if (!receipts.length && !paidOut.length) return null;
-  else result.closed = true;
+  } else if (!receipts.length && !paidOut.length && !moved) return null;
+  else {
+    result.closed = true;
+    if (moved && moved > startDay && moved <= today) {
+      run(moved);
+      result.movedOn = { date: fmt(moved), segments: segments.map(function (g) { return { from: g.from, to: g.to, days: g.days, principal: g.principal, interest: g.interest }; }) };
+    } else if (!receipts.length && !paidOut.length) return null;
+  }
   // A closed or fully paid loan has no EMI left to ask for.
   const owes = !!result.now && result.now.principal + result.now.interest >= 1;
   result.emi = dues.emi; result.bulk = dues.bulk;
@@ -507,49 +518,224 @@ function epfAdminLegacyInterestList(token) {
 function epfIsLegacyList_() {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
-  const r2 = epfCbRound_, today = epfParseLoanDate_(new Date());
+  const r2 = epfCbRound_;
   const names = epfIsNames_(), txs = epfIsTxs_(), loans = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records;
+  const today = epfParseLoanDate_(new Date());
   const totals = { worked: 0, onLoan: 0, entered: 0, paid: 0, left: 0, missing: 0 };
   const rows = loans.filter(function (l) { return epfLoanIsOpen_(l) && !epfIsFestivalLoan_(l) && epfReadCell_(l, 'Member ID') && epfReadCell_(l, 'Loan Account ID'); }).map(function (loan) {
-    const memberId = String(epfReadCell_(loan, 'Member ID')).trim(), account = String(epfReadCell_(loan, 'Loan Account ID')).trim();
-    const who = names[epfIsKey_(memberId)] || { id: memberId, name: '' };
-    const num = function (f) { const v = epfReadCell_(loan, f); return v === '' || v == null || !isFinite(Number(v)) ? null : Math.max(0, Number(v)); };
-    const mine = txs.filter(function (x) { return x.repayment && epfLoanAccountIdMatches_(x.account, account) && epfMemberIdMatches_(x.memberId, memberId); });
-    const opening = epfCbDate_(epfReadCell_(loan, 'Opening Balance Date')), through = epfCbDate_(epfReadCell_(loan, 'Legacy Interest Through Date'));
-    const closing = opening ? new Date(opening.getFullYear(), opening.getMonth(), opening.getDate() - 1) : null;
-    const addition = num('Legacy Interest Calculated Addition'), base = num('Legacy Interest Base Amount') || 0;
-    const stored = num('Legacy Interest Balance at Opening');
-    const onLoan = r2(stored != null ? stored : Math.max(num('Opening Interest') || 0, addition != null ? base + addition : 0));
-    const row = { memberId: who.id, name: who.name, loan: account, rate: num('Annual Interest Rate') || 0, from: '', to: fmt(closing), parts: [], carried: 0, worked: null, onLoan: onLoan,
-      entered: r2(mine.reduce(function (s, x) { return s + x.addedLegacy; }, 0)), paid: r2(mine.reduce(function (s, x) { return s + x.legacy; }, 0)), left: 0, missing: 0, notes: [],
-      receipts: mine.filter(function (x) { return x.legacy > 0.005; }).sort(function (a, b) { return a.date - b.date; }).map(function (x) { return { date: fmt(x.date), payment: x.payment || x.receipt || x.id, amount: r2(x.legacy) }; }) };
-    if (!opening || opening > EPF_CB_BOOK_START_) {
-      row.notes.push(opening ? 'The loan was opened or topped up in the portal on ' + fmt(opening) + '; the interest carried in then is shown, not worked out again.' : 'The loan has no opening balance date from Tally, so no legacy interest can be worked out.');
-    } else if (!through) {
-      row.notes.push('The date up to which Tally charged interest is not on the loan, so it cannot be worked out.');
-    } else if (through >= closing) {
-      row.worked = onLoan;
-      row.notes.push('Tally charged interest up to ' + fmt(through) + ', so there is nothing more to work out before ' + fmt(opening) + '.');
-    } else {
-      row.from = fmt(new Date(through.getFullYear(), through.getMonth(), through.getDate() + 1));
-      row.carried = r2(addition != null ? base : onLoan);
-      try {
-        const calc = epfLegacyLoanTallyInterestCalculation_({ memberId: memberId, loanType: String(epfReadCell_(loan, 'Loan Type') || '').trim(), legacyInterestThroughDate: through, outstandingAsOfDate: closing,
-          outstandingPrincipal: num('Opening Principal'), annualInterestRate: row.rate, legacyInterestBaseAmount: row.carried });
-        row.worked = r2(calc.total);
-        row.parts = (calc.parts || []).map(function (p) { return { from: fmt(p.from), to: fmt(p.to), days: p.days, principal: r2(p.principal), counted: p.counted, interest: p.counted ? r2(p.principal * row.rate / 100 * p.days / 365) : 0 }; });
-      } catch (error) { row.notes.push('It could not be worked out from the Tally entries: ' + (error && error.message || error)); }
-    }
-    try { row.left = r2(epfIsDueAt_(memberId, loan, today, mine, loans).legacy); }
-    catch (error) { row.notes.push('The balance left could not be read: ' + (error && error.message || error)); }
-    if (row.worked != null) {
-      const gap = r2(row.worked - onLoan - row.entered);
-      if (gap >= 1) { row.missing = gap; row.notes.push(epfIsMoney_(gap) + ' is worked out but not yet on the loan, so the member is not being asked for it. See “Put loan balances right” in Cash & Bank.'); }
-      else if (gap <= -1) row.notes.push('The loan has ' + epfIsMoney_(-gap) + ' more than this working. Check it with the Tally entries.');
-    }
+    const row = epfIsLegacyRow_(loan, names, txs, loans, today);
     Object.keys(totals).forEach(function (f) { totals[f] += row[f] || 0; });
     return row;
   }).sort(function (a, b) { return a.name.localeCompare(b.name) || a.loan.localeCompare(b.loan); });
   Object.keys(totals).forEach(function (f) { totals[f] = r2(totals[f]); });
   return { success: true, today: fmt(today), rows: rows, totals: totals };
+}
+
+// The legacy interest balance of one loan: how it was worked out from the
+// Tally entries, what is on the loan, paid and left.
+function epfIsLegacyRow_(loan, names, txs, loans, today) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
+  const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+  const memberId = String(epfReadCell_(loan, 'Member ID')).trim(), account = String(epfReadCell_(loan, 'Loan Account ID')).trim();
+  const who = names[epfIsKey_(memberId)] || { id: memberId, name: '' };
+  const num = function (f) { const v = epfReadCell_(loan, f); return v === '' || v == null || !isFinite(Number(v)) ? null : Math.max(0, Number(v)); };
+  const mine = txs.filter(function (x) { return x.repayment && epfLoanAccountIdMatches_(x.account, account) && epfMemberIdMatches_(x.memberId, memberId); });
+  const opening = epfCbDate_(epfReadCell_(loan, 'Opening Balance Date')), through = epfCbDate_(epfReadCell_(loan, 'Legacy Interest Through Date'));
+  const closing = opening ? new Date(opening.getFullYear(), opening.getMonth(), opening.getDate() - 1) : null;
+  const addition = num('Legacy Interest Calculated Addition'), base = num('Legacy Interest Base Amount') || 0;
+  const stored = num('Legacy Interest Balance at Opening');
+  const onLoan = r2(stored != null ? stored : Math.max(num('Opening Interest') || 0, addition != null ? base + addition : 0));
+  const row = { memberId: who.id, name: who.name, loan: account, rate: num('Annual Interest Rate') || 0, from: '', to: fmt(closing), parts: [], carried: 0, worked: null, onLoan: onLoan,
+    entered: r2(mine.reduce(function (s, x) { return s + x.addedLegacy; }, 0)), paid: r2(mine.reduce(function (s, x) { return s + x.legacy; }, 0)), left: 0, missing: 0, notes: [],
+    receipts: mine.filter(function (x) { return x.legacy > 0.005; }).sort(function (a, b) { return a.date - b.date; }).map(function (x) { return { date: fmt(x.date), payment: x.payment || x.receipt || x.id, amount: r2(x.legacy) }; }) };
+  if (!opening || opening > EPF_CB_BOOK_START_) {
+    row.notes.push(opening ? 'The loan was opened or topped up in the portal on ' + fmt(opening) + '; the interest carried in then is shown, not worked out again.' : 'The loan has no opening balance date from Tally, so no legacy interest can be worked out.');
+  } else if (!through) {
+    row.notes.push('The date up to which Tally charged interest is not on the loan, so it cannot be worked out.');
+  } else if (through >= closing) {
+    row.worked = onLoan;
+    row.notes.push('Tally charged interest up to ' + fmt(through) + ', so there is nothing more to work out before ' + fmt(opening) + '.');
+  } else {
+    row.from = fmt(new Date(through.getFullYear(), through.getMonth(), through.getDate() + 1));
+    row.carried = r2(addition != null ? base : onLoan);
+    try {
+      const calc = epfLegacyLoanTallyInterestCalculation_({ memberId: memberId, loanType: String(epfReadCell_(loan, 'Loan Type') || '').trim(), legacyInterestThroughDate: through, outstandingAsOfDate: closing,
+        outstandingPrincipal: num('Opening Principal'), annualInterestRate: row.rate, legacyInterestBaseAmount: row.carried });
+      row.worked = r2(calc.total);
+      row.parts = (calc.parts || []).map(function (p) { return { from: fmt(p.from), to: fmt(p.to), days: p.days, principal: r2(p.principal), counted: p.counted, interest: p.counted ? r2(p.principal * row.rate / 100 * p.days / 365) : 0 }; });
+    } catch (error) { row.notes.push('It could not be worked out from the Tally entries: ' + (error && error.message || error)); }
+  }
+  try { row.left = r2(epfIsDueAt_(memberId, loan, today, mine, loans).legacy); }
+  catch (error) { row.notes.push('The balance left could not be read: ' + (error && error.message || error)); }
+  if (row.worked != null) {
+    const gap = r2(row.worked - onLoan - row.entered);
+    if (gap >= 1) { row.missing = gap; row.notes.push(epfIsMoney_(gap) + ' is worked out but not yet on the loan, so the member is not being asked for it. See “Put loan balances right” in Cash & Bank.'); }
+    else if (gap <= -1) row.notes.push('The loan has ' + epfIsMoney_(-gap) + ' more than this working. Check it with the Tally entries.');
+  }
+  return row;
+}
+
+/* ---------------- One member's interest statement from 01-04-2026 ---------------- */
+
+// Member's own login (also inside View Member Portal). makePdf also returns
+// the statement as a PDF to download.
+function epfGetMyInterestStatement(token, makePdf) {
+  try {
+    const session = validateMemberSession(token);
+    if (!session || !session.success) return session || { success: false, message: 'Please sign in again.' };
+    return epfIsStatementResult_(String(session.memberId || '').trim(), false, makePdf === true);
+  } catch (error) {
+    Logger.log('epfGetMyInterestStatement: ' + (error && error.stack || error));
+    return { success: false, message: 'Your interest statement could not be made now. Please try again, or ask the Society office.' };
+  }
+}
+
+function epfAdminMemberInterestStatement(token, memberId, makePdf) {
+  try {
+    epfRequireAdmin_(token);
+    if (!String(memberId || '').trim()) throw new Error('Choose a member.');
+    return epfIsStatementResult_(String(memberId).trim(), true, makePdf === true);
+  } catch (error) {
+    return { success: false, message: 'The interest statement could not be made: ' + (error && error.message || error) };
+  }
+}
+
+function epfIsStatementResult_(memberId, office, makePdf) {
+  const s = epfPrWithBridgeMemo_(function () { return epfIsStatement_(memberId, office); });
+  s.html = epfIsStatementHtml_(s);
+  s.fileName = 'Interest-statement-' + String(s.memberId).replace(/[^A-Za-z0-9-]/g, '') + '-' + s.from + '-to-' + s.to;
+  if (makePdf) {
+    const page = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:10pt;color:#000}h1{font-size:12.5pt;text-align:center;margin:0}h2{font-size:11.5pt;text-align:center;margin:4px 0 12px}p{margin:5px 0}' +
+      'table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #777;padding:4px 5px;text-align:left;vertical-align:top}th{background:#eee}.ie-num{text-align:right;white-space:nowrap}.ie-day{white-space:nowrap}.ie-part td,.ie-total td{font-weight:bold}.ie-part td{background:#f4f4f4}tr{page-break-inside:avoid}small{font-size:8.5pt}</style></head><body>' +
+      '<h1>THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Navanagar, Hubballi – 580025</h2>' + s.html + '<p><small>Made by the Society portal on ' + s.to + '. No signature is needed.</small></p></body></html>';
+    // If Google cannot make the PDF, the screen opens the same page to print.
+    s.page = page;
+    try { s.pdf = Utilities.base64Encode(Utilities.newBlob(page, 'text/html', s.fileName + '.html').getAs('application/pdf').getBytes()); }
+    catch (error) { Logger.log('Interest statement PDF: ' + (error && error.message || error)); }
+  }
+  return s;
+}
+
+// Tally's interest was added to the loan balance in Tally, so it is inside the
+// principal of 30-09-2026. The legacy interest balance starts the day after
+// Tally's last interest entry and the portal's own interest on 01-10-2026, so
+// the three parts follow each other and nothing is counted twice.
+// office = true adds the figures only the office should act on.
+function epfIsStatement_(memberId, office) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
+  const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
+  const key = function (text) { const p = String(text).split('-'); return p[2] + p[1] + p[0]; };
+  const work = epfIsWorking_(memberId), names = epfIsNames_(), who = names[epfIsKey_(memberId)] || { id: memberId, name: '' };
+  const today = epfParseLoanDate_(new Date()), notes = [];
+  const total = { tally: 0, legacy: 0, portal: 0, charged: 0, received: 0, due: 0 };
+  const tally = epfIsTallyInterest_(EPF_IS_TALLY_START_, EPF_IS_TALLY_END_).filter(function (x) { return epfIsKey_(x.memberId) === epfIsKey_(memberId); })
+    .sort(function (a, b) { return a.date - b.date; });
+  const tallyRows = tally.map(function (x) {
+    total.tally += x.amount;
+    return { kind: 'TALLY', date: fmt(x.date), text: (x.amount < 0 ? 'Interest reversed' : 'Interest on advance') + (x.voucher ? ', voucher ' + x.voucher : ''), charged: r2(x.amount) };
+  });
+  const lastTally = tally.length ? tally[tally.length - 1].date : null;
+
+  const txs = epfIsTxs_(), loanRecords = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records;
+  const mineOpen = work.loans.filter(function (w) { return w.startPrincipal > 0.005 || w.startLegacy > 0.005; });
+  const loans = work.loans.map(function (w) {
+    const out = { loan: w.loan, rate: w.rate, legacy: [], portal: [], due: 0, closed: !!w.closed };
+    if (w.error) { out.failed = true; notes.push('Loan ' + w.loan + ' could not be worked out' + (office ? ': ' + w.error : '. Please ask the Society office.')); return out; }
+    let due = 0;
+    const legacy = function (row) { due = r2(due + row.charged); total.legacy += row.charged; row.kind = 'LEGACY'; row.due = due; (out.portal.length ? out.portal : out.legacy).push(row); };
+    const record = loanRecords.find(function (l) { return epfLoanAccountIdMatches_(epfReadCell_(l, 'Loan Account ID'), w.loan) && epfMemberIdMatches_(epfReadCell_(l, 'Member ID'), memberId); });
+    const opening = record && epfCbDate_(epfReadCell_(record, 'Opening Balance Date')), fromTally = !!opening && opening.getTime() === EPF_CB_BOOK_START_.getTime();
+    const lg = record && fromTally ? epfIsLegacyRow_(record, names, txs, loanRecords, today) : null;
+    if (w.startLegacy > 0.005) {
+      const counted = lg ? lg.parts.filter(function (p) { return p.counted; }) : [], sum = r2(counted.reduce(function (s, p) { return s + p.interest; }, 0));
+      if (counted.length && lg.carried < 0.005 && Math.abs(sum - w.startLegacy) < 1) {
+        let left = w.startLegacy;
+        counted.forEach(function (p, i) {
+          const amount = i === counted.length - 1 ? r2(left) : p.interest;
+          left -= amount;
+          legacy({ date: p.from + ' to ' + p.to, text: 'Legacy interest', days: p.days, principal: p.principal, charged: amount });
+        });
+        if (counted.length < lg.parts.length) notes.push('Legacy interest is counted only for months in which an EMI was received, from ' + lg.from + ' to ' + lg.to + '.');
+      } else legacy({ date: lg && lg.from ? lg.from + ' to ' + lg.to : 'Up to ' + w.startDate, text: fromTally ? 'Legacy interest balance' : 'Interest due, brought forward', charged: w.startLegacy });
+    }
+    if (lg && lg.missing >= 1) notes.push(office ? 'Loan ' + w.loan + ': legacy interest of ' + epfIsMoney_(lg.missing) + ' (' + lg.from + ' to ' + lg.to + ') is worked out but not on the loan, so it is not in this statement. See “Put loan balances right” in Cash & Bank.'
+      : 'The interest from ' + lg.from + ' to ' + lg.to + ' is not in this statement yet. The Society office will check it.');
+    // The date Tally's interest ends must be the date the legacy interest starts from.
+    const through = record && fromTally ? epfCbDate_(epfReadCell_(record, 'Legacy Interest Through Date')) : null;
+    if (mineOpen.length === 1 && mineOpen[0] === w && through && lastTally && fmt(through) !== fmt(lastTally))
+      notes.push(office ? 'Loan ' + w.loan + ': the loan says Tally charged interest up to ' + fmt(through) + ', but the last interest voucher is dated ' + fmt(lastTally) + '. Check that no days are left out or counted twice.'
+        : 'The dates between the Tally interest and the legacy interest are to be checked by the Society office.');
+
+    let waiting = [];
+    const segment = function (g) {
+      waiting = waiting.filter(function (p) { return key(p.date) >= key(g.from) || !payout(p); });
+      due = r2(due + g.interest); total.portal += g.interest;
+      out.portal.push({ kind: 'PORTAL', date: g.from + ' to ' + g.to, text: 'Interest at ' + w.rate + '%', days: g.days, principal: g.principal, charged: g.interest, due: due });
+      waiting = waiting.filter(function (p) { return key(p.date) > key(g.to) || !payout(p); });
+    };
+    const payout = function (p) {
+      due = r2(due + p.interest);
+      out.portal.push({ kind: 'PAYOUT', date: p.date, text: p.text + ': ' + epfIsPlain_(p.amount) + (p.interest > 0.005 ? ' and its unpaid interest ' + epfIsPlain_(p.interest) : ''), due: due });
+      return true;
+    };
+    w.lines.forEach(function (l) {
+      if (l.kind === 'PAYOUT') { waiting.push(w.payouts[l.payout]); return; }
+      if (l.kind !== 'RECEIPT') return;
+      const x = w.receipts[l.receipt];
+      x.segments.forEach(segment);
+      waiting.forEach(payout); waiting = [];
+      if (x.addedLegacy > 0.005) legacy({ date: x.addedFor || x.date, text: 'Legacy interest balance, entered with the payment of ' + x.date, charged: x.addedLegacy });
+      if (x.interest - due >= 0.05) {
+        // Keeps charged − paid = due, and says so.
+        const more = r2(x.interest - due);
+        due = r2(due + more); total.portal += more;
+        out.portal.push({ kind: 'PORTAL', date: x.date, text: 'Interest recorded in this receipt above the working', charged: more, due: due });
+        notes.push('The interest recorded on ' + x.date + ' is ' + epfIsPlain_(more) + ' more than worked out here.' + (office ? '' : ' Please ask the Society office.'));
+      }
+      due = Math.max(0, r2(due - x.interest)); total.received += x.interest;
+      if (due < 0.05) due = 0;
+      out.portal.push({ kind: 'RECEIPT', date: x.date, text: 'Received ' + epfIsPlain_(x.amount) + ' (' + x.type + (x.months ? ', ' + x.months : '') + '): interest ' + epfIsPlain_(x.interest) + (x.legacyPaid > 0.005 ? ', of it legacy interest ' + epfIsPlain_(x.legacyPaid) : '') + ', principal ' + epfIsPlain_(x.principal), received: x.interest, due: due });
+    });
+    ((w.now || w.movedOn || {}).segments || []).forEach(segment);
+    waiting.forEach(payout);
+    if (w.movedOn) { out.portal.push({ kind: 'PAYOUT', date: w.movedOn.date, text: 'Loan joined to your PLAN loan with its unpaid interest ' + epfIsPlain_(due), due: 0 }); due = 0; }
+    out.due = w.now ? due : 0;
+    total.due += out.due;
+    if (w.now && Math.abs(w.now.shownInterest - due) >= 1) notes.push('The loan screen shows interest due ' + epfIsPlain_(w.now.shownInterest) + ' on loan ' + w.loan + ', this statement ' + epfIsPlain_(due) + '.' + (office ? ' Check this loan.' : ' Please ask the Society office.'));
+    return out;
+  });
+  total.charged = total.tally + total.legacy + total.portal;
+  Object.keys(total).forEach(function (f) { total[f] = r2(total[f]); });
+  return { success: true, memberId: who.id, name: who.name, from: fmt(EPF_IS_TALLY_START_), to: fmt(today), tally: tallyRows, loans: loans, totals: total, notes: notes,
+    empty: !tallyRows.length && !loans.length };
+}
+
+function epfIsPlain_(n) { return epfCbRound_(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+// One table for the screen and the PDF.
+function epfIsStatementHtml_(s) {
+  const esc = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  const num = function (v) { return '<td class="ie-num">' + (v == null || v === '' ? '' : epfIsPlain_(v)) + '</td>'; };
+  const row = function (x) { return '<tr' + (x.kind === 'RECEIPT' || x.kind === 'PAYOUT' ? ' class="ie-sub"' : '') + '><td class="ie-day">' + esc(x.date).replace(' to ', '<br>to ') + '</td><td>' + esc(x.text) + '</td><td class="ie-num">' + (x.days == null ? '' : x.days) + '</td>' + num(x.principal) + num(x.charged) + num(x.received) + num(x.due) + '</tr>'; };
+  const part = function (text) { return '<tr class="ie-part"><td colspan="7">' + esc(text) + '</td></tr>'; };
+  const sum = function (text, charged, received, due) { return '<tr class="ie-total"><td></td><td>' + esc(text) + '</td><td></td><td></td>' + num(charged) + num(received) + num(due) + '</tr>'; };
+  const t = s.totals, many = s.loans.length > 1, letters = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+  const head = '<p><strong>Interest statement: ' + esc(s.from) + ' to ' + esc(s.to) + '</strong><br>' + esc(s.name) + ' · Member ID ' + esc(s.memberId) + (s.loans.length ? ' · Loan ' + s.loans.map(function (l) { return esc(l.loan); }).join(', ') : '') + '</p>';
+  if (s.empty) return head + '<p>There is no loan interest in this period.</p>';
+  let n = 0, body = part('A. Booked in Tally (Interest on Advance vouchers), 01-04-2026 to 30-09-2026');
+  body += s.tally.map(row).join('') || '<tr><td></td><td>No interest voucher in this period</td><td></td><td></td><td></td><td></td><td></td></tr>';
+  body += sum('Total booked in Tally', t.tally);
+  s.loans.forEach(function (l) {
+    if (l.failed) return;
+    const name = many ? ', loan ' + l.loan : '';
+    if (l.legacy.length) body += part((letters[n++] || '') + '. Legacy interest: after the last Tally interest entry, up to 30-09-2026' + name) + l.legacy.map(row).join('');
+    if (l.portal.length) body += part((letters[n++] || '') + '. Worked out by the portal from 01-10-2026' + name) + l.portal.map(row).join('');
+  });
+  if (t.legacy) body += sum('Total legacy interest', t.legacy);
+  body += sum('Total worked out by the portal', t.portal) + sum('Total interest, ' + s.from + ' to ' + s.to, t.charged, t.received, t.due);
+  return head + '<p><small>All amounts are in rupees.</small></p><div class="ie-scroll"><table class="report-table ie-dues"><thead><tr><th>Date</th><th>Particulars</th><th>Days</th><th>On principal</th><th>Interest charged</th><th>Interest paid</th><th>Interest due</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+    '<p><strong>Interest due on ' + esc(s.to) + ': ' + epfIsPlain_(t.due) + '</strong></p>' +
+    s.notes.map(function (x) { return '<p><strong>Note:</strong> ' + esc(x) + '</p>'; }).join('') +
+    '<p><small>Interest booked in Tally was added to the loan balance in Tally. It is already part of the principal on 30-09-2026 and is not asked for again, so it is not in the Interest due column.</small></p>' +
+    '<p><small>Portal interest = principal × rate ÷ 100 × days ÷ 365. Interest not paid is carried forward in the Interest due column; no interest is charged on it. Late penalty and Festival Advance are not in this statement.</small></p>';
 }

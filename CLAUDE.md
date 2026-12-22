@@ -1366,7 +1366,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   changed; print sheet for the member. (3) Legacy interest of every open loan:
   dates, principal, days, worked out, on the loan, paid, left
   (`epfLegacyLoanTallyInterestCalculation_` now also returns `parts`, figures
-  unchanged). Members do not see it yet (owner being asked). Dry run
+  unchanged). Members see their own loan's interest since 23-12-2026 (below). Dry run
   `epfDryRunInterestStatement` (36 checks; all 584 pass in both apps). Code
   stamp 23-12-2026 01:00. Not yet tested in Apps Script.
   Same day (owner: "show the due and receipt with interest in a systematic
@@ -1380,6 +1380,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   receipts and the portal's own due dates, so it follows any mapping rule;
   overdue agrees with the member's loan screen. Dry run now 44 checks. Code
   stamp 23-12-2026 01:30.
+  Same day (owner: "As member can get download interest statement from 1st april
+  to till date as the amount booked under interest on advance voucher and this
+  new calculated"): **member's own interest statement** (both apps). My Loan
+  Account → Show my interest statement → PDF or CSV; administrators: member's
+  page in Dues, receipts and interest → "Interest statement from 01-04-2026",
+  or View Member Portal. `epfGetMyInterestStatement` (in
+  `EPF_VIEW_AS_ALLOWED_`; own loans only) / `epfAdminMemberInterestStatement`,
+  one builder `epfIsStatement_`. A = Interest_on_advance vouchers
+  01-04 to 30-09-2026 (already inside the principal, so never in "Interest
+  due"); B = legacy interest from the day after Tally's last entry; C = portal
+  interest from 01-10-2026, with paid and carried-forward due. A date that does
+  not meet, or legacy interest not on the loan, is a note (no amount to the
+  member). PDF = HTML converted by Google (`getAs`), nothing saved in Drive;
+  if that fails the page opens to print. Dry run now 57 checks. Code stamp
+  23-12-2026 02:00. The PDF is not yet tested in Apps Script.
   **Found, not fixed:** voiding a verified loan payment puts its legacy
   interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
   "Legacy Interest Paid", but the first already includes the second; same sum

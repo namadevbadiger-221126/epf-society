@@ -11,6 +11,9 @@
  *  - Tally bridge "Portal Historical Loan Archive" (optional): loan advances
  *    before 01-04-2026, listed as loans availed; they do not change the balance
  *    because the 01-04-2026 opening already includes them.
+ *  - Tally vouchers 01-04-2020 to 31-03-2026 (TallyEarlierYears.js), for
+ *    administrators only. The opening is worked back from 01-04-2026, so the
+ *    present balance is the same with or without them.
  *  - Tally bridge "Member FD Register": deposit date, maturity date and rate.
  *  - Portal sheets from 01-10-2026: Share Transactions and Loan Account Ledger.
  *
@@ -83,6 +86,11 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
   const vouchers = epfTallyBridgeRows_('Portal Voucher Import');
   const ledgerIndex = epfTallyMemberLedgerIndex_(id, opening.records, vouchers.records);
 
+  // Every year from 01-04-2020, once loaded; administrators only.
+  const earlier = fullHistory ? epfTallyEarlierYears_() : { loaded: false, records: [] };
+  const tallyStart = earlier.loaded ? EPF_TEY_FROM_ : EPF_PORTFOLIO_TALLY_START_;
+  if (isAdmin && !earlier.loaded) notes.push((earlier.problem ? earlier.problem + ' ' : 'The Tally years from 01-04-2020 are not loaded yet. ') + 'Open Finance and Registers → Tally Ledger & Voucher History to add them.');
+
   const seenOpening = Object.create(null);
   opening.records.forEach(function (row) {
     if (!epfTallyBridgeMemberMatches_(row, id)) return;
@@ -96,8 +104,26 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     const dr = epfPortfolioNumber_(row['Opening Dr']), cr = epfPortfolioNumber_(row['Opening Cr']);
     const amount = type === 'LOAN' ? dr - cr : cr - dr;
     openings[type] += amount;
-    accounts[type].push({ ledger: ledger, alias: String(row['Ledger Alias'] || '').trim(), group: String(group || '').trim(), openingAt: fmt(EPF_PORTFOLIO_TALLY_START_), opening: amount });
+    accounts[type].push({ ledger: ledger, alias: String(row['Ledger Alias'] || '').trim(), group: String(group || '').trim(), openingAt: fmt(tallyStart), opening: amount });
   });
+
+  earlier.records.forEach(function (row) {
+    const key = row._key, type = seenOpening[key] && ledgerType[key];
+    if (!entries[type]) return;
+    const amount = row['Ledger Amt'], isDr = /^d/i.test(row['DrCr']), voucherType = row['Voucher Type'];
+    const isAdvance = type === 'LOAN' && isDr && epfIsLoanAdvanceVoucher_(voucherType);
+    const isInterest = type === 'LOAN' && isDr && !isAdvance && row._interest;
+    entries[type].push({
+      date: row['Date'], source: 'Tally', voucherType: voucherType, voucherNo: row['Invoice Number'],
+      particulars: isAdvance ? 'Loan availed' : isInterest ? 'Interest on loan' : epfPortfolioParticulars_(type, voucherType, isDr),
+      reference: String(row['Reference'] || row['Narration'] || '').trim(),
+      debit: isDr ? amount : 0, credit: isDr ? 0 : amount, isAdvance: isAdvance, isInterest: isInterest
+    });
+    const movement = (type === 'LOAN' ? 1 : -1) * (isDr ? amount : -amount);
+    openings[type] -= movement;
+    accounts[type].forEach(function (a) { if (epfNormalize_(a.ledger) === key) a.opening -= movement; });
+  });
+  ['SHARE', 'LOAN', 'FD'].forEach(function (type) { openings[type] = Math.round(openings[type] * 100) / 100; });
 
   vouchers.records.forEach(function (row) {
     const ledger = String(row['Ledger Name'] || '').trim(), key = epfNormalize_(ledger);
@@ -109,7 +135,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     if (!entries[type]) return;
     if (!ledgerType[key]) {
       ledgerType[key] = type;
-      accounts[type].push({ ledger: ledger, alias: '', group: String(group || '').trim(), openingAt: fmt(EPF_PORTFOLIO_TALLY_START_), opening: 0 });
+      accounts[type].push({ ledger: ledger, alias: '', group: String(group || '').trim(), openingAt: fmt(tallyStart), opening: 0 });
     }
     const date = epfPortfolioDate_(row['Date']);
     if (!date) return;
@@ -129,7 +155,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
 
   // Earlier loan advances, for "loans availed since joining" only.
   const earlierAdvances = [];
-  const archive = fullHistory ? epfTallyBridgeRowsOptional_('Portal Historical Loan Archive') : { records: [] };
+  const archive = fullHistory && !earlier.loaded ? epfTallyBridgeRowsOptional_('Portal Historical Loan Archive') : { records: [] };
   archive.records.forEach(function (row) {
     const ledger = String(row['Ledger Name'] || row['Tally Ledger Name'] || '').trim(), key = epfNormalize_(ledger);
     if (!epfTallyBridgeMemberMatches_(row, id) && !(key && ledgerIndex.loanLedgerKeys[key])) return;
@@ -192,12 +218,12 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     const list = entries[type].sort(function (a, b) { return a.date - b.date || (b.debit - a.debit); });
     const sign = type === 'LOAN' ? 1 : -1; // natural balance = sign * (Dr - Cr)
     let running = openings[type];
-    const points = [{ date: iso(new Date(2026, 2, 31)), balance: running }];
+    const points = [{ date: iso(new Date(tallyStart.getFullYear(), 2, 31)), balance: running }];
     let openingAtFrom = running;
     const shown = [];
     let periodDr = 0, periodCr = 0;
     list.forEach(function (e) {
-      running += sign * (e.debit - e.credit);
+      running = Math.round((running + sign * (e.debit - e.credit)) * 100) / 100 || 0;   // whole paise, never "-0"
       e.balance = running;
       if (from && e.date < from) { openingAtFrom = running; return; }
       if (e.date > to) return;
@@ -213,7 +239,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       accounts: accounts[type],
       tallyOpening: openings[type],
       openingForPeriod: from ? openingAtFrom : openings[type],
-      openingDate: from ? fmt(from) : fmt(EPF_PORTFOLIO_TALLY_START_),
+      openingDate: from ? fmt(from) : fmt(tallyStart),
       closing: closing, closingDate: fmt(to),
       periodDebit: periodDr, periodCredit: periodCr,
       graph: graph,
@@ -277,7 +303,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     });
   } catch (ignore) {}
   if (fd.tallyOpening && !fd.register.some(function (r) { return r.depositDate; })) {
-    notes.push('The FD opening of 01-04-2026 has no deposit date in the Tally import. Enter it in the Member FD Register to show it here.');
+    notes.push('The FD opening of ' + fmt(tallyStart) + ' has no deposit date in the Tally import. Enter it in the Member FD Register to show it here.');
   }
 
   ['SHARE', 'LOAN', 'FD'].forEach(function (t) { delete sections[t]._all; });
@@ -295,7 +321,8 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       flan: String(epfReadCell_(member, 'FLAN Number') || '').trim() || (digits ? 'FLAN-' + digits : '')
     },
     from: from ? fmt(from) : '', to: fmt(to),
-    dataNote: 'Tally figures: opening at 01-04-2026 and every voucher to 30-09-2026. Portal figures: verified entries from 01-10-2026.',
+    tallyFrom: fmt(tallyStart),
+    dataNote: 'Tally figures: opening at ' + fmt(tallyStart) + ' and every voucher to 30-09-2026. Portal figures: verified entries from 01-10-2026.',
     share: share, loan: loan, fd: fd, notes: notes
   };
 

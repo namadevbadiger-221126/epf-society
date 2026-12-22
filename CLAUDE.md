@@ -52,9 +52,11 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
+| `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
+| `SOCIETY-APP/TallyEarlierYears.js`, `TallyEarlierYearsUI.html` | Tally years 01-04-2020 to 31-03-2026 for administrators, display only (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -359,7 +361,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   for all 172 mapped member ledgers. Do not use `Finance Tally Opening
   Import` Opening Dr/Cr for member balances: shares and loans are on the
   reversed side there. History before 01-04-2026 shows only as the opening
-  until earlier Tally years are loaded. Admins also see the Members-sheet
+  until earlier Tally years are loaded (see 23-12-2026, Tally years from
+  2020). Admins also see the Members-sheet
   figures with any difference.
   **Owner's standing requirement: the administrator portal must show
   everything.** 19-12-2026: the admin Member Portfolio page also loads an
@@ -1347,6 +1350,40 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Dry run `epfDryRunRecoveryDigital` (69 checks; all 512 pass in both apps);
   screens checked in a browser with made-up data. The reminder's PDF, real
   PDFs and emails are not covered. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "interest earned statement of all members"; "everybody is
+  asking how it is calculated and from where"; "how much legacy interest is
+  calculated against each member"): **Interest on Loans** (both apps;
+  `InterestStatement.js`, `InterestStatementUI.html`; Finance and Registers →
+  Interest on Loans: Earned, Working, Legacy). Read only. (1) Statement for any
+  dates: due at start + earned − received = due at end. Received = Interest
+  Income in the Journal; due = `epfLoanDueSnapshot_`, and for a date before the
+  loan's balance date it is worked back through verified Loan Transactions
+  (`epfIsWorkBack_`); April–September 2026 = interest vouchers in the Tally
+  bridge, own column. Notes name payouts not yet on PLAN, Journal ≠ loan
+  record, Tally-style receipts. (2) Working of each receipt from 01-10-2026
+  (dates, days, principal, rate, legacy on its own line, split), worked out
+  again from the recorded balances; differences of ₹1 or more shown, nothing
+  changed; print sheet for the member. (3) Legacy interest of every open loan:
+  dates, principal, days, worked out, on the loan, paid, left
+  (`epfLegacyLoanTallyInterestCalculation_` now also returns `parts`, figures
+  unchanged). Members do not see it yet (owner being asked). Dry run
+  `epfDryRunInterestStatement` (36 checks; all 584 pass in both apps). Code
+  stamp 23-12-2026 01:00. Not yet tested in Apps Script.
+  Same day (owner: "show the due and receipt with interest in a systematic
+  table and tabular manner"): the middle view is now **Dues, receipts and
+  interest**: one table per loan in date order (EMI month and due, receipt date,
+  received, days, interest, legacy interest in its own column, principal,
+  principal left, booked as, EMI still due, totals), unpaid months as "Not
+  received" lines, payouts as their own line; the working of each receipt folds
+  under it. Same table for all members ("Only EMIs still due"), on the landscape
+  print sheet and in the CSV. `epfIsEmiDues_` reads the months RECORDED on the
+  receipts and the portal's own due dates, so it follows any mapping rule;
+  overdue agrees with the member's loan screen. Dry run now 44 checks. Code
+  stamp 23-12-2026 01:30.
+  **Found, not fixed:** voiding a verified loan payment puts its legacy
+  interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
+  "Legacy Interest Paid", but the first already includes the second; same sum
+  in `PnbReset.js`, where the later loan balance step corrects it).
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).
@@ -1369,6 +1406,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   loan) with the quote text; more than the payoff is refused (choose where
   the rest goes). Help topics added. Dry run `epfDryRunBulkRepayment`
   (28 checks; all 285 pass in both apps). Not yet tested in Apps Script.
+- 23-12-2026 (owner: the administrator's Tally history must start 01-04-2020;
+  it began 01-04-2026 like the member's): **Tally years from 2020** (both
+  apps, `TallyEarlierYears.js`, `TallyEarlierYearsUI.html`). Cause: the Tally
+  bridge itself has no vouchers before 01-04-2026. Tally Ledger & Voucher
+  History has "Add the Tally years from 01-04-2020": the owner's archive
+  workbook is read in the browser and sent in parts to a separate new
+  spreadsheet (Settings `TALLY_EARLIER_YEARS_SPREADSHEET_ID`, shared by both
+  apps, so it is loaded once). It is used only when every ledger comes exactly
+  to the bridge's opening of 01-04-2026; ledgers with no opening are named
+  "Not compared". The Tally bridge is never written. **Display only**: the
+  opening at 01-04-2020 is worked back from 01-04-2026, so present balances,
+  loans and interest never use these rows. Shown in Member Portfolio, Tally
+  history (new Financial year list, "Show 500 more") and View Member Portal;
+  members still see from 01-04-2026. Dry run `epfDryRunTallyEarlierYears`
+  (17 checks; all 548 pass in both apps); also tried in a browser with the
+  owner's own archive (353 ledgers agree). Code stamp 23-12-2026 00:45. Not
+  yet tested in Apps Script; the owner has still to load the file.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

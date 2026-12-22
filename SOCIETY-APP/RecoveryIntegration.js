@@ -180,27 +180,16 @@ function epfRecoveryCandidateForLoan_(loan, transactions, asOf) {
     return !(components > 0) && !(Number(epfReadCell_(row,'Total Amount')) > 0);
   }).length;
   if (pendingTransactionCount || incompleteRepaymentCount) return { eligible:false, reason:'There are unverified or incomplete loan repayment transactions. Reconcile those entries before classifying this account.', pendingTransactionCount:pendingTransactionCount + incompleteRepaymentCount };
-  const payments = repaymentRows.filter(function (row) {
-    const status = epfNormalize_(epfReadCell_(row, 'Verification Status'));
-    return status === 'verified';
-  }).map(function (row) {
-    return {
-      date:epfParseLoanDate_(epfReadCell_(row, 'Transaction Date')),
-      amount:((Number(epfReadCell_(row, 'Principal Amount')) || 0) + (Number(epfReadCell_(row, 'Interest Amount')) || 0)) || (Number(epfReadCell_(row,'Total Amount')) || 0),
-      advance:epfNormalize_(epfReadCell_(row, 'Transaction Type')).indexOf('advance') >= 0 || epfNormalize_(epfReadCell_(row, 'Transaction Type')) === 'foreclosurepayment'
-    };
-  }).filter(function (payment) { return payment.date && payment.amount > 0 && payment.date.getTime() <= asOf.getTime(); }).sort(function (a,b) { return a.date - b.date; });
-  payments.forEach(function (payment) {
-    let remainder = payment.amount;
-    for (let i = 0; i < schedule.installments.length && remainder > 0.01; i++) {
-      const instalment = schedule.installments[i];
-      if (!payment.advance && instalment.date.getTime() > payment.date.getTime()) continue;
-      const dueRemaining = Math.max(0, instalment.amount - instalment.paid);
-      const allocated = Math.min(dueRemaining, remainder);
-      instalment.paid = Math.round((instalment.paid + allocated) * 100) / 100;
-      remainder = Math.round((remainder - allocated) * 100) / 100;
-    }
-  });
+  // Overdue = total EMI due less total paid towards the loan (LoanOverdue.js),
+  // the same figure as the member's loan screen and the reminders: every
+  // verified repayment counts (part payments and advance EMI too), less late
+  // penalty and legacy interest balance paid in it; used up oldest month first.
+  const paidTotal = repaymentRows.filter(function (row) {
+    const date = epfParseLoanDate_(epfReadCell_(row, 'Transaction Date'));
+    return epfNormalize_(epfReadCell_(row, 'Verification Status')) === 'verified' && date && date.getTime() <= asOf.getTime();
+  }).reduce(function (sum, row) { return sum + epfLoanPaidTowardsEmi_(row); }, 0);
+  const credited = epfOverdueByTotal_(schedule.installments.filter(function (row) { return row.date.getTime() <= asOf.getTime(); }), paidTotal).rows;
+  credited.forEach(function (row, i) { schedule.installments[i].paid = row.paid; });
   const dueRows = schedule.installments.filter(function (row) { return row.date.getTime() <= asOf.getTime(); });
   let consecutive = 0;
   for (let i = dueRows.length - 1; i >= 0; i--) {

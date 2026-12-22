@@ -5630,7 +5630,21 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
       pendingPenalty:Math.round(pending * 100) / 100
     };
   }).filter(function (item) { return item.unpaidAmount > 0.01; });
-  return {rows:rows, totalUnassessed:Math.round(totalUnassessed * 100) / 100};
+  // What is shown as overdue (LoanOverdue.js): total EMI due to the date less
+  // the total paid towards the loan since the schedule start. Display only;
+  // the rows above (booking and penalty) are not changed by it.
+  const paidTowardsEmi = (verifiedEvents || []).filter(function (event) {
+    return event && event.repayment && event.date && event.date.getTime() <= asOfDate.getTime() &&
+      (!baselineDate || localDate(event.date).getTime() > baselineDate.getTime());
+  }).reduce(function (sum, event) { return sum + epfLoanPaidTowardsEmi_(event.row, event.total, event.penalty); }, 0);
+  const byTotal = epfOverdueByTotal_(installments.filter(function (item) { return item.dueDate.getTime() <= asOfDate.getTime(); })
+    .map(function (item) { return {monthKey:item.monthKey, month:item.month, emi:emi, dueDate:dateLabel(item.dueDate), amount:emi}; }), paidTowardsEmi);
+  const overdueRows = (typeof EPF_OVERDUE_BY_TOTAL_ === 'undefined' || EPF_OVERDUE_BY_TOTAL_)
+    ? byTotal.rows.filter(function (r) { return r.unpaid > 0.01; }).map(function (r) {
+        return {monthKey:r.monthKey, month:r.month, emi:emi, dueDate:r.dueDate, paidAmount:r.paid, unpaidAmount:r.unpaid, status:r.paid > 0.01 ? 'PARTIALLY PAID' : 'UNPAID'};
+      })
+    : rows.filter(function (r) { const p = String(r.dueDate).split('-'); return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0])).getTime() <= asOfDate.getTime(); });
+  return {rows:rows, totalUnassessed:Math.round(totalUnassessed * 100) / 100, overdueRows:overdueRows, paidTowardsEmi:Math.round(paidTowardsEmi * 100) / 100};
 }
 
 // A member closing balance is an aggregate. Link it only when exactly one
@@ -5865,11 +5879,8 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     grossProjectedPenalty = penaltySchedule.totalUnassessed;
     // A later balance snapshot already includes posted payments. The schedule
     // must still use the original cutoff and the actual month allocations.
-    const asOfKey=Utilities.formatDate(asOf,Session.getScriptTimeZone()||'Asia/Kolkata','yyyy-MM-dd');
-    const dueRows=penaltySchedule.rows.filter(function(row) {
-      const parts=String(row.dueDate||'').split('-');
-      return parts.length===3 && parts[2]+'-'+parts[1]+'-'+parts[0]<=asOfKey;
-    });
+    // Overdue shown = total EMI due less total paid (LoanOverdue.js).
+    const dueRows=penaltySchedule.overdueRows||[];
     dueInstallmentCount=dueRows.length;
     scheduledArrears=dueRows.reduce(function(sum,row){return sum+row.unpaidAmount;},0);
     dueInstallmentMonths.splice(0,dueInstallmentMonths.length);
@@ -5944,6 +5955,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     reconstructedPrincipal:snapshotCanBeUsed ? Math.round(reconstructedPrincipal * 100) / 100 : null,
     missedEmiCount:dueInstallmentCount, missedEmiMonths:dueInstallmentMonths,
     isFestivalAdvance:isFestivalAdvance, bulkRepayment:isBulkRepayment, emiPenaltyMonths:penaltySchedule.rows,
+    overdueMonths:isBulkRepayment?[]:(penaltySchedule.overdueRows||[]),
     scheduledEmiArrears:Math.round(scheduledArrears * 100) / 100,
     interestDays:snapshotCanBeUsed ? interestDays : futureDays, annualInterestRate:rate,
     interestFromSnapshot:snapshotCanBeUsed ? Math.round(accruedInterest * 100) / 100 : 0,

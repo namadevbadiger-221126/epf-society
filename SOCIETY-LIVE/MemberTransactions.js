@@ -620,16 +620,21 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
     const next = {};
     while (left > 0.005 && guard++ < 2000) {
       if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emi - (usedOutside[cursor] || 0)); continue; }
+      // Owner's rule (22-12-2026): only whole EMIs count for a month; money
+      // short of the next EMI stays a part payment of the loan (no month).
+      if (left + 0.5 < room && !EPF_EMI_SHORT_TO_MONTH_) break;
       const take = Math.round(Math.min(room, left) * 100) / 100;
       next[cursor] = Math.round(((next[cursor] || 0) + take) * 100) / 100;
       left = Math.round((left - take) * 100) / 100; room = Math.round((room - take) * 100) / 100;
     }
     const sig = function (o) { return JSON.stringify(Object.keys(o).sort().map(function (k) { return [k, o[k]]; })); };
     let newType = '';
+    const payMonth = Utilities.formatDate(x.date, tz, 'yyyy-MM');
     if (x.convert != null) {
-      const payMonth = Utilities.formatDate(x.date, tz, 'yyyy-MM');
+      if (!Object.keys(next).length) return { row: x.row, date: x.date, old: x.old, next: next, newType: '', changed: false, short: true };
       newType = Object.keys(next).some(function (k) { return k > payMonth; }) ? 'Advance EMI Payment' : 'EMI Payment';
-    }
+    } else if (!Object.keys(next).length) newType = 'Part Payment';   // an EMI receipt short of a whole EMI
+    x.left = left;
     return { row: x.row, date: x.date, old: x.old, next: next, newType: newType, changed: !!newType || sig(x.old) !== sig(next) };
   });
   return { table: table, loan: loan, emi: emi, start: start, plan: plan, parts: parts };
@@ -645,9 +650,14 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
     if (apply === true && !EPF_MT_APPROVING_) throw new Error('This change needs a second administrator: prepare it, then another administrator approves it.');
     if (apply === true) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
     const p = epfMtReorderPlan_(memberId, accountId, startMonth, convertIds);
+    p.plan.filter(function (x) { return x.short; }).forEach(function (x) {
+      const part = p.parts.find(function (y) { return y.id === String(epfReadCell_(x.row, 'Transaction ID') || ''); });
+      if (part) { part.ticked = false; part.keep = 'Less than a whole EMI: stays a part payment of the loan.'; }
+    });
+    p.plan = p.plan.filter(function (x) { return !x.short; });
     const rows = p.plan.map(function (x) {
       return { id: String(epfReadCell_(x.row, 'Transaction ID') || ''), date: Utilities.formatDate(x.date, tz, 'dd-MM-yyyy'), type: String(epfReadCell_(x.row, 'Transaction Type') || ''),
-        newType: x.newType, amount: Number(epfReadCell_(x.row, 'Total Amount')) || 0, before: x.newType ? 'Part payment (no EMI month)' : label(x.old), after: label(x.next), changed: x.changed };
+        newType: x.newType, amount: Number(epfReadCell_(x.row, 'Total Amount')) || 0, before: x.newType && x.newType !== 'Part Payment' ? 'Part payment (no EMI month)' : label(x.old), after: label(x.next) || 'no EMI month (part payment of the loan)', changed: x.changed };
     });
     // Part payments not counted as EMI (unticked, or kept by a rule).
     const kept = p.parts.filter(function (x) { return !x.ticked; }).map(function (x) {
@@ -681,15 +691,18 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
         'Loan Account ID': accountId, 'Transaction ID': id,
         'Previous Allocation': JSON.stringify(['EMI Month', 'EMI Months', 'EMI Month Allocation Details'].reduce(function (o, k) { o[k] = epfReadCell_(fresh, k); return o; }, {})),
         'New Allocation': JSON.stringify(x.newType ? { type: x.newType, months: x.next } : x.next),
-        'Reason': (x.newType ? 'PART PAYMENT COUNTED AS ' + x.newType.toUpperCase() + ' · ' : 'REORDER IN DATE ORDER · ') + reason, 'Status': 'APPLIED' });
-      const set = { 'EMI Month': months[0], 'EMI Months': JSON.stringify(months), 'EMI Month Allocation Details': JSON.stringify(x.next) };
-      if (x.newType) {
+        'Reason': (x.newType === 'Part Payment' ? 'LESS THAN A WHOLE EMI: PART PAYMENT · ' : (x.newType ? 'PART PAYMENT COUNTED AS ' + x.newType.toUpperCase() + ' · ' : 'REORDER IN DATE ORDER · ')) + reason, 'Status': 'APPLIED' });
+      const set = { 'EMI Month': months[0] || '', 'EMI Months': JSON.stringify(months), 'EMI Month Allocation Details': JSON.stringify(x.next) };
+      if (x.newType === 'Part Payment') {
+        set['Transaction Type'] = x.newType;
+        set['Remarks'] = String(epfReadCell_(fresh, 'Remarks') || '') + ' | Recorded as ' + String(epfReadCell_(fresh, 'Transaction Type') || 'EMI') + '; less than a whole EMI, so a part payment of the loan (amounts, interest and principal unchanged) · ' + reason;
+      } else if (x.newType) {
         set['Transaction Type'] = x.newType;
         set['Remarks'] = String(epfReadCell_(fresh, 'Remarks') || '') + ' | Recorded as Part Payment; counted as ' + x.newType + ' for ' + months.map(epfMtMonthLabel_).join(', ') + ' (amounts, interest and principal unchanged) · ' + reason;
       }
       epfSetRecordFields_(table, fresh, set);
     });
-    const conv = rows.filter(function (r) { return r.newType; }).length;
+    const conv = rows.filter(function (r) { return r.newType && r.newType !== 'Part Payment'; }).length;
     return { success: true, message: changed + ' receipt(s) now count for the EMI months in date order (from ' + epfMtMonthLabel_(p.start) + ')' + (conv ? ', ' + conv + ' of them recorded as part payment and now counted as EMI / advance EMI' : '') + '. Amounts, principal and interest were not changed; each change is in Verified EMI Allocation Audit.' };
   } catch (error) { return { success: false, message: error.message || 'The EMI months could not be reordered.' }; }
   finally { if (lock) lock.releaseLock(); }
@@ -848,7 +861,7 @@ function epfMtReqPreview_(token, action, input) {
     const ch = p.rows.filter(function (r) { return r.changed; });
     if (!ch.length) throw new Error('The EMI months on ' + input.loan + ' are already in date order.');
     return { memberId: input.memberId, amount: 0, loan: input.loan, key: p.signature, start: p.start, convert: p.convert,
-      text: 'On ' + input.loan + ', from ' + epfMtMonthLabel_(p.start) + ': ' + ch.map(function (r) { return r.id + ' (' + r.date + ', ' + money(r.amount) + (r.newType ? ', part payment → ' + r.newType : '') + '): ' + (r.before || '–') + ' → ' + r.after; }).join('; ') +
+      text: 'On ' + input.loan + ', from ' + epfMtMonthLabel_(p.start) + ': ' + ch.map(function (r) { return r.id + ' (' + r.date + ', ' + money(r.amount) + (r.newType === 'Part Payment' ? ', ' + r.type + ' → Part Payment' : (r.newType ? ', part payment → ' + r.newType : '')) + '): ' + (r.before || '–') + ' → ' + r.after; }).join('; ') +
         (p.kept.length ? '. Kept as part payment: ' + p.kept.map(function (k) { return k.id + ' (' + k.date + ', ' + money(k.amount) + ')'; }).join(', ') : '') + '. Amounts, principal and interest do not change.' };
   }
   if (action === 'MOVE_PENALTY') {

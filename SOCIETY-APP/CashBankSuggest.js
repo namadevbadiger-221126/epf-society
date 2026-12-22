@@ -389,17 +389,13 @@ function epfCbLoanClosure_(memberId, s, amount) {
 const EPF_CB_IN_LEDGERS_ = ['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Interest on Bank Deposits', 'Other Incomes', 'Share Fee Income', 'Membership Fee Income', 'Loan Processing Fee Income', 'Suspense Account'];
 function epfCbOutLedgers_() { return EPF_CB_EXPENSE_HEADS_.concat(['Cash in Hand', 'PNB FD Account', 'KCC Bank Account', 'Suspense Account']); }
 
-// A loan amount beyond whole EMIs is not refused: the whole EMIs stay as EMI
-// and the rest becomes a part payment on the same loan.
+// A loan amount beyond whole EMIs is not refused. Owner's rule (22-12-2026):
+// it stays in the SAME payment as a part payment of the loan (interest to
+// the receipt date is taken once, the rest reduces the principal; the EMI
+// months are only the whole EMIs). It is no longer split into a second
+// payment, which left the second one without interest.
 function epfCbSplitLeftover_(plan) {
-  const parts = [];
-  plan.parts.forEach(function (p) {
-    const left = Math.round((p.leftover || 0) * 100) / 100;
-    if (p.purpose !== 'LOAN' || !(left > 0.5) || !(p.emiMonths && p.emiMonths.length)) { parts.push(p); return; }
-    parts.push(Object.assign({}, p, { amount: Math.round((p.amount - left) * 100) / 100, leftover: 0, text: String(p.text || '').replace(/ ₹[\d,.]+ more will be noted[^.]*\./, '') }));
-    parts.push(Object.assign({}, p, { amount: left, leftover: 0, paymentType: 'Part Payment of Loan', emiMonths: [], text: (p.account || 'Loan account') + ': ₹' + left.toLocaleString('en-IN') + ' part payment towards the loan (beyond whole EMIs).' }));
-  });
-  return { total: plan.total, parts: parts };
+  return { total: plan.total, parts: plan.parts.map(function (p) { return p.purpose === 'LOAN' ? Object.assign({}, p, { leftover: 0 }) : p; }) };
 }
 
 // Records one bank line from a list of lines: each line is a member (with

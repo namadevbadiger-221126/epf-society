@@ -508,7 +508,7 @@ function epfPaySubmit_(member, data, askedFor) {
     if (Math.abs((Number(cell('Read Amount')) || total) - total) > 0.01) notes.push('OFFICE CHECK: the member changed the amount to ' + epfPayRupees_(total));
     if (!sameReceipt && reference.toUpperCase() !== String(cell('Read Reference') || '').toUpperCase()) notes.push('OFFICE CHECK: the bank reference was typed by the member, not read from the receipt');
     if (data.notRead) notes.push('Payment date not read: today’s date is used, check it against the bank');
-    if (primary.leftover > 0.5) notes.push('₹' + primary.leftover + ' beyond the EMIs listed; member asks the office to apply it to the loan.');
+    if (primary.leftover > 0.5) notes.push('₹' + primary.leftover + ' beyond the whole EMIs listed: part payment of the loan in the same payment (reduces the principal).');
     if (primary.mode === 'NOFEE') notes.push('Share fee of ' + epfPayRupees_(primary.feeDue) + ' not paid; it is kept as due when this payment is accepted.');
     if (secondary && secondary.purpose === 'OFFICE') notes.push('SPLIT REQUESTED: ' + epfPayRupees_(secondary.amount) + ' of this payment was not assigned by the member; the office should decide. Use “Review and edit payment” to split it.');
     else if (secondary) notes.push('SPLIT REQUESTED: ' + epfPayRupees_(secondary.amount) + ' of this payment is for ' + secondary.text + ' Use “Review and edit payment” to split it.');

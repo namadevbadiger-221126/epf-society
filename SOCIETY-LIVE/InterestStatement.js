@@ -61,8 +61,8 @@ function epfIsBuild_(fromValue, toValue, step) {
   const notes = [];
   if (from < EPF_IS_TALLY_START_) {
     from = EPF_IS_TALLY_START_;
-    if (to < from) throw new Error('The portal has loan interest from 01-04-2026 only. Choose a later To date.');
-    notes.push('The portal has loan interest from 01-04-2026 only, so the statement starts on that day.');
+    if (to < from) throw new Error('This statement starts on 01-04-2026. Choose a later To date.');
+    notes.push('This statement starts on 01-04-2026; interest of earlier Tally years is not in it.');
   }
   const portalPart = to >= EPF_CB_BOOK_START_;
   const portalFrom = from < EPF_CB_BOOK_START_ ? EPF_CB_BOOK_START_ : from;

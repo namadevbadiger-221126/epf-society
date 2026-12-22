@@ -2097,13 +2097,20 @@ function epfTallyHistoryRowsForAdmin_(filters, sources) {
   const mappedLedgerKeys = memberLedgerIndex ? memberLedgerIndex.ledgerKeys : {};
   const mappedLoanLedgerKeys = memberLedgerIndex ? memberLedgerIndex.loanLedgerKeys : {};
   const seenSourceRows = {};
+  // Years before 01-04-2026 (administrators only): in date order for a chosen
+  // member, ledger or period; after the current rows when nothing is chosen.
+  const earlierRows = sources && sources.earlier && !(filters.includeAllBridgeRecords && !filters.memberId) ? epfTeyHistoryRows_(filters, sources.earlier) : [];
+  const earlierFirst = !!(filters.memberId || filters.ledger || filters.from || filters.to);
+  const onlyEarlier = earlierRows.length && filters.to && filters.to < EPF_TEY_END_;
   const addRow = function (row) {
     const key = String(row.sourceSheet || '') + '#' + String(row.sourceRow || '');
     if (seenSourceRows[key]) return;
     seenSourceRows[key] = true;
     result.push(row);
   };
+  if (earlierFirst) earlierRows.forEach(addRow);
   opening.records.forEach(function (row) {
+    if (onlyEarlier) return;   // the opening of 01-04-2026 is after the chosen period
     if (filters.memberId && !epfTallyBridgeMemberMatches_(row, filters.memberId)) return;
     const openingGroup = row['Group Name'] || row['Ledger Group'] || row['Tally Group'];
     if (filters.group && epfNormalize_(openingGroup) !== filters.group) return;
@@ -2156,6 +2163,7 @@ function epfTallyHistoryRowsForAdmin_(filters, sources) {
     }
     addRow(clientRow);
   });
+  if (!earlierFirst) earlierRows.forEach(addRow);
   const investments = epfTallyBridgeRows_('Society Investment Register');
   investments.records.forEach(function (row) {
     if (filters.memberId) return;
@@ -2176,8 +2184,10 @@ function epfTallyHistoryRowsForAdmin_(filters, sources) {
     if ((filters.from || filters.to) && fdDate && !epfTallyHistoryDateInRange_(fdDate, filters.from, filters.to)) return;
     addRow(epfTallyBridgeClientRow_(row, ['Deposit ID','Tally Ledger Name','Tally Group','Member ID','Member FD / Deposit Type','Closing Balance as of 30-Sep-2026','Balance As Of Date','Deposit Date','Maturity Date','Interest Rate','Liability Section','Mapping Status','Review Notes']));
   });
-  return filters.includeAllBridgeRecords || (filters.includeAllForMember && filters.memberId) ? result : result.slice(0, 2500);
+  return filters.includeAllBridgeRecords || (filters.includeAllForMember && filters.memberId) ? result : result.slice(0, sources && sources.earlier && sources.earlier.loaded ? EPF_TALLY_HISTORY_MAX_ALL_YEARS_ : 2500);
 }
+// One full year of every ledger is about 2,500 lines.
+const EPF_TALLY_HISTORY_MAX_ALL_YEARS_ = 6000;
 
 function epfAdminGetTallyHistory(token, filters) {
   epfRequireAdmin_(token);
@@ -2185,6 +2195,8 @@ function epfAdminGetTallyHistory(token, filters) {
   const opening = epfTallyBridgeRows_('Portal Opening Import');
   const vouchers = epfTallyBridgeRows_('Portal Voucher Import');
   const historicalArchive = epfTallyBridgeRowsOptional_('Portal Historical Loan Archive');
+  const earlier = epfTallyEarlierYears_();
+  const loansPaid = epfTeyWithLoansPaid_(historicalArchive, earlier);
   const memberRecords = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records;
   const memberLedgerIndex = normalized.memberId
     ? epfTallyMemberLedgerIndex_(normalized.memberId, opening.records, vouchers.records)
@@ -2193,7 +2205,8 @@ function epfAdminGetTallyHistory(token, filters) {
     opening: opening,
     vouchers: vouchers,
     historicalArchive: historicalArchive,
-    memberLedgerIndex: normalized.includeRelatedLoanVouchers ? memberLedgerIndex : null
+    memberLedgerIndex: normalized.includeRelatedLoanVouchers ? memberLedgerIndex : null,
+    earlier: earlier
   });
   const groups = [], voucherTypes = [];
   ['Portal Opening Import','Portal Voucher Import','Portal Historical Loan Archive','Society Investment Register','Member FD Register'].forEach(function (sheetName) {
@@ -2210,14 +2223,14 @@ function epfAdminGetTallyHistory(token, filters) {
   voucherTypes.sort(function (a, b) { return a.localeCompare(b); });
   const relatedLoanLedgerRows = rows.filter(function (row) { return row.historyMatch === 'same-member-loan-ledger'; }).length;
   const memberLoanSummary = normalized.memberId
-    ? epfTallyMemberLoanSummary_(normalized.memberId, opening.records, vouchers.records, historicalArchive.records, memberLedgerIndex)
+    ? epfTallyMemberLoanSummary_(normalized.memberId, opening.records, vouchers.records, loansPaid.records, memberLedgerIndex)
     : null;
   const memberLoanSummaries = normalized.memberId
     ? []
-    : epfTallyAllMemberLoanSummaries_(opening.records, vouchers.records, historicalArchive.records, memberRecords, !historicalArchive.missing, historicalArchive.records.length);
+    : epfTallyAllMemberLoanSummaries_(opening.records, vouchers.records, loansPaid.records, memberRecords, !loansPaid.missing, loansPaid.records.length);
   if (memberLoanSummary) {
-    memberLoanSummary.historicalArchiveAvailable = !historicalArchive.missing;
-    memberLoanSummary.historicalArchiveRecordCount = historicalArchive.records.length;
+    memberLoanSummary.historicalArchiveAvailable = !loansPaid.missing;
+    memberLoanSummary.historicalArchiveRecordCount = loansPaid.records.length;
   }
   const completeHistory = normalized.includeAllForMember && normalized.memberId || normalized.includeAllBridgeRecords;
   return {
@@ -2230,10 +2243,11 @@ function epfAdminGetTallyHistory(token, filters) {
     loanLedgerMappingConflicts: memberLedgerIndex ? memberLedgerIndex.loanLedgerMappingConflicts : 0,
     memberLoanSummary: memberLoanSummary,
     memberLoanSummaries: memberLoanSummaries,
-    historicalArchiveAvailable: !historicalArchive.missing,
-    historicalArchiveRecordCount: historicalArchive.records.length,
+    earlierYearsLoaded: earlier.loaded,
+    historicalArchiveAvailable: !loansPaid.missing,
+    historicalArchiveRecordCount: loansPaid.records.length,
     migrationWindow: '01-Apr-2026 to 30-Sep-2026',
-    truncated: !completeHistory && rows.length >= 2500,
+    truncated: !completeHistory && rows.length >= (earlier.loaded ? EPF_TALLY_HISTORY_MAX_ALL_YEARS_ : 2500),
     message: rows.length ? '' : 'No Tally bridge rows matched the selected filters.'
   };
 }
@@ -2274,12 +2288,15 @@ function epfGetMemberTallyHistory(token, filters) {
   // Loans before 01-04-2026 are part of the opening balance; members do not see the older archive.
   const historicalArchive = limited ? { sheet: null, headers: [], records: [], missing: true } : epfTallyBridgeRowsOptional_('Portal Historical Loan Archive');
   const memberLedgerIndex = epfTallyMemberLedgerIndex_(session.memberId, opening.records, vouchers.records);
-  const rows = epfTallyHistoryRowsForAdmin_(normalized, { opening: opening, vouchers: vouchers, historicalArchive: historicalArchive, memberLedgerIndex: memberLedgerIndex }).filter(function (row) {
+  // View Member Portal (administrator): every year from 01-04-2020.
+  const earlier = limited ? null : epfTallyEarlierYears_();
+  const loansPaid = epfTeyWithLoansPaid_(historicalArchive, earlier);
+  const rows = epfTallyHistoryRowsForAdmin_(normalized, { opening: opening, vouchers: vouchers, historicalArchive: historicalArchive, memberLedgerIndex: memberLedgerIndex, earlier: earlier }).filter(function (row) {
     return (!row['Member ID'] || epfNormalize_(row['Member ID']) === epfNormalize_(session.memberId)) && epfMemberHistoryVisible_(row['Date']);
   });
-  const memberLoanSummary = epfTallyMemberLoanSummary_(session.memberId, opening.records, vouchers.records, historicalArchive.records, memberLedgerIndex);
-  memberLoanSummary.historicalArchiveAvailable = !historicalArchive.missing;
-  memberLoanSummary.historicalArchiveRecordCount = historicalArchive.records.length;
+  const memberLoanSummary = epfTallyMemberLoanSummary_(session.memberId, opening.records, vouchers.records, loansPaid.records, memberLedgerIndex);
+  memberLoanSummary.historicalArchiveAvailable = !loansPaid.missing;
+  memberLoanSummary.historicalArchiveRecordCount = loansPaid.records.length;
   const snapshot = epfTallyBridgeRows_('Member Snapshot Upload').records.find(function (row) { return epfTallyBridgeMemberMatches_(row, session.memberId); });
   return {
     success: true,
@@ -2287,8 +2304,8 @@ function epfGetMemberTallyHistory(token, filters) {
     snapshot: snapshot ? epfTallyBridgeClientRow_(snapshot, ['Member ID','Opening Share Balance','Opening Share Balance As Of Date','Loan Outstanding Balance','Loan Outstanding As Of Date','Date of Latest Loan Availed']) : null,
     balanceSummary: epfMemberBalanceSummary_(session.memberId),
     memberLoanSummary: memberLoanSummary,
-    historicalArchiveAvailable: !historicalArchive.missing,
-    historicalArchiveRecordCount: historicalArchive.records.length,
+    historicalArchiveAvailable: !loansPaid.missing,
+    historicalArchiveRecordCount: loansPaid.records.length,
     rows: rows,
     message: rows.length || snapshot ? '' : 'No mapped Tally history is available for this member yet. The Society must complete the Member ID mapping first.'
   };

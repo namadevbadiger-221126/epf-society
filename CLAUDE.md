@@ -56,6 +56,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
+| `SOCIETY-APP/TallyEarlierYears.js`, `TallyEarlierYearsUI.html` | Tally years 01-04-2020 to 31-03-2026 for administrators, display only (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -360,7 +361,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   for all 172 mapped member ledgers. Do not use `Finance Tally Opening
   Import` Opening Dr/Cr for member balances: shares and loans are on the
   reversed side there. History before 01-04-2026 shows only as the opening
-  until earlier Tally years are loaded. Admins also see the Members-sheet
+  until earlier Tally years are loaded (see 23-12-2026, Tally years from
+  2020). Admins also see the Members-sheet
   figures with any difference.
   **Owner's standing requirement: the administrator portal must show
   everything.** 19-12-2026: the admin Member Portfolio page also loads an
@@ -1365,8 +1367,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   dates, principal, days, worked out, on the loan, paid, left
   (`epfLegacyLoanTallyInterestCalculation_` now also returns `parts`, figures
   unchanged). Members do not see it yet (owner being asked). Dry run
-  `epfDryRunInterestStatement` (36 checks; all 567 pass in both apps). Code
-  stamp 23-12-2026 00:45. Not yet tested in Apps Script.
+  `epfDryRunInterestStatement` (36 checks; all 584 pass in both apps). Code
+  stamp 23-12-2026 01:00. Not yet tested in Apps Script.
   **Found, not fixed:** voiding a verified loan payment puts its legacy
   interest back twice (`epfVoidVerifiedPaymentRecord` adds "Interest Amount" +
   "Legacy Interest Paid", but the first already includes the second; same sum
@@ -1393,6 +1395,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   loan) with the quote text; more than the payoff is refused (choose where
   the rest goes). Help topics added. Dry run `epfDryRunBulkRepayment`
   (28 checks; all 285 pass in both apps). Not yet tested in Apps Script.
+- 23-12-2026 (owner: the administrator's Tally history must start 01-04-2020;
+  it began 01-04-2026 like the member's): **Tally years from 2020** (both
+  apps, `TallyEarlierYears.js`, `TallyEarlierYearsUI.html`). Cause: the Tally
+  bridge itself has no vouchers before 01-04-2026. Tally Ledger & Voucher
+  History has "Add the Tally years from 01-04-2020": the owner's archive
+  workbook is read in the browser and sent in parts to a separate new
+  spreadsheet (Settings `TALLY_EARLIER_YEARS_SPREADSHEET_ID`, shared by both
+  apps, so it is loaded once). It is used only when every ledger comes exactly
+  to the bridge's opening of 01-04-2026; ledgers with no opening are named
+  "Not compared". The Tally bridge is never written. **Display only**: the
+  opening at 01-04-2020 is worked back from 01-04-2026, so present balances,
+  loans and interest never use these rows. Shown in Member Portfolio, Tally
+  history (new Financial year list, "Show 500 more") and View Member Portal;
+  members still see from 01-04-2026. Dry run `epfDryRunTallyEarlierYears`
+  (17 checks; all 548 pass in both apps); also tried in a browser with the
+  owner's own archive (353 ledgers agree). Code stamp 23-12-2026 00:45. Not
+  yet tested in Apps Script; the owner has still to load the file.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

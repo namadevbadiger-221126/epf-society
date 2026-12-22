@@ -1622,6 +1622,24 @@
       '<label class="portal-field"><span>From date</span><input name="from" type="date"></label><label class="portal-field"><span>To date</span><input name="to" type="date"></label>' +
       '</div><button class="action-button" type="submit">Load historical data</button><p role="status"></p></form><div id="tally-history-result"></div>';
     const form = document.getElementById('tally-history-filter');
+    if (admin) {
+      const years = document.createElement('div');
+      content.insertBefore(years, form);
+      teyBox_(years, function () { if (form.isConnected) form.dispatchEvent(new Event('submit')); });
+      // Pick a whole Tally year, 2020-21 onwards.
+      const year = document.createElement('label');
+      year.className = 'portal-field';
+      let options = '<option value="">Any dates</option>';
+      for (let y = 2020; y <= 2026; y++) options += '<option value="' + y + '">' + y + '-' + String(y + 1).slice(2) + '</option>';
+      year.innerHTML = '<span>Financial year</span><select>' + options + '</select>';
+      const pick = year.querySelector('select');
+      pick.onchange = function () {
+        form.elements.from.value = pick.value ? pick.value + '-04-01' : '';
+        form.elements.to.value = pick.value ? (Number(pick.value) + 1) + '-03-31' : '';
+      };
+      form.elements.from.onchange = form.elements.to.onchange = function () { pick.value = ''; };
+      form.querySelector('.form-grid').insertBefore(year, form.elements.from.closest('label'));
+    }
     form.onsubmit = function (event) {
       event.preventDefault();
       const button = form.querySelector('button');
@@ -1702,7 +1720,7 @@
     return html + '</tbody></table></div></section>';
   }
 
-  function renderTallyHistory_(response, admin) {
+  function renderTallyHistory_(response, admin, showCount) {
     const box = document.getElementById('tally-history-result');
     if (!box) return;
     const rows = Array.isArray(response.rows) ? response.rows : [];
@@ -1718,7 +1736,7 @@
       html += '<div class="record-check-note"><strong>Current account balances</strong><br>Shares: ' + escapeHtml(bs.current == null ? (s['Opening Share Balance'] || 'Not recorded') : bs.current) + ' (₹' + (Number(bs.value) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + ')<br>Loan principal outstanding: ₹' + (Number(bl.currentPrincipal) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + '<br>Total loan due including recorded interest/penalty: ₹' + (Number(bl.currentTotalDue) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + '<br><small>Opening snapshot: shares ' + escapeHtml(s['Opening Share Balance'] || 'Not recorded') + ' as of ' + escapeHtml(s['Opening Share Balance As Of Date'] || '—') + '; loan ₹' + escapeHtml(s['Loan Outstanding Balance'] || 'Not recorded') + ' as of ' + escapeHtml(s['Loan Outstanding As Of Date'] || '—') + '; latest loan availed ' + escapeHtml(s['Date of Latest Loan Availed'] || '—') + '.</small></div>';
     }
     if (!rows.length) { box.innerHTML = html + '<p>No mapped historical rows were found.</p>'; bindTallyLegacyDateActions_(box); return; }
-    const shown = rows.slice(0, 500);
+    const shown = rows.slice(0, showCount || 500);
     html += '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Source</th><th>Ledger / voucher</th><th>Group</th><th>Member ID</th><th>Date</th><th>Type</th><th>Amount</th><th>Category / status</th>' + (admin ? '<th>Action</th>' : '') + '</tr></thead><tbody>';
     shown.forEach(function (row, index) {
       const ledger = tallyHistoryValue_(row, ['Ledger Name','Tally Ledger Name']);
@@ -1727,11 +1745,14 @@
       const type = tallyHistoryValue_(row, ['Voucher Type','Investment Category','Member FD / Deposit Type']);
       const amount = tallyHistoryValue_(row, ['Ledger Amt','Opening Dr','Closing Balance as of 30-Sep-2026']);
       const category = tallyHistoryValue_(row, ['Receipt / Payment Category','Suggested Event Class','Mapping Status','Portal Account Head']);
-      const action = admin ? (row.historyMatch || row.sourceSheet === 'Portal Historical Loan Archive' ? '<td><span class="record-check-note">' + (row.historyMatch === 'member-id-conflict' ? 'Member ID conflict · read-only' : 'Historical or related row · read-only') + '</span></td>' : '<td><button type="button" class="secondary-action-button tally-edit-button" data-row-index="' + index + '">Edit mapping</button></td>') : '';
+      const action = admin ? (row.readOnly || row.historyMatch || row.sourceSheet === 'Portal Historical Loan Archive' ? '<td><span class="record-check-note">' + (row.historyMatch === 'member-id-conflict' ? 'Member ID conflict · read-only' : 'Historical or related row · read-only') + '</span></td>' : '<td><button type="button" class="secondary-action-button tally-edit-button" data-row-index="' + index + '">Edit mapping</button></td>') : '';
       html += '<tr' + (row.historyMatch ? ' class="legacy-history-related-row"' : '') + '><td>' + escapeHtml(row.sourceSheet || '') + ' #' + escapeHtml(row.sourceRow || '') + '</td><td>' + escapeHtml(ledger || row['Invoice Number'] || '') + '</td><td>' + escapeHtml(group) + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(date) + '</td><td>' + escapeHtml(type) + '</td><td>' + escapeHtml(amount) + '</td><td>' + escapeHtml(category) + '</td>' + action + '</tr>';
     });
-    html += '</tbody></table></div>' + (rows.length > shown.length || response.truncated ? '<p class="record-check-note">Only the first 500 rows are shown. Narrow the filters to review the remaining rows.</p>' : '');
+    html += '</tbody></table></div>' + (rows.length > shown.length ? '<p class="record-check-note">Showing ' + shown.length + ' of ' + rows.length + ' rows. <button type="button" class="secondary-action-button" id="tally-history-more">Show 500 more</button></p>' : '') +
+      (response.truncated ? '<p class="record-check-note">There are more rows than can be loaded at once. Choose a member, a financial year or a ledger to see the rest.</p>' : '');
     box.innerHTML = html;
+    const more = document.getElementById('tally-history-more');
+    if (more) more.onclick = function () { renderTallyHistory_(response, admin, shown.length + 500); };
     bindTallyLegacyDateActions_(box);
     if (admin) box.querySelectorAll('.tally-edit-button').forEach(function (button) {
       button.addEventListener('click', function () { editTallyHistoryRow_(shown[Number(button.dataset.rowIndex)], function () { document.getElementById('tally-history-filter').dispatchEvent(new Event('submit')); }); });

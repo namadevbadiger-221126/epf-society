@@ -1,0 +1,238 @@
+<!-- Pay the Society (owner, 22-12-2026). Same file in both apps.
+     1. First page, without login: mobile number, purpose, amount → amount QR,
+        or upload the receipt. No name, dues or balance is ever shown there;
+        the server (MemberPay.js) never sends them.
+     2. The amount QR window of a member who is logged in (window.epfPay.showQr,
+        used by MemberHubUI).
+     3. The QR picture itself, with the Society logo in its centre
+        (window.epfPay.qrSvg, also for the first page of both apps).
+     Everything sits in its own shadow root, so no style of the portal changes
+     it. Its colours follow the page: Light / Dark / Crystal in the personal
+     portal, the Society colours in the Society app. -->
+<script>
+(function () {
+  const root = document.documentElement;
+  if (!root.attachShadow || !window.HTMLDialogElement) return;
+  const CSS = ':host{--bg:#FFFBF2;--ink:#302C2A;--dim:#5F544E;--line:#D8C49A;--card:#FFFFFF;--on:#8E4E32;--soft:#FBF1DC;--btn:linear-gradient(145deg,#F1CF77,#D99147 54%,#B95E32);--btni:#302C2A;--good:#1D5B3A;--goodb:#E3F3E9;--wait:#6B4300;--waitb:#FFF0D2;--bad:#A21B2A;--badb:#FCE7E9;--sans:"DM Sans",Arial,sans-serif}' +
+    ':host([data-look=light]){--bg:#F4F7FB;--ink:#0F1B2D;--dim:#4A5A70;--line:#C3CFDE;--card:#FFFFFF;--on:#1B4FA8;--soft:#E9F0FB;--btn:linear-gradient(#143A73,#0E2A55);--btni:#FFFFFF;--good:#0B5A37;--goodb:#DDF5E8;--wait:#6E3C00;--waitb:#FFF0D2;--bad:#A21B2A;--badb:#FCE4E6;--sans:Inter,"Segoe UI",sans-serif}' +
+    ':host([data-look=dark]){--bg:#0B1220;--ink:#F1F5FB;--dim:#AAB7CB;--line:#46597A;--card:#111A2B;--on:#8DB4FF;--soft:#1A2A48;--btn:linear-gradient(#2F69E6,#2458D0);--btni:#FFFFFF;--good:#7DEBBB;--goodb:#0F3A2C;--wait:#FFD08A;--waitb:#3D2A0B;--bad:#FFA3AA;--badb:#431A22;--sans:Inter,"Segoe UI",sans-serif}' +
+    ':host([data-look=crystal]){--bg:#101319;--ink:#F6F3EC;--dim:#C3C5CB;--line:#7C6D4B;--card:#1A1D24;--on:#F3CB7C;--soft:#2A2519;--btn:linear-gradient(180deg,#FBE3A6,#E9BE68 48%,#C9973B);--btni:#221703;--good:#9BEBBB;--goodb:#0E3322;--wait:#F8CE7E;--waitb:#3B2A0C;--bad:#FFB4B4;--badb:#431A1D;--sans:Inter,"Segoe UI",sans-serif}' +
+    '*{box-sizing:border-box}[hidden]{display:none!important}' +
+    'dialog{width:min(460px,calc(100vw - 20px));max-height:calc(100dvh - 20px);margin:auto;padding:18px 18px 20px;overflow:auto;border:1.5px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans)}' +
+    'dialog::backdrop{background:rgba(8,12,16,.66)}:host([data-look=light]) dialog{filter:brightness(.94)}' +
+    '.top{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;margin-bottom:12px}h2{margin:0;font:700 22px/1.25 var(--sans);outline:0}[lang=kn]{font-family:NudiKn,"Noto Sans Kannada","Hind Mysuru","Nirmala UI",sans-serif}h2 [lang=kn]{display:block;font-size:17px;font-weight:600;color:var(--dim);margin-top:2px}' +
+    '.x{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:400 24px/1 var(--sans);cursor:pointer}' +
+    'p{margin:0 0 10px;text-align:left}.dim{color:var(--dim);font-size:14.5px}' +
+    'label.f{display:block;margin:0 0 14px;font-weight:600}label.f input{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 18px/1.3 var(--sans)}' +
+    'fieldset{margin:0 0 14px;padding:0;border:0;display:grid;gap:9px}legend{padding:0 0 7px;font-weight:600}' +
+    '.c{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}.c input{width:21px;height:21px;margin:0;accent-color:var(--on)}.c b{display:block;font-weight:600}.c small{display:block;color:var(--dim);font-size:14.5px;line-height:1.4}.c:has(input:checked){border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on);background:var(--soft)}' +
+    '.b{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:0 0 10px;padding:10px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font:600 16.5px/1.3 var(--sans);cursor:pointer}.b.go{border-color:transparent;background:var(--btn);color:var(--btni)}.b:last-child{margin-bottom:0}.b:disabled{opacity:.6;cursor:progress}' +
+    '.drop{position:relative;border-style:dashed;min-height:96px;flex-direction:column;gap:3px}.drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.drop small{font-weight:400;font-size:14px;color:var(--dim)}' +
+    ':is(.b,.x,.c input,label.f input):focus-visible,.drop:focus-within{outline:3px solid var(--on);outline-offset:2px}' +
+    'dl{margin:0 0 14px}dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
+    '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
+    '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin-bottom:12px}.id b{user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}.id .b{width:auto;min-height:40px;margin:0;padding:6px 16px;font-size:15px}' +
+    '.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
+  const PURPOSES = [['SHARES', 'Share contribution', 'ಷೇರು ವಂತಿಗೆ'], ['LOAN', 'Loan repayment', 'ಸಾಲ ಮರುಪಾವತಿ'], ['FEE', 'Loan processing fee', 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ'], ['FESTIVAL', 'Festival advance repayment', 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ']];
+
+  const host = document.createElement('div');
+  host.id = 'epfPayHost';
+  const ui = host.attachShadow({ mode: 'open' });
+  ui.innerHTML = '<style>' + CSS + '</style><dialog aria-labelledby="h"><div class="top"><h2 id="h" tabindex="-1"></h2><button class="x" type="button" aria-label="Close">×</button></div><div id="b"></div></dialog>';
+  document.body.appendChild(host);
+  const box = ui.querySelector('dialog'), head = ui.getElementById('h'), body = ui.getElementById('b');
+  const look = function () { const l = root.getAttribute('data-look'); if (l) host.setAttribute('data-look', l); else host.removeAttribute('data-look'); };
+  look(); new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ['data-look'] });
+  body.addEventListener('input', function () { const e = body.querySelector('.err'); if (e && !busy) e.textContent = ''; });
+  ui.querySelector('.x').addEventListener('click', function () { box.close(); });
+
+  const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  const money = function (n) { return '₹' + (Math.round(Number(n) * 100) / 100).toLocaleString('en-IN'); };
+  const rows = function (list) { return '<dl>' + list.filter(function (r) { return r[1]; }).map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl>'; };
+  const btn = function (act, text, go) { return '<button class="b' + (go ? ' go' : '') + '" type="button" data-act="' + act + '">' + text + '</button>'; };
+  const FOOT = '<p class="err" role="alert"></p><p class="say" role="status"></p>';
+  let busy = false;
+  function say(text) { const s = body.querySelector('.say'); if (s) s.textContent = text || ''; busy = !!text; body.querySelectorAll('.b,input').forEach(function (x) { x.disabled = busy; }); }
+  function fail(text, field) { say(''); const e = body.querySelector('.err'); if (e) { e.textContent = text; e.scrollIntoView({ block: 'nearest' }); } const f = field && body.querySelector('[name=' + field + ']'); if (f) f.focus(); }
+  function page(title, kn, html, acts) {
+    head.innerHTML = esc(title) + (kn ? '<span lang="kn">' + kn + '</span>' : '');
+    body.innerHTML = html; busy = false;
+    body.querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { if (!busy) acts[b.dataset.act](b); }); });
+    if (!box.open) box.showModal();
+    box.scrollTop = 0; head.focus({ preventScroll: true });
+  }
+  function server(name, args, done, wait) {
+    if (!window.google || !google.script || !google.script.run) { fail('Open this page from the Society portal link.'); return; }
+    say(wait || 'Please wait…');
+    const mine = body.firstElementChild;
+    const run = google.script.run.withSuccessHandler(function (r) { if (body.firstElementChild !== mine) return; say(''); done(r || {}); })
+      .withFailureHandler(function (e) { if (body.firstElementChild === mine) fail(e && e.message || 'The Society server did not answer. Please try again.'); });
+    run[name].apply(run, args);
+  }
+
+  /* ---------------- UPI request and QR ---------------- */
+  let details = null, waiting = [];
+  function getDetails(done) {
+    if (details) { done(details); return; }
+    waiting.push(done);
+    if (waiting.length > 1) return;
+    const end = function (r) { if (r && r.success) details = r; const list = waiting; waiting = []; list.forEach(function (f) { f(r || {}); }); };
+    if (!window.google || !google.script || !google.script.run) { end({ message: 'Open this page from the Society portal link.' }); return; }
+    google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ message: e && e.message }); }).epfGetPublicPaymentQr();
+  }
+  // The Society's UPI ID is a merchant ID: a request with an amount is refused
+  // unless it carries the merchant code and mode of the bank's own QR (02 = the
+  // QR is scanned, 04 = a UPI app is opened from this page). Same rule as
+  // buildSocietyUpiPaymentRequest_ in Scripts.html.
+  function upiUri(d, amount, note, mode) {
+    const p = ['pa=' + encodeURIComponent(d.upiId).replace('%40', '@')];
+    if (d.payeeName) p.push('pn=' + encodeURIComponent(d.payeeName));
+    if (amount) p.push('am=' + Number(amount).toFixed(2));
+    p.push('cu=INR');
+    if (note) p.push('tn=' + encodeURIComponent(String(note).slice(0, 50)));
+    if (d.merchantCode) p.push('mc=' + encodeURIComponent(d.merchantCode), 'mode=' + (mode || '02'));
+    return 'upi://pay?' + p.join('&');
+  }
+  function logoUrl() {
+    const css = getComputedStyle(root), v = css.getPropertyValue('--sx-logo') || css.getPropertyValue('--epf-logo') || '';
+    const m = v.match(/url\(\s*["']?([^"')]+)["']?\s*\)/);
+    return m ? m[1] : '';
+  }
+  // QR as a drawing, quiet zone included, Society logo in the centre. The logo
+  // covers under 4 % of the squares; correction level H can lose 30 %.
+  function qrSvg(text, label) {
+    if (!window.QRCode) return '';
+    let code;
+    try { code = new window.QRCode(document.createElement('div'), { text: text, width: 64, height: 64, correctLevel: window.QRCode.CorrectLevel.H })._oQRCode; } catch (e) { return ''; }
+    if (!code || !code.getModuleCount) return '';
+    const n = code.getModuleCount(), mid = n / 2, w = n * 0.19, logo = logoUrl();
+    let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) d += 'M' + x + ' ' + y + 'h1v1h-1z';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ' + (n + 8) + ' ' + (n + 8) + '" role="img" aria-label="' + esc(label || 'UPI QR code of the Society') + '"><path d="M-4-4h' + (n + 8) + 'v' + (n + 8) + 'h-' + (n + 8) + 'z" fill="#fff"/><path d="' + d + '" fill="#000" shape-rendering="crispEdges"/>' +
+      (logo ? '<rect x="' + (mid - w / 2 - 0.5) + '" y="' + (mid - w / 2 - 0.5) + '" width="' + (w + 1) + '" height="' + (w + 1) + '" rx="1.2" fill="#fff"/><image href="' + esc(logo) + '" x="' + (mid - w / 2) + '" y="' + (mid - w / 2) + '" width="' + w + '" height="' + w + '"/>' : '') + '</svg>';
+  }
+  // The Society's QR without an amount, for the first page. place = an empty element.
+  function firstPageQr(place) {
+    getDetails(function (r) {
+      const svg = r.success ? qrSvg(upiUri(r)) : '';
+      if (svg) place.innerHTML = svg;
+      else if (r.success && (r.qrDataUrl || r.qrUrl)) { const i = document.createElement('img'); i.alt = 'UPI QR code of the Society'; i.src = r.qrDataUrl || r.qrUrl; place.replaceChildren(i); }
+      else place.hidden = true;
+    });
+  }
+  // opts: amount, title, kn, note, back(), paid(), paidText
+  function showQr(opts) {
+    page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', '<p class="big">' + money(opts.amount) + '</p><div data-q></div>' + FOOT, {});
+    say('Making the QR…');
+    getDetails(function (r) {
+      if (!body.querySelector('[data-q]')) return;
+      if (!r.success) { fail(r.message || 'The Society payment details could not be loaded. Close this and try again.'); return; }
+      const svg = qrSvg(upiUri(r, opts.amount, opts.note), 'QR code to pay the Society ' + money(opts.amount));
+      const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', '<p class="big">' + money(opts.amount) + '</p>' +
+        (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(opts.amount) + ' to the UPI ID below.</p>') +
+        '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
+        '<p class="dim">' + (phone ? 'On this phone: press “Open my UPI app”. If it does not open, take a screenshot of the QR and choose it in your UPI app under Scan QR.' : 'Scan this QR with any UPI app. The amount is filled in by itself.') + '</p>' +
+        (phone ? '<a class="b go" target="_top" href="' + esc(upiUri(r, opts.amount, opts.note, '04')) + '">Open my UPI app</a>' : '') +
+        btn('paid', opts.paidText || 'I have paid: upload the receipt', !phone) + (opts.back ? btn('back', 'Back') : ''), {
+        copy: function (b) {
+          const range = document.createRange(), id = body.querySelector('.id b'), pick = getSelection();
+          range.selectNodeContents(id); pick.removeAllRanges(); pick.addRange(range);
+          let done = false; try { done = document.execCommand('copy'); } catch (ignore) {}
+          const end = function (ok) { b.textContent = ok ? 'Copied' : 'Press and hold the ID to copy'; setTimeout(function () { b.textContent = 'Copy'; }, 2500); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r.upiId).then(function () { end(true); }, function () { end(done); }); else end(done);
+        },
+        paid: opts.paid || function () { box.close(); }, back: opts.back
+      });
+    });
+  }
+
+  /* ---------------- Without login ---------------- */
+  let form = { mobile: '', purpose: '', amount: '' };
+  const purposeName = function () { return (PURPOSES.find(function (p) { return p[0] === form.purpose; }) || [])[1] || ''; };
+  function readForm(needAmount) {
+    const get = function (n) { return (body.querySelector('[name=' + n + ']') || {}).value || ''; };
+    form.mobile = get('mobile'); form.amount = get('amount');
+    form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
+    const digits = form.mobile.replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '');
+    if (!/^\d{10}$/.test(digits)) { fail('Enter the member’s 10-digit mobile number.', 'mobile'); return false; }
+    form.digits = digits;
+    if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return false; }
+    const amount = Number(form.amount.replace(/[₹,\s]/g, ''));
+    if (needAmount && !(amount >= 1 && amount <= 10000000)) { fail('Enter the amount you want to pay.', 'amount'); return false; }
+    form.value = Math.round(amount * 100) / 100;
+    return true;
+  }
+  function start() {
+    page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ',
+      '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' +
+      '<fieldset><legend>What is it for?</legend>' + PURPOSES.map(function (p) {
+        return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small lang="kn">' + p[2] + '</small></span></label>';
+      }).join('') + '</fieldset>' +
+      '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' + FOOT +
+      btn('qr', 'Show QR', true) + btn('upload', 'Already paid? Upload the receipt'), {
+        qr: function () { if (readForm(true)) showQr({ amount: form.value, title: purposeName(), kn: PURPOSES.find(function (p) { return p[0] === form.purpose; })[2], note: purposeName() + ' ' + form.digits, back: start, paid: upload }); },
+        upload: function () { if (readForm(false)) upload(); }
+      });
+    const amount = body.querySelector('[name=amount]'), qr = body.querySelector('[data-act=qr]');
+    const name = function () { const n = Number(amount.value.replace(/[₹,\s]/g, '')); qr.textContent = n > 0 ? 'Show QR for ' + money(n) : 'Show QR'; };
+    amount.addEventListener('input', name); name();
+  }
+  function upload() {
+    page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()]]) +
+      '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it.</p>' +
+      '<label class="b drop">Choose the receipt<small>JPG, PNG or PDF, up to 5 MB</small><input type="file" accept="image/*,application/pdf" aria-label="Choose the receipt"></label>' + FOOT +
+      '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: start });
+    const input = body.querySelector('input[type=file]');
+    input.addEventListener('change', function () {
+      const file = input.files && input.files[0]; if (!file) return;
+      body.querySelector('.err').textContent = '';
+      say('Preparing the receipt…');
+      hubReadFile_(file).then(function (f) {
+        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
+          input.value = '';
+          if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
+          if (r.refused) refused(r); else if (r.payer === 'OTHER') payer(r); else if (!(Number(r.read.amount) > 0)) askAmount(r, {}); else send(r, {});
+        }, 'Reading the receipt. This can take up to 20 seconds…');
+      }).catch(function (e) { input.value = ''; fail(e.message); });
+    });
+  }
+  function refused(r) {
+    page('Check this receipt', '', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + '</div>' + rows([['Paid to', r.payeeName], ['Amount', r.read.amount ? money(r.read.amount) : ''], ['Paid on', r.read.date]]) + FOOT +
+      btn('again', 'Choose another receipt', true) + btn('office', 'Ask the office to check it'), {
+      again: upload, office: function () { const o = { askOffice: 'true' }; if (Number(r.read.amount) > 0) send(r, o); else askAmount(r, o); }
+    });
+  }
+  function payer(r) {
+    page('The payer is not the member', '', '<p>The receipt shows that <b>' + esc(r.payerName) + '</b> paid. Did this person pay for the member?</p><fieldset><legend hidden>Who paid</legend>' +
+      '<label class="c"><input type="radio" name="who" value="yes"><span><b>Yes, family member or friend paid</b><small>The payer’s name is kept with the record.</small></span></label>' +
+      '<label class="c"><input type="radio" name="who" value="no"><span><b>No, this receipt is not mine</b><small>Nothing is recorded.</small></span></label></fieldset>' + FOOT + btn('go', 'Continue', true), {
+      go: function () {
+        const w = body.querySelector('[name=who]:checked');
+        if (!w) { fail('Choose one answer.'); return; }
+        if (w.value === 'no') { upload(); return; }
+        const o = { payerConfirmed: 'true' }; if (Number(r.read.amount) > 0) send(r, o); else askAmount(r, o);
+      }
+    });
+  }
+  function askAmount(r, o) {
+    page('How much was paid?', '', '<p>The amount is not clear on the receipt.</p><label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label>' + FOOT + btn('go', 'Send', true), {
+      go: function () {
+        const n = Number(body.querySelector('[name=amount]').value.replace(/[₹,\s]/g, ''));
+        if (!(n > 0)) { fail('Enter the amount paid.', 'amount'); return; }
+        send(r, Object.assign({ amount: n }, o));
+      }
+    });
+  }
+  function send(r, o) {
+    server('epfPublicPaymentSubmit', [Object.assign({ key: r.key, consent: 'true' }, o)], function (s) {
+      if (!s.success) { fail(s.message || 'The receipt could not be sent.'); return; }
+      page('Receipt received', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ', rows([['Payment number', s.pi], ['Paid to', o.askOffice ? '' : 'EPF Society ✓'], ['Amount', money(s.amount)], ['Paid on', s.date], ['Bank reference', s.reference]]) +
+        '<div class="n good"><b>Thank you</b>' + (s.office ? 'The Society office will check this receipt and tell the member.' : 'When the payment is confirmed, the confirmation and the balance after payment go to the member’s registered email.') + '</div>' +
+        '<div class="n wait">For the member’s privacy, no name, dues or balance is shown here.</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; box.close(); } });
+    }, 'Sending to the Society…');
+  }
+
+  window.epfPay = { open: start, showQr: showQr, firstPageQr: firstPageQr, close: function () { box.close(); } };
+})();
+</script>

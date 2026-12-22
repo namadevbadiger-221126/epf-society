@@ -17,11 +17,12 @@
   "HelpAssistantUI.html": {
    "help topic: How do I log in?": "Login steps differ between the two apps",
    "help topic: How do I put the Society app icon on my phone or PC?": "Society app icon install page exists only in the Society edition",
+   "help topic: How do I pay by QR without typing the amount?": "Menu name: Payments (personal) / Payment Intimations (Society)",
+   "help topic: I paid for shares without the share fee": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: How do I tell the Society about a payment I made (EMI, shares, part payment)?": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: I submitted the same payment twice / with the wrong date": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: How do I close (foreclose) my loan?": "Menu name: Payments (personal) / Payment Intimations (Society)",
    "help topic: How do I buy more shares?": "Menu name: Payments (personal) / Payment Intimations (Society)",
-   "help topic: Where is the Society QR code for payment?": "Only the personal portal has the floating QR button on the login page (SocietyQrUI.html)",
    "help topic: I click an option but it does not open": "Only the personal portal opens options by the logo alone (LogoPressUI.html)"
   },
   "LoanApplicationUI.html": "Society app version of the loan application kept (owner's decision 20-12-2026)",
@@ -125,7 +126,7 @@
    "renderPortalData": "Society app pending-actions list and \"Remove this notice\" for rejected payments kept; incomplete loan details on Track Loan Application",
    "loadPortalDashboard": "Society drafts observer and bottom-bar highlight instead of the personal portal greeting"
   },
-  "SocietyQrUI.html": "Personal portal: floating Society QR button on the login page (owner, 22-12-2026); the Society app's look is not to be touched unless the owner asks",
+  "SocietyQrUI.html": "Floating Society QR button in both apps (owner, 22-12-2026), each in its own colours, font and place on the first page",
   "LogoPressUI.html": "Personal portal: the Society logo as the press button of every option (owner, 22-12-2026, for the three looks); the Society app has its own emblem buttons and its look is not to be touched",
   "FoldTopUI.html": "Personal portal look (Version 45 restore, 21-12-2026): the owner said the Society app is not to be touched for it"
  },

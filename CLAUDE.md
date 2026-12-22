@@ -50,6 +50,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
+| `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/PnbReset.js` | PNB reset from 01-10-2026 and month-by-month statement upload (both apps). |
 | `SOCIETY-APP/DryRun.js`, `DryRunTests.js` | **Dry-run tests** (also in `SOCIETY-LIVE/`): editor functions `epfDryRunAll` etc. See "Dry-run tests" below. |
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
@@ -126,8 +127,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `APP_CONFIG.SOCIETY_UPI_MERCHANT_CODE`. Opening the UPI app from a button
   sends `mode=04` instead; that route is not yet tried on a phone. **Any new
   amount QR must use this function.**
-  Member payments redesign (QR beside "Pay without login") is only drawn so
-  far, waiting for the owner's choices.
+  Member payments redesign: built the same day, see "member payments rebuilt".
   The bullets below describe the earlier two-mode look and are partly
   replaced by this.
 - Look agreed 19-12-2026 (latest owner's requests):
@@ -1128,6 +1128,46 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   EMIs are not kept (a short loan payment is a part payment of the loan, as
   before). Dry run `epfDryRunPartPayment` (23 checks; all 355 pass in both
   apps). Code stamp 22-12-2026 08:30. Not yet tested in Apps Script.
+- 22-12-2026 (owner approved the drawings, "complete this task"; also "dont
+  delete or edit irrelevant to this"): **member payments rebuilt** (both apps,
+  each in its own colours; `MemberPay.js`, `MemberPayUI.html`, payment part of
+  `MemberHubUI.html`, `SmartPayment.js`).
+  - **First page**: Society QR (no amount, Society logo in its centre) beside
+    **Pay without login**. That window asks mobile, one of four purposes and
+    amount, shows the amount QR / opens the UPI app, and takes the receipt
+    (`epfPublicPaymentUpload` / `epfPublicPaymentSubmit`, rate limited). It
+    never shows name, dues or balance; those go to the registered email after
+    acceptance. No email code (owner). The floating Society QR button is now
+    in the Society app too (`SOCIETY-LIVE/SocietyQrUI.html`; on phones it is
+    round, beside Help, on the first page because that page fits one screen).
+  - **Logged in** (Upload a Payment): "Pay now" shows dues as of today
+    (`epfGetMemberPayScreen`): EMI, part payment by −/+ ₹500, close; shares;
+    share fee still to pay; processing fee due or **already received** with
+    its receipt details; festival advance. An uploaded receipt is read, not
+    typed; the balance before (interest to the date paid) and after is shown
+    before Submit.
+  - **Receipt checks**: receiver not the Society, unclear, failed or pending
+    → refused, with "Ask the office to check it"; payer with another name →
+    asked who paid, name kept (`Payer Name`). Changed amount or typed
+    reference → office check.
+  - **Shares**: ₹500 a group without the fee is taken; the fee stays in Share
+    Fee Receivable when accepted (`SFD-<PI>`), member emailed at once,
+    purpose SHAREFEE pays it. Less than ₹525 is a kept part payment. The
+    Cash & Bank rules for shares are unchanged (`options.shares.anyAmount`).
+  - **Confirmation = Settings row `PAYMENT_CONFIRM_BY`**: BANK_STATEMENT
+    (default) accepts a waiting payment by itself when bank reference and
+    amount equal an open PNB line within 3 days (after each statement upload,
+    on submit, or Cash & Bank → PNB Statement → "Accept matched member
+    payments"; user PORTAL-AUTO); OFFICE switches it off. Splits, office
+    checks, another payer, two lines or a used reference are left to the
+    office with the reason.
+  - **Cash is only in the administrator login**: removed from the member
+    payment forms and refused by the server. The new-member admission form
+    still offers Cash (there is no office screen for that fee yet; owner to
+    decide).
+  Dry run `epfDryRunMemberPayments` (36+ checks; all 391 pass in both apps);
+  screens checked in a browser with made-up data, QR codes decoded. Code stamp
+  22-12-2026 09:45. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

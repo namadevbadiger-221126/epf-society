@@ -704,7 +704,7 @@ function epfJournalReceiptLines_(receiptRecords) {
   return receiptRecords.map(function (row) {
     const head = String(epfReadCell_(row, 'Account Head') || 'Member Receipt').trim();
     let account = ({
-      'Share Contribution': 'Share Capital', 'Share Fee': 'Share Fee Income',
+      'Share Contribution': 'Share Capital', 'Share Fee': 'Share Fee Income', 'Share Fee Due': 'Share Fee Receivable',
       'Membership Fee': 'Membership Fee Income', 'Loan Principal': 'Loans Receivable',
       'Interest on Loan': 'Interest Income', 'Late Payment Penalty': 'Penalty Income',
       'Loan Processing Fee': 'Loan Processing Fee Income',
@@ -2695,6 +2695,8 @@ function setAdminPasswordWithEmailOTP(identifier, enteredOTP, salt, verifier, it
 }
 
 function epfRequireAdmin_(token) {
+  // Automatic acceptance after a correct bank match (MemberPay.js): a one-time value made inside this same run.
+  if (token && typeof EPF_PAY_SYSTEM_TOKEN_ !== 'undefined' && EPF_PAY_SYSTEM_TOKEN_ && token === EPF_PAY_SYSTEM_TOKEN_) return { userId: 'PORTAL-AUTO', role: 'ADMIN' };
   if (!token) throw new Error('Administrator session not found. Please sign in again.');
   const cache = CacheService.getScriptCache();
   const cached = cache.get('EPF_ADMIN_SESSION_' + token);
@@ -4733,12 +4735,16 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   const numberOfShares = paymentType === 'Share Contribution' ? Number(payload.numberOfShares) : 0;
   let shareValueAmount = 0;
   let shareFeeAmount = 0;
-  if (paymentType === 'Share Contribution') {
+  // A part payment towards shares is kept for the member until the rest is paid;
+  // shares may be paid without the share fee, which then stays due (MemberPay.js).
+  if (paymentType === 'Share Contribution' && options.shareMode === 'PART') {
+    if (!(amount > 0 && amount < 525)) throw new Error('A part payment towards shares is less than ₹525.');
+  } else if (paymentType === 'Share Contribution') {
     if (!Number.isInteger(numberOfShares) || numberOfShares < 5 || numberOfShares % 5 !== 0) {
       throw new Error('Share purchases must be at least 5 shares and in multiples of 5 (5, 10, 15, 20, …).');
     }
     shareValueAmount = numberOfShares * 100;
-    shareFeeAmount = numberOfShares * 5;
+    shareFeeAmount = options.shareMode === 'NOFEE' ? 0 : numberOfShares * 5;
     amount = shareValueAmount + shareFeeAmount;
   }
   const applicationLinkedPayment = ['Loan Processing Fee', 'Post-Disbursement Document Delay Penalty'].indexOf(paymentType) >= 0;
@@ -4846,7 +4852,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   const intimations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false);
   const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false);
   if (intimations.sheet && allocations.sheet) {
-    epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Intimation ID', 'Member ID', 'Payment Date', 'Total Amount', 'Payment Mode', 'Payment Intent', 'UPI Transaction ID / UTR', 'Payment Proof URL', 'Submitted Date', 'Verification Status', 'Verified By', 'Verification Date', 'Verification Remarks','Possible Match Details','Duplicate Match Acknowledged','Duplicate Match Acknowledged At','Payer Proof Consent','Payer Proof Consent At','Member Note','Upload Reference']);
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Intimation ID', 'Member ID', 'Payment Date', 'Total Amount', 'Payment Mode', 'Payment Intent', 'UPI Transaction ID / UTR', 'Payment Proof URL', 'Submitted Date', 'Verification Status', 'Verified By', 'Verification Date', 'Verification Remarks','Possible Match Details','Duplicate Match Acknowledged','Duplicate Match Acknowledged At','Payer Proof Consent','Payer Proof Consent At','Member Note','Upload Reference','Payer Name']);
     epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, ['Allocation ID', 'Intimation ID', 'Member ID', 'Payment Category', 'Payment Intent', 'Loan Account ID', 'Loan Application ID', 'EMI Month', 'EMI Months', 'Loan Allocation Mode', 'Number of Shares', 'Share Contribution', 'Share Fee', 'Principal Amount', 'Interest Amount', 'Component Amount', 'Document Delay Days', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Account Number']);
     if (paymentType === 'Post-Disbursement Document Delay Penalty') {
       const priorAllocation = allocations.records.find(function (row) {
@@ -4873,7 +4879,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
       'Duplicate Match Acknowledged At':String(payload.duplicateMatchAcknowledged || '').toLowerCase() === 'true' ? new Date() : '',
       'Payer Proof Consent':String(payload.proofConsent || '').toLowerCase() === 'true' ? 'YES' : 'NO',
       'Payer Proof Consent At':String(payload.proofConsent || '').toLowerCase() === 'true' ? new Date() : '',
-      'Member Note':options.memberNote || '', 'Upload Reference':options.uploadReference || ''
+      'Member Note':options.memberNote || '', 'Upload Reference':options.uploadReference || '', 'Payer Name':options.payerName || ''
     });
     epfAppendRecord_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, {
       'Allocation ID': epfNewId_('PA'), 'Intimation ID': id, 'Member ID': member.memberId,
@@ -5031,7 +5037,7 @@ function epfReceiptFromIntimation_(intimationId, memberId, details, verifiedBy) 
   } else if (category === 'Share Contribution' && Number(details.numberOfShares) > 0) {
     const shares = Number(details.numberOfShares);
     const shareValue = Number(details.shareValueAmount) || shares * 100;
-    const shareFee = Number(details.shareFeeAmount) || shares * 5;
+    const shareFee = epfPaidShareFee_(details);
     if (Number(details.creditAmount) > 0 && Math.abs(Number(details.appliedAmount) - shareValue - shareFee) > 0.01) throw new Error('A share purchase can be partially allocated only in complete share and share-fee units. Reconcile the payment category or apply the full share amount.');
     const oldShare = existing.find(function (row) { return epfNormalize_(epfReadCell_(row, 'Account Head')) === 'sharecontribution'; });
     const oldFee = existing.find(function (row) { return epfNormalize_(epfReadCell_(row, 'Account Head')) === 'sharefee'; });
@@ -5042,12 +5048,13 @@ function epfReceiptFromIntimation_(intimationId, memberId, details, verifiedBy) 
       'Remarks': marker + ' | Share contribution' + (details.proofUrl ? ' | Proof: ' + details.proofUrl : '')
     }));
     const feeReceipt = oldFee ? String(epfReadCell_(oldFee, 'Receipt Number')) : epfNewId_('RCP');
-    if (!oldFee) epfAppendRecord_(EPF_PORTAL_SHEETS.RECEIPTS, Object.assign({}, common, {
+    if (!oldFee && shareFee > 0) epfAppendRecord_(EPF_PORTAL_SHEETS.RECEIPTS, Object.assign({}, common, {
       'Receipt Number': feeReceipt, 'Account Head': 'Share Fee',
       'Particulars': 'Share fee (5%) – ' + shares + ' shares', 'Amount': shareFee,
       'Remarks': marker + ' | Share fee' + (details.proofUrl ? ' | Proof: ' + details.proofUrl : '')
     }));
-    receiptNumbers.push(shareReceipt, feeReceipt);
+    receiptNumbers.push(shareReceipt);
+    if (oldFee || shareFee > 0) receiptNumbers.push(feeReceipt);
   } else if (epfIsLoanRepaymentPaymentType_(category) && details.paymentBreakdown) {
     const breakdown = details.paymentBreakdown;
     const components = [
@@ -5115,6 +5122,14 @@ function epfAppendPaymentCreditReceipt_(table, existing, marker, common, categor
   return receiptNumber;
 }
 
+// Share fee received with the shares; 0 means the member paid the shares only
+// (the fee is kept as due), blank means the usual ₹5 a share.
+function epfPaidShareFee_(details) {
+  const fee = details && details.shareFeeAmount;
+  if (fee === 0) return 0;
+  return Number(fee) || (Number(details && details.numberOfShares) || 0) * 5;
+}
+
 function epfEnsureShareTransaction_(intimationId, memberId, details, receiptNumber, verifiedBy) {
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, ['Transaction ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Number of Shares', 'Share Value', 'Total Amount', 'Receipt Number', 'Verified By', 'Verification Status', 'Remarks']);
   const marker = 'Payment intimation: ' + intimationId;
@@ -5125,7 +5140,7 @@ function epfEnsureShareTransaction_(intimationId, memberId, details, receiptNumb
     'Transaction Type': 'Purchase', 'Number of Shares': Number(details.numberOfShares),
     'Share Value': 100, 'Total Amount': Number(details.shareValueAmount) || Number(details.numberOfShares) * 100,
     'Receipt Number': receiptNumber, 'Verified By': verifiedBy, 'Verification Status':'VERIFIED',
-    'Remarks': marker + ' | Share fee: ₹' + (Number(details.shareFeeAmount) || Number(details.numberOfShares) * 5)
+    'Remarks': marker + ' | Share fee: ₹' + epfPaidShareFee_(details) + (epfPaidShareFee_(details) > 0 ? '' : ' (not paid, kept as due)')
   });
 }
 
@@ -5152,10 +5167,10 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
   if (Number(details.priorCreditUsed) > 0) lines.push('Previously verified credit applied under this same head: ₹' + Number(details.priorCreditUsed).toLocaleString('en-IN'));
   if (Number(details.appliedAmount) > 0 && Number(details.appliedAmount) < Number(details.totalReceivedAmount)) lines.push('Amount applied to the current category item: ₹' + Number(details.appliedAmount).toLocaleString('en-IN'));
   if (details.categoryChangeReason) lines.push('Administrator category change: ' + (details.originalPaymentType || '') + ' → ' + (details.paymentType || '') + '. Reason recorded: ' + details.categoryChangeReason);
-  if (details.paymentType === 'Share Contribution') {
+  if (details.paymentType === 'Share Contribution' && Number(details.numberOfShares) > 0) {
     lines.push('Shares purchased: ' + Number(details.numberOfShares));
     lines.push('Share value: ₹' + (Number(details.shareValueAmount) || Number(details.numberOfShares) * 100));
-    lines.push('Share fee (5%): ₹' + (Number(details.shareFeeAmount) || Number(details.numberOfShares) * 5));
+    lines.push('Share fee (5%): ' + (epfPaidShareFee_(details) > 0 ? '₹' + epfPaidShareFee_(details) : 'not paid; ₹' + Number(details.numberOfShares) * 5 + ' is kept as due'));
   }
   if (details.paymentType === 'Post-Disbursement Document Delay Penalty') {
     lines.push('Loan application: ' + (details.loanApplicationId || ''));
@@ -5191,6 +5206,7 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
       lines.push('Festival Advance repayment is a one-time amount of ₹24,000 due on day 45 after disbursement, with payment accepted through day 48. Any additional late charge is subject to the sanctioned terms and the Society’s registered Bye-laws.');
     } else lines.push('Monthly payment is due by the 5th.');
   }
+  if (!previewOnly) epfSafeCall_(function () { return epfPayBalanceLines_(memberId, details); }, []).forEach(function (line) { lines.push(line); });
   lines.push('', 'The EPF Employees’ Co-operative Credit Society Limited');
   const subject='EPF Society payment receipt – ' + (receiptNumber || memberId);
   if(previewOnly)return {to:email,subject:subject,body:lines.join('\n')};
@@ -6573,6 +6589,7 @@ function epfCommitVerifiedPayment_(intimationId, memberId, details, adminUser) {
     epfSetAccountingStatus_(EPF_PORTAL_SHEETS.RECEIPTS, 'Receipt Number', '', 'POSTED', journalId, marker);
     epfSetAccountingStatus_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, 'Intimation ID', intimationId, 'POSTED', journalId);
     details.journalId = journalId;
+    epfPostUnpaidShareFee_(intimationId, memberId, details, adminUser);
   } catch (journalError) {
     details.journalWarning = journalError.message || 'Journal posting needs reconciliation.';
     try { epfSetAccountingStatus_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, 'Intimation ID', intimationId, 'JOURNAL PENDING', '', ''); } catch (ignore) {}
@@ -6689,7 +6706,7 @@ function epfExtractPaymentProofText(token, intimationId) {
 }
 
 function epfPaymentVerificationCategories_() {
-  return ['Share Contribution', 'Loan Processing Fee', 'Loan EMI', 'Advance EMI', 'Part Payment of Loan', 'Foreclosure of Loan Account', 'Post-Disbursement Document Delay Penalty', 'Other'];
+  return ['Share Contribution', 'Loan Processing Fee', 'Loan EMI', 'Advance EMI', 'Part Payment of Loan', 'Foreclosure of Loan Account', 'Post-Disbursement Document Delay Penalty', 'Share Fee Due', 'Other'];
 }
 
 function epfPreparePaymentVerificationDetails_(details, memberId, totalAmount, requestedApplied, selectedCategory, categoryChangeReason) {
@@ -6704,6 +6721,12 @@ function epfPreparePaymentVerificationDetails_(details, memberId, totalAmount, r
   if (!(received > 0)) throw new Error('The payment amount is missing or invalid.');
   const availableCredit = prepared.reviewAllocationMode ? 0 : epfPaymentCreditBalance_(memberId, finalCategory);
   let requested = requestedApplied == null || String(requestedApplied).trim() === '' ? received : Number(requestedApplied);
+  if (finalCategory === 'Share Contribution' && !prepared.reviewAllocationMode && Math.abs(requested - received) < 0.01) {
+    // Part payment towards shares: all of it is kept. The payment that completes it uses the kept part too.
+    const wholeShares = (Number(prepared.shareValueAmount) || 0) + (Number(prepared.shareFeeAmount) || 0);
+    if (!(Number(prepared.numberOfShares) > 0)) requested = 0;
+    else if (wholeShares > received + 0.01 && received + availableCredit + 0.01 >= wholeShares) requested = wholeShares;
+  }
   if (!isFinite(requested) || requested < 0 || requested > received + availableCredit + 0.01) throw new Error('The amount applied to the selected category cannot exceed the verified cash plus the available credit in that same head.');
   if (finalCategory === 'Loan Processing Fee') {
     const currentDue = epfCurrentProcessingFeeDue_(prepared.loanApplicationId, memberId);
@@ -6771,7 +6794,7 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
           numberOfShares: epfReadCell_(allocation, 'Number of Shares'),
           documentDelayDays: Number(epfReadCell_(allocation, 'Document Delay Days')) || 0,
           shareValueAmount: Number(epfReadCell_(allocation, 'Share Contribution')) || (Number(epfReadCell_(allocation, 'Number of Shares')) * 100),
-          shareFeeAmount: Number(epfReadCell_(allocation, 'Share Fee')) || (Number(epfReadCell_(allocation, 'Number of Shares')) * 5),
+          shareFeeAmount: String(epfReadCell_(allocation, 'Share Fee')).trim() === '' ? Number(epfReadCell_(allocation, 'Number of Shares')) * 5 : Number(epfReadCell_(allocation, 'Share Fee')) || 0,
           loanApplicationId: epfReadCell_(allocation, 'Loan Application ID'),
           emiMonth: epfReadCell_(allocation, 'EMI Month'),
           emiMonths: epfReadCell_(allocation, 'EMI Months'),
@@ -7308,6 +7331,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
         epfSetRecordFields_(ledgerTable,row,{'Verification Status':'VOIDED_AFTER_VERIFICATION','Accounting Status':'REVERSED','Void Reason':reason,'Voided By':admin.userId,'Voided At':new Date(),'Remarks':String(epfReadCell_(row,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason});
       });
     }
+    epfReverseUnpaidShareFee_(id, memberId, admin.userId, reason);
     shareTx.forEach(function (row) { epfSetRecordFields_(shareTable,row,{'Verification Status':'VOIDED_AFTER_VERIFICATION','Void Reason':reason,'Voided By':admin.userId,'Voided At':new Date(),'Remarks':String(epfReadCell_(row,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason}); });
     ownCredits.forEach(function (row) { epfSetRecordFields_(creditTable,row,{'Remaining Credit Amount':0,'Credit Status':'VOIDED','Remarks':String(epfReadCell_(row,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason}); });
     if (processingFeeApplication) {
@@ -7340,7 +7364,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       try {
         const bankTables = epfFinanceBankQueueTables_(admin.userId,false);
         const batchIds = [];
-        bankTables.records.filter(function (row) { return String(epfReadCell_(row,'Matched Portal Intimation ID') || '').trim() === id && epfNormalize_(epfReadCell_(row,'Reconciliation Decision')) === 'portalonly'; }).forEach(function (row) {
+        bankTables.records.filter(function (row) { return String(epfReadCell_(row,'Matched Portal Intimation ID') || '').trim() === id && (epfNormalize_(epfReadCell_(row,'Reconciliation Decision')) === 'portalonly' || (epfNormalize_(epfReadCell_(row,'Reconciliation Decision')) === 'matchedbook' && /Accepted by the portal/.test(String(epfReadCell_(row,'Notes') || '')))); }).forEach(function (row) {
           epfFinanceSetBankReconciliationRecord_(bankTables,row,{
             'Status':'PENDING','Reviewed By':'','Reviewed At':'','Reconciliation Decision':'','Matched Portal Intimation ID':'','Decision Reason':'',
             'Notes':String(epfReadCell_(row,'Notes') || '') + ' | Portal payment was voided under administrator re-verification. Reclassify the bank source.'
@@ -9238,6 +9262,7 @@ function epfSubmitPortalAction(token, role, action, payload) {
     }
     if (action === 'share-contribution' || action === 'loan-processing-fee' || action === 'loan-emi' || action === 'advance-loan-emi' || action === 'part-loan-payment' || action === 'loan-foreclosure') {
       const paymentType = ({ 'share-contribution': 'Share Contribution', 'loan-processing-fee': 'Loan Processing Fee', 'loan-emi': 'Loan EMI', 'advance-loan-emi': 'Advance EMI', 'part-loan-payment': 'Part Payment of Loan', 'loan-foreclosure': 'Foreclosure of Loan Account' })[action];
+      if (epfNormalize_(data.paymentMode) === 'cash') throw new Error('Cash is paid at the Society office, which records it and gives you a receipt. Choose how you paid from your bank or UPI app.');
       return epfSubmitPaymentIntimation_(member, data, paymentType, {requireDuplicateAcknowledgement:true, requireProofConsent:true});
     }
     if (action === 'nominee-withdrawal') {

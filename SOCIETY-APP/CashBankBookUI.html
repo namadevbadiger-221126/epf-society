@@ -514,6 +514,7 @@ function cbRenderBank_() {
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
     cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
+    '<p><button type="button" class="action-button" id="cb-accept-members">Accept matched member payments</button> <span class="cb-note">Payments sent by members whose bank reference and amount are the same on an open bank line. It also runs by itself after each statement upload.</span></p><p class="inline-message" id="cb-accept-note" role="status"></p>' +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
   if (matchable.length && !cbQuick_) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
@@ -523,7 +524,7 @@ function cbRenderBank_() {
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
-  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireGuide_(body, rows); cbWireReset_(body); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
   const rowHtml = function (s) {
     const i = rows.indexOf(s);
@@ -568,7 +569,7 @@ function cbRenderBank_() {
   html += cbNotInBankHtml_(r.pnb.rows);
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
-  cbWireGuide_(body, rows); cbWireReset_(body); cbWirePutBack_(body, rows);
+  cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows);
   cbWireBankCommon_(body, rows);
   cbWireNotInBank_(body, r.pnb.rows);
   cbWireRepeats_(body);
@@ -1205,6 +1206,22 @@ function cbUploadHtml_(r, rows) {
     fileBoxes + '<button class="action-button" type="submit">Upload the statement</button><p class="inline-message cb-upload-note"></p>' +
     '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
     (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
+}
+
+// Accepts the member payments whose bank reference and amount are on an open bank line (MemberPay.js).
+function cbWireAcceptMembers_() {
+  const button = document.getElementById('cb-accept-members'), note = document.getElementById('cb-accept-note');
+  if (!button) return;
+  button.onclick = function () {
+    const label = button.textContent;
+    const show = function (text, isError) { button.disabled = false; button.textContent = label; note.className = 'inline-message' + (isError ? ' is-error' : ''); note.textContent = text; };
+    button.disabled = true; button.textContent = 'Matching… please wait'; note.className = 'inline-message'; note.textContent = '';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { show(r && r.message || 'Nothing was accepted.', true); return; }
+      show(r.message);
+      if (r.result && r.result.accepted && r.result.accepted.length) cbLoad_(r.message);
+    }).withFailureHandler(function (e) { show(e && e.message || 'Nothing was accepted.', true); }).epfAdminAcceptMatchedPayments(adminSessionToken);
+  };
 }
 
 // Open PNB corporate internet banking, then come back to the upload (owner, 21-12-2026).

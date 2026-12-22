@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '22-12-2026 08:30';
+const EPF_CODE_STAMP_ = '22-12-2026 09:45';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -825,7 +825,7 @@ function epfCbUploadMonth(token, encoded, fileName, sheetName, monthKey) {
   if (missing.length) throw new Error('Upload ' + missing[0].label + ' first' + (missing[0].coveredTo ? ' (uploaded only up to ' + missing[0].coveredTo + ')' : '') + '. Statements go month by month from October 2026, so every line is reconciled in date order.');
   const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', { fromDate: month.from, toDate: month.to });
   if (res && res.success) res.message = month.label + ': ' + res.message + (month.current ? ' This month is still running: upload it again at month end for the remaining days (lines already uploaded are skipped).' : '');
-  return res;
+  return epfPayAfterUpload_(token, res);
 }
 
 // Statements are uploaded only after the PNB reset is carried out (owner,
@@ -882,7 +882,7 @@ function epfCbUploadRange(token, encoded, fileName, sheetName, fromIso, toIso) {
   if (from.getTime() === expected.getTime()) opts.prevClosing = epfPnbClosingBefore_(tables, info.coveredToIso);
   const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', opts);
   if (res && res.success) res.message = epfPrDay_(from) + ' to ' + epfPrDay_(to) + ': ' + res.message;
-  return res;
+  return epfPayAfterUpload_(token, res);
 }
 
 /* ------------------------------------------------------------------ */

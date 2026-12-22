@@ -1,0 +1,116 @@
+<!-- Floating "Society QR" button on the login page (owner, 22-12-2026: "a QR
+     code option all the time on the member login screen in a moving condition").
+     It stays on the screen while the page scrolls and moves gently up and down
+     (still for people who asked their device for less motion). It lives inside
+     the login screen, so it is gone once a member has signed in. It opens the
+     bank's own QR from the Society Settings; no amount and no member details.
+     Society app copy (owner, 22-12-2026: in both apps, theme and colours
+     untouched): same button in the Society's own colours and font. -->
+<style>
+html body #sqBtn{position:fixed;left:18px;bottom:18px;z-index:2147480900;display:flex;align-items:center;gap:11px;width:auto;min-width:0;min-height:54px;margin:0;padding:8px 20px 8px 14px;border:2px solid #FFF0BE!important;border-radius:18px;background:linear-gradient(145deg,#f1cf77,#d99147 54%,#b95e32)!important;color:#241804!important;-webkit-text-fill-color:#241804!important;text-align:left;text-shadow:none!important;font:700 16px/1.2 "DM Sans",Arial,sans-serif;box-shadow:0 10px 24px rgba(0,0,0,.4);cursor:pointer;animation:sqFloat 2.6s ease-in-out infinite}
+html body #sqBtn span{color:inherit!important;-webkit-text-fill-color:inherit!important}
+html body #sqBtn [lang=kn]{display:block;font:700 13.5px/1.3 NudiKn,"Hind Mysuru","Nirmala UI",sans-serif}
+html body #sqBtn svg{flex:none;width:32px;height:32px;overflow:visible}
+html body #sqBtn .sq-line{animation:sqScan 2.6s ease-in-out infinite}
+html body #sqBtn:is(:hover,:focus-visible),html body #sqBtn:is(:hover,:focus-visible) .sq-line{animation-play-state:paused}
+html body #sqBtn:focus-visible{outline:3px solid #3d3b43;outline-offset:3px}
+@keyframes sqFloat{50%{transform:translateY(-9px)}}
+@keyframes sqScan{50%{transform:translateY(16px)}}
+@media(max-width:640px){html body #sqBtn{left:12px;bottom:14px}}
+@media(prefers-reduced-motion:reduce){html body #sqBtn,html body #sqBtn .sq-line{animation:none!important}}
+html body #sqBox{box-sizing:border-box;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:16px 18px 18px;overflow:auto;border:2px solid #D9B262!important;border-radius:20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font:400 15px/1.5 "DM Sans",Arial,sans-serif}
+html body #sqBox::backdrop{background:rgba(8,12,16,.66)}
+/* the pop-up card follows the mode (ModernTheme); its text follows the card */
+html body #sqBox :is(h2,h2 span,p,b,li,ol){-webkit-text-fill-color:#E6FAFD!important;text-shadow:none!important;background:none!important}
+html[data-theme=light] body #sqBox :is(h2,h2 span,p,b,li,ol){-webkit-text-fill-color:#302c2a!important}
+html body #sqBox h2{margin:0 0 8px;font:700 19px/1.35 "DM Sans",Arial,sans-serif}
+html body #sqBox h2 [lang=kn]{display:block;font:700 20px/1.4 NudiKn,"Hind Mysuru","Nirmala UI",sans-serif}
+html body #sqBox .sq-logo{display:block;width:46px;height:46px;margin:0 auto 6px;border:2px solid #D9B262;border-radius:50%;background:#FFF var(--sx-logo) center/112% no-repeat}
+html body #sqBox .sq-qr{display:block;width:min(250px,62vw);height:auto;margin:0 auto 8px;border:1px solid #D9B262;border-radius:10px;background:#FFF;image-rendering:pixelated}
+html body #sqBox p{margin:4px 0;text-align:center}
+html body #sqBox ol{margin:10px 0 12px;padding-left:20px;text-align:left;font-size:14px}
+html body #sqBox button{min-height:44px;margin:0;padding:8px 18px;border:1.5px solid #D9B262!important;border-radius:999px;background:#3d3b43!important;color:#FFF!important;-webkit-text-fill-color:#FFF!important;font:600 15px/1.2 "DM Sans",Arial,sans-serif;cursor:pointer}
+html body #sqBox .sq-id{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px}
+html body #sqBox .sq-id b{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+/* Society app, first page on a phone: it fits one screen with no free place, so
+   there the button is a round QR beside the round Help button in the header. */
+@media(max-width:560px){
+ html:has(.auth-card[data-sx-step="gate"]) body #sqBtn{left:auto;right:54px;bottom:auto;top:calc(var(--sx-head,110px) - 42px);min-height:0;width:38px;height:38px;padding:6px;border-radius:50%}
+ html:has(.auth-card[data-sx-step="gate"]) body #sqBtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ html:has(.auth-card[data-sx-step="gate"]) body #sqBtn svg{width:22px;height:22px}
+}
+</style>
+<script>
+(function () {
+  const login = document.getElementById('login-screen');
+  if (!login || !window.HTMLDialogElement) return;
+  const button = document.createElement('button');
+  button.id = 'sqBtn'; button.type = 'button';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.innerHTML = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">' +
+    '<path d="M2 9V4a2 2 0 0 1 2-2h5M23 2h5a2 2 0 0 1 2 2v5M30 23v5a2 2 0 0 1-2 2h-5M9 30H4a2 2 0 0 1-2-2v-5"/>' +
+    '<path d="M7.5 7.5h6v6h-6zM18.5 7.5h6v6h-6zM7.5 18.5h6v6h-6z"/>' +
+    '<path d="M18 18h3v3h-3zM22.5 22.5h3v3h-3zM22.5 18h2v2h-2zM18 23h2v2h-2z" fill="currentColor" stroke="none"/>' +
+    '<path class="sq-line" d="M4 8h24" stroke="#8A1F11" stroke-width="2"/></svg>' +
+    '<span><span lang="kn">ಸೊಸೈಟಿ ಕ್ಯೂಆರ್</span>Society QR</span>';
+  login.appendChild(button);
+  const box = document.createElement('dialog');
+  box.id = 'sqBox'; box.setAttribute('aria-labelledby', 'sqHead');
+  box.innerHTML = '<span class="sq-logo" aria-hidden="true"></span>' +
+    '<h2 id="sqHead"><span lang="kn">ಸೊಸೈಟಿಗೆ ಯುಪಿಐ ಮೂಲಕ ಪಾವತಿಸಿ</span>Pay the Society by UPI</h2>' +
+    '<div data-sq="body" aria-live="polite"></div><button type="button" data-sq="close">Close</button>';
+  document.body.appendChild(box);
+  const body = box.querySelector('[data-sq=body]');
+  let details = null, asking = false;
+
+  function line(text) { const p = document.createElement('p'); p.textContent = text; return p; }
+  function failed(text) {
+    asking = false;
+    const again = document.createElement('button');
+    again.type = 'button'; again.textContent = 'Try again'; again.addEventListener('click', load);
+    body.replaceChildren(line(text || 'The QR code could not be loaded.'), again, line(''));
+  }
+  function draw() {
+    body.replaceChildren();
+    const picture = details.qrDataUrl || details.qrUrl;
+    if (picture) {
+      const img = document.createElement('img');
+      img.className = 'sq-qr'; img.alt = 'UPI QR code of the Society';
+      img.addEventListener('error', function () { img.replaceWith(line('The QR picture did not open. Pay to the UPI ID below.')); });
+      img.src = picture; body.appendChild(img);
+    } else body.appendChild(line('The QR picture is not available. Pay to the UPI ID below.'));
+    body.appendChild(line(details.payeeName));
+    const row = document.createElement('div'), id = document.createElement('b'), copy = document.createElement('button');
+    row.className = 'sq-id'; id.textContent = details.upiId; copy.type = 'button'; copy.textContent = 'Copy';
+    copy.addEventListener('click', function () {
+      const range = document.createRange(); range.selectNodeContents(id);
+      const picked = getSelection(); picked.removeAllRanges(); picked.addRange(range);
+      let done = false; try { done = document.execCommand('copy'); } catch (ignore) {}
+      copy.textContent = done ? 'Copied' : 'Selected – copy it';
+      setTimeout(function () { copy.textContent = 'Copy'; }, 2500);
+    });
+    row.append(id, copy); body.appendChild(row);
+    const steps = document.createElement('ol');
+    ['Another phone: scan this QR with any UPI app and enter the amount.',
+      'This phone: take a screenshot, open your UPI app, choose Scan QR and pick the screenshot from the gallery.',
+      'After paying, log in and use Upload a Payment, so that the Society can credit it to you.'].forEach(function (text) {
+      const li = document.createElement('li'); li.textContent = text; steps.appendChild(li);
+    });
+    body.appendChild(steps);
+  }
+  function load() {
+    if (details) { draw(); return; }
+    if (asking) return;
+    if (!window.google || !google.script || !google.script.run) { failed('Open this page from the Society portal link.'); return; }
+    asking = true;
+    body.replaceChildren(line('Getting the QR code…'));
+    google.script.run.withSuccessHandler(function (reply) {
+      if (!reply || !reply.success) { failed(reply && reply.message); return; }
+      asking = false; details = reply; draw();
+    }).withFailureHandler(function (error) { failed(error && error.message); }).epfGetPublicPaymentQr();
+  }
+  button.addEventListener('click', function () { box.showModal(); load(); });
+  box.querySelector('[data-sq=close]').addEventListener('click', function () { box.close(); });
+  box.addEventListener('click', function (event) { if (event.target === box) box.close(); });
+})();
+</script>

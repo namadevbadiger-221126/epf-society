@@ -157,6 +157,16 @@
   .sx-gate-press{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;border:3px solid transparent;background:linear-gradient(#fffaf0,#fffaf0) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box;box-shadow:0 3px 8px rgba(56,37,28,.35);color:#744d59}
   .sx-gate-press.sx-emblem{background:var(--sx-logo) center/82% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#f4dda0,#8e4e32) border-box}
   .sx-gate-press svg{width:30px;height:30px}
+  /* Society QR beside "Pay without login" (owner, 22-12-2026) */
+  .sx-pay{display:flex;align-items:center;gap:12px;width:min(100%,360px);margin:6px auto}
+  .sx-payqr{flex:none;width:96px;height:96px;overflow:hidden;border:1.5px solid #d7b96e;border-radius:10px;background:#fff}.sx-payqr[hidden]{display:none}
+  .sx-payqr svg,.sx-payqr img{display:block;width:100%;height:100%}
+  .sx-pay>div{flex:1;min-width:0;text-align:center}.sx-pay>div>b{display:block;color:#744d59;font:700 13.5px/1.35 "DM Sans",Arial,sans-serif}
+  .sx-pay .sx-gate-btn{width:100%;min-height:52px;margin:5px 0 0;padding:5px 6px 5px 12px}
+  .sx-pay .sx-gate-name{display:block;text-align:left}.sx-pay .sx-gate-name b{display:block;padding:0;border:0;font-size:15px;line-height:1.25}.sx-pay .sx-gate-name small{display:block;font-size:14.5px;line-height:1.25}
+  .sx-pay .sx-gate-press{flex:none;width:40px!important;height:40px!important}
+  @media (max-height:820px){.sx-payqr{width:76px;height:76px}.sx-pay{margin:3px auto}.sx-pay .sx-gate-btn{min-height:46px;margin-top:3px}}
+  @media (max-height:700px){.sx-pay>div>b{display:none}.sx-payqr{width:70px;height:70px}.sx-pay{margin:0 auto}.sx-pay .sx-gate-btn{margin:0 auto 4px}}
   .sx-gate-btn:hover,.sx-gate-btn:focus-visible{outline:3px solid #d4ad59;outline-offset:3px}
   .sx-step{margin:6px 0 12px;color:#303741;font:500 15.5px/1.5 "DM Sans",Arial,sans-serif;text-align:center}
   .sx-step h3{margin:6px 0 4px;color:#744d59;font:700 30px/1.15 Caveat,cursive}
@@ -393,6 +403,7 @@
         '<p class="sx-welcome-kn" lang="kn">ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p>' +
         '<button type="button" class="sx-gate-btn" data-sx="door"><span class="sx-gate-name"><b lang="kn">ಲಾಗಿನ್</b><small>Log in</small></span><i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button>' +
         '<h3 class="sx-welcome">Hearty welcome to the Society Application Portal</h3>' +
+        (window.epfPay ? '<div class="sx-pay"><span class="sx-payqr"></span><div><b><span lang="kn">ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ</span> · Pay the Society</b><button type="button" class="sx-gate-btn" data-sx="pay"><span class="sx-gate-name"><b lang="kn">ಪಾವತಿಸಿ</b><small>Pay without login</small></span><i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button></div></div>' : '') +
         '<button type="button" class="sx-gate-btn is-preview" data-sx="preview"><span class="sx-gate-name"><b lang="kn">ಆ್ಯಪ್ ಮುನ್ನೋಟ</b><small>App Preview</small></span><i class="sx-gate-press" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 10a2 2 0 0 0-2 2c0 1-.1 2.5-.3 4M14 13.1c0 2.4 0 6.4-1 8.9M17.3 21c.1-.6.4-2.3.5-3M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .1-5.4 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2M8.6 22c.2-.7.5-1.4.6-2.1M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></i></button>' + getApp();
     },
     who: function () {
@@ -458,6 +469,7 @@
     step = name;
     card.setAttribute('data-sx-step', name);
     panel.innerHTML = VIEW[name]();
+    if (name === 'gate' && window.epfPay) window.epfPay.firstPageQr(panel.querySelector('.sx-payqr'));
     tail.innerHTML = VIEW[name + 'End'] ? VIEW[name + 'End']() : '';
     var after = name === 'newform' ? document.getElementById('new-member-access') : (document.getElementById('passwordSetupPanel') || msg);
     if (tail.innerHTML && after) after.parentNode.insertBefore(tail, after.nextSibling); else if (tail.parentNode) tail.remove();
@@ -480,6 +492,7 @@
     door: function () { switchLoginTab('MEMBER'); show('who'); },
     others: function () { show('others'); },
     recovery: function () { document.getElementById('loginId').value = ''; switchLoginTab('RECOVERY'); },
+    pay: function () { window.epfPay.open(); },
     preview: function () { if (typeof openDeveloperPreview === 'function') openDeveloperPreview(); },
     who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
     member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },

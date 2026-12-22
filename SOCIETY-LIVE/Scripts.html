@@ -3593,9 +3593,8 @@
       } else {
         fields.push(text('amount', 'Amount paid or to be paid (₹)', true, 'number'));
       }
-      fields.push(select('paymentMode', 'Payment mode', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Cash', 'Other'], true), text('reference', 'UPI / bank reference number (if available)'), text('proofUrl', 'Payment proof link (optional)'), file('proofFile', 'Upload UPI / bank transfer receipt or screenshot (optional: PDF, JPG or PNG; up to 5 MB)', false, 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer'));
+      fields.push(select('paymentMode', 'Payment mode', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'], true), text('reference', 'UPI / bank reference number (if available)'), text('proofUrl', 'Payment proof link (optional)'), file('proofFile', 'Upload UPI / bank transfer receipt or screenshot (optional: PDF, JPG or PNG; up to 5 MB)', false, 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer'));
       fields.push({ name: 'paymentProofHelp', label: 'Payment proof guidance', type: 'info', condition: 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer', initial: 'After payment, return to this screen and submit the intimation separately. On iPhone, save the receipt/screenshot to Photos or Files; on Android, use the screenshot or save/share the receipt to Files. Select it here. Society verification is required; uploading proof does not itself confirm receipt.' });
-      fields.push({ name: 'paymentCashHelp', label: 'Cash payment guidance', type: 'info', condition: 'paymentMode=Cash', initial: 'Cash may be paid at the Society counter. Enter the Society-issued cash receipt number. The portal records your intimation for Society verification; it does not collect cash or treat the intimation itself as a receipt.' });
       if (action === 'loan-processing-fee') fields.push(text('loanApplicationId', 'Loan application ID', true));
       else if (action !== 'share-contribution') fields.push(select('loanAccountId', 'Loan account', [], true));
       return fields;
@@ -3845,8 +3844,7 @@
         const bankPanel=document.getElementById('bank-transfer-panel');if(bankPanel)bankPanel.hidden=!useBankTransfer;
         const reference=paymentForm&&paymentForm.querySelector('[name="reference"]'),referenceLabel=reference&&reference.closest('label')&&reference.closest('label').querySelector('span');
         if(referenceLabel&&reference){
-          if(mode==='Cash'){referenceLabel.textContent='Society cash receipt number';reference.placeholder='Enter the receipt number issued by the Society';}
-          else if(mode==='Cheque'){referenceLabel.textContent='Cheque number / Society receipt number';reference.placeholder='Enter cheque or Society receipt number';}
+          if(mode==='Cheque'){referenceLabel.textContent='Cheque number / Society receipt number';reference.placeholder='Enter cheque or Society receipt number';}
           else if(mode==='Other'){referenceLabel.textContent='Payment reference / Society receipt number';reference.placeholder='Enter the available receipt or payment reference';}
           else{referenceLabel.textContent='UPI / bank reference number (if available)';reference.placeholder='UPI transaction ID, UTR, or bank reference';}
         }
@@ -4078,7 +4076,7 @@
       if (isPayment && payload.paymentIntent === 'I want to pay now') {
         const message = document.getElementById('portal-form-message');
         if (message) {
-          message.textContent = String(payload.paymentMode||'')==='Cash' ? 'Cash is paid at the Society counter, not collected by this portal. After paying, return here, select “Already paid — submit payment details”, enter the Society cash receipt number and submit for Society verification.' : 'Use the UPI QR/app or bank-transfer option above to make the payment. After it succeeds, return here, select “Already paid — submit payment details”, enter the actual date and UPI/bank reference, and submit for Society verification.';
+          message.textContent = 'Use the UPI QR/app or bank-transfer option above to make the payment. After it succeeds, return here, select “Already paid — submit payment details”, enter the actual date and UPI/bank reference, and submit for Society verification.';
           message.classList.remove('is-error');
           message.scrollIntoView({behavior:'smooth', block:'nearest'});
         }

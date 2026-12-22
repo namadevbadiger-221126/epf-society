@@ -331,6 +331,7 @@ function mtWirePrep_(root) {
         const field = function (name) { const el = holder && holder.querySelector('[data-pfield="' + name + '"]'); return el ? el.value.trim() : ''; };
         const input = { action: action, reason: box.querySelector('[data-reason]').value, target: b.dataset.target || '', loan: b.dataset.loan || '',
           memberId: b.dataset.member || (mtData_ && mtData_.member ? mtData_.member.id : ''), month: field('month'), date: field('date'), start: b.dataset.start || '' };
+        if (b.dataset.convert != null) input.convert = b.dataset.convert ? b.dataset.convert.split(',') : [];
         btn.disabled = true; out.className = 'inline-message'; out.textContent = 'Preparing… please wait';
         google.script.run.withSuccessHandler(function (r) {
           btn.disabled = false;
@@ -351,22 +352,36 @@ function mtWireReorder_(root) {
       const box = b.parentNode.querySelector('.mt-reorder-box');
       if (box.innerHTML) { box.innerHTML = ''; return; }
       const loan = b.dataset.reorder;
-      box.innerHTML = '<div class="mt-card is-info"><p>The earliest receipt pays the oldest month. Amounts, principal and interest do not change; only the month each receipt counts for.</p>' +
+      box.innerHTML = '<div class="mt-card is-info"><p>The earliest receipt pays the oldest month: EMI due first, then the next months (advance EMI). A payment recorded as a <strong>part payment</strong> is counted as EMI when it stays ticked; untick it if the member really meant a part payment. Amounts, principal and interest do not change (interest is always worked out to the date of the receipt); only the type and the month each receipt counts for.</p>' +
         '<label class="portal-field"><span>Start from month (blank = worked out)</span><input type="month" data-start></label>' +
         '<button type="button" class="secondary-action-button" data-preview>Preview</button><p class="inline-message" role="status" data-out></p><div data-table></div></div>';
-      box.querySelector('[data-preview]').onclick = function () {
+      let convert = 'ALL';
+      const preview = function () {
         const out = box.querySelector('[data-out]'), table = box.querySelector('[data-table]');
         out.className = 'inline-message'; out.textContent = 'Working out… please wait'; table.innerHTML = '';
         google.script.run.withSuccessHandler(function (r) {
           if (!r || !r.success) { out.className = 'inline-message is-error'; out.textContent = r && r.message || 'Could not preview.'; return; }
-          out.textContent = r.changed ? r.changed + ' receipt(s) would change (starting ' + r.start + ').' : 'Already in date order. Nothing to change.';
-          table.innerHTML = '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th><th>Counts now for</th><th>Will count for</th></tr></thead><tbody>' +
-            r.rows.map(function (x) { return '<tr' + (x.changed ? '' : ' style="opacity:.75"') + '><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>' + escapeHtml(x.before || '–') + '</td><td><strong>' + escapeHtml(x.after) + '</strong></td></tr>'; }).join('') +
-            '</tbody></table></div>' + (r.changed ? '<button type="button" class="secondary-action-button" data-prep="REORDER_EMI" data-loan="' + escapeHtml(loan) + '" data-start="' + escapeHtml(r.start) + '">Prepare this for approval…</button><div class="mt-prep-box"></div>' : '');
+          convert = r.convert || [];
+          const conv = r.rows.filter(function (x) { return x.newType; }).length;
+          out.textContent = r.changed ? r.changed + ' receipt(s) would change (starting ' + r.start + ')' + (conv ? ', ' + conv + ' part payment(s) counted as EMI' : '') + '.' : 'Already in date order. Nothing to change.';
+          const tick = function (id, on) { return '<label><input type="checkbox" data-conv="' + escapeHtml(id) + '"' + (on ? ' checked' : '') + '> count as EMI</label>'; };
+          table.innerHTML = '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th><th>Now</th><th>Will be</th></tr></thead><tbody>' +
+            r.rows.map(function (x) { return '<tr' + (x.changed ? '' : ' style="opacity:.75"') + '><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + (x.newType ? '<br>' + tick(x.id, true) : '') + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>' + escapeHtml((x.newType ? x.type + ': ' : '') + (x.before || '–')) + '</td><td><strong>' + escapeHtml((x.newType ? x.newType + ': ' : '') + x.after) + '</strong></td></tr>'; }).join('') +
+            (r.kept || []).map(function (x) { return '<tr style="opacity:.8"><td>' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.id) + (x.keep ? '' : '<br>' + tick(x.id, false)) + '</td><td class="mt-num">' + mtMoney_(x.amount) + '</td><td>Part payment</td><td>Stays a part payment' + (x.keep ? ' – ' + escapeHtml(x.keep) : '') + '</td></tr>'; }).join('') +
+            '</tbody></table></div>' + (r.changed ? '<button type="button" class="secondary-action-button" data-prep="REORDER_EMI" data-loan="' + escapeHtml(loan) + '" data-start="' + escapeHtml(r.start) + '" data-convert="' + escapeHtml(convert.join(',')) + '">Prepare this for approval…</button><div class="mt-prep-box"></div>' : '');
+          table.querySelectorAll('[data-conv]').forEach(function (c) {
+            c.onchange = function () {
+              const id = c.dataset.conv;
+              convert = convert.filter(function (x) { return x !== id; });
+              if (c.checked) convert.push(id);
+              preview();
+            };
+          });
           mtWirePrep_(table);
         }).withFailureHandler(function (e) { out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not preview.'; })
-          .epfAdminReorderEmiMonths(adminSessionToken, mtData_.member.id, loan, box.querySelector('[data-start]').value, '', false);
+          .epfAdminReorderEmiMonths(adminSessionToken, mtData_.member.id, loan, box.querySelector('[data-start]').value, '', false, '', convert);
       };
+      box.querySelector('[data-preview]').onclick = preview;
     };
   });
 }

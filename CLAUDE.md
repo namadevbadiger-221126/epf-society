@@ -1172,6 +1172,26 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfDryRunLoanPayoutIntoPlan` (17 checks) + EMI checks in
   `epfDryRunPortalLoanEmi`; all 23 scenarios pass in both apps. Code stamp
   22-12-2026 14:00. Not yet tested in Apps Script.
+- 22-12-2026 (owner: "first complete loan payment and receipt of EMI and
+  advance EMI mapping"): **part payments counted as EMI / advance EMI**
+  (both apps, MemberTransactions.js). The Audit Cell reallocation cannot do
+  it (it refuses a loan with later payments and re-posts money). "Put EMI
+  months in date order…" on Member-wise Transactions now also takes verified
+  `Part Payment` rows from 01-10-2026 (`epfMtReorderPlan_(…, convertIds)`;
+  preview default = all ticked, `'ALL'`): receipts pay months in date order,
+  due first, then advance; a converted row gets Transaction Type `EMI
+  Payment` or `Advance EMI Payment` (a month later than the payment month),
+  EMI months, and a Remarks note. Money, interest, principal, Journal, Loans
+  row, receipts and Payment Allocations are unchanged (both types are
+  interest to the receipt date first, then principal). Unticked rows stay
+  part payments; never offered: bulk loans, after-top-up principal
+  reductions, legacy-interest-only (`epfMtPartKeepReason_`). Member view
+  points out part payments with no EMI month. Prepared → second
+  administrator approves (REORDER_EMI with `convert` in Details), no email;
+  audit rows in Verified EMI Allocation Audit. Order of work: payouts onto
+  PLAN first (Cash & Bank → Balances list), then this per member. Dry run
+  `epfDryRunPartPaymentToEmi` (19 checks; all 531 pass in both apps). Code
+  stamp 22-12-2026 23:55. Not yet tested in Apps Script.
 - 22-12-2026 (owner approved the drawings, "complete this task"; also "dont
   delete or edit irrelevant to this"): **member payments rebuilt** (both apps,
   each in its own colours; `MemberPay.js`, `MemberPayUI.html`, payment part of

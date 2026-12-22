@@ -48,6 +48,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
+| `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
@@ -1195,6 +1197,40 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
   REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
   `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
+  22-12-2026 (owner chose "Separate Auditor login"): **Audit Cell sign-in**.
+  A Users & Access row with User Role "Auditor" (or "Audit Cell"), Login
+  Status Active (`epfIsAuditorRecord_` in PortalIntegration.js; never an
+  administrator row) signs in through the office sign-in (login responses
+  carry `role: 'AUDITOR'`); the portal then shows only Audit of Accounted
+  Records (`adminIsAuditor_`, `auditorTiles` in Scripts.html, title "Audit
+  Cell", no admin alerts). On the server `epfRequireAdmin_` refuses an
+  auditor session ("This is an Audit Cell sign-in…") unless
+  `EPF_AUDIT_SCOPE_` is set by `epfAuditRun_` (AuditReview.js), so the
+  routines the audit calls accept it only there. Verify, query, test run and
+  reallocate are **Audit Cell only**; administrators read the records and
+  answer queries. The Audit Cell's reallocation is **final**
+  (`epfAdminAuditReallocate`: test on a copy, then carried out at once, no
+  second approval, no email; logged in Member Cleanup Requests as REALLOCATE,
+  DONE, Reviewed By "Audit Cell – final (…)"; a failure is written as
+  REALLOCATION_FAILED). Reallocations administrators prepared earlier can
+  still be approved by a second administrator. Help topics added. Dry run
+  `epfDryRunAuditReallocation` reworked (44 checks).
+- 22-12-2026 (owner: "Administrator 1 can review the case either accept or
+  ask to edit 1st time; second time only accept or reject"): **payment review
+  in two rounds** (`SOCIETY-APP/PaymentReviewRound.js`, both apps). Payment
+  Verification shows **Review and accept** + **Ask the member to edit**
+  (`epfAdminAskPaymentCorrection`: note ≥ 10 chars; Payment Intimations
+  Verification Status = CORRECTION_REQUESTED, Verification Remarks = note,
+  Review Round = 1, Correction Requested By / At; nothing posted; member
+  emailed). The row then shows "Waiting for the member to correct it" with
+  "Reject (member did not correct it)" (`epfReviewPaymentIntimation` accepts
+  REJECTED from CORRECTION_REQUESTED). The member side (MemberPay.js,
+  `epfMemberPaymentResend`, built by the member-payments work) sets PENDING,
+  Review Round 2, Resubmitted At, Correction History; then only Review and
+  accept or Reject (a second ask is refused). Bank auto-acceptance leaves
+  round-2 payments to the office. The existing reconciliation is unchanged.
+  Dry run `epfDryRunPaymentReviewRounds` (19 checks; all 410 pass in both
+  apps). Not yet tested in Apps Script.
 - 21-12-2026 (owner: some members pay in bulk, not monthly; interest to be
   worked out to the payment date the member chooses): **Bulk repayment
   loans** (`SOCIETY-APP/BulkRepayment.js`, `BulkRepaymentUI.html`; both apps).
@@ -1521,7 +1557,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
 - Local runner: `TZ=Asia/Kolkata node tests/dryrun-local/harness.js
   [function…] [--app=SOCIETY-LIVE]` loads every `.js` of the app into one
   Node scope with stand-ins for the Google services; all 142 checks passed
-  for both editions on 21-12-2026 (237 after the audit scenario was added). **When a feature changes, add or update
+  for both editions on 21-12-2026 (237 after the audit scenario was added; 410 on 22-12-2026). **When a feature changes, add or update
   its scenario and run the local runner.** Not yet run by the owner in Apps
   Script.
 - Found and fixed by it: payment dates (`epfSubmitPaymentIntimation_`) and

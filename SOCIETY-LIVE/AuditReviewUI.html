@@ -18,8 +18,9 @@
 // Audit of Accounted Records (server: AuditReview.js). The auditor opens each
 // receipt already in the books with its complete record and verifies it,
 // raises a query, or reallocates it (wrong head / member / loan) with reason,
-// justification and evidence. A reallocation is tested on a copy first and is
-// carried out only when a second administrator approves it.
+// justification and evidence. A reallocation is tested on a copy first.
+// 22-12-2026: decisions are the Audit Cell's (separate sign-in, User Role
+// "Auditor"); its reallocation is final. Administrators read and answer queries.
 let arData_ = null, arFilter_ = 'TODO', arRec_ = null, arTested_ = '';
 
 function arMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
@@ -44,7 +45,8 @@ function loadAuditReview_() {
     '<p class="mt-note">Every receipt already recorded in the books from 01-10-2026 (PNB and cash) can be audited here with its complete record: the bank line, what the member submitted, the Journal lines, the share and loan register rows, and who recorded and verified it.</p>' +
     '<ol class="mt-steps"><li>Press <strong>Show</strong> and open a record (those not yet audited come first).</li>' +
     '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
-    '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then it is sent for approval. A <strong>different administrator</strong> approves it, and only then is it carried out (no email to the member; the member sees it in My Loan Account → Corrections).</li></ol>' +
+    '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then the Audit Cell carries it out. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Loan Account → Corrections).</li>' +
+    '<li>Verify, query and reallocate are done from the <strong>Audit Cell sign-in</strong> (Users &amp; Access, User Role “Auditor”). Administrators read the records here and answer the Audit Cell\'s queries.</li></ol>' +
     '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
     '<div id="ar-main"></div></div>';
   document.getElementById('ar-tab-list').onclick = function () { arShowList_(); };
@@ -167,7 +169,7 @@ function arRenderRecord_() {
       (h['Evidence'] ? '<p><strong>Evidence:</strong> ' + escapeHtml(h['Evidence']) + '</p>' : '') + (h['New Allocation'] ? '<p><strong>New allocation:</strong> ' + escapeHtml(h['New Allocation']) + '</p>' : '') +
       (h['Request ID'] ? '<p><small>Request ' + escapeHtml(h['Request ID']) + (h['Related Record'] ? ' · related ' + escapeHtml(h['Related Record']) : '') + '</small></p>' : '') +
       (h['Answer'] ? '<p><strong>Answer (' + escapeHtml(h['Answered By'] + ', ' + h['Answered At']) + '):</strong> ' + escapeHtml(h['Answer']) + '</p>' : '') +
-      (h['Decision'] === 'QUERY' && !h['Answer'] ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer="' + escapeHtml(h['Audit ID']) + '"></textarea></label><button type="button" class="action-button" data-ans="' + escapeHtml(h['Audit ID']) + '">Save the answer</button><p class="inline-message" data-ansout="' + escapeHtml(h['Audit ID']) + '"></p>' : '') +
+      (h['Decision'] === 'QUERY' && !h['Answer'] && r.role !== 'AUDITOR' ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer="' + escapeHtml(h['Audit ID']) + '"></textarea></label><button type="button" class="action-button" data-ans="' + escapeHtml(h['Audit ID']) + '">Save the answer</button><p class="inline-message" data-ansout="' + escapeHtml(h['Audit ID']) + '"></p>' : '') +
       '</div>';
   }).join('') || '<p>Not audited yet.</p>';
   const reqs = (r.requests || []).map(function (q) { return mtRequestHtml_(q, r.me); }).join('');
@@ -179,10 +181,11 @@ function arRenderRecord_() {
     '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
     '<div class="ar-sec"><h3>4. The member’s position now</h3>' + nowHtml + '</div>' +
     '<div class="ar-sec"><h3>5. Audit history</h3>' + hist + reqs + '</div>' +
-    '<div class="ar-sec"><h3>6. Auditor’s decision</h3><div class="ar-tabs">' +
+    '<div class="ar-sec"><h3>6. Audit Cell’s decision</h3>' + (r.role === 'AUDITOR' ? '<div class="ar-tabs">' +
     '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
-    '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button></div><div id="ar-act"></div></div>';
+    '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button></div><div id="ar-act"></div>'
+      : '<p class="mt-note">Verify, query and reallocate are decided by the Audit Cell from its own sign-in (Users &amp; Access, User Role “Auditor”); its decision is final. As an administrator you can read this record and answer the Audit Cell’s queries above.</p>') + '</div>';
   box.querySelectorAll('[data-act]').forEach(function (b) {
     b.onclick = function () { box.querySelectorAll('[data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); arAction_(b.dataset.act); };
   });
@@ -238,7 +241,8 @@ function arAction_(kind) {
     '<p><button type="button" class="secondary-action-button" id="ar-add">+ Add a line</button> <strong id="ar-total"></strong></p>' +
     '<label class="portal-field"><span>Justification: what was wrong, what is right, how you know (at least 30 characters)</span><textarea id="ar-just"></textarea></label>' +
     '<label class="portal-field"><span>Evidence (document, date, bank narration…)</span><input id="ar-evid"></label>' +
-    '<p><button type="button" class="secondary-action-button" id="ar-test">1. Test run (changes nothing)</button> <button type="button" class="action-button" id="ar-send" disabled>2. Send for approval</button></p>' +
+    '<p><button type="button" class="secondary-action-button" id="ar-test">1. Test run (changes nothing)</button> <button type="button" class="action-button" id="ar-send" disabled>2. Reallocate now – final</button></p>' +
+    '<p class="mt-note">Step 2 is open only after a test run that went through, with nothing changed since. It is carried out at once and cannot be approved or rejected by anyone else.</p>' +
     '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>';
   arAddLine_({ memberId: x.memberId, amount: x.amount });
   document.getElementById('ar-add').onclick = function () { arAddLine_({ memberId: x.memberId, amount: '' }); };
@@ -257,7 +261,7 @@ function arAction_(kind) {
   document.getElementById('ar-send').onclick = function () {
     const data = input();
     if (JSON.stringify(data) !== arTested_) { document.getElementById('ar-out').textContent = 'Something changed after the test run. Run the test again.'; this.disabled = true; return; }
-    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditPrepareRealloc', [data], function () { document.getElementById('ar-send').disabled = true; setTimeout(function () { arOpen_(x.key); }, 1500); });
+    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocate', [data], function () { document.getElementById('ar-send').disabled = true; setTimeout(function () { arOpen_(x.key); }, 2500); });
   };
   arTotal_();
 }
@@ -299,7 +303,7 @@ function arAddLine_(v) {
     loan.innerHTML = '<option value="">Loading…</option>';
     google.script.run.withSuccessHandler(function (o) { loan.innerHTML = o && o.success ? arLoanOptions_(o.loans) : '<option value="">' + escapeHtml(o && o.message || 'Member not found') + '</option>'; })
       .withFailureHandler(function (e) { loan.innerHTML = '<option value="">' + escapeHtml(e && e.message || 'Member not found') + '</option>'; })
-      .epfAdminCashBankMemberOptions(adminSessionToken, m, arRec_.record.iso);
+      .epfAdminAuditMemberOptions(adminSessionToken, m, arRec_.record.iso);
   };
   sel('type').onchange = sync; sel('purpose').onchange = sync; sel('memberId').onchange = loadLoans;
   div.querySelector('[data-del]').onclick = function () { div.remove(); arTotal_(); };

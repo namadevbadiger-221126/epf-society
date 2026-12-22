@@ -425,6 +425,17 @@ function epfDryEmailSent_(options) {
   return null;
 }
 
+// A short-lived Audit Cell session (made-up auditor, User Role "Auditor", only in the copy).
+function epfDryAuditorToken_() {
+  const userId = 'DRYRUN-AUDITOR';
+  epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': userId, 'Email ID': 'dryrun.auditor@example.invalid', 'User Name': 'Dry Run Audit Cell', 'User Role': 'Auditor', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Audit' });
+  const token = 'DRYRUN-' + Utilities.getUuid();
+  const key = 'EPF_ADMIN_SESSION_' + token;
+  CacheService.getScriptCache().put(key, JSON.stringify({ userId: userId }), 900);
+  EPF_DRY_RUN_.cacheKeys.push(key);
+  return token;
+}
+
 // A short-lived administrator session for the dry run (made-up admin, only in the copy).
 function epfDryAdminToken_(otherUserId) {
   const userId = otherUserId || 'DRYRUN-ADMIN';

@@ -2342,6 +2342,21 @@ function epfAdminAllowed_(record) {
   return (role.indexOf('admin') >= 0 || role === 'creator') && login === 'active' && (!session || session === 'active') && access.indexOf('admin') >= 0;
 }
 
+// Audit Cell (owner, 22-12-2026): a Users & Access row whose User Role says
+// "Auditor" (or "Audit Cell"), with Login Status Active, signs in through the
+// office sign-in but may use only Audit of Accounted Records (AuditReview.js
+// sets EPF_AUDIT_SCOPE_ while it works). Its decisions there are final.
+let EPF_AUDIT_SCOPE_ = false;
+function epfIsAuditorRecord_(record) {
+  if (epfAdminAllowed_(record)) return false;
+  const role = epfNormalize_(epfReadCell_(record, 'User Role'));
+  const login = epfNormalize_(epfReadCell_(record, 'Login Status'));
+  const session = epfNormalize_(epfReadCell_(record, 'Session Status'));
+  return (role.indexOf('auditor') >= 0 || role.indexOf('auditcell') >= 0) && login === 'active' && (!session || session === 'active');
+}
+function epfOfficeAllowed_(record) { return epfAdminAllowed_(record) || epfIsAuditorRecord_(record); }
+function epfOfficeRole_(record) { return epfIsAuditorRecord_(record) ? 'AUDITOR' : 'ADMIN'; }
+
 // A mobile number is matched on its last 10 digits, so +91, 0 or spaces in
 // front of it (or a number stored as a sheet number) do not stop the sign-in.
 function epfAdminMobileKey_(value) {
@@ -2359,7 +2374,7 @@ function epfFindAdmin_(identifier) {
       (!!mobile && epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number')) === mobile);
     // The administrator's User ID (ADMIN-1) or Member ID (CS + mobile) also works.
     const idMatches = !!needle && (epfNormalize_(epfReadCell_(row, 'User ID')) === needle || epfNormalize_(epfReadCell_(row, 'Member ID')) === needle);
-    return (emailMatches || mobileMatches || idMatches) && epfAdminAllowed_(row);
+    return (emailMatches || mobileMatches || idMatches) && epfOfficeAllowed_(row);
   });
   return record ? { table: table, record: record } : null;
 }
@@ -2522,7 +2537,7 @@ function createAdminLoginSession(identifier, enteredOtp) {
     epfOtpSucceeded_('ADMIN_EMAIL', identifier);
     // displayName greets the administrator by name on the portal home screen.
     const adminName = String(epfReadCell_(match.record, 'Full Name') || '').trim();
-    return { success: true, token: token, displayName: adminName || userId, message: 'Administrator authenticated successfully.' };
+    return { success: true, token: token, role: epfOfficeRole_(match.record), displayName: adminName || userId, message: 'Administrator authenticated successfully.' };
   } catch (error) {
     return { success: false, message: error.message || 'Administrator sign-in failed.' };
   }
@@ -2550,7 +2565,7 @@ function createAdminMobileLoginSession(identifier, enteredOtp) {
     cache.put('EPF_ADMIN_SESSION_' + token, JSON.stringify({ userId: userId }), 21600);
     cache.remove(key);
     epfOtpSucceeded_('ADMIN_SMS', userId);
-    return { success: true, token: token, message: 'Administrator authenticated successfully.' };
+    return { success: true, token: token, role: epfOfficeRole_(active.record), message: 'Administrator authenticated successfully.' };
   } catch (error) {
     return { success: false, message: error.message || 'Administrator sign-in failed.' };
   }
@@ -2636,7 +2651,7 @@ function createAdminPasswordLoginSession(identifier, challengeId, proof) {
   cache.remove(failureKey);
   const token = Utilities.getUuid();
   cache.put('EPF_ADMIN_SESSION_' + token, JSON.stringify({ userId: userId }), 21600);
-  return { success: true, token: token, message: 'Administrator authenticated successfully.' };
+  return { success: true, token: token, role: epfOfficeRole_(match.record), message: 'Administrator authenticated successfully.' };
 }
 
 function setAdminPasswordWithEmailOTP(identifier, enteredOTP, salt, verifier, iterations) {
@@ -2706,9 +2721,13 @@ function epfRequireAdmin_(token) {
   const record = table.records.find(function (row) {
     return String(epfReadCell_(row, 'User ID') || epfReadCell_(row, 'Email ID')).trim() === session.userId;
   });
-  if (!record || !epfAdminAllowed_(record)) {
+  if (!record || !epfOfficeAllowed_(record)) {
     cache.remove('EPF_ADMIN_SESSION_' + token);
     throw new Error('Administrator access is no longer active.');
+  }
+  if (epfIsAuditorRecord_(record)) {
+    if (!EPF_AUDIT_SCOPE_) throw new Error('This is an Audit Cell sign-in: only Audit of Accounted Records can be used with it.');
+    return { userId: session.userId, role: 'AUDITOR' };
   }
   return { userId: session.userId, role: 'ADMIN' };
 }
@@ -3289,7 +3308,7 @@ function epfAdminAction_(admin, action, payload) {
       row['Latest Re-verification']=reviewText(latest);
       return row;
     });
-    const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note']);
+    const result=epfRowsResult_(rows,['Intimation ID','Request ID','_Source','Member ID','Payment Category','Payment Intent','Original Payment Category','Loan Account ID','Loan Application ID','EMI Month','EMI Months','Document Delay Days','Payment Date','Total Amount','Payment Amount','Suggested Applied Amount','Available Category Credit','Payment Mode','UPI Transaction ID / UTR','Payment Proof URL','Payer Proof Consent','Payer Proof Consent At','Verification Status','Verification Remarks','Possible Earlier Payments','Duplicate Match Acknowledged','Latest Re-verification','Member Note','Review Round','Resubmitted At','Correction Requested At']);
     const extraInterest={};
     epfSafeCall_(function(){epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,false).records.forEach(function(r){
       const rem=String(epfReadCell_(r,'Remarks')||'');if(!/Extra interest|Legacy interest balance/.test(rem))return;
@@ -6776,7 +6795,9 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
       if (!record) throw new Error('Payment intimation was not found.');
       const existingStatus = epfNormalize_(epfReadCell_(record, 'Verification Status'));
       if (existingStatus === 'verified' && normalizedStatus === 'VERIFIED') return { success: true, message: 'This payment was already verified. No second receipt was created; refresh the queue.' };
-      if (['pending','pendingverification','submitted','underreview'].indexOf(existingStatus) < 0) throw new Error('This payment is no longer pending. Refresh the queue and check its recorded status before taking action.');
+      // A payment the member was asked to edit (PaymentReviewRound.js) can still be rejected while waiting.
+      const waitingCorrection = existingStatus === 'correctionrequested' && normalizedStatus === 'REJECTED';
+      if (!waitingCorrection && ['pending','pendingverification','submitted','underreview'].indexOf(existingStatus) < 0) throw new Error('This payment is no longer pending. Refresh the queue and check its recorded status before taking action.');
       const wasAlreadyVerified = existingStatus === 'verified';
       let emailResult = null;
       let receiptNumber = '';
@@ -6833,6 +6854,7 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
         epfSetRecordFields_(table, record, { 'Verification Status': normalizedStatus, 'Verified By': admin.userId, 'Verification Date': new Date(), 'Verification Remarks': epfLimit_(remarks, 1000, 'Remarks') });
         epfSetPostDisbursementPenaltyStatus_(recordId, 'REJECTED', '', admin.userId);
       }
+      if (normalizedStatus === 'REJECTED') return { success: true, receiptNumber: '', message: 'Payment ' + recordId + ' was rejected. Nothing was posted.' };
       return { success: true, receiptNumber: receiptNumber, message: 'Payment intimation was verified and receipt ' + (receiptNumber || 'record') + ' was created.' + (emailResult && emailResult.message ? ' ' + emailResult.message : (emailResult && emailResult.sent ? ' Receipt confirmation emailed to the member.' : '')) + (details.journalWarning ? ' Journal posting needs reconciliation: ' + details.journalWarning : '') };
     }
     const table = epfReadTable_(EPF_PORTAL_SHEETS.MEMBER_REQUESTS, true);

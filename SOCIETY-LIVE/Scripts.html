@@ -1,6 +1,11 @@
 <script>
   let memberSessionToken = '';
   let adminSessionToken = '';
+  // Audit Cell sign-in (User Role "Auditor"): only Audit of Accounted Records opens.
+  let adminIsAuditor_ = false;
+  const auditorTiles = [
+    { icon: '🧮', title: 'Audit Cell', children: [ { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' } ] }
+  ];
   let recoverySessionToken = '';
   const MEMBER_TAB_SESSION_KEY_ = 'EPF_MEMBER_PORTAL_SESSION_V1';
   let currentPortal = 'MEMBER';
@@ -898,6 +903,7 @@
     }
     try {
       adminSessionToken = response.token;
+      adminIsAuditor_ = response.role === 'AUDITOR';
       setPortalDraftIdentity_('ADMIN', response.userId || document.getElementById('loginId').value);
       setLoginMessage('Administrator password verified. Opening your portal…');
       loadPortalDashboard('ADMIN', false);
@@ -1149,7 +1155,7 @@
           saveMemberTabSession_(response.token);
         }
         else if (currentPortal === 'RECOVERY') recoverySessionToken = response.token;
-        else { adminSessionToken = response.token; setPortalDraftIdentity_('ADMIN', response.userId || identity); }
+        else { adminSessionToken = response.token; adminIsAuditor_ = response.role === 'AUDITOR'; setPortalDraftIdentity_('ADMIN', response.userId || identity); }
         try {
           setLoginMessage('OTP verified. Opening your portal…');
           loadPortalDashboard(currentPortal, false);
@@ -1172,6 +1178,7 @@
     isPreviewMode = true;
     memberSessionToken = '';
     adminSessionToken = '';
+    adminIsAuditor_ = false;
     recoverySessionToken = '';
     loadPortalDashboard(currentPortal, true);
   }
@@ -1182,23 +1189,24 @@
     currentTilePage = 0;
     document.getElementById('portalTitle').textContent = currentPortal === 'MEMBER'
       ? 'Member Services Portal'
-      : (currentPortal === 'RECOVERY' ? 'Recovery Officer Portal' : 'Administrator Portal');
+      : (currentPortal === 'RECOVERY' ? 'Recovery Officer Portal' : (adminIsAuditor_ && !isPreviewMode ? 'Audit Cell' : 'Administrator Portal'));
     renderPortalTiles();
     if (!isPreviewMode) installPortalDraftObserver_();
     ['admin-payment-alert','admin-action-alert','admin-loan-alert','admin-mapping-actions','admin-pending-summary','member-action-alert','member-pending-alert'].forEach(function (id) {
       portalAlertTargets_(id).forEach(function (node) {
-        const roleMismatch = id.indexOf('member-') === 0 ? currentPortal !== 'MEMBER' : currentPortal !== 'ADMIN';
+        const roleMismatch = id.indexOf('member-') === 0 ? currentPortal !== 'MEMBER' : (currentPortal !== 'ADMIN' || adminIsAuditor_);
         if (roleMismatch || isPreviewMode) { node.hidden = true; node.replaceChildren(); }
       });
     });
     const loanQuickActions = document.getElementById('detail-admin-quick-actions');
-    if (loanQuickActions) loanQuickActions.hidden = currentPortal !== 'ADMIN' || isPreviewMode;
-    if (currentPortal === 'ADMIN' && !isPreviewMode) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
+    if (loanQuickActions) loanQuickActions.hidden = currentPortal !== 'ADMIN' || isPreviewMode || adminIsAuditor_;
+    if (currentPortal === 'ADMIN' && !isPreviewMode && !adminIsAuditor_) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
     if (currentPortal === 'MEMBER' && !isPreviewMode) { loadMemberActionAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
     document.querySelectorAll('.nav-button').forEach(function (button) {
       button.classList.toggle('is-current', button.dataset.tab === 'HOME');
     });
     showScreen('portal-screen');
+    if (currentPortal === 'ADMIN' && !isPreviewMode && adminIsAuditor_) showPage('admin-audit-review', 'Audit of Accounted Records');
   }
 
   function loadRoleSpecificLegacyAlertsWhenReady_() {
@@ -1264,7 +1272,7 @@
   }
 
   function getCurrentTiles() {
-    return currentPortal === 'MEMBER' ? memberTiles : (currentPortal === 'RECOVERY' ? recoveryTiles : adminTiles);
+    return currentPortal === 'MEMBER' ? memberTiles : (currentPortal === 'RECOVERY' ? recoveryTiles : (adminIsAuditor_ && !isPreviewMode ? auditorTiles : adminTiles));
   }
 
   function pianoActionMarkup(actions) {
@@ -5268,6 +5276,22 @@
     }).notifySecretaryLoanApplication(memberSessionToken, applicationId, true);
   }
 
+  // Round 1 of the administrator review: ask the member to edit (server: PaymentReviewRound.js).
+  function askPaymentCorrection_(recordId) {
+    const note = window.prompt('What should the member correct? This note is emailed to the member (at least 10 characters). Nothing is posted. After the member sends it back you can only Accept or Reject it.');
+    if (note === null) return;
+    google.script.run
+      .withSuccessHandler(function (response) {
+        window.alert(response && response.message ? response.message : 'The request to edit was not saved.');
+        loadPortalAction('admin-payment-verification', 'Payment Verification', {});
+      })
+      .withFailureHandler(function (error) {
+        window.alert(error && error.message ? error.message : 'The request to edit was not saved.');
+        loadPortalAction('admin-payment-verification', 'Payment Verification', {});
+      })
+      .epfAdminAskPaymentCorrection(adminSessionToken, recordId, note);
+  }
+
   function reviewPayment(recordId, source, status, categorySelectId, appliedAmountId, originalCategory) {
     const selectedCategory = status === 'VERIFIED' && categorySelectId ? String((document.getElementById(categorySelectId) || {}).value || '') : '';
     const categoryChanged = !!(selectedCategory && originalCategory && selectedCategory !== originalCategory);
@@ -6826,6 +6850,7 @@
     clearMemberTabSession_();
     memberSessionToken = '';
     adminSessionToken = '';
+    adminIsAuditor_ = false;
     recoverySessionToken = '';
     currentPortalDraftIdentity_ = '';
     isPreviewMode = false;
@@ -7779,7 +7804,9 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     const historyOnly = Boolean(options && options.historyOnly);
     const list = (rows || []).filter(function (row) {
       const status = String(row['Verification Status'] || row['Request Status'] || '').trim().toUpperCase() || 'NOT RECORDED';
-      return historyOnly ? status !== 'PENDING' : status === 'PENDING';
+      // A payment the member was asked to edit stays in the open list until it is decided.
+      const open = status === 'PENDING' || status === 'CORRECTION_REQUESTED';
+      return historyOnly ? !open : open;
     });
     const categories = ['Share Contribution','Loan Processing Fee','Loan EMI','Advance EMI','Part Payment of Loan','Foreclosure of Loan Account','Salary Deduction','Post-Disbursement Document Delay Penalty','Other'];
     const optionHtml = function (current) { const list = categories.slice(); if (current && list.indexOf(current) < 0) list.push(current); return list.map(function (value) { return '<option value="' + escapeHtml(value) + '"' + (value === current ? ' selected' : '') + '>' + escapeHtml(value) + '</option>'; }).join(''); };
@@ -7805,13 +7832,20 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       if (status === 'PENDING' && ['Post-Disbursement Document Delay Penalty'].indexOf(currentCategory) >= 0) {
         action = '<button class="action-button" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">Review and edit allocation</button> ' + action;
       } else if (status === 'PENDING') {
-        action = '<button class="action-button" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">Review and edit payment</button><button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject</button>';
+        // Two review rounds (owner, 22-12-2026): first Accept or Ask the member to edit; the corrected payment only Accept or Reject.
+        const round = Number(row['Review Round']) || 0, intimation = source === 'INTIMATION';
+        const rejectBtn = '<button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject</button>';
+        action = (intimation && round >= 2 ? '<p><small><strong>Second and last review</strong>: the member corrected this payment' + (row['Resubmitted At'] ? ' on ' + escapeHtml(row['Resubmitted At']) : '') + '. Accept or Reject.</small></p>' : '') +
+          '<button class="action-button" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">Review and accept</button>' +
+          (intimation && round < 2 ? '<button class="secondary-action-button" type="button" onclick="askPaymentCorrection_(\'' + escapeHtml(id) + '\')">Ask the member to edit</button>' : rejectBtn);
+      } else if (status === 'CORRECTION_REQUESTED') {
+        action = '<p><small><strong>Waiting for the member to correct it</strong>' + (row['Correction Requested At'] ? ' (asked on ' + escapeHtml(row['Correction Requested At']) + ')' : '') + '. It comes back here for the second review.</small></p><button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject (member did not correct it)</button>';
       }
       return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small></td><td>' + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
     }).join('');
     const table = '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Intimation / request</th><th>Member ID</th><th>Category</th><th>Payment step</th><th>Amount</th><th>Mode / UTR</th><th>Status / remarks</th><th>Review action</th></tr></thead><tbody>' + (body || '<tr><td colspan="9">No matching payment intimations.</td></tr>') + '</tbody></table></div>';
     if (historyOnly) return '<section class="data-record"><p>Confirmed, rejected, and previously recorded payment intimations are retained here for audit and download.</p><button class="secondary-action-button" type="button" onclick="downloadPaymentVerificationHistory()">Download history CSV</button>' + table + '</section>';
-    const historyCount = (rows || []).filter(function (row) { const status = String(row['Verification Status'] || row['Request Status'] || '').trim().toUpperCase(); return status !== 'PENDING'; }).length;
+    const historyCount = (rows || []).filter(function (row) { const status = String(row['Verification Status'] || row['Request Status'] || '').trim().toUpperCase(); return status !== 'PENDING' && status !== 'CORRECTION_REQUESTED'; }).length;
     return '<section class="data-record"><p class="success-note">Only payment intimations awaiting verification are shown initially. They are sorted newest first. Confirmed and older transactions are retained in the collapsed history section for audit or download.</p>' + table + (historyCount ? '<details class="data-record"><summary>View confirmed / older transactions (' + historyCount + ')</summary>' + paymentVerificationTableHtml(rows, {historyOnly:true}) + '</details>' : '') + '</section>';
   }
 

@@ -43,6 +43,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunAuditReallocation', title: 'Audit of accounted records: verify, query, reallocate shares → loan EMI and a wrong split (test run, two administrators, no email)', run: function (t) { epfDryScAuditRealloc_(t); } },
   { fn: 'epfDryRunBulkRepayment', title: 'Bulk repayment loan (no monthly EMI): set by an administrator, interest to the chosen payment date (legacy interest balance first), part payment from a bank line, closure', run: function (t) { epfDryScBulkRepayment_(t); } },
   { fn: 'epfDryRunPaymentAfterTopUp', title: 'Old payment dated before a loan top-up: refused, then recorded after the top-up as a principal reduction (bank date kept, interest meanwhile shown)', run: function (t) { epfDryScAfterTopUp_(t); } },
+  { fn: 'epfDryRunPaymentReviewRounds', title: 'Payment Verification in two rounds: ask the member to edit (email, nothing posted), corrected payment only Accept or Reject; Audit Cell refused', run: function (t) { epfDryScPaymentReviewRounds_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -71,6 +72,7 @@ function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
 function epfDryRunReadOnlyScreens() { return epfDryRunOne_('epfDryRunReadOnlyScreens'); }
+function epfDryRunPaymentReviewRounds() { return epfDryRunOne_('epfDryRunPaymentReviewRounds'); }
 
 // Prints the made-up Tally XML of the Tally Download scenario between two
 // marker lines, to save as a .xml file and import into a TEST company in Tally
@@ -766,7 +768,7 @@ function epfDryScPnbReset_(t) {
 
 /* ---------- audit of accounted records (AuditReview.js) ---------- */
 function epfDryScAuditRealloc_(t) {
-  let plan, lB, lA, token2;
+  let plan, lB, lA, token2, aud;
   epfDrySetup_(t, function () {
     epfDryMember_(EPF_DRY_MEMBER_A_, 'DRYRUN ALPHA MADEUP');
     epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
@@ -775,6 +777,7 @@ function epfDryScAuditRealloc_(t) {
     lB = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3150, ref: '690000000801', narration: 'UPI/CR/690000000801/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
     lA = epfDryBankLine_({ date: epfDryDate_(2026, 11, 12), amount: 5525, ref: '690000000802', narration: 'UPI/CR/690000000802/DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis' });
     token2 = epfDryAdminToken_('DRYRUN-ADMIN-2');
+    aud = epfDryAuditorToken_();
   });
   // Recorded (wrongly) by the office: Beta's ₹3,150 as 30 shares; Alpha's ₹5,525 as ₹5,000 loan + 5 shares.
   const rec = t.step('Office records the two bank lines (Beta as shares, Alpha as loan + shares)', function () {
@@ -783,42 +786,48 @@ function epfDryScAuditRealloc_(t) {
     return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: lA, lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_A_, purpose: 'TALLY_LOAN', amount: 5000 }, { type: 'MEMBER', memberId: EPF_DRY_MEMBER_A_, purpose: 'SHARES', amount: 525 }] }] });
   }, true);
   t.ok(rec, 'both lines recorded');
-  const list = t.step('Audit of Accounted Records: the list', function () { return epfAdminAuditList(t.token, {}); });
+  const who = t.step('Audit Cell sign-in: who am I, and an ordinary administrator screen', function () {
+    const w = epfAdminWhoAmI(aud);
+    const tryIt = function (fn) { try { return fn(); } catch (e) { return { success: false, message: String(e && e.message || e) }; } };
+    const cb = tryIt(function () { return epfAdminCashBankAction(aud, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lB, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'SHARES', amount: 3150 }] }); });
+    const pv = tryIt(function () { return epfReviewPaymentIntimation(aud, 'PI-NONE', 'VERIFIED', 'test', 'INTIMATION'); });
+    return { success: true, role: w.role, cb: cb, pv: pv };
+  });
+  t.check('the Audit Cell sign-in is the role AUDITOR', who.result && who.result.role === 'AUDITOR', JSON.stringify(who.result));
+  t.check('the Audit Cell cannot use other administrator screens (Cash & Bank, Payment Verification)', who.result && who.result.cb && who.result.cb.success === false && /Audit Cell sign-in/.test(who.result.cb.message) && who.result.pv && who.result.pv.success === false && /Audit Cell sign-in/.test(who.result.pv.message) && !t.added(who, EPF_PORTAL_SHEETS.JOURNAL).length, JSON.stringify(who.result));
+  const list = t.step('Audit of Accounted Records: the list (Audit Cell)', function () { return epfAdminAuditList(aud, {}); });
   t.ok(list);
   const rows = (list.result && list.result.rows) || [];
   const rB = rows.find(function (r) { return r.memberId === EPF_DRY_MEMBER_B_; }), rA = rows.find(function (r) { return r.memberId === EPF_DRY_MEMBER_A_; });
   t.check('both receipts are listed as "Not yet audited", with their bank line', rB && rA && rB.status === 'OPEN' && rA.status === 'OPEN' && rB.bank.indexOf(lB) === 0 && rA.bank.indexOf(lA) === 0, JSON.stringify(rows));
   t.check('opening the list changes nothing', !list.changes.some(function (c) { return c.added.length || c.changed.length; }));
   if (!rB || !rA) return;
-  const open = t.step('Open Beta’s record: complete record', function () { return epfAdminAuditRecord(t.token, rB.key); });
+  const open = t.step('Open Beta’s record: complete record', function () { return epfAdminAuditRecord(aud, rB.key); });
   t.ok(open);
   const o = open.result || {};
   t.check('it shows the Journal lines, the member’s submission, the share rows and the bank line', (o.journal || []).length >= 2 && (o.submission || []).length === 1 && (o.shares || []).length === 1 && (o.record.bankLines || []).length === 1, JSON.stringify({ j: (o.journal || []).length, s: (o.submission || []).length, sh: (o.shares || []).length }));
   t.check('it can be reallocated, and Beta’s loan is offered', o.canReallocate && JSON.stringify(o.memberNow || {}).indexOf(plan) >= 0, o.reallocBlock);
-  const noTick = t.step('Refused: "Verified – correct" without ticking what was checked', function () { return epfAdminAuditVerify(t.token, rB.key, { checks: ['AMOUNT'], remark: 'Looked at the bank statement' }); });
+  const adminVer = t.step('Refused: an administrator cannot decide an audit', function () { return epfAdminAuditVerify(t.token, rB.key, { checks: ['AMOUNT', 'MEMBER', 'HEADS', 'DETAIL'], remark: 'Looked at the bank statement' }); });
+  t.refused(adminVer, /Only the Audit Cell/);
+  const noTick = t.step('Refused: "Verified – correct" without ticking what was checked', function () { return epfAdminAuditVerify(aud, rB.key, { checks: ['AMOUNT'], remark: 'Looked at the bank statement' }); });
   t.refused(noTick, /Tick what you checked/);
   const lines = [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3150, loanRef: plan }];
   const input = { key: rB.key, sig: o.record.sig, category: 'SHARE_TO_EMI', justification: 'Member wrote on 15-11-2026 that this was the November EMI, not a share contribution; no share application exists.', evidence: 'Member letter 15-11-2026; UPI narration', lines: lines };
-  const short = t.step('Refused: justification too short', function () { return epfAdminAuditPrepareRealloc(t.token, Object.assign({}, input, { justification: 'EMI not shares' })); });
+  const short = t.step('Refused: justification too short', function () { return epfAdminAuditReallocate(aud, Object.assign({}, input, { justification: 'EMI not shares' })); });
   t.refused(short, /justification/);
-  const bad = t.step('Refused: new allocation not equal to the amount', function () { return epfAdminAuditReallocTest(t.token, Object.assign({}, input, { lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] })); });
+  const bad = t.step('Refused: new allocation not equal to the amount', function () { return epfAdminAuditReallocTest(aud, Object.assign({}, input, { lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] })); });
   t.refused(bad, /adds up to/);
-  const test = t.step('Test run: ₹3,150 to Beta’s loan instead of shares', function () { return epfAdminAuditReallocTest(t.token, input); });
+  const test = t.step('Test run: ₹3,150 to Beta’s loan instead of shares', function () { return epfAdminAuditReallocTest(aud, input); });
   t.check('the test run went through', test.result && test.result.success && test.result.ok, test.result && test.result.message);
   const sum = (test.result && test.result.summary) || { journal: [], registers: [] };
   const acc = function (name) { return sum.journal.find(function (j) { return j.account === name; }) || { net: 0 }; };
   t.check('test run: Share Capital back (Dr ₹3,000) and Share Fee Income back (Dr ₹150)', acc('Share Capital').net === 3000 && acc('Share Fee Income').net === 150, JSON.stringify(sum.journal));
   t.check('test run: Loans Receivable / Interest credited ₹3,150 in all, Bank unchanged', Math.abs(acc('Bank').net) < 0.01 && Math.abs(acc('Loans Receivable').net + acc('Interest Income').net + 3150) < 0.01, JSON.stringify(sum.journal));
   t.check('the test run changed nothing real', !test.changes.some(function (c) { return c.added.length || c.changed.length; }), epfDryChangesText_(test.changes, 3).join(' | '));
-  const prep = t.step('Send for approval', function () { return epfAdminAuditPrepareRealloc(t.token, input); });
-  t.ok(prep);
-  const reqId = prep.result && prep.result.requestId;
-  t.check('a request REALLOCATE waits for approval; nothing posted yet', t.added(prep, EPF_MT_REQ_SHEET_).some(function (a) { return a.fields['Action'] === 'REALLOCATE' && a.fields['Status'] === 'PENDING_APPROVAL'; }) && !t.added(prep, EPF_PORTAL_SHEETS.JOURNAL).length);
-  t.check('the audit register has the prepared reallocation with reason and evidence', t.added(prep, EPF_AUDIT_SHEET_).some(function (a) { return a.fields['Decision'] === 'REALLOCATION_PREPARED' && /Member letter/.test(a.fields['Evidence']); }));
-  const self = t.step('Refused: the same administrator approves it', function () { return epfAdminDecideCleanup(t.token, reqId, 'APPROVE', 'Looks right'); });
-  t.refused(self, /different administrator/);
+  const adminRe = t.step('Refused: an administrator cannot reallocate', function () { return epfAdminAuditReallocate(t.token, input); });
+  t.refused(adminRe, /Only the Audit Cell/);
   const mails = EPF_DRY_RUN_.emails.length;
-  const go = t.step('A second administrator approves: reallocated', function () { return epfAdminDecideCleanup(token2, reqId, 'APPROVE', 'Checked the member letter'); });
+  const go = t.step('The Audit Cell reallocates: final, no second approval', function () { return epfAdminAuditReallocate(aud, input); });
   t.ok(go);
   t.balanced(go);
   const j = t.journal(go);
@@ -828,13 +837,13 @@ function epfDryScAuditRealloc_(t) {
   t.check('the bank line is linked again, now to the new payment', t.changed(go, 'Reconciliation Queue', 'Matched Portal Intimation ID').some(function (c) { return /^PI-/.test(String(c.to)) && c.to !== c.from; }), JSON.stringify(t.changed(go, 'Reconciliation Queue')));
   t.check('the register says REALLOCATED and lists the new record', t.added(go, EPF_AUDIT_SHEET_).some(function (a) { return a.fields['Decision'] === 'REALLOCATED'; }) && t.added(go, EPF_AUDIT_SHEET_).some(function (a) { return a.fields['Decision'] === 'NEW_FROM_REALLOCATION'; }));
   t.check('no email to the member', EPF_DRY_RUN_.emails.length === mails, JSON.stringify(EPF_DRY_RUN_.emails.slice(mails)));
-  t.check('the request is DONE', t.changed(go, EPF_MT_REQ_SHEET_, 'Status').some(function (c) { return c.to === 'DONE'; }));
-  const after = t.step('The list again', function () { return epfAdminAuditList(t.token, {}); });
+  t.check('logged as a REALLOCATE request, DONE, reviewed by "Audit Cell – final"', t.added(go, EPF_MT_REQ_SHEET_).some(function (a) { return a.fields['Action'] === 'REALLOCATE' && a.fields['Status'] === 'DONE' && /Audit Cell – final/.test(a.fields['Reviewed By']); }), JSON.stringify(t.added(go, EPF_MT_REQ_SHEET_).map(function (a) { return a.fields['Status'] + ' ' + a.fields['Reviewed By']; })));
+  const after = t.step('The list again', function () { return epfAdminAuditList(aud, {}); });
   const rows2 = (after.result && after.result.rows) || [];
   t.check('the old record is gone; the new one says "Recorded by audit reallocation – to verify"', !rows2.some(function (r) { return r.key === rB.key; }) && rows2.some(function (r) { return r.memberId === EPF_DRY_MEMBER_B_ && r.status === 'NEW_FROM_REALLOCATION'; }), JSON.stringify(rows2.map(function (r) { return r.key + ':' + r.status; })));
 
   const newB = rows2.find(function (r) { return r.memberId === EPF_DRY_MEMBER_B_; });
-  const ver = t.step('Verify the new record (all checks ticked, remark)', function () { return epfAdminAuditVerify(t.token, newB && newB.key, { checks: ['AMOUNT', 'MEMBER', 'HEADS', 'DETAIL', 'DOCS'], remark: 'EMI for November as per member letter; bank line agrees.' }); });
+  const ver = t.step('Verify the new record (all checks ticked, remark)', function () { return epfAdminAuditVerify(aud, newB && newB.key, { checks: ['AMOUNT', 'MEMBER', 'HEADS', 'DETAIL', 'DOCS'], remark: 'EMI for November as per member letter; bank line agrees.' }); });
   t.ok(ver);
   t.check('the register has a VERIFIED row with the ticks', t.added(ver, EPF_AUDIT_SHEET_).some(function (a) { return a.fields['Decision'] === 'VERIFIED' && /✓/.test(a.fields['Checks']); }));
   const later = t.step('Refused in the test run: reallocating the 10-11 loan payment when a later loan payment exists', function () {
@@ -842,29 +851,27 @@ function epfDryScAuditRealloc_(t) {
     const r = epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] });
     if (!r.success) return r;
     epfDrySnapshot_(); epfCacheDirty_();
-    const o2 = epfAdminAuditRecord(t.token, newB.key);
-    return epfAdminAuditPrepareRealloc(t.token, { key: newB.key, sig: o2.record && o2.record.sig, category: 'EMI_TO_SHARE', justification: 'Testing that a loan payment with later loan payments is refused cleanly.', evidence: 'Made-up test',
+    const o2 = epfAdminAuditRecord(aud, newB.key);
+    return epfAdminAuditReallocate(aud, { key: newB.key, sig: o2.record && o2.record.sig, category: 'EMI_TO_SHARE', justification: 'Testing that a loan payment with later loan payments is refused cleanly.', evidence: 'Made-up test',
       lines: [{ type: 'LEDGER', ledger: 'Suspense Account', amount: newB.amount }] });
   });
   t.refused(later, /test run stopped/i);
 
   // Alpha: wrong split (Tally-style Cash & Bank entry) → ₹4,475 loan + 10 shares.
-  const oa = t.step('Open Alpha’s record', function () { return epfAdminAuditRecord(t.token, rA.key); });
+  const oa = t.step('Open Alpha’s record', function () { return epfAdminAuditRecord(aud, rA.key); });
   const query = t.step('Raise a query on it, and the office answers', function () {
-    const q = epfAdminAuditQuery(t.token, rA.key, 'Member says 10 shares were asked for; please show the request.');
+    const q = epfAdminAuditQuery(aud, rA.key, 'Member says 10 shares were asked for; please show the request.');
     if (!q.success) return q;
-    const reg = epfAdminAuditRegister(t.token);
+    const reg = epfAdminAuditRegister(aud);
     const qq = (reg.rows || []).find(function (r) { return r['Decision'] === 'QUERY' && r['Record Key'] === rA.key; });
     return epfAdminAuditAnswer(token2, qq && qq['Audit ID'], 'Share request form seen: 10 shares asked, office entered 5 by mistake.');
   });
   t.ok(query);
-  const st = t.step('Status of Alpha’s record', function () { return epfAdminAuditList(t.token, { member: EPF_DRY_MEMBER_A_ }); });
+  const st = t.step('Status of Alpha’s record (administrator view)', function () { return epfAdminAuditList(t.token, { member: EPF_DRY_MEMBER_A_ }); });
   t.check('it shows "Query answered – to close"', ((st.result && st.result.rows) || []).some(function (r) { return r.key === rA.key && r.status === 'ANSWERED'; }));
   const inA = { key: rA.key, sig: oa.result && oa.result.record.sig, category: 'WRONG_SPLIT', justification: 'Share request form asks for 10 shares (₹1,050); only 5 were entered, the rest went to the loan.', evidence: 'Share request form; office answer to the query',
     lines: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_A_, purpose: 'TALLY_LOAN', amount: 4475 }, { type: 'MEMBER', memberId: EPF_DRY_MEMBER_A_, purpose: 'SHARES', amount: 1050 }] };
-  const prepA = t.step('Send Alpha’s reallocation for approval', function () { return epfAdminAuditPrepareRealloc(t.token, inA); });
-  t.ok(prepA);
-  const goA = t.step('Second administrator approves', function () { return epfAdminDecideCleanup(token2, prepA.result && prepA.result.requestId, 'APPROVE', 'Form checked'); });
+  const goA = t.step('The Audit Cell reallocates Alpha’s receipt (final)', function () { return epfAdminAuditReallocate(aud, inA); });
   t.ok(goA);
   t.balanced(goA);
   const jA = t.journal(goA);
@@ -873,6 +880,53 @@ function epfDryScAuditRealloc_(t) {
   t.check('the old loan ledger and share rows are marked REVERSED', t.changed(goA, EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER, 'Verification Status').some(function (c) { return c.to === 'REVERSED'; }) && t.changed(goA, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, 'Verification Status').some(function (c) { return c.to === 'REVERSED'; }));
 }
 
+
+function epfDryScPaymentReviewRounds_(t) {
+  const pi = 'PI-DRYRUN-ROUND1', pi2 = 'PI-DRYRUN-ROUND1B';
+  let aud;
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_A_, 'DRYRUN ALPHA MADEUP');
+    [[pi, '690000000901'], [pi2, '690000000902']].forEach(function (x) {
+      epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': x[0], 'Member ID': EPF_DRY_MEMBER_A_, 'Payment Date': epfDryDate_(2026, 12, 5), 'Payment Mode': 'UPI',
+        'Total Amount': 525, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': x[1] });
+      epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, { 'Intimation ID': x[0], 'Member ID': EPF_DRY_MEMBER_A_, 'Payment Category': 'Share Contribution', 'Number of Shares': 5 });
+    });
+    aud = epfDryAuditorToken_();
+  });
+  const piRow = function () { return epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, true).records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === pi; }); };
+  const short = t.step('Refused: ask to edit with a note under 10 letters', function () { return epfAdminAskPaymentCorrection(t.token, pi, 'wrong'); });
+  t.refused(short, /at least 10 characters/);
+  const byAud = t.step('Refused: the Audit Cell sign-in cannot review member payments', function () { return epfAdminAskPaymentCorrection(aud, pi, 'Upload the receipt with the UTR number'); });
+  t.refused(byAud, /Audit Cell sign-in/);
+  const mails = EPF_DRY_RUN_.emails.length;
+  const ask = t.step('First review: ask the member to edit', function () { return epfAdminAskPaymentCorrection(t.token, pi, 'Upload the receipt that shows the UTR number; this one is cut off.'); });
+  t.ok(ask);
+  const st = t.changed(ask, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Status');
+  t.check('status CORRECTION_REQUESTED, Review Round 1, the note in Verification Remarks', st.some(function (c) { return c.to === 'CORRECTION_REQUESTED'; }) &&
+    t.changed(ask, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Review Round').some(function (c) { return Number(c.to) === 1; }) &&
+    t.changed(ask, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Remarks').some(function (c) { return /UTR number/.test(c.to); }), JSON.stringify(t.changed(ask, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS)));
+  t.check('nothing posted (no Journal, no receipt)', !t.added(ask, EPF_PORTAL_SHEETS.JOURNAL).length && !t.added(ask, EPF_PORTAL_SHEETS.RECEIPTS).length);
+  t.check('one email to the member with the note', EPF_DRY_RUN_.emails.length === mails + 1 && /Please correct your payment/.test(EPF_DRY_RUN_.emails[mails] && EPF_DRY_RUN_.emails[mails].subject), JSON.stringify(EPF_DRY_RUN_.emails.slice(mails)));
+  const again = t.step('Refused: ask to edit a second time while waiting', function () { return epfAdminAskPaymentCorrection(t.token, pi, 'Another correction is needed here'); });
+  t.refused(again, /already been asked to edit/);
+  const acceptWaiting = t.step('Refused: accept it while the member is still correcting it', function () { return epfReviewPaymentIntimation(t.token, pi, 'VERIFIED', '', 'INTIMATION'); });
+  t.refused(acceptWaiting, /no longer pending/);
+  t.step('The member sends it back (stand-in for the member screen: PENDING, Review Round 2)', function () {
+    const table = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, true);
+    epfSetRecordFields_(table, piRow(), { 'Verification Status': 'PENDING', 'Review Round': 2, 'Resubmitted At': new Date() });
+    return { success: true };
+  });
+  const third = t.step('Refused: ask to edit the corrected payment (second review)', function () { return epfAdminAskPaymentCorrection(t.token, pi, 'Still not right, please upload again'); });
+  t.refused(third, /Only Accept or Reject/);
+  const rej = t.step('Second review: Reject', function () { return epfReviewPaymentIntimation(t.token, pi, 'REJECTED', 'The corrected receipt is for another account.', 'INTIMATION'); });
+  t.ok(rej);
+  t.check('status REJECTED', t.changed(rej, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Status').some(function (c) { return c.to === 'REJECTED'; }));
+  const ask2 = t.step('Another payment: ask to edit, then the member does not correct it', function () { return epfAdminAskPaymentCorrection(t.token, pi2, 'Choose Loan EMI, not shares, and send it again.'); });
+  t.ok(ask2);
+  const rej2 = t.step('Reject while waiting for the correction', function () { return epfReviewPaymentIntimation(t.token, pi2, 'REJECTED', 'Member did not correct it in time.', 'INTIMATION'); });
+  t.ok(rej2);
+  t.check('status REJECTED, nothing posted', t.changed(rej2, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, 'Verification Status').some(function (c) { return c.from === 'CORRECTION_REQUESTED' && c.to === 'REJECTED'; }) && !t.added(rej2, EPF_PORTAL_SHEETS.JOURNAL).length);
+}
 
 // Made-up Tally voucher rows in the (copied) Tally bridge.
 function epfDryBridgeRow_(sheetName, values) {

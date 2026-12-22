@@ -254,13 +254,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `PortalIntegration.js`). A regular (non-Festival) loan's first spell:
   if the member has no PLAN row, the new Loans row gets Loan Account ID =
   PLAN number; if the PLAN row exists and is closed, or open and one of the
-  same-type balances being consolidated, it is **topped up** (other open
-  same-type rows are moved into it first by `epfTransferLoanBalances_`;
+  regular balances being consolidated, it is **topped up** (other open
+  regular rows are moved into it first by `epfTransferLoanBalances_`;
   then Application ID = the new application, old ones kept in `Previous
   Application IDs`, balances/terms/EMI from the sanction, Opening Balance
-  Date = disbursement date so older interest is not charged again). If the
-  open PLAN row is a different loan type, the old behaviour (new LA- row)
-  stays. Second spells still use the row found by Application ID. Each
+  Date = disbursement date so older interest is not charged again).
+  **Owner, 22-12-2026 ("yes"): every new regular loan joins PLAN whatever
+  its loan type** (`epfLoanJoinsPlan_` in LoanConsolidation.js, used by
+  `epfLoanConsolidationPlan_` and `epfDetermineLoanRequestType_`); only a
+  Festival Advance stays apart. Loans already open as separate LA- rows are
+  not joined by themselves (listed in Cash & Bank → Balances). Sanctions
+  made before this that left out a loan of another type are refused at
+  payout with "The existing PLAN loan principal or sanction changed": update
+  the sanction. Dry-run check in `epfDryRunPlanTopUp`. Second spells still use the row found by Application ID. Each
   portal payout is also written to **PLAN Loan History**. Festival loans
   are unchanged (their own row; FLAN number shown). Not yet tested in Apps
   Script.
@@ -1159,8 +1165,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   01-10-2026 not on a loan + members with 2+ open regular loans), Preview /
   Add to the loan one by one (action `PAYOUT_TO_LOAN`, log PAYOUT_TO_LOAN).
   EMI is not changed by a top-up. Payments already recorded are unchanged.
-  `epfDisburseLoan` (portal sanction) still opens a new LA- row when the new
-  loan's type differs from the open PLAN row (owner to decide). Dry run
+  Later the same day the owner chose that a portal sanction of another loan
+  type joins PLAN too (see "new portal loans join PLAN"); code stamp
+  22-12-2026 22:20. Dry run
   `epfDryRunLoanPayoutIntoPlan` (17 checks) + EMI checks in
   `epfDryRunPortalLoanEmi`; all 23 scenarios pass in both apps. Code stamp
   22-12-2026 14:00. Not yet tested in Apps Script.

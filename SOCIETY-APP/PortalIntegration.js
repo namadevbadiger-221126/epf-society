@@ -8523,7 +8523,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         if (consolidationPlan.sources.length && String(details.consolidationSignature || '') !== consolidationPlan.signature) throw new Error('Review the existing balances in the disbursement preview before confirming consolidation.');
         if (epfLoanPolicyRecord_(application)) {
           const sanctionedTotal = Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0;
-          if (Math.abs(consolidationPlan.principal + cashSanction - sanctionedTotal) > 0.01) throw new Error('The same-type principal or sanction changed. Update the sanction and repayment preview before disbursement.');
+          if (Math.abs(consolidationPlan.principal + cashSanction - sanctionedTotal) > 0.01) throw new Error('The existing PLAN loan principal or sanction changed. Update the sanction and repayment preview before disbursement.');
         } else if (consolidationPlan.total > 0) {
           throw new Error('This older sanction has no verified consolidated repayment terms. Review and update its sanction before disbursement.');
         }

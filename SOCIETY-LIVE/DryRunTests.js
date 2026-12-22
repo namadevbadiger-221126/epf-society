@@ -570,6 +570,10 @@ function epfDryScPlanTopUp_(t) {
     epfDryPortalLoan_(EPF_DRY_MEMBER_B_, { 'Loan Status': 'Closed', 'Outstanding Principal': 0, 'Outstanding Interest': 0, 'Loan Closure Date': epfDryDate_(2026, 10, 31), 'Loan Closure Reason': 'Repaid (made-up)' });
     epfDryLoanApplication_('LA-DRYRUN-NEW-A', EPF_DRY_MEMBER_A_, 50000);
     epfDryLoanApplication_('LA-DRYRUN-NEW-B', EPF_DRY_MEMBER_B_, 60000);
+    // Gamma: an open PLAN loan of another type (from Tally) and a new Regular Loan application.
+    epfDryMember_(EPF_DRY_MEMBER_C_, 'DRYRUN GAMMA MADEUP');
+    epfDryPortalLoan_(EPF_DRY_MEMBER_C_, { 'Loan Type': 'Salaried Secured Loan', 'Outstanding As Of Date': epfDryDate_(2026, 11, 30) });
+    epfDryLoanApplication_('LA-DRYRUN-NEW-C', EPF_DRY_MEMBER_C_, 40000);
     epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
   });
   const pay = function (app, ref) { return epfDisburseLoan(t.token, app, { fundAccount: 'Punjab National Bank', transferReference: ref, disbursementDate: '2026-12-01' }); };
@@ -590,6 +594,9 @@ function epfDryScPlanTopUp_(t) {
   t.check('Opening Balance Date = payout date, so older interest is not charged again', (function (d) { return d instanceof Date && epfDryIso_(d) === '2026-12-01'; })(to('Opening Balance Date')), String(to('Opening Balance Date')));
   const again = t.step('Refused: pay out the same application again', function () { return pay('LA-DRYRUN-NEW-B', 'DRYRUN-NEFT-B2'); });
   t.refused(again, /already|not ready|only a regular loan|second/i);
+  const c = t.step('DRYRUN GAMMA: a new Regular Loan when the open PLAN loan is another type (Salaried Secured Loan)', function () { return epfLoanConsolidationPlan_(EPF_DRY_MEMBER_C_, 'LA-DRYRUN-NEW-C', '2026-12-01'); });
+  t.check('…the open PLAN loan is joined (owner, 22-12-2026: every regular loan joins PLAN; only a Festival Advance stays apart)', c.result && c.result.sources.length === 1 && c.result.sources[0].accountId === 'PLAN-9000000003' && c.result.principal === 100000, JSON.stringify(c.result && c.result.sources));
+  t.check('…a Festival Advance is never joined to PLAN', !epfLoanJoinsPlan_('festivaladvance', 'Regular Loan') && !epfLoanJoinsPlan_('regularloan', 'Festival Advance'));
 }
 function epfDryScPenaltyMove_(t) {
   let plan;

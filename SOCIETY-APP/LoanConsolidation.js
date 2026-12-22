@@ -7,6 +7,11 @@ function epfLoanTypeKey_(value) {
 
 // Resolve a dated member snapshot to an account only when ownership is clear.
 // A snapshot is an opening balance, never another disbursement.
+// Owner, 22-12-2026: every new regular loan joins the member's PLAN loan,
+// whatever its loan type; only a Festival Advance stays apart (FLAN).
+function epfLoanJoinsPlan_(newKey, rowType) {
+  return newKey === 'festivaladvance' ? epfLoanTypeKey_(rowType) === newKey : epfLoanTypeKey_(rowType) !== 'festivaladvance';
+}
 function epfRegularLoanBalanceSources_(memberId, excludeApplicationId, asOfInput) {
   const member=epfGetMemberRecord_(memberId)||{};
   const snapshot=epfLegacyLoanSnapshot_(memberId,member);
@@ -96,12 +101,12 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
   if(!key)throw new Error('The application needs a loan type before consolidation.');
   const balances=epfRegularLoanBalanceSources_(memberId,applicationId,asOfInput);
   if(balances.unresolved)throw new Error(balances.unresolved);
-  if(balances.sources.some(function(row){return epfLoanTypeKey_(row.loanType)===key&&!row.balanceDated&&!row.memberSnapshotUsed&&row.principal+row.interest+row.penalty===0;}))
-    throw new Error('An open same-type account has no dated balance. Verify its balance before consolidation.');
-  const sources=balances.sources.filter(function(row){return epfLoanTypeKey_(row.loanType)===key;}).map(function(row){
+  if(balances.sources.some(function(row){return epfLoanJoinsPlan_(key,row.loanType)&&!row.balanceDated&&!row.memberSnapshotUsed&&row.principal+row.interest+row.penalty===0;}))
+    throw new Error('An open regular loan account has no dated balance. Verify its balance before consolidation.');
+  const sources=balances.sources.filter(function(row){return epfLoanJoinsPlan_(key,row.loanType);}).map(function(row){
     return {accountId:row.accountId,loanType:row.loanType,principal:row.principal,interest:row.interest,penalty:row.penalty,memberSnapshotUsed:row.memberSnapshotUsed};
   });
-  if(sources.some(function(row){return !row.accountId;}))throw new Error('An existing same-type loan has no account ID. Map it before consolidation.');
+  if(sources.some(function(row){return !row.accountId;}))throw new Error('An existing regular loan has no account ID. Map it before consolidation.');
   const principal=sources.reduce(function(sum,row){return sum+row.principal;},0);
   const interest=sources.reduce(function(sum,row){return sum+row.interest;},0);
   const penalty=sources.reduce(function(sum,row){return sum+row.penalty;},0);

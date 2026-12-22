@@ -2119,7 +2119,7 @@ function epfEmailIncompleteLoanNotice_(member, applicationId, missing, pdfUrl) {
 function epfDetermineLoanRequestType_(memberId, eligibility, loanType) {
   const key=epfLoanTypeKey_(loanType);
   const balances=epfRegularLoanBalanceSources_(memberId, eligibility && eligibility.excludeApplicationId);
-  const rows=balances.sources.filter(function(row){return !key||epfLoanTypeKey_(row.loanType)===key;});
+  const rows=balances.sources.filter(function(row){return !key||epfLoanJoinsPlan_(key,row.loanType);});
   const principal=rows.reduce(function(sum,row){return sum+row.principal;},0);
   const member=epfGetMemberRecord_(memberId)||{};
   let latestLoanDate=null;

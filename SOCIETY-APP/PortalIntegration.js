@@ -2376,6 +2376,20 @@ function epfHash_(text) {
 function epfGetMemberPaymentDetails(token) {
   try {
     epfRequireMember_(token);
+    return epfSocietyPaymentDetails_();
+  } catch (error) {
+    return { success: false, message: error.message || 'Payment details could not be loaded.' };
+  }
+}
+
+// The Society's own UPI QR for the login page (no sign-in). It gives only what
+// the bank's printed QR already shows: payee name, UPI ID and the QR picture.
+function epfGetPublicPaymentQr() {
+  return epfSocietyPaymentDetails_();
+}
+
+function epfSocietyPaymentDetails_() {
+  try {
     const settings = epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, true).records;
     const active = function (row) {
       const status = epfNormalize_(epfReadCell_(row, 'Status'));

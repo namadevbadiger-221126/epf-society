@@ -108,6 +108,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   ಲೋಗೋ ಒತ್ತಿ / Click on the logo to proceed" and lights the logo
   (`epfLogoPress_`). Keyboard and screen readers open it directly. Colours of
   the looks unchanged. Checked in a browser preview; not yet in Apps Script.
+  **Floating Society QR button** (owner, 22-12-2026, personal portal only):
+  `SocietyQrUI.html` (after LogoPressUI) puts a gold "Society QR" button at
+  the bottom left of every login step; it stays while the page scrolls, moves
+  gently up and down (not with reduced motion), and is gone after sign-in. It
+  opens the bank's own QR (no amount) with the UPI ID to copy; server
+  `epfGetPublicPaymentQr` (PortalIntegration, both copies, no login: payee
+  name, UPI ID and QR picture only). Unlike the options, the whole button
+  presses. Not yet tested in Apps Script.
   Member payments redesign (QR beside "Pay without login") is only drawn so
   far, waiting for the owner's choices.
   The bullets below describe the earlier two-mode look and are partly

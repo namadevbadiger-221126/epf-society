@@ -564,6 +564,7 @@ function epfMtPartKeepReason_(row, loan) {
   const remarks = String(epfReadCell_(row, 'Remarks') || '');
   if (/before the loan (top-up|payout)/i.test(remarks)) return 'Recorded after a loan top-up as a principal reduction (owner\'s rule).';
   if (/legacy interest only/i.test(remarks)) return 'Legacy interest only.';
+  if (/late penalty only/i.test(remarks)) return 'Late penalty only (a separate payment).';
   return '';
 }
 

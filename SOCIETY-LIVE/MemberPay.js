@@ -25,7 +25,7 @@ const EPF_PAY_NO_LOGIN_ALL_PER_HOUR_ = 150;     // receipts from everybody
 const EPF_PAY_MATCH_DAYS_ = 3;                  // receipt date against bank date
 const EPF_PAY_DUES_PER_HOUR_ = 12;              // looking up the dues, per mobile number
 const EPF_PAY_DUES_ALL_PER_HOUR_ = 400;         // … and from everybody
-const EPF_PAY_PURPOSES_ = { SHARES: 'Share contribution', SHAREFEE: 'Share fee payable', LOAN: 'Loan repayment', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment' };
+const EPF_PAY_PURPOSES_ = { SHARES: 'Share contribution', SHAREFEE: 'Share fee payable', LOAN: 'Loan repayment', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', PENALTY: 'Late penalty (separate payment)' };
 
 function epfPayRupees_(n) { return '₹' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN'); }
 function epfPayDay_(value) {
@@ -336,7 +336,7 @@ function epfPayBalanceLines_(memberId, details) {
     else {
       out.push('Loan balance today: ' + epfPayRupees_(loan.payoff) + ' (principal ' + epfPayRupees_(loan.principal) + ', interest ' + epfPayRupees_(loan.interest) + ')');
       if (!loan.festival) out.push('EMI still to pay now: ' + (loan.dueNow > 0.5 ? epfPayRupees_(loan.dueNow) : 'nothing'));
-      if (loan.penaltyPending > 0.5) out.push('Late penalty pending, for the Society to decide: ' + epfPayRupees_(loan.penaltyPending));
+      if (loan.penaltyPending > 0.5) out.push(loan.penaltyText || ('Late penalty pending, for the Society to decide: ' + epfPayRupees_(loan.penaltyPending)));
     }
   } else if (details.paymentType === 'Loan Processing Fee') out.push('The processing fee for application ' + (details.loanApplicationId || '') + ' is received. Do not pay it again.');
   out.push('', 'Subject to audit and reconciliation by the Society.');
@@ -444,6 +444,8 @@ function epfPayGuessParts_(memberId, purpose, amount, paymentDate) {
     else if (options.shares.feeDue > 0.005 && Math.abs(amount - options.shares.feeDue) < 0.01) first = { purpose: 'SHAREFEE', amount: amount };
   } else if (purpose === 'SHAREFEE') {
     first = { purpose: 'SHAREFEE', amount: options.shares.feeDue > 0.005 ? Math.min(amount, options.shares.feeDue) : amount };
+  } else if (purpose === 'PENALTY') {
+    return office; // the office checks a late penalty payment against the waiver decision
   } else if (purpose === 'FEE') {
     const fee = options.fees.filter(function (f) { return !f.alreadySubmitted; }).find(function (f) { return amount + 0.005 >= f.amount; });
     if (fee) first = { purpose: 'FEE', amount: fee.amount, applicationId: fee.applicationId };
@@ -519,7 +521,7 @@ function epfPaySubmit_(member, data, askedFor) {
     const payload = {
       paymentIntent: 'Already paid — submit payment details', paymentDate: paymentDate, amount: primary.amount,
       paymentMode: mode, reference: reference, proofUrl: String(cell('Proof URL') || ''), proofConsent: 'true', duplicateMatchAcknowledged: 'true',
-      numberOfShares: primary.numberOfShares || '', loanApplicationId: primary.applicationId || '', loanAccountId: primary.loanRef || '', emiMonths: primary.emiMonths || []
+      numberOfShares: primary.numberOfShares || '', loanApplicationId: primary.applicationId || '', loanAccountId: primary.loanRef || '', emiMonths: primary.emiMonths || [], loanAllocationChoice: primary.allocationChoice || ''
     };
     lock.releaseLock();
     let result;

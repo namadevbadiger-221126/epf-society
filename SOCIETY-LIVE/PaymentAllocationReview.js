@@ -91,7 +91,7 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
     const kind=String(line.kind||''),amount=epfAllocationMoney_(line.amount,'component amount',false);
     let d={paymentDate:date,paymentMode:mode,reference:reference,amount:amount,totalReceivedAmount:amount,
       appliedAmount:amount,cashAppliedAmount:amount,creditAmount:0,priorCreditUsed:0,priorCreditApplications:[]};
-    if(['EMI','ADVANCE','LEGACY_INTEREST_ONLY','LOAN_BALANCE','FORECLOSURE','CUSTOM'].indexOf(kind)>=0){
+    if(['EMI','ADVANCE','LEGACY_INTEREST_ONLY','PENALTY_ONLY','LOAN_BALANCE','FORECLOSURE','CUSTOM'].indexOf(kind)>=0){
       const account=String(line.loanAccountId||'').trim(),key='loan:'+account.toUpperCase();
       if(seen[key])throw new Error('Use one allocation line per loan account. Combine its interest and principal in that line.');
       seen[key]=true;

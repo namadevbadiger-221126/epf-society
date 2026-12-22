@@ -111,12 +111,18 @@ function epfRdLoan_(row) {
   return epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.find(function (r) { return String(epfReadCell_(r, 'Loan Account ID') || '').trim() === id; }) || null;
 }
 
+// A late charge is shown only once the Society decided the member's waiver request (LatePenalty.js).
+function epfRdPenaltyDecided_(get) {
+  if (typeof epfPenaltyWaiverState_ !== 'function') return true;
+  const st = epfPenaltyWaiverState_(get('Member ID'), get('Loan Account ID'), Number(get('Ledger Penalty')) || 0, 0);
+  return st.state === 'PAYABLE';
+}
 function epfRdPenaltyOn_() { return typeof epfLatePenaltyStart_ === 'function' && !!epfLatePenaltyStart_(); }
 
 /* ---------- texts ---------- */
 function epfRdNoticeText_(row, today) {
   const loan = epfRdLoan_(row) || {}, get = function (f) { return epfReadCell_(row, f); };
-  const principal = Number(get('Ledger Principal')) || 0, interest = Number(get('Ledger Interest')) || 0, penalty = epfRdPenaltyOn_() ? Number(get('Ledger Penalty')) || 0 : 0;
+  const principal = Number(get('Ledger Principal')) || 0, interest = Number(get('Ledger Interest')) || 0, penalty = epfRdPenaltyOn_() && epfRdPenaltyDecided_(get) ? Number(get('Ledger Penalty')) || 0 : 0;
   const asOf = epfRdDate_(get('Outstanding Confirmed As Of')), interestTo = epfRdDate_(epfReadCell_(loan, 'Outstanding As Of Date')) || asOf;
   const reminder = epfRdDate_(get('Last Reminder Sent Date')), extra = String(get('Legal Notice Body') || '').trim();
   const emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;

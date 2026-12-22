@@ -1,6 +1,8 @@
 const APP_CONFIG = {
   APP_NAME: 'EPF Society - Unified Member App',
   SOCIETY_NAME: 'The EPF Employees’ Co-operative Credit Society Limited',
+  // Merchant code in the bank's UPI QR (Settings row PAYMENT_UPI_MERCHANT_CODE overrides it).
+  SOCIETY_UPI_MERCHANT_CODE: '5021',
   SOCIETY_LOCATION: 'Navanagar, Hubballi – 580025',
   /* Separate Google Sheet containing the imported Tally bridge workbook. */
   // Tally Portal Upload Ready - 2026-12-05 Final.  The leading `1-` is

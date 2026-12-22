@@ -116,6 +116,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfGetPublicPaymentQr` (PortalIntegration, both copies, no login: payee
   name, UPI ID and QR picture only). Unlike the options, the whole button
   presses. Not yet tested in Apps Script.
+  **Amount QR fixed** (22-12-2026, both apps): UPI apps refused every
+  request with an amount ("Receiver's UPI ID or VPA is not available")
+  because the Society's UPI ID is a merchant ID and our request left out what
+  the bank's own QR carries. The owner paid ₹1 on test QRs with `mc=5021` and
+  `mode=02` (with and without note / reference): all accepted.
+  `buildSocietyUpiPaymentRequest_` (Scripts) now adds them; the code comes
+  from Settings `PAYMENT_UPI_MERCHANT_CODE` (0000 = not a merchant ID), else
+  `APP_CONFIG.SOCIETY_UPI_MERCHANT_CODE`. Opening the UPI app from a button
+  sends `mode=04` instead; that route is not yet tried on a phone. **Any new
+  amount QR must use this function.**
   Member payments redesign (QR beside "Pay without login") is only drawn so
   far, waiting for the owner's choices.
   The bullets below describe the earlier two-mode look and are partly

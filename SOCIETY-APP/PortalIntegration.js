@@ -2422,7 +2422,10 @@ function epfSocietyPaymentDetails_() {
     if (!qrDataUrl && !qrUrl && storedQrUpi === upiId && /^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(storedQr) && storedQr.length <= 100000) {
       qrDataUrl = 'data:image/png;base64,' + storedQr;
     }
-    return { success: true, payeeName: payeeName, upiId: upiId, qrDataUrl: qrDataUrl, qrUrl: qrUrl };
+    // Four-digit merchant code of the bank's QR; the setting 0000 means "not a merchant ID".
+    const merchantSetting = settingValue(['PAYMENT_UPI_MERCHANT_CODE']) || String(APP_CONFIG.SOCIETY_UPI_MERCHANT_CODE || '');
+    const merchantCode = /^\d{4}$/.test(merchantSetting) && merchantSetting !== '0000' ? merchantSetting : '';
+    return { success: true, payeeName: payeeName, upiId: upiId, merchantCode: merchantCode, qrDataUrl: qrDataUrl, qrUrl: qrUrl };
   } catch (error) {
     return { success: false, message: error.message || 'Payment details could not be loaded.' };
   }

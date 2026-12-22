@@ -4365,7 +4365,7 @@
           target.innerHTML = '<p>Society UPI details are not available yet. Contact the Society office before paying.</p>';
           return;
         }
-        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim() };
+        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim() };
         const image = response.qrDataUrl || response.qrUrl;
         societyUpiQrPaymentUri_ = '';
         target.innerHTML = (response.payeeName ? '<p><strong>Payee:</strong> ' + escapeHtml(response.payeeName) + '</p>' : '') +
@@ -4455,12 +4455,16 @@
     const memberId = form.querySelector('[name="memberId"]');
     if (memberId && memberId.value.trim()) purpose += ' ' + memberId.value.trim();
     const params = [
-      'pa=' + encodeURIComponent(societyUpiPaymentDetails_.upiId),
+      'pa=' + encodeURIComponent(societyUpiPaymentDetails_.upiId).replace('%40', '@'), // as in the bank's QR
       'am=' + encodeURIComponent(amount.toFixed(2)),
       'cu=INR',
       'tn=' + encodeURIComponent(purpose)
     ];
     if (societyUpiPaymentDetails_.payeeName) params.splice(1, 0, 'pn=' + encodeURIComponent(societyUpiPaymentDetails_.payeeName));
+    // The Society's UPI ID is a merchant ID: a request with an amount is refused
+    // ("Receiver's UPI ID is not available") unless it carries the merchant code
+    // and mode that are in the bank's own QR (checked by the owner, 22-12-2026).
+    if (societyUpiPaymentDetails_.merchantCode) params.push('mc=' + encodeURIComponent(societyUpiPaymentDetails_.merchantCode), 'mode=02');
     return { uri: 'upi://pay?' + params.join('&'), amount: amount, purpose: purpose };
   }
 
@@ -4544,9 +4548,10 @@
       bhim: 'in.org.npci.upiapp',
       cred: 'com.dreamplug.androidapp'
     };
+    const appUri = request.uri.replace('&mode=02', '&mode=04'); // 02 = scanned QR, 04 = opened from an app or page
     const paymentUri = isIos
-      ? request.uri.replace(/^upi:\/\/pay\?/, 'gpay://upi/pay?')
-      : 'intent://pay?' + request.uri.split('?')[1] + '#Intent;scheme=upi;' + (selectedApp === 'any' ? '' : 'package=' + androidPackages[selectedApp] + ';') + 'end';
+      ? appUri.replace(/^upi:\/\/pay\?/, 'gpay://upi/pay?')
+      : 'intent://pay?' + appUri.split('?')[1] + '#Intent;scheme=upi;' + (selectedApp === 'any' ? '' : 'package=' + androidPackages[selectedApp] + ';') + 'end';
     // Chrome for Android supports intent URLs with a package target. The target
     // is chosen by the member; the generic UPI option delegates to the phone.
     const handoff = document.createElement('a');

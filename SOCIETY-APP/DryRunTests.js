@@ -30,6 +30,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
   { fn: 'epfDryRunPartPaymentToEmi', title: 'Receipts recorded as part payment counted as EMI / advance EMI in date order (ticked ones only; a real part payment and an after-top-up one stay), two administrators, no email', run: function (t) { epfDryScPartToEmi_(t); } },
   { fn: 'epfDryRunInterestCarryForward', title: 'Receipt less than the interest: legacy interest first, then current interest; the unpaid interest is carried forward (no interest on it) and cleared by the next receipt before principal', run: function (t) { epfDryScInterestCarry_(t); } },
+  { fn: 'epfDryRunOverdueByTotal', title: 'Overdue shown = total EMI due less total paid: EMI ₹12,000, ₹10,000 paid three times (each a part payment) → nothing overdue in Oct / Nov; the booking and penalty months are not changed', run: function (t) { epfDryScOverdueTotal_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
@@ -543,6 +544,41 @@ function epfDryScInterestCarry_(t) {
   t.check('…receipt 2: ₹1,000 carried + ₹1,200 new = ₹2,200 due and taken, no difference', rc[1] && near(rc[1].otherDue, 1000) && near(rc[1].due, 2200) && near(rc[1].worked, 2200) && Math.abs(rc[1].difference) < 1, JSON.stringify(rc[1] || {}).slice(0, 400));
 }
 function epfDryRunInterestCarryForward() { return epfDryRunOne_('epfDryRunInterestCarryForward'); }
+
+function epfDryScOverdueTotal_(t) {
+  let plan; const lines = [];
+  epfDrySetup_(t, function () {
+    epfDryMember_(EPF_DRY_MEMBER_B_, 'DRYRUN BETA MADEUP');
+    plan = epfDryPortalLoan_(EPF_DRY_MEMBER_B_, { 'EMI Amount': 12000, 'Outstanding Principal': 300000, 'Opening Principal': 300000 });
+    [[10, 16], [11, 3], [11, 23]].forEach(function (d, i) {
+      lines.push(epfDryBankLine_({ date: epfDryDate_(2026, d[0], d[1]), amount: 10000, ref: '69000000110' + i, narration: 'UPI/CR/69000000110' + i + '/DRYRUN BETA/MADEUPBANK/9000000002@ybl' }));
+    });
+  });
+  lines.forEach(function (id, i) {
+    t.ok(t.step('Receipt ' + (i + 1) + ': ₹10,000', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 10000, loanRef: plan }] }); }));
+  });
+  const snapAt = function (y, m, d) {
+    const row = epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0];
+    return epfLoanDueSnapshot_(EPF_DRY_MEMBER_B_, row, epfDryDate_(y, m, d));
+  };
+  const s1 = t.step('Loan screen on 30-11-2026', function () { const x = snapAt(2026, 11, 30); return { arrears: x.scheduledEmiArrears, count: x.missedEmiCount, months: x.missedEmiMonths, booked: (x.emiPenaltyMonths || []).map(function (m) { return m.monthKey + ':' + m.unpaidAmount; }), penalty: x.penalty }; });
+  t.check('…Oct and Nov: nothing overdue (₹24,000 due, ₹30,000 paid)', s1.result && s1.result.arrears === 0 && s1.result.count === 0, JSON.stringify(s1.result));
+  t.check('…booking unchanged: the receipts were part payments, so Oct / Nov still have no EMI booked', s1.result && s1.result.booked.indexOf('2026-10:12000') >= 0 && s1.result.booked.indexOf('2026-11:12000') >= 0, JSON.stringify(s1.result));
+  t.check('…no late penalty (penalty start date not set)', s1.result && !(s1.result.penalty > 0));
+  const s2 = t.step('Loan screen on 15-12-2026', function () { const x = snapAt(2026, 12, 15); return { arrears: x.scheduledEmiArrears, months: x.missedEmiMonths }; });
+  t.check('…December: only the ₹6,000 shortfall is overdue (₹36,000 due, ₹30,000 paid)', s2.result && s2.result.arrears === 6000 && s2.result.months.join() === 'Dec 2026', JSON.stringify(s2.result));
+  const rc = t.step('Recovery check on 15-12-2026', function () {
+    const row = epfGetMemberLoans_(EPF_DRY_MEMBER_B_)[0];
+    const c = epfRecoveryCandidateForLoan_(row, epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records, epfDryDate_(2026, 12, 15));
+    return { eligible: c.eligible, consecutive: c.consecutive, reason: c.reason || '', rows: (c.dueRows || []).filter(function (r) { return r.date >= epfDryDate_(2026, 10, 1); }).map(function (r) { return r.amount - r.paid; }) };
+  });
+  t.check('…not a recovery case; Oct and Nov not short', rc.result && !rc.result.eligible && rc.result.rows.length >= 2 && rc.result.rows[0] < 0.01 && rc.result.rows[1] < 0.01, JSON.stringify(rc.result));
+  const w = t.step('Interest on Loans: the same overdue figure', function () { return epfAdminInterestWorking(t.token, EPF_DRY_MEMBER_B_); });
+  const L = ((w.result || {}).loans || [])[0] || {};
+  const now = snapAt(epfParseLoanDate_(new Date()).getFullYear(), epfParseLoanDate_(new Date()).getMonth() + 1, epfParseLoanDate_(new Date()).getDate());
+  t.check('…agrees with the loan screen today', Math.abs((L.overdue || 0) - now.scheduledEmiArrears) < 0.02, (L.overdue || 0) + ' / ' + now.scheduledEmiArrears);
+}
+function epfDryRunOverdueByTotal() { return epfDryRunOne_('epfDryRunOverdueByTotal'); }
 
 function epfDryScPortalLoanEmi_(t) {
   let plan, lNov, lOld;

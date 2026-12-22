@@ -98,7 +98,8 @@ function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
     if(date&&start&&start<=date&&date.getFullYear()===2026&&date.getMonth()===8&&date.getDate()===30&&
        String(snapshot.source||'').indexOf('transferred to')<0)baseline=date;
   }
-  const months=epfLoanEmiPenaltySchedule_(loan,events,today,baseline).rows.filter(function(m){
+  // Overdue = total EMI due less total paid (LoanOverdue.js).
+  const months=(epfLoanEmiPenaltySchedule_(loan,events,today,baseline).overdueRows||[]).filter(function(m){
     const due=epfParseLoanDate_(m.dueDate);return due&&due<=today&&Number(m.unpaidAmount)>0.01;
   });
   const pending=[];

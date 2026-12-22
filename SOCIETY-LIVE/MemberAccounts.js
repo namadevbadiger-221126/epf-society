@@ -248,9 +248,14 @@ function epfMemberRepaymentRecord_(memberId, loans, dueByLoan) {
     const due = dueByLoan[id];
     if (!due) return;
     const today = epfParseLoanDate_(new Date());
+    // Overdue = total EMI due less total paid (LoanOverdue.js); pending penalty still by month.
+    (Array.isArray(due.overdueMonths) ? due.overdueMonths : []).forEach(function (item) {
+      const date = epfParseLoanDate_(item.dueDate);
+      if (date && date.getTime() < today.getTime()) { overdueMonths++; overdueAmount += Number(item.unpaidAmount) || 0; }
+    });
     (Array.isArray(due.emiPenaltyMonths) ? due.emiPenaltyMonths : []).forEach(function (item) {
       const date = epfParseLoanDate_(item.dueDate);
-      if (date && date.getTime() < today.getTime()) { overdueMonths++; overdueAmount += (Number(item.unpaidAmount) || 0) + (Number(item.pendingPenalty) || 0); }
+      if (date && date.getTime() < today.getTime()) overdueAmount += Number(item.pendingPenalty) || 0;
     });
   });
   const counted = onTime + late;
@@ -327,7 +332,9 @@ function epfGetMemberLoanHub(token) {
       const quote = bulk ? epfSafeCall_(function () { return epfBulkRepaymentQuote_(memberId, loan, new Date()); }, null) : null;
       dueByLoan[id] = bulk ? null : due;
       const months = due && Array.isArray(due.emiPenaltyMonths) ? due.emiPenaltyMonths : [];
-      const overdue = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); });
+      // Overdue = total EMI due less total paid (LoanOverdue.js); pending penalty still by month.
+      const overdue = (due && Array.isArray(due.overdueMonths) ? due.overdueMonths : []).filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); });
+      const penaltyDue = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() < today.getTime(); }).reduce(function (s, item) { return s + (Number(item.pendingPenalty) || 0); }, 0);
       const next = months.filter(function (item) { const d = epfParseLoanDate_(item.dueDate); return d && d.getTime() >= today.getTime(); })[0] || null;
       return {
         ref: id,
@@ -342,7 +349,7 @@ function epfGetMemberLoanHub(token) {
         emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
         disbursedOn: epfToClientValue_(epfReadCell_(loan, 'Disbursement Date')),
         overdueCount: bulk ? 0 : overdue.length,
-        overdueAmount: Math.round(overdue.reduce(function (sum, item) { return sum + (Number(item.unpaidAmount) || 0) + (Number(item.pendingPenalty) || 0); }, 0) * 100) / 100,
+        overdueAmount: Math.round((overdue.reduce(function (sum, item) { return sum + (Number(item.unpaidAmount) || 0); }, 0) + (overdue.length ? penaltyDue : 0)) * 100) / 100,
         nextDue: next && !bulk ? { month: next.month, date: next.dueDate, amount: next.unpaidAmount } : null,
         lastPaid: due && due.lastEmiPaidDate ? { date: due.lastEmiPaidDate, amount: due.lastEmiPaidAmount } : null
       };

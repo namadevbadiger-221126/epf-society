@@ -1195,6 +1195,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   PLAN first (Cash & Bank → Balances list), then this per member. Dry run
   `epfDryRunPartPaymentToEmi` (19 checks; all 531 pass in both apps). Code
   stamp 22-12-2026 23:55. Not yet tested in Apps Script.
+- 22-12-2026 (owner's rule for loan receipts): **interest first, then whole
+  EMIs, the rest a part payment** (both apps). `epfPlanLoanPayment_`
+  (SmartPayment.js): interest to the receipt date first (legacy interest
+  balance first, unpaid interest carried forward with no interest on it),
+  then whole EMIs: oldest unpaid due month, else the current month (then the
+  next) as advance EMI; money that does not make up a regular EMI is a part
+  payment of the loan in the SAME receipt (no second row;
+  `epfCbSplitLeftover_` no longer splits). `EPF_EMI_SHORT_TO_MONTH_` = false
+  (true = old partial-month booking). "Put EMI months in date order" follows
+  it (only whole EMIs get a month; an EMI receipt short of an EMI becomes a
+  Part Payment). **Overdue shown** (coordinator's choice for the owner, who
+  had not answered): `LoanOverdue.js` (both apps) – total EMI due to the date
+  less total paid towards the loan since the schedule start (less penalty and
+  legacy interest paid), oldest month first, display only
+  (`EPF_OVERDUE_BY_TOTAL_`). Used by `epfLoanDueSnapshot_` (scheduledEmiArrears,
+  missed months, new `overdueMonths`), reminders, Member loan hub, recovery
+  check and Interest on Loans. Booking (`emiPenaltyMonths`) and the late
+  penalty schedule are unchanged; if a penalty start date is ever set, the
+  penalty still follows the booked months. Dry runs
+  `epfDryRunInterestCarryForward`, `epfDryRunOverdueByTotal`; all 613 pass in
+  both apps. Code stamp 23-12-2026 00:55. Not yet tested in Apps Script.
 - 22-12-2026 (owner approved the drawings, "complete this task"; also "dont
   delete or edit irrelevant to this"): **member payments rebuilt** (both apps,
   each in its own colours; `MemberPay.js`, `MemberPayUI.html`, payment part of

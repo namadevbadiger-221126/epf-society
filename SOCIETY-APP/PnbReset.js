@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '23-12-2026 21:00';
+const EPF_CODE_STAMP_ = '23-12-2026 22:00';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -117,7 +117,10 @@ function epfPnbResetPlan_(adminUserId) {
   // Penalty moved to a loan from a payment that is reset goes with it.
   const penaltyMoves = all.filter(function (e) { return e.sourceType === 'PENALTY_TO_LOAN' && entryIds[String(e.sourceId || '').replace(/-PM\d*$/, '')]; });
   penaltyMoves.forEach(function (e) { entryIds[e.id] = e; });
-  const reverse = entries.concat(penaltyMoves);
+  // So does a part of it that was moved from the loan to shares.
+  const shareMoves = epfLsEntriesOf_(all, entryIds);
+  shareMoves.forEach(function (e) { entryIds[e.id] = e; });
+  const reverse = entries.concat(penaltyMoves, shareMoves);
 
   const piIds = Object.create(null), receiptIds = Object.create(null), ltxFromDisb = Object.create(null), cbJournal = Object.create(null);
   reverse.forEach(function (e) {
@@ -440,7 +443,7 @@ function epfPnbResetApply_(token, admin, reason, requestId, expectedKey) {
       const ltxIds = e.sourceType === 'LOAN_DISBURSEMENT' ? [e.sourceId] : [];
       const ledgerIds = plan.ledger.filter(function (r) { return String(epfReadCell_(r, 'Receipt Number') || '').trim() === e.id || ltxIds.indexOf(String(epfReadCell_(r, 'Ledger Entry ID') || '').trim()) >= 0; })
         .map(function (r) { return String(epfReadCell_(r, 'Ledger Entry ID') || '').trim(); });
-      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
+      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : e.sourceType === EPF_LS_SOURCE_ ? 'SHARE_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
         'Record ID': e.sourceId || e.id, 'Journal Entry ID': e.id, 'Reversal Journal ID': revOf[e.id] || '', 'Member ID': e.memberId, 'Loan Account ID': e.loanAccountId,
         'Entry Date': e.date, 'Amount': epfCbRound_(e.move.PNB), 'What': epfCbCategory_(e) + (e.reference ? ' · ref ' + e.reference : ''),
         'Before': payout ? JSON.stringify({ sourceType: e.sourceType, sourceId: e.sourceId, application: e.loanApplicationId || '', reference: e.reference, lines: lines, ltx: ltxIds, ledger: ledgerIds }) : '',

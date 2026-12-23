@@ -147,6 +147,7 @@ function epfAuditFindRecord_(admin, key) {
 
 // Why a record cannot be reallocated here ('' when it can).
 function epfAuditReallocBlock_(rec) {
+  try { epfLsRequireNotMoved_(rec.journalIds.concat(rec.sourceIds)); } catch (error) { return error.message; }
   if (rec.mode !== 'PNB') return 'Only bank (PNB) money can be reallocated here; this is a cash entry. Verify it, or raise a query for the office.';
   if (['PAYMENT_INTIMATION', 'ADMIN_RECEIPT'].indexOf(rec.sourceType) < 0 && !/^CASHBANK_(MEMBER_)?RECEIPT$/.test(rec.sourceType)) return 'This entry comes from ' + rec.sourceType + ' and is corrected from its own screen.';
   if (!rec.bankLines || !rec.bankLines.length) return 'This entry is not linked to a PNB statement line yet. Link it in Cash & Bank → PNB Statement ("Already in the portal – link…") first; the bank line is the evidence the reallocation is recorded against.';

@@ -810,7 +810,8 @@ const EPF_MT_ACTIONS_ = {
   SET_PENALTY_START: 'Set the late penalty start date',
   PNB_RESET: 'Reset all PNB records from 01-10-2026 (statements to be uploaded again)',
   REALLOCATE: 'Reallocate an accounted receipt after audit',
-  TALLY_SPLIT: 'Correct how a Tally receipt was divided between shares, share fee and loan'
+  TALLY_SPLIT: 'Correct how a Tally receipt was divided between shares, share fee and loan',
+  LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
 // Set only while a second administrator's approval is being carried out.
@@ -843,6 +844,7 @@ function epfMtReqPreview_(token, action, input) {
     if (!e) throw new Error('Entry ' + input.target + ' was not found or is already removed.');
     if (!(e.move.CASH || e.move.PNB)) throw new Error('Entry ' + input.target + ' moved no cash or bank money; remove it from its own screen.');
     if (e.sourceType !== 'PAYMENT_INTIMATION' && e.sourceType !== 'ADMIN_RECEIPT' && !/^LOAN_FUND_|^CASHBANK_/i.test(e.sourceType)) throw new Error('This entry comes from ' + e.sourceType + ' and cannot be removed here.');
+    epfLsRequireNotMoved_([e.id, e.sourceId]);
     const amount = epfCbRound_(e.move.PNB || e.move.CASH);
     return { memberId: e.memberId, amount: Math.abs(amount), loan: e.loanAccountId,
       text: (e.sourceType === 'PAYMENT_INTIMATION' ? 'Void payment ' + epfMtBaseId_(e.sourceId) : (e.sourceType === 'ADMIN_RECEIPT' ? 'Void office receipt ' + e.sourceId : 'Reverse entry ' + e.id)) +
@@ -898,6 +900,10 @@ function epfMtReqPreview_(token, action, input) {
     const p = epfPrWithBridgeMemo_(function () { return epfRsPlan_(input); });
     return { memberId: p.memberId, amount: Math.max(Math.abs(p.loan), Math.abs(p.share), Math.abs(p.fee)), loan: p.loan ? p.plan : '', key: p.key, text: p.text };
   }
+  if (action === 'LOAN_TO_SHARES') {
+    const p = epfLsPlan_(input), b = p.back ? p.was : null;
+    return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
+  }
   throw new Error('Unknown clean-up action.');
 }
 
@@ -923,7 +929,7 @@ function epfAdminPrepareCleanup(token, input) {
     const id = epfNewId_('MCR');
     epfAppendRecord_(EPF_MT_REQ_SHEET_, { 'Request ID': id, 'Prepared At': new Date(), 'Prepared By': admin.userId, 'Member ID': memberId === '*ALL*' ? 'ALL MEMBERS' : memberId,
       'Member Name': name, 'Action': action, 'Target': input.target || input.loan || input.memberId, 'Loan Account ID': pv.loan || input.loan || '', 'Amount': pv.amount || 0,
-      'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', convert: pv.convert || [], amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', receipts: input.receipts || [], charge: !!input.charge, key: pv.key }),
+      'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', convert: pv.convert || [], amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', receipts: input.receipts || [], charge: !!input.charge, share: input.share == null ? '' : input.share, fee: input.fee == null ? '' : input.fee, key: pv.key }),
       'What Will Change': pv.text, 'Reason': reason, 'Status': 'PENDING_APPROVAL', 'Audit Status': 'OPEN' });
     return { success: true, requestId: id, message: 'Prepared as ' + id + '. A second administrator must approve it (Member-wise Transactions → Waiting for approval). Nothing is changed until then.', text: pv.text };
   } catch (error) { return { success: false, message: error.message || 'The change could not be prepared.' }; }
@@ -972,6 +978,7 @@ function epfAdminDecideCleanup(token, requestId, decision, note) {
       else if (action === 'PNB_RESET') result = epfPnbResetApply_(token, admin, reason, requestId, details.key);
       else if (action === 'REALLOCATE') result = epfAuditReallocApply_(token, admin, details, reason, requestId);
       else if (action === 'TALLY_SPLIT') result = epfPrWithBridgeMemo_(function () { return epfRsApply_(admin, details, reason, requestId); });
+      else if (action === 'LOAN_TO_SHARES') result = epfLsApply_(admin, details, reason, requestId);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
@@ -1029,7 +1036,8 @@ const EPF_MT_MEMBER_WORDS_ = {
   SET_PENALTY_START: '',
   PNB_RESET: '',
   REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)',
-  TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan'
+  TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan',
+  LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan'
 };
 
 function epfGetMyAccountChanges(token) {

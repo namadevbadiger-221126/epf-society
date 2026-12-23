@@ -38,11 +38,11 @@ function renderMismatchReview_(cases) {
   const content = document.getElementById('app-content');
   const intro = '<h2>Mismatch &amp; Duplicate Review</h2>' +
     '<p style="text-align:justify">Each case compares a member\'s opening balance in the portal with Tally at 30-09-2026, or shows a receipt recorded twice. ' +
-    'Choose Edit, Transfer, Remove, Link or Keep, give the reason, and save. Every action is recorded in the Mismatch Resolution Log; transfers also post a journal entry. Tally receipts divided wrongly between shares and loan are at the end of this page.</p>';
-  if (!cases.length) { content.innerHTML = intro + '<p class="success-note">No open mismatches or duplicates. Portal balances agree with Tally.</p><section data-rs-box></section>'; rsLoad_(content.querySelector('[data-rs-box]')); return; }
+    'Choose Edit, Transfer, Remove, Link or Keep, give the reason, and save. Every action is recorded in the Mismatch Resolution Log; transfers also post a journal entry. Loan payments that were for shares, and Tally receipts divided wrongly between shares and loan, are at the end of this page.</p>';
+  if (!cases.length) { content.innerHTML = intro + '<p class="success-note">No open mismatches or duplicates. Portal balances agree with Tally.</p><section data-ls-box></section><section data-rs-box></section>'; lsLoad_(content.querySelector('[data-ls-box]')); rsLoad_(content.querySelector('[data-rs-box]')); return; }
   content.innerHTML = intro + '<p><strong>' + cases.length + ' open case(s).</strong> <button type="button" class="secondary-action-button" data-reload>Reload</button></p>' +
-    cases.map(function (c, i) { return mismatchCaseHtml_(c, i); }).join('') + '<section data-rs-box></section>';
-  rsLoad_(content.querySelector('[data-rs-box]'));
+    cases.map(function (c, i) { return mismatchCaseHtml_(c, i); }).join('') + '<section data-ls-box></section><section data-rs-box></section>';
+  lsLoad_(content.querySelector('[data-ls-box]')); rsLoad_(content.querySelector('[data-rs-box]'));
   content.querySelector('[data-reload]').onclick = loadMismatchReview_;
   cases.forEach(function (c, i) { wireMismatchCase_(c, content.querySelector('[data-case="' + i + '"]')); });
 }

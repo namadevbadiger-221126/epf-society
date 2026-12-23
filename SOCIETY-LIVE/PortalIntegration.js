@@ -7331,6 +7331,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     if (['INTIMATION','REQUEST'].indexOf(sourceKey) < 0) throw new Error('Only a member-submitted payment intimation/request can be voided here. Use the original register workflow for a standalone receipt.');
     const reason = epfLimit_(epfRequired_(remarks, 'Reason for voiding the accepted payment'), 1000, 'Reason');
     if (reason.length < 10) throw new Error('Enter at least 10 characters explaining why the accepted payment details are wrong.');
+    epfLsRequireNotMoved_(id);
     lock = LockService.getScriptLock();
     lock.waitLock(15000);
     lockHeld = true;
@@ -7690,6 +7691,7 @@ function epfVoidStandaloneReceipt(token, receiptNumber, reason) {
     const id = String(epfRequired_(receiptNumber, 'Receipt number')).trim();
     const why = epfLimit_(String(reason || '').trim(), 1000, 'Reason');
     if (why.length < 10) throw new Error('Enter at least 10 characters explaining why this receipt is removed.');
+    epfLsRequireNotMoved_(id);
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
       const receiptTable = epfReadTable_(EPF_PORTAL_SHEETS.RECEIPTS, true);

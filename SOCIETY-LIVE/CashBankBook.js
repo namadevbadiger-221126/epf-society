@@ -1220,6 +1220,7 @@ function epfCbCashRemove_(token, admin, req) {
   if (reason.length < 10) throw new Error('Enter at least 10 characters explaining why this entry is removed.');
   const entry = epfCbJournalEntries_().find(function (e) { return e.id === journalId; });
   if (!entry || !(entry.move.CASH || entry.move.PNB)) throw new Error('This entry was not found or is already removed. Reload the screen.');
+  epfLsRequireNotMoved_([entry.id, entry.sourceId]);
   const accountName = entry.move.CASH ? 'Cash in Hand' : 'Punjab National Bank';
   const where = entry.move.CASH ? 'the cash book' : 'the bank book (not in the PNB statement)';
   if (entry.sourceType === 'ADMIN_RECEIPT') {

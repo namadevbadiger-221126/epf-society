@@ -62,6 +62,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
+| `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
@@ -1545,6 +1546,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   shares) but the owner has not said it in words. Dry run `epfDryRunTallySplit`
   (41 checks; all 1,006 pass in both apps). Code stamp 23-12-2026 21:00. Not yet
   tested in Apps Script; the owner's own receipts are for the owner to correct.
+  Same day (owner: "the amount paid for share and share fee credited to loan
+  account … be diverted to share account, is there provision in admin-2"):
+  **loan payment moved to shares** (both apps, `LoanToShares.js`) for payments
+  recorded from 01-10-2026; before, only the Audit Cell could, and not with
+  later payments on the loan. Mismatch & Duplicate Review → "Loan payments that
+  were for shares": payments that look like it are listed, or all of one member.
+  Any administrator prepares (action `LOAN_TO_SHARES`), another approves; no
+  email. The payment is **not** voided: one Journal `LOAN_TO_SHARES` on the
+  payment's date (no bank or cash), principal first and interest only beyond it;
+  loan transaction, ledger, receipts, EMI months and later balances follow; a
+  payment moved wholly gets status `MOVED_TO_SHARES`. Interest since then is
+  shown, charged only when ticked. Sheet **Loan To Shares Corrections**. 0 and 0
+  = put back. While moved, void / remove / reallocate are refused
+  (`epfLsRequireNotMoved_`); the PNB reset takes the move along. Dry run
+  `epfDryRunLoanToShares` (69 checks; all 1,075 pass in both apps). Code stamp
+  23-12-2026 22:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

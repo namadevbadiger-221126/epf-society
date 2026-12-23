@@ -22,6 +22,7 @@ const EPF_HELP_LOCATE_PLACES_ = [
   { re: /^BANKREC-/i, archive: true, places: [['JOURNAL', 'Source ID', true]] },
   { re: /^(BANKROW|CBL)-/i, places: [['JOURNAL', 'Source ID', true]] },
   { re: /^SHR-/i, places: [['SHARE_TRANSACTIONS', 'Transaction ID'], ['JOURNAL', 'Source ID', true]] },
+  { re: /^LTS-/i, places: [['Loan To Shares Corrections', 'Correction ID'], ['JOURNAL', 'Source ID']] },
   { re: /^TSC-/i, places: [['Tally Split Corrections', 'Correction ID'], ['JOURNAL', 'Source ID']] },
   { re: /^MCR-/i, places: [['Member Cleanup Requests', 'Request ID']] },
   { re: /^PRS-/i, places: [['PNB Reset Register', 'Reset Line ID']] }

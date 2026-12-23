@@ -24,10 +24,11 @@ function rsRender_(box, rows, memberId) {
   members.sort(function (a, b) { return (open(b) ? 1 : 0) - (open(a) ? 1 : 0); });
   box.innerHTML = '<h3>Tally receipts divided wrongly between shares and loan</h3>' +
     '<p style="text-align:justify">These receipts (01-04-2026 to 30-09-2026) put an amount in the share account that is not whole ₹100 shares. Enter how each receipt should stand, look at the effect, then prepare it. ' +
-    'The difference is posted once on 01-10-2026; Tally itself is not changed. A second administrator approves it in Member-wise Transactions → Waiting for approval.</p>' +
+    'The difference is posted once on 01-10-2026; Tally itself is not changed. A second administrator then opens this same list and presses “Approve or reject…” on the receipt.</p>' +
     '<form class="portal-form" data-find><label class="portal-field"><span>Show every receipt of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>' +
     (members.length ? members.map(function (id, i) { return rsMemberHtml_(id, by[id], i); }).join('') : '<p class="success-note">' + (memberId ? 'No share or loan receipt was found for this member.' : 'No receipt with a part share was found.') + '</p>');
   box.querySelector('[data-find]').onsubmit = function (event) { event.preventDefault(); rsLoad_(box, box.querySelector('[data-member]').value.trim()); };
+  mtWireWaiting_(box, function () { rsLoad_(box, memberId); });
   members.forEach(function (id, i) { rsWire_(id, by[id], box.querySelector('[data-rs="' + i + '"]')); });
 }
 
@@ -41,7 +42,7 @@ function rsMemberHtml_(id, rows, i) {
     (waiting ? '<p>The amounts filled in are a suggestion: five shares at a time (₹500) with the ₹25 share fee, the rest to the loan. Check them with the member’s receipt.</p>' : '') +
     '<div class="rs-scroll"><table class="report-table rs-table"><thead><tr><th scope="col">Correct</th><th scope="col">Receipt</th><th scope="col">Total</th><th scope="col">Shares</th><th scope="col">Share fee</th><th scope="col">Loan</th></tr></thead><tbody>' +
     rows.map(function (x, k) {
-      return '<tr><td><input type="checkbox" data-tick="' + k + '"' + (x.suggest ? ' checked' : '') + ' aria-label="Correct ' + escapeHtml(x.voucher) + '"></td><td>' + escapeHtml(x.voucher) + '<span class="rs-was">' + escapeHtml(x.date) + '</span>' +
+      return '<tr><td><input type="checkbox" data-tick="' + k + '"' + (x.waiting ? ' disabled' : (x.suggest ? ' checked' : '')) + ' aria-label="Correct ' + escapeHtml(x.voucher) + '"></td><td>' + escapeHtml(x.voucher) + '<span class="rs-was">' + escapeHtml(x.date) + '</span>' + (x.waiting ? mtWaitingHtml_(x.waiting) : '') +
         (x.corrected.length ? '<span class="rs-was">Corrected: ' + escapeHtml(x.corrected.join(', ')) + '; in Tally ' + mismatchMoney_(x.tally.share) + ' shares, ' + mismatchMoney_(x.tally.loan) + ' loan</span>' : '') + '</td><td>' + mismatchMoney_(x.total) + '</td>' +
         field(x, k, 'share', 'Shares') + field(x, k, 'fee', 'Share fee') + field(x, k, 'loan', 'Loan') + '</tr>';
     }).join('') + '</tbody></table></div>' +
@@ -78,7 +79,7 @@ function rsWire_(id, rows, box) {
         button.disabled = true; out.className = 'inline-message'; out.textContent = 'Saving… please wait';
         const failed = function (text) { button.disabled = false; out.className = 'inline-message is-error'; out.textContent = text || 'Not saved.'; };
         google.script.run.withSuccessHandler(function (res) {
-          if (!res || !res.success) { failed(res && res.message); return; }
+          if (!res || !res.success) { failed(res && res.message); mtPrepareRefused_(out, res, function () { rsLoad_(box.closest('[data-rs-box]'), ''); }); return; }
           effect.innerHTML = '<p class="success-note">' + escapeHtml(res.message) + '</p><p>' + escapeHtml(res.text || '') + '</p>';
         }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminPrepareCleanup(adminSessionToken, req);
       };

@@ -90,8 +90,9 @@ function epfAdminLoanToSharesList(token, memberId) {
       const groups = sets.length ? Math.round(sets[sets.length - 1] / 525) : 0;
       return { id: e.id, sort: e.date.getTime(), memberId: e.memberId, name: names[key(e.memberId)] || '', date: epfRsDay_(e.date), payment: e.sourceId, reference: e.reference, by: e.move.CASH ? 'Cash' : 'Bank', loan: total, account: e.loanAccountId,
         suggest: !m && groups ? { share: groups * 500, fee: groups * 25 } : null,
+        waiting: epfMtOpenCorrection_('LOAN_TO_SHARES', e.id, []),
         moved: m ? { id: String(epfReadCell_(m, 'Correction ID')), share: Number(epfReadCell_(m, 'Shares Amount')) || 0, fee: Number(epfReadCell_(m, 'Share Fee')) || 0 } : null };
-    }).filter(function (x) { return want || x.suggest || x.moved; }).sort(function (a, b) { return a.memberId.localeCompare(b.memberId) || a.sort - b.sort; });
+    }).filter(function (x) { return want || x.suggest || x.moved || x.waiting; }).sort(function (a, b) { return a.memberId.localeCompare(b.memberId) || a.sort - b.sort; });
     return { success: true, rows: rows };
   } catch (error) { return { success: false, message: error.message || 'The loan payments could not be read.' }; }
 }

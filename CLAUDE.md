@@ -1576,6 +1576,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`epfLsRequireNotMoved_`); the PNB reset takes the move along. Dry run
   `epfDryRunLoanToShares` (69 checks; all 1,075 pass in both apps). Code stamp
   23-12-2026 22:00. Not yet tested in Apps Script.
+  Same day (owner: second administrator "not getting approval … already
+  recorded", the MCR number "goes to spreadsheet"): most likely cause (message
+  not seen): the second administrator pressed Prepare again on the same screen
+  and was refused with "The same change is already waiting for approval (MCR-…)";
+  approving was only on Member-wise Transactions. Now the payment / receipt in
+  both lists shows **Approve or reject…** in place of Prepare, and **an MCR
+  number anywhere opens the request in the portal** (`mtOpenRequest_`,
+  `epfAdminGetCleanup`) with its real status, not the sheet row. Status is
+  worked out from the books for these two corrections (`epfMtReqState_`,
+  `epfMtPosted_`): done although the answer was lost → noted, nothing posted;
+  nothing posted → can be approved again; cut off part-way (Journal without
+  correction row) → neither approved nor prepared again, **checked by hand**.
+  Two presses at once: only one is taken (lock in `epfAdminDecideCleanup`). The
+  preparer has Withdraw. All 1,115 checks pass in both apps. Code stamp
+  24-12-2026 00:30. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

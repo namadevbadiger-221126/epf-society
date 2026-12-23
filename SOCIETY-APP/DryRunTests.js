@@ -2910,6 +2910,9 @@ function epfDryScTallySplit_(t) {
   t.check('looking changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
   const pre = t.step('Prepare', function () { return epfAdminPrepareCleanup(t.token, input); }); t.ok(pre);
   t.check('nothing is posted yet', !t.added(pre, S.JOURNAL).length && !t.changed(pre, S.LOANS).length);
+  t.check('both receipts show the waiting request', epfAdminTallySplitList(token2, '').rows.filter(function (x) { return x.waiting && x.waiting.id === pre.result.requestId; }).length === 2);
+  const one = t.step('Refused: one of the two receipts prepared again', function () { return epfAdminPrepareCleanup(token2, Object.assign({}, input, { target: 'Receipt DRYS1', receipts: [input.receipts[0]] })); });
+  t.refused(one, /already prepared/); t.check('the answer opens the waiting request', one.result.requestId === pre.result.requestId);
   t.refused(t.step('Refused: approved by the same administrator', function () { return epfAdminDecideCleanup(t.token, pre.result.requestId, 'APPROVE', 'Checked it'); }), /different administrator/i);
   const go = t.step('A second administrator approves', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); }); t.ok(go);
   const j = t.journal(go); t.balanced(go);
@@ -3005,8 +3008,34 @@ function epfDryScLoanToShares_(t) {
   const pre = t.step('One administrator prepares it', function () { return epfAdminPrepareCleanup(t.token, move(a1, 500, 25)); }); t.ok(pre);
   t.check('nothing is posted yet', !t.added(pre, S.JOURNAL).length && !t.changed(pre, S.LOANS).length);
   t.refused(t.step('Refused: approved by the same administrator', function () { return epfAdminDecideCleanup(t.token, pre.result.requestId, 'APPROVE', 'Checked it'); }), /different administrator/i);
+  // Owner, 23-12-2026: the second administrator pressed Prepare again and only got "already …" with the MCR number.
+  const req = pre.result.requestId, request = function (f) { const tb = epfMtReqTable_(); epfSetRecordFields_(tb, tb.records.find(function (x) { return epfReadCell_(x, 'Request ID') === req; }), f); };
+  const state = function () { return epfAdminGetCleanup(token2, req).row; };
+  t.check('the payment itself shows the waiting request', (epfAdminLoanToSharesList(token2, '').rows.find(function (x) { return x.id === a1.id; }).waiting || {}).id === req);
+  const twice = t.step('Refused: the second administrator prepares it again; the request to approve is named', function () { return epfAdminPrepareCleanup(token2, move(a1, 500, 25)); });
+  t.refused(twice, /already prepared.*approve or reject/); t.check('the answer opens that request', twice.result.requestId === req);
+  t.check('the MCR number shows it waiting, to be decided', state().state === 'WAITING' && state().canDecide === true);
+  request({ 'Status': 'APPROVING', 'Reviewed By': 'DRYRUN-ADMIN-2', 'Reviewed At': new Date() });
+  t.refused(t.step('Refused: approved again while it is being carried out', function () { return epfAdminDecideCleanup(token2, req, 'APPROVE', 'Checked it'); }), /being carried out now/);
+  request({ 'Reviewed At': new Date(Date.now() - 20 * 60000) });
+  t.check('cut off before anything was posted: it can be approved again', state().state === 'RETRY' && state().canDecide === true);
   const mails = (EPF_DRY_RUN_.emails || []).length;
   const go = t.step('The other administrator approves', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); }); t.ok(go); t.balanced(go);
+  const nothing = function (st) { return !t.added(st, S.JOURNAL).length && !t.changed(st, S.LOANS).length && !t.added(st, S.SHARE_TRANSACTIONS).length; };
+  const again = t.step('Approved a second time', function () { return epfAdminDecideCleanup(token2, req, 'APPROVE', 'Checked it'); });
+  t.ok(again); t.check('only its status is told, nothing is posted again', /Nothing was posted again/.test(again.result.message) && nothing(again), again.result.message);
+  request({ 'Status': 'APPROVING', 'Reviewed At': new Date(Date.now() - 20 * 60000) });
+  const lost = t.step('The answer was lost after it was posted; approved again', function () { return epfAdminDecideCleanup(token2, req, 'APPROVE', 'Checked it'); });
+  t.ok(lost); t.check('it is noted as done, nothing is posted again', nothing(lost) && epfReadTable_(EPF_MT_REQ_SHEET_, false).records.find(function (x) { return epfReadCell_(x, 'Request ID') === req; }).Status === 'DONE', JSON.stringify(state()));
+  // Cut off between the Journal entry and the correction row.
+  const mark = function (v) { const tb = epfReadTable_(EPF_LS_SHEET_, true); epfSetRecordFields_(tb, tb.records.find(function (x) { return epfReadCell_(x, 'Payment Journal ID') === a1.id; }), v); };
+  request({ 'Status': 'FAILED' }); mark({ 'Request ID': '', 'Payment Journal ID': a1.id + '-X' });
+  const half = t.step('Refused: approved again when it was cut off part-way', function () { return epfAdminDecideCleanup(token2, req, 'APPROVE', 'Checked it'); });
+  t.refused(half, /cut off part-way/); t.check('nothing is posted', nothing(half));
+  const half2 = t.step('Refused: prepared again when it was cut off part-way', function () { return epfAdminPrepareCleanup(t.token, move(a1, 500, 25)); });
+  t.refused(half2, /cut off part-way|Do not prepare it again/);
+  (function () { const tb = epfReadTable_(EPF_LS_SHEET_, true); epfSetRecordFields_(tb, tb.records.find(function (x) { return epfReadCell_(x, 'Payment Journal ID') === a1.id + '-X'; }), { 'Request ID': req, 'Payment Journal ID': a1.id }); })();
+  request({ 'Status': 'DONE' });
   const j = t.journal(go);
   t.check('Journal: loan ₹525 Dr, shares ₹500 Cr, share fee ₹25 Cr; no bank or cash', near((j['Loans Receivable'] || {}).dr, 525) && near((j['Share Capital'] || {}).cr, 500) && near((j['Share Fee Income'] || {}).cr, 25) && Object.keys(j).length === 3, JSON.stringify(j));
   t.check('no email to the member', (EPF_DRY_RUN_.emails || []).length === mails);

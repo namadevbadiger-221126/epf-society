@@ -46,6 +46,9 @@
    may type (synonyms, spellings, Kannada words). */
 const EPF_HELP_TOPICS_ = [
   // ---------- Error messages (err: pattern of the message) ----------
+  { who: 'admin', err: /already prepared \(MCR-|already waiting for approval|already moved to shares|was cut off part-way/i, q: 'Error: "already prepared … waits for approval" (MCR number)',
+    steps: ['The correction was prepared before; it must not be prepared a second time. It only needs the approval.', 'Press the MCR number, or "Approve or reject…" on the payment in Mismatch & Duplicate Review. It shows what will change and the status.', 'The administrator who did NOT prepare it writes a short note and presses Approve and carry out. The one who prepared it can only withdraw it.', 'If the status says it was carried out, nothing more is to be done. If it says cut off part-way, do not prepare it again.'],
+    note: 'Nothing is ever posted twice: a request already carried out only shows its status.', path: 'Finance and Registers → Member-wise Transactions → Waiting for approval', action: 'admin-member-transactions', title: 'Member-wise Transactions', k: 'approve approval second administrator already recorded prepared mcr request pending status waiting' },
   { who: 'admin', err: /Audit Cell sign-in|Only the Audit Cell decides/i, q: 'Error: "This is an Audit Cell sign-in" or "Only the Audit Cell decides"',
     steps: ['The Audit Cell sign-in (User Role "Auditor") opens only Audit of Accounted Records; other screens are refused.', 'Verify, query and reallocate are the Audit Cell\'s decisions; an administrator reads the record and answers queries.', 'To add an auditor: Users & Access, User Role "Auditor", Login Status "Active".'],
     action: 'admin-audit-review', title: 'Audit of Accounted Records', k: 'audit cell sign in refused only auditor decides' },
@@ -452,7 +455,7 @@ const EPF_HELP_TOPICS_ = [
     steps: ['A member with two applications waiting is marked ⚠ in the list. Press Open on the one that should go.', 'In the box about another application choose the application to keep, write the reason and press "Remove this duplicate application".', 'If the processing fee was paid on it, it cannot be removed: keep it and remove the other one.'], note: 'Nothing is deleted: the row stays in the sheet as DUPLICATE VOID with your reason. No email is sent.', action: 'admin-process-loans', title: 'Process Loan Applications', k: 'duplicate loan application twice two applications remove delete cancel same request again' },
   { who: 'admin', q: 'Member accounts SPAN / PLAN / FIXD / FLAN', path: 'Member Records → Member Accounts (SPAN, PLAN, FIXD, FLAN)', steps: ['Press "Preview from Tally", check, then "Apply".'], action: 'admin-account-numbers', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', k: 'span plan fixd flan account number alias tally setup' },
   { who: 'admin', q: 'A payment for shares or share fee was recorded on the loan', path: 'Finance and Registers → Mismatch & Duplicate Review → Loan payments that were for shares',
-    steps: ['Payments that look like shares are listed. For any other payment enter the Member ID and press Show.', 'Press Move to shares… and enter how much was for shares (₹100 each) and for the share fee. Press Show the effect: shares, loan principal and interest due, now and after.', 'Write the reason and press Prepare for approval. Any administrator can do this; a different administrator approves it in Member-wise Transactions → Waiting for approval.'],
+    steps: ['Payments that look like shares are listed. For any other payment enter the Member ID and press Show.', 'Press Move to shares… and enter how much was for shares (₹100 each) and for the share fee. Press Show the effect: shares, loan principal and interest due, now and after.', 'Write the reason and press Prepare for approval. Any administrator can do this; a different administrator opens the same list and presses “Approve or reject…” on the payment.'],
     note: 'For payments recorded from 01-10-2026, also when the loan has later payments. No email is sent; the member sees it in My Loan Account → Corrections. Put back… undoes it. A payment not yet recorded needs no correction: choose shares when you record it.', action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'share amount credited to loan account divert move transfer loan to shares share fee wrong head admin-2 second administrator' },
   { who: 'admin', q: 'A Tally receipt was divided wrongly between shares and loan', path: 'Finance and Registers → Mismatch & Duplicate Review → end of the page',
     steps: ['Find the member (or enter the Member ID to see all receipts). Tick the receipts and enter the correct shares (₹100 each), share fee and loan; they must add up to the receipt.', 'Press Show the effect: share account, number of shares, loan principal, and the interest on the difference. Tick the interest box only if the Society wants to charge it.', 'Write the reason and press Prepare for approval. A different administrator approves it in Member-wise Transactions → Waiting for approval.'],
@@ -729,8 +732,13 @@ function epfHelpRecordsHtml_(text) {
   if (epfHelpRole_() !== 'admin') return '';
   const ids = epfHelpRecordIds_(text);
   if (!ids.length) return '';
-  return '<div class="eh-card"><h3>Check the records in the spreadsheet</h3><p class="eh-note">Opens the row in a new tab (read and check; change data only through the portal screens).</p><div class="eh-chips">' +
-    ids.map(function (id) { return '<button type="button" class="eh-chip" data-eh-loc="' + escapeHtml(id) + '">Open ' + escapeHtml(id) + '</button>'; }).join('') +
+  // A request (MCR-) opens with its status and Approve / Reject, not as a sheet row.
+  const chip = function (id) { return '<button type="button" class="eh-chip" data-eh-loc="' + escapeHtml(id) + '">Open ' + escapeHtml(id) + '</button>'; };
+  const requests = ids.filter(function (id) { return /^MCR-/.test(id); }), others = ids.filter(function (id) { return !/^MCR-/.test(id); });
+  const card = requests.length ? '<div class="eh-card"><h3>Approve or see the request</h3><p class="eh-note">Opens it here in the portal: what will change, its status, and Approve or Reject.</p><div class="eh-chips">' + requests.map(chip).join('') + '</div></div>' : '';
+  if (!others.length) return card;
+  return card + '<div class="eh-card"><h3>Check the records in the spreadsheet</h3><p class="eh-note">Opens the row in a new tab (read and check; change data only through the portal screens).</p><div class="eh-chips">' +
+    others.map(chip).join('') +
     '</div><div data-eh-loc-out class="eh-note"></div></div>';
 }
 
@@ -741,6 +749,7 @@ function epfHelpRecordsHtml_(text) {
 // [data-eh-loc-out], else in a small line right after the element.
 function epfHelpLocate_(el) {
   const id = el.getAttribute('data-eh-loc');
+  if (/^MCR-/i.test(id) && typeof adminSessionToken !== 'undefined' && adminSessionToken) { epfHelpToggle_(false); mtOpenRequest_(id); return; }
   let msg = el.closest('.eh-card') ? el.closest('.eh-card').querySelector('[data-eh-loc-out]') : null;
   if (!msg) {
     msg = el.nextElementSibling && el.nextElementSibling.hasAttribute('data-eh-loc-out') ? el.nextElementSibling : null;

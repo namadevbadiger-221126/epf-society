@@ -393,8 +393,8 @@ function mtLoadRequests_() {
   const memberId = mtData_ && mtData_.member ? mtData_.member.id : '';
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r && r.message || 'Waiting changes could not be read.') + '</p>'; return; }
-    const waiting = r.rows.filter(function (x) { return x['Status'] === 'PENDING_APPROVAL'; });
-    const recent = r.rows.filter(function (x) { return x['Status'] !== 'PENDING_APPROVAL'; }).slice(0, 10);
+    const waiting = r.rows.filter(function (x) { return x.canDecide; });
+    const recent = r.rows.filter(function (x) { return !x.canDecide; }).slice(0, 10);
     box.innerHTML = '<section class="mt-card ' + (waiting.length ? 'is-warn' : 'is-ok') + '"><h3>Waiting for approval (' + waiting.length + ')</h3>' +
       (waiting.length ? waiting.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') : '<p>No change is waiting.</p>') +
       (recent.length ? '<details class="mt-fold"><summary>Done recently (' + recent.length + ')</summary>' + recent.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') + '</details>' : '') +
@@ -407,14 +407,15 @@ function mtLoadRequests_() {
 
 function mtRequestHtml_(x, me) {
   const mine = String(x['Prepared By'] || '').toUpperCase() === String(me || '').toUpperCase();
-  const st = x['Status'];
-  const tone = st === 'DONE' ? 'is-ok' : (st === 'FAILED' ? 'is-bad' : (st === 'REJECTED' ? 'is-info' : 'is-warn'));
-  return '<div class="mt-card ' + tone + '" data-req="' + escapeHtml(x['Request ID']) + '"><div class="mt-card-head"><strong>' + escapeHtml(x['Request ID']) + ' · ' + escapeHtml(x.actionLabel) + '</strong><span>' + escapeHtml(st) + '</span></div>' +
+  const st = x.state, word = { WAITING: 'Waiting for approval', DONE: 'Done', REJECTED: 'Rejected', RUNNING: 'Being carried out', RETRY: 'Not carried out – approve again', PART: 'Cut off part-way', FAILED: 'Failed' }[st] || x['Status'];
+  const tone = st === 'DONE' ? 'is-ok' : (st === 'FAILED' || st === 'PART' ? 'is-bad' : (st === 'REJECTED' ? 'is-info' : 'is-warn'));
+  return '<div class="mt-card ' + tone + '" data-req="' + escapeHtml(x['Request ID']) + '"><div class="mt-card-head"><strong>' + escapeHtml(x['Request ID']) + ' · ' + escapeHtml(x.actionLabel) + '</strong><span>' + escapeHtml(word) + '</span></div>' +
+    '<p><strong>Status:</strong> ' + escapeHtml(x.stateText) + '</p>' +
     '<p>' + escapeHtml((x['Member Name'] ? x['Member Name'] + ' · ' : '') + x['Member ID']) + (x['Amount'] ? ' · ' + mtMoney_(x['Amount']) : '') + '</p>' +
     '<p><strong>What will change:</strong> ' + escapeHtml(x['What Will Change']) + '</p><p><strong>Reason:</strong> ' + escapeHtml(x['Reason']) + '</p>' +
     '<p><small>Prepared by ' + escapeHtml(x['Prepared By']) + ' on ' + escapeHtml(x['Prepared At']) + (x['Reviewed By'] ? ' · reviewed by ' + escapeHtml(x['Reviewed By']) + ' on ' + escapeHtml(x['Reviewed At']) + ': ' + escapeHtml(x['Review Note']) : '') + '</small></p>' +
     (x['Result'] ? '<p><strong>Result:</strong> ' + escapeHtml(x['Result']) + '</p>' : '') +
-    (st === 'PENDING_APPROVAL' ? (mine ? '<p class="mt-note">You prepared this. Another administrator must approve or reject it.</p>' :
+    (x.canDecide ? (mine ? '<p class="mt-note">You prepared this. Another administrator must sign in and approve or reject it. If it is wrong, withdraw it.</p><button type="button" class="secondary-action-button" data-decide="WITHDRAW">Withdraw</button><p class="inline-message" role="status" data-out></p>' :
       '<label class="portal-field"><span>Your note (at least 5 characters)</span><input data-note></label><button type="button" class="action-button" data-decide="APPROVE">Approve and carry out</button> <button type="button" class="secondary-action-button" data-decide="REJECT">Reject</button><p class="inline-message" role="status" data-out></p>') : '') +
     '</div>';
 }
@@ -431,9 +432,50 @@ function mtWireDecide_(root) {
       }).withFailureHandler(function (e) {
         out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not save.';
         card.querySelectorAll('[data-decide]').forEach(function (x) { x.disabled = false; });
-      }).epfAdminDecideCleanup(adminSessionToken, card.dataset.req, b.dataset.decide, card.querySelector('[data-note]').value);
+      }).epfAdminDecideCleanup(adminSessionToken, card.dataset.req, b.dataset.decide, (card.querySelector('[data-note]') || { value: '' }).value);
     };
   });
+}
+
+// One request in a window of its own: what will change, its status, and
+// Approve / Reject. Opened by an MCR number anywhere in the portal.
+function mtOpenRequest_(id, onDone) {
+  const box = document.createElement('dialog');
+  box.style.cssText = 'width:min(720px,94vw);max-height:88vh;overflow:auto;border-radius:16px;padding:16px;box-sizing:border-box';
+  box.setAttribute('aria-label', 'Request ' + id);
+  box.innerHTML = '<div class="mt-root"><div data-body><p class="inline-message">Loading ' + escapeHtml(id) + '… please wait</p></div><p><button type="button" class="secondary-action-button" data-close>Close</button></p></div>';
+  document.body.appendChild(box);
+  let decided = false;
+  const body = box.querySelector('[data-body]');
+  const failed = function (text) { body.innerHTML = '<p class="inline-message is-error">' + escapeHtml(text || 'The request could not be read.') + '</p>'; };
+  box.querySelector('[data-close]').onclick = function () { box.close(); };
+  box.addEventListener('close', function () { box.remove(); if (decided && onDone) onDone(); });
+  box.showModal();
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { failed(r && r.message); return; }
+    body.innerHTML = mtRequestHtml_(r.row, r.me);
+    body.addEventListener('click', function (event) { if (event.target.closest('[data-decide]')) decided = true; });
+    mtWireDecide_(body);
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminGetCleanup(adminSessionToken, id);
+}
+
+// Shown in place of "Prepare" when the correction already waits for approval.
+function mtWaitingHtml_(w) {
+  return '<span class="rs-was">' + (w.state === 'PART' ? 'Approval cut off part-way' : 'Prepared by ' + escapeHtml(w.by) + ', waiting for approval') + ' (' + escapeHtml(w.id) + ')</span>' +
+    '<button type="button" class="action-button" data-request="' + escapeHtml(w.id) + '">' + (w.state === 'PART' ? 'See the status…' : 'Approve or reject…') + '</button>';
+}
+function mtWireWaiting_(root, onDone) {
+  root.querySelectorAll('[data-request]').forEach(function (b) { b.onclick = function () { mtOpenRequest_(b.dataset.request, onDone); }; });
+}
+// The answer of "Prepare for approval" when the same change already waits.
+function mtPrepareRefused_(out, res, onDone) {
+  if (!res || !res.requestId) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'action-button'; b.textContent = 'Open ' + res.requestId + '…';
+  b.onclick = function () { mtOpenRequest_(res.requestId, onDone); };
+  const old = out.parentNode.querySelector('[data-open-request]'); if (old) old.remove();
+  b.setAttribute('data-open-request', '');
+  out.insertAdjacentElement('beforebegin', b);
 }
 
 /* ---------------- Clean-up Audit (separate screen) ---------------- */
@@ -452,7 +494,7 @@ function loadCleanupAudit_() {
     const draw = function () {
       const q = document.getElementById('mta-search').value.trim().toUpperCase(), f = document.getElementById('mta-filter').value;
       const list = mtAuditRows_.filter(function (x) {
-        if (f && x['Status'] !== f && (x['Audit Status'] || 'OPEN') !== f) return false;
+        if (f && !(f === 'PENDING_APPROVAL' && x.canDecide) && x['Status'] !== f && (x['Audit Status'] || 'OPEN') !== f) return false;
         return !q || JSON.stringify(x).toUpperCase().indexOf(q) >= 0;
       });
       const body = document.getElementById('mta-body');

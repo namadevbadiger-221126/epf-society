@@ -99,11 +99,11 @@ function epfAdminTallySplitList(token, memberId) {
     epfRequireAdmin_(token);
     const want = String(memberId || '').trim(), names = Object.create(null);
     epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) { names[epfRsMemberKey_(epfReadCell_(m, 'Member ID'))] = String(epfReadCell_(m, 'Full Name') || '').trim(); });
-    const rows = epfRsReceipts_().map(function (x) { x.suggest = epfRsSuggest_(x); return x; }).filter(function (x) {
-      return want ? epfMemberIdMatches_(x.memberId, want) : !!(x.suggest || x.corrected.length);
+    const rows = epfRsReceipts_().map(function (x) { x.suggest = epfRsSuggest_(x); x.waiting = epfMtOpenCorrection_('TALLY_SPLIT', '', [x.key]); return x; }).filter(function (x) {
+      return want ? epfMemberIdMatches_(x.memberId, want) : !!(x.suggest || x.corrected.length || x.waiting);
     }).sort(function (a, b) { return a.memberId.localeCompare(b.memberId) || a.date - b.date; }).map(function (x) {
       return { key: x.key, memberId: x.memberId, name: names[epfRsMemberKey_(x.memberId)] || '', date: epfRsDay_(x.date), voucher: x.voucher, total: x.total,
-        tally: { share: x.share, fee: x.fee, loan: x.loan }, now: x.now, suggest: x.suggest, corrected: x.corrected };
+        tally: { share: x.share, fee: x.fee, loan: x.loan }, now: x.now, suggest: x.suggest, corrected: x.corrected, waiting: x.waiting };
     });
     return { success: true, rows: rows };
   } catch (error) { return { success: false, message: error.message || 'The Tally receipts could not be read.' }; }

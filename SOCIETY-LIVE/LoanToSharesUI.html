@@ -16,17 +16,18 @@ function lsLoad_(box, memberId) {
 function lsRender_(box, rows, memberId) {
   box.innerHTML = '<h3>Loan payments that were for shares</h3>' +
     '<p style="text-align:justify">For payments recorded from 01-10-2026. When a member paid for shares and share fee but the money was recorded on the loan, enter here how much of it was for shares and how much for the fee, look at the effect, then prepare it. ' +
-    'Any administrator can prepare it; a different administrator approves it in Member-wise Transactions → Waiting for approval. Bank and cash do not change.</p>' +
+    'Any administrator can prepare it; a different administrator then opens this same list and presses “Approve or reject…” on the payment. Bank and cash do not change.</p>' +
     '<form class="portal-form" data-find><label class="portal-field"><span>Show every loan payment of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>' +
     (rows.length ? (memberId ? '' : '<p>These payments may contain shares: the amount, or what is left after the EMI, is a multiple of ₹525. Check each one with the member before you prepare it.</p>') +
       '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">On the loan</th><th scope="col">Correct</th></tr></thead><tbody>' +
       rows.map(function (x, i) {
         return '<tr><td>' + escapeHtml(x.name) + '<span class="rs-was">' + escapeHtml(x.memberId) + '</span></td><td>' + escapeHtml(x.date) + '<span class="rs-was">' + escapeHtml([x.by, x.reference, x.payment].filter(Boolean).join(' · ')) + '</span></td><td>' + mismatchMoney_(x.loan) +
           (x.moved ? '<span class="rs-was">Moved: ' + mismatchMoney_(x.moved.share) + ' shares, ' + mismatchMoney_(x.moved.fee) + ' fee (' + escapeHtml(x.moved.id) + ')</span>' : '') + '</td>' +
-          '<td><button type="button" class="secondary-action-button" data-open="' + i + '">' + (x.moved ? 'Put back…' : 'Move to shares…') + '</button></td></tr>';
+          '<td>' + (x.waiting ? mtWaitingHtml_(x.waiting) : '<button type="button" class="secondary-action-button" data-open="' + i + '">' + (x.moved ? 'Put back…' : 'Move to shares…') + '</button>') + '</td></tr>';
       }).join('') + '</tbody></table></div><div data-form></div>'
       : '<p class="success-note">' + (memberId ? 'No loan payment from 01-10-2026 was found for this member.' : 'No loan payment looks like shares. Enter a Member ID to see all payments of one member.') + '</p>');
   box.querySelector('[data-find]').onsubmit = function (event) { event.preventDefault(); lsLoad_(box, box.querySelector('[data-member]').value.trim()); };
+  mtWireWaiting_(box, function () { lsLoad_(box, memberId); });
   box.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { lsForm_(box.querySelector('[data-form]'), rows[Number(b.dataset.open)]); }; });
 }
 
@@ -65,7 +66,7 @@ function lsForm_(box, x) {
         button.disabled = true; out.className = 'inline-message'; out.textContent = 'Saving… please wait';
         const failed = function (text) { button.disabled = false; out.className = 'inline-message is-error'; out.textContent = text || 'Not saved.'; };
         google.script.run.withSuccessHandler(function (res) {
-          if (!res || !res.success) { failed(res && res.message); return; }
+          if (!res || !res.success) { failed(res && res.message); mtPrepareRefused_(out, res, function () { lsLoad_(box.closest('[data-ls-box]'), ''); }); return; }
           effect.innerHTML = '<p class="success-note">' + escapeHtml(res.message) + '</p><p>' + escapeHtml(res.text || '') + '</p>';
         }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminPrepareCleanup(adminSessionToken, req);
       };

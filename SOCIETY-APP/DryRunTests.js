@@ -2131,6 +2131,16 @@ function epfDryScOnePaymentScreen_(t) {
   const blank = epfDryUpload_(A, 'zzz');
   const filled = t.step('A picture that cannot be read: the member fills in the details', function () { return epfSmartPaymentSubmit(token, { pi: blank.pi, amount: 1700, paymentDate: '2026-11-18', reference: '642000000909', paymentMode: 'UPI', consent: 'true', primary: { purpose: 'LOAN', amount: 1700, loanRef: plan } }); });
   t.ok(filled);
+  // Without login: the amount first, and the receipt must show it (owner, 23-12-2026).
+  const noAmount = t.step('Without login: a receipt without the amount entered first', function () { return epfPublicPaymentUpload({ mobile: '9000000001', purpose: 'LOAN', file: {} }); });
+  t.check('refused before the receipt is stored', noAmount.result.success === false && /Enter the amount you paid first/.test(noAmount.result.message) && !t.added(noAmount, EPF_PAYMENT_UPLOADS_SHEET_).length, JSON.stringify(noAmount.result));
+  const open1 = epfDryUpload_(A, 'zzz'), key = 'DRYRUN-' + Utilities.getUuid();
+  CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: A, pi: open1.pi, purpose: 'LOAN', expected: 1600 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + key);
+  const publicSend = function (amount, more) { return epfPublicPaymentSubmit(Object.assign({ key: key, consent: 'true', purpose: 'LOAN', amount: amount, paymentDate: '2026-11-19', reference: '642100000910' }, more || {})); };
+  const wrong = t.step('Without login: unread receipt, another amount typed, also for the office', function () { return [publicSend(1500), publicSend(1500, { askOffice: 'true' })]; });
+  t.check('both refused, nothing recorded', wrong.result.every(function (r) { return r.success === false && /amount does not match/.test(r.message); }) && !t.added(wrong, PI).length, JSON.stringify(wrong.result));
+  const right = t.step('Without login: the amount chosen', function () { return publicSend(1600); });
+  t.ok(right);
   t.check('that receipt is used up', t.changed(doc, EPF_PAYMENT_UPLOADS_SHEET_, 'Status').some(function (c) { return c.to === 'SUBMITTED'; }), JSON.stringify(doc.result));
 }
 

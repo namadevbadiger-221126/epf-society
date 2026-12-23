@@ -1,7 +1,9 @@
 <!-- Pay the Society (owner, 22-12-2026). Same file in both apps.
-     1. First page, without login: mobile number → what is to be paid now,
-        purpose, amount → amount QR, or upload the receipt and see what was
-        read and checked before it is sent. The name, the loan balance and the
+     1. First page, without login (“Pay without login” and the floating Society
+        QR button): mobile number → what is to be paid now, or another amount →
+        the QR with that amount by itself → upload the receipt and see what was
+        read and checked before it is sent. A receipt with another amount than
+        the one chosen is refused. The name, the loan balance and the
         account numbers are never shown; the server (MemberPay.js) never sends
         them.
      2. The amount QR window of a member who is logged in (window.epfPay.showQr,
@@ -30,7 +32,7 @@
     'label.f{display:block;margin:0 0 14px;font-weight:600}label.f input{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 18px/1.3 var(--sans)}' +
     'fieldset{margin:0 0 14px;padding:0;border:0;display:grid;gap:9px}legend{padding:0 0 7px;font-weight:600}' +
     '.c{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}.c input{width:21px;height:21px;margin:0;accent-color:var(--on)}.c b{display:block;font-weight:600}.c small{display:block;color:var(--dim);font-size:14.5px;line-height:1.4}.c:has(input:checked){border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on);background:var(--soft)}' +
-    '.b{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:0 0 10px;padding:10px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font:600 16.5px/1.3 var(--sans);cursor:pointer}.b.go{border-color:transparent;background:var(--btn);color:var(--btni)}.b:last-child{margin-bottom:0}.b:disabled{opacity:.6;cursor:progress}' +
+    '.b{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:0 0 10px;padding:10px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font:600 16.5px/1.3 var(--sans);cursor:pointer}.b.go{border-color:var(--gol,transparent);background:var(--btn);color:var(--btni)}.b:last-child{margin-bottom:0}.b:disabled{opacity:.6;cursor:progress}' +
     '.drop{position:relative;border-style:dashed;min-height:96px;flex-direction:column;gap:3px}.drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.drop small{font-weight:400;font-size:14px;color:var(--dim)}' +
     ':is(.b,.x,.c input,label.f input):focus-visible,.drop:focus-within{outline:3px solid var(--on);outline-offset:2px}' +
     'dl{margin:0 0 14px}dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
@@ -117,14 +119,35 @@
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ' + (n + 8) + ' ' + (n + 8) + '" role="img" aria-label="' + esc(label || 'UPI QR code of the Society') + '"><path d="M-4-4h' + (n + 8) + 'v' + (n + 8) + 'h-' + (n + 8) + 'z" fill="#fff"/><path d="' + d + '" fill="#000" shape-rendering="crispEdges"/>' +
       (logo ? '<rect x="' + (mid - w / 2 - 0.5) + '" y="' + (mid - w / 2 - 0.5) + '" width="' + (w + 1) + '" height="' + (w + 1) + '" rx="1.2" fill="#fff"/><image href="' + esc(logo) + '" x="' + (mid - w / 2) + '" y="' + (mid - w / 2) + '" width="' + w + '" height="' + w + '"/>' : '') + '</svg>';
   }
-  // The Society's QR without an amount, for the first page. place = an empty element.
+  // First page (owner, 23-12-2026: every UPI payment carries its amount). The
+  // picture is only the door to the window that makes the QR with the amount:
+  // its squares hold this sentence, not a payment, so nobody can pay from it
+  // without an amount. place = an empty element.
   function firstPageQr(place) {
-    getDetails(function (r) {
-      const svg = r.success ? qrSvg(upiUri(r)) : '';
-      if (svg) place.innerHTML = svg;
-      else if (r.success && (r.qrDataUrl || r.qrUrl)) { const i = document.createElement('img'); i.alt = 'UPI QR code of the Society'; i.src = r.qrDataUrl || r.qrUrl; place.replaceChildren(i); }
-      else place.hidden = true;
-    });
+    const svg = qrSvg('Open the Society portal, press Pay without login and enter the mobile number: the QR with the amount is shown there.', 'QR code with the amount: press and enter the mobile number');
+    if (!svg) { place.hidden = true; return; }
+    const m = svg.match(/viewBox="-4 -4 ([\d.]+)/), w = Number(m[1]), y = w - 4 - w * 0.3;
+    place.innerHTML = svg.replace('</svg>', '<rect x="-4" y="' + y + '" width="' + w + '" height="' + (w * 0.3) + '" fill="#fff"/><g fill="#000" font-family="Arial,sans-serif" font-weight="700" text-anchor="middle" font-size="' + (w * 0.115) + '"><text x="' + (w / 2 - 4) + '" y="' + (y + w * 0.13) + '">Press here:</text><text x="' + (w / 2 - 4) + '" y="' + (y + w * 0.25) + '">QR with amount</text></g></svg>');
+    place.tabIndex = 0; place.style.cursor = 'pointer'; place.setAttribute('role', 'button'); place.setAttribute('aria-label', 'QR code with the amount: press and enter the mobile number');
+    place.onclick = function (e) { e.stopPropagation(); open(); };
+    place.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(); } };
+  }
+  function copyId(b) {
+    const range = document.createRange(), id = body.querySelector('.id b'), pick = getSelection(), text = id.textContent;
+    range.selectNodeContents(id); pick.removeAllRanges(); pick.addRange(range);
+    let done = false; try { done = document.execCommand('copy'); } catch (ignore) {}
+    const end = function (ok) { b.textContent = ok ? 'Copied' : 'Press and hold the ID to copy'; setTimeout(function () { b.textContent = 'Copy'; }, 2500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { end(true); }, function () { end(done); }); else end(done);
+  }
+  // The amount, its QR, the UPI ID and, on a phone, the button for the UPI app.
+  const onPhone = function () { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent); };
+  function qrHtml(r, amount, note) {
+    const svg = qrSvg(upiUri(r, amount, note), 'QR code to pay the Society ' + money(amount)), phone = onPhone();
+    return '<p class="big">' + money(amount) + '</p>' +
+      (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
+      '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
+      '<p class="dim">' + (phone ? 'On this phone: press “Open my UPI app”. If it does not open, take a screenshot of the QR and choose it in your UPI app under Scan QR.' : 'Scan this QR with any UPI app. The amount is filled in by itself.') + ' Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
+      (phone ? '<a class="b go" target="_top" href="' + esc(upiUri(r, amount, note, '04')) + '">Open my UPI app</a>' : '');
   }
   // opts: amount, title, kn, note, back(), paid(), paidText
   function showQr(opts) {
@@ -133,21 +156,9 @@
     getDetails(function (r) {
       if (!body.querySelector('[data-q]')) return;
       if (!r.success) { fail(r.message || 'The Society payment details could not be loaded. Close this and try again.'); return; }
-      const svg = qrSvg(upiUri(r, opts.amount, opts.note), 'QR code to pay the Society ' + money(opts.amount));
-      const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', '<p class="big">' + money(opts.amount) + '</p>' +
-        (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(opts.amount) + ' to the UPI ID below.</p>') +
-        '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
-        '<p class="dim">' + (phone ? 'On this phone: press “Open my UPI app”. If it does not open, take a screenshot of the QR and choose it in your UPI app under Scan QR.' : 'Scan this QR with any UPI app. The amount is filled in by itself.') + '</p>' +
-        (phone ? '<a class="b go" target="_top" href="' + esc(upiUri(r, opts.amount, opts.note, '04')) + '">Open my UPI app</a>' : '') +
-        btn('paid', opts.paidText || 'I have paid: upload the receipt', !phone) + (opts.back ? btn('back', 'Back') : ''), {
-        copy: function (b) {
-          const range = document.createRange(), id = body.querySelector('.id b'), pick = getSelection();
-          range.selectNodeContents(id); pick.removeAllRanges(); pick.addRange(range);
-          let done = false; try { done = document.execCommand('copy'); } catch (ignore) {}
-          const end = function (ok) { b.textContent = ok ? 'Copied' : 'Press and hold the ID to copy'; setTimeout(function () { b.textContent = 'Copy'; }, 2500); };
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r.upiId).then(function () { end(true); }, function () { end(done); }); else end(done);
-        },
+      page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', qrHtml(r, opts.amount, opts.note) +
+        btn('paid', opts.paidText || 'I have paid: upload the receipt', !onPhone()) + (opts.back ? btn('back', 'Back') : ''), {
+        copy: copyId,
         paid: opts.paid || function () { box.close(); }, back: opts.back
       });
     });
@@ -155,6 +166,8 @@
 
   /* ---------------- Without login ---------------- */
   let form = { mobile: '', purpose: '', amount: '' }, dues = null;
+  const HEADING = ['Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ'];
+  let heading = HEADING;
   const purposeOf = function (key) { return PURPOSES.find(function (p) { return p[0] === key; }) || ['', '', '']; };
   const purposeName = function () { return purposeOf(form.purpose)[1]; };
   const number = function (v) { return Number(String(v || '').replace(/[₹,\s]/g, '')); };
@@ -166,15 +179,33 @@
     form.digits = digits;
     return true;
   }
+  // The dues are asked for by themselves when the number is complete (owner,
+  // 23-12-2026: no button to press). The button shows only to try again.
   function start() {
-    page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ',
-      '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' + FOOT +
-      btn('dues', 'To be paid: show the amount and QR', true) + btn('upload', 'Paid: upload the screenshot'), {
-        dues: function () { if (readMobile()) server('epfPublicPaymentDues', [{ mobile: form.digits }], function (r) { if (!r.success) { fail(r.message || 'The dues could not be loaded.', 'mobile'); return; } dues = r; choose(); }, 'Working out what is to be paid…'); },
-        upload: function () { if (readMobile()) upload(); }
+    page(heading[0], heading[1],
+      '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' +
+      '<p class="dim">The amount to be paid is shown by itself when the 10 digits are entered.</p>' + FOOT + btn('dues', 'Show what is to be paid', true) + btn('plain', 'Go on without the dues'), {
+        dues: ask, plain: function () { if (readMobile()) { dues = { dues: [], total: 0, asOf: '', none: true }; choose(); } }
       });
-    const input = body.querySelector('[name=mobile]');
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); body.querySelector('[data-act=dues]').click(); } });
+    const input = body.querySelector('[name=mobile]'), again = body.querySelector('[data-act=dues]'), plain = body.querySelector('[data-act=plain]');
+    let wait = 0;
+    again.hidden = !form.mobile; plain.hidden = true;
+    function ask() {
+      clearTimeout(wait);
+      if (busy || !readMobile()) return;
+      again.hidden = false;
+      server('epfPublicPaymentDues', [{ mobile: form.digits }], function (r) {
+        if (r.success) { dues = r; choose(); return; }
+        plain.hidden = /members list|10-digit/.test(r.message || '');
+        fail(r.message || 'The dues could not be loaded.', 'mobile');
+      }, 'Working out what is to be paid…');
+    }
+    input.addEventListener('input', function () {
+      clearTimeout(wait); plain.hidden = true;
+      if (/^(?:91|0)?[6-9]\d{9}$/.test(input.value.replace(/\D/g, ''))) wait = setTimeout(ask, 500);
+    });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ask(); } });
+    input.focus();
   }
   // What is due for one purpose: amount, words, and the amount to fill in.
   function dueOf(key) {
@@ -183,48 +214,67 @@
     const text = mine.map(function (d) { return d.text; }).join('. ');
     return { due: due, text: text, stop: !due && /Do not pay it again/.test(text), fill: due || (mine[0] && mine[0].suggest) || (key === 'SHARES' ? 525 : 0) };
   }
-  function purposeList(withDues) {
+  function purposeList(withDues, legend) {
     const none = { SHARES: '₹525 buys 5 shares, with the share fee', SHAREFEE: '₹5 a share, if paid for shares without it', LOAN: 'No loan is running', FEE: 'Nothing due', FESTIVAL: 'Nothing due' };
-    return '<fieldset><legend>What is it for?</legend>' + PURPOSES.map(function (p) {
+    return '<fieldset><legend>' + (legend || 'What is it for?') + '</legend>' + (withDues ? PURPOSES.slice().sort(function (a, b) { return (dueOf(b[0]).due > 0) - (dueOf(a[0]).due > 0); }) : PURPOSES).map(function (p) {
       const d = dueOf(p[0]);
       return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small lang="kn">' + p[2] + '</small>' +
         (withDues ? (d.due ? '<small class="due">' + money(d.due) + ' to pay</small>' : '') + '<small>' + esc(d.text || none[p[0]]) + '</small>' : '') + '</span></label>';
     }).join('') + '</fieldset>';
   }
+  // Choosing a due makes its QR at once; typing another amount makes a new one.
   function choose() {
-    if (!form.purpose) { const top = PURPOSES.map(function (p) { return p[0]; }).find(function (k) { return dueOf(k).due > 0; }); if (top) { form.purpose = top; form.amount = String(dueOf(top).fill); } }
-    page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.total > 0 ? money(dues.total) : 'Nothing due']]) + purposeList(true) +
-      '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' + FOOT +
-      btn('qr', 'Show QR', true) + btn('upload', 'Paid: upload the screenshot') + btn('back', 'Another mobile number') +
+    page(heading[0], heading[1], rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
+      purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') +
+      '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' +
+      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid: upload the screenshot') + btn('back', 'Another mobile number') +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
-        qr: function () {
-          keep();
-          if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
-          if (dueOf(form.purpose).stop) { fail(dueOf(form.purpose).text); return; }
-          const n = Math.round(number(form.amount) * 100) / 100;
-          if (!(n >= 1 && n <= 10000000)) { fail('Enter the amount you want to pay.', 'amount'); return; }
-          showQr({ amount: n, title: purposeName(), kn: purposeOf(form.purpose)[2], note: purposeName() + ' ' + form.digits, back: choose, paid: upload });
-        },
-        upload: function () { keep(); upload(); }, back: start
+        copy: copyId, upload: function () { keep(); if (chosen()) upload(); }, back: start
       });
-    const amount = body.querySelector('[name=amount]'), qr = body.querySelector('[data-act=qr]');
+    const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]');
+    let shown = '', wait = 0;
     const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.amount = amount.value; };
-    const name = function () { const n = number(amount.value); qr.textContent = n > 0 ? 'Show QR for ' + money(n) : 'Show QR'; };
-    amount.addEventListener('input', name); name();
-    body.querySelectorAll('[name=purpose]').forEach(function (i) { i.addEventListener('change', function () { const f = dueOf(i.value).fill; amount.value = f ? String(f) : ''; name(); }); });
+    const live = function (bring) {
+      keep();
+      const n = amountOf(), stop = form.purpose && dueOf(form.purpose).stop, key = stop ? 'stop' : n + ' ' + form.purpose;
+      if (key === shown) return;
+      shown = key;
+      if (stop || !n) { place.innerHTML = '<p class="n ' + (stop ? 'wait' : 'good') + '">' + (stop ? esc(dueOf(form.purpose).text) : 'Choose what to pay, or enter the amount. The QR with the amount comes by itself.') + '</p>'; return; }
+      place.innerHTML = '<p class="dim mid">Making the QR for ' + money(n) + '…</p>';
+      getDetails(function (r) {
+        if (shown !== key || !place.isConnected) return;
+        if (!r.success) { shown = ''; place.innerHTML = '<p class="n bad">' + esc(r.message || 'The Society payment details could not be loaded.') + '</p>'; return; }
+        place.innerHTML = qrHtml(r, n, (purposeName() || 'Payment') + ' ' + form.digits);
+        const copy = place.querySelector('[data-act=copy]'); copy.addEventListener('click', function () { copyId(copy); });
+        if (bring) place.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+      });
+    };
+    amount.addEventListener('input', function () { clearTimeout(wait); wait = setTimeout(live, 350); });
+    body.querySelectorAll('[name=purpose]').forEach(function (i) { i.addEventListener('change', function () {
+      clearTimeout(wait);
+      const f = dueOf(i.value).fill; amount.value = f ? String(f) : ''; live(true);
+      if (!f && !dueOf(i.value).stop) amount.focus();
+    }); });
+    live();
+  }
+  const amountOf = function () { const n = Math.round(number(form.amount) * 100) / 100; return n >= 1 && n <= 10000000 ? n : 0; };
+  function chosen() {
+    if (amountOf()) return true;
+    fail('Enter the amount you paid. The screenshot is checked against it.', 'amount');
+    return false;
   }
   function upload() {
-    page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()]]) +
-      '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it and shown to you before it is sent.</p>' +
+    page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()], ['Amount', money(amountOf())]]) +
+      '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it and shown to you before it is sent. If it shows another amount than ' + money(amountOf()) + ', it is not accepted.</p>' +
       '<label class="b drop">Choose the receipt<small>JPG, PNG or PDF, up to 5 MB</small><input type="file" accept="image/*,application/pdf" aria-label="Choose the receipt"></label>' + FOOT +
-      '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: function () { if (dues) choose(); else start(); } });
+      '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: choose });
     const input = body.querySelector('input[type=file]');
     input.addEventListener('change', function () {
       const file = input.files && input.files[0]; if (!file) return;
       body.querySelector('.err').textContent = '';
       say('Preparing the receipt…');
       hubReadFile_(file).then(function (f) {
-        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: dues ? number(form.amount) : 0, file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
+        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
           if (r.refused && r.reason !== 'UNCLEAR') refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
@@ -256,12 +306,13 @@
     page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Read from the receipt</h3>' + readRows(r) + (missing ? '<div class="n wait"><b>Not clear on the receipt. Please fill in:</b></div>' + missing : '') + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
       (same.length ? '<div class="n wait"><b>Already recorded? Please check</b>' + same.map(function (x) { return esc(x.id) + ' · ' + money(x.amount) + ' · ' + esc(x.date) + ' · ' + esc(x.status) + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
         '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>' : '') +
-      purposeList(!!dues) + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt'), {
-      again: upload,
+      purposeList(!!dues) + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt') + (known ? '' : btn('other', 'I paid another amount: change it')), {
+      again: upload, other: choose,
       go: function () {
         form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
         const n = known ? Number(r.read.amount) : number(body.querySelector('[name=amount]').value);
         if (!(n > 0)) { fail('Enter the amount paid.', 'amount'); return; }
+        if (Math.abs(n - amountOf()) > 0.01) { fail('You chose to pay ' + money(amountOf()) + '. A payment of another amount is not accepted. If you paid another amount, press “I paid another amount” and change it first.', 'amount'); return; }
         const paidOn = body.querySelector('[name=paidOn]'), reference = body.querySelector('[name=reference]');
         if (paidOn && !paidOn.value) { fail('Choose the date paid.', 'paidOn'); return; }
         if (reference && !reference.value.trim()) { fail('Enter the UTR or bank reference number.', 'reference'); return; }
@@ -317,6 +368,16 @@
     });
   }
 
-  window.epfPay = { open: start, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, close: function () { box.close(); } };
+  // colours = the window's colours when the floating Society QR button opens it
+  // (SocietyQrUI.html): that button's own window colours, for as long as it is open.
+  const lent = [];
+  function open(opts) {
+    lent.splice(0).forEach(function (k) { host.style.removeProperty(k); });
+    const colours = opts && opts.colours || {};
+    Object.keys(colours).forEach(function (k) { host.style.setProperty(k, colours[k]); lent.push(k); });
+    heading = opts && opts.heading || HEADING;
+    start();
+  }
+  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, close: function () { box.close(); } };
 })();
 </script>

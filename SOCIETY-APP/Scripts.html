@@ -50,6 +50,7 @@
   let pianoPortalRole = '';
   let societyUpiPaymentDetails_ = { upiId: '', payeeName: '' };
   let societyUpiQrPaymentUri_ = '';
+  let societyUpiQrWait_ = 0;
   let lastAdminPaymentPopupKey_ = '';
   let tallyBridgeWorkbookBase64_ = '';
   let tallyBridgeWorkbookName_ = '';
@@ -4358,12 +4359,11 @@
           return;
         }
         societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim() };
-        const image = response.qrDataUrl || response.qrUrl;
         societyUpiQrPaymentUri_ = '';
         target.innerHTML = (response.payeeName ? '<p><strong>Payee:</strong> ' + escapeHtml(response.payeeName) + '</p>' : '') +
           (response.upiId ? '<div class="upi-id-row"><strong>UPI ID</strong><code id="society-upi-id">' + escapeHtml(response.upiId) + '</code><button type="button" class="secondary-action-button" onclick="copySocietyUpiId()">Copy</button></div>' : '<p>Society UPI ID is not configured yet.</p>') +
           (response.upiId ? '<button class="action-button upi-launch-button" id="society-upi-launch" type="button" onclick="showSocietyUpiQr()" disabled>Enter amount to show payment QR</button><label class="portal-field upi-app-choice-field"><span>Choose UPI app</span><select id="society-upi-app-choice"><option value="">Select an app…</option><option value="gpay">Google Pay</option><option value="phonepe">PhonePe</option><option value="bhim">BHIM</option><option value="cred">CRED</option><option value="any">Other UPI app (let the phone choose)</option></select></label><button class="secondary-action-button upi-open-app-button" id="society-upi-open-app" type="button" onclick="launchSelectedSocietyUpiApp()" disabled>Continue with selected app</button><p class="upi-payment-note" id="upi-amount-note" role="status" aria-live="polite">Enter the amount and required reference. Choose an app, or select Pay to display an amount QR.</p><section class="upi-dynamic-qr-section" id="upi-dynamic-qr-section" hidden><div class="upi-dynamic-qr" id="upi-dynamic-qr" role="img" aria-label="Amount-specific UPI payment QR code"></div><p class="upi-payment-note" id="upi-qr-caption"></p></section>' : '') +
-          (image ? '<div id="upi-static-qr-section"><p class="upi-payment-note"><strong>Static Society QR (amount not prefilled)</strong></p><img class="upi-qr-image" src="' + escapeHtml(image) + '" alt="Static Society UPI QR code"><p class="upi-payment-note">Use this static code only if you enter the amount in your UPI app. The generated payment QR above includes the current amount.</p></div>' : '<p class="upi-payment-note" id="upi-static-qr-section">A Society QR image is not configured. You can still use the generated amount QR or open a UPI app on this phone.</p>') +
+          '<p class="upi-payment-note" id="upi-static-qr-section">The payment QR comes by itself when the amount is entered. Pay exactly that amount.</p>' +
           '<p class="upi-payment-note">Payment is not recorded automatically from the UPI app. Return here, enter the UPI transaction reference, select UPI as the payment mode, and submit the intimation. It will appear in Administrator → Payment Verification.</p>';
         const appChoice = document.getElementById('society-upi-app-choice');
         if (appChoice) appChoice.addEventListener('change', updateSocietyUpiPayButton_);
@@ -4398,8 +4398,11 @@
       if (qr) qr.replaceChildren();
       if (staticQr) staticQr.hidden = false;
       const status = document.getElementById('upi-amount-note');
-      if (status) status.textContent = ready ? 'The payment details changed. Choose Pay to generate a fresh QR with the updated amount.' : (request.error || 'Enter the payment details to generate an amount QR.');
+      if (status) status.textContent = ready ? 'The payment details changed. The QR is made again with the new amount.' : (request.error || 'Enter the payment details to generate an amount QR.');
     }
+    // The amount QR comes by itself, without pressing Pay (owner, 23-12-2026).
+    clearTimeout(societyUpiQrWait_);
+    if (ready && button && !societyUpiQrPaymentUri_) societyUpiQrWait_ = setTimeout(function () { if (document.getElementById('upi-dynamic-qr')) showSocietyUpiQr(); }, 400);
   }
 
   function openSocietyOfficialBankPortal() {
@@ -4468,7 +4471,7 @@
       return;
     }
     if (!window.QRCode) {
-      if (status) status.textContent = 'The amount-specific QR tool did not load. Use “Open UPI app on this phone” or the static Society QR and verify the amount before paying.';
+      if (status) status.textContent = 'The amount-specific QR tool did not load. Use the UPI app option and verify the amount before paying.';
       return;
     }
     const qrContainer = document.getElementById('upi-dynamic-qr');
@@ -4489,7 +4492,7 @@
         correctLevel: window.QRCode.CorrectLevel.M
       });
     } catch (error) {
-      if (status) status.textContent = 'Could not generate the amount-specific QR. Use the UPI app option or static code and verify the amount before paying.';
+      if (status) status.textContent = 'Could not generate the amount-specific QR. Use the UPI app option and verify the amount before paying.';
       return;
     }
     societyUpiQrPaymentUri_ = request.uri;

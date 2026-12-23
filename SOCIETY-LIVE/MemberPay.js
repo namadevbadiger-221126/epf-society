@@ -511,11 +511,14 @@ function epfPublicPaymentUpload(input) {
     const purpose = String(data.purpose || '').toUpperCase();
     if (purpose && !EPF_PAY_PURPOSES_[purpose]) throw new Error('Choose what the payment is for.');
     const context = epfPayNoLoginMember_(data.mobile, false);
-    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(context.memberId, data.file, 'WITHOUT LOGIN'), data.expected);
+    // Every payment has its amount first; the receipt is checked against it (owner, 23-12-2026).
+    const expected = Math.round(Number(data.expected) * 100) / 100;
+    if (!(expected > 0)) throw new Error('Enter the amount you paid first. The screenshot is checked against it.');
+    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(context.memberId, data.file, 'WITHOUT LOGIN'), expected);
     if (!r.success) return r;
     if (r.referenceUsed) return { success: false, duplicate: true, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
     const key = Utilities.getUuid() + Utilities.getUuid();
-    CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose }), 3600);
+    CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected }), 3600);
     return { success: true, key: key, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date ? epfPayDay_(r.read.date) : '', reference: r.read.reference },
       payee: r.payee, payeeName: r.payeeName, checks: r.checks, similar: r.similar.map(function (s) { return { id: s.id, date: s.date, amount: s.amount, status: s.status, why: s.why }; }), refused: !!r.refused, reason: r.reason || '', title: r.title || '', text: r.text || '', payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be uploaded.' }; }
@@ -534,6 +537,7 @@ function epfPublicPaymentSubmit(input) {
     const typed = Math.round(Number(data.amount) * 100) / 100;
     const amount = Number(epfReadCell_(draft, 'Read Amount')) || (typed > 0 ? typed : 0);
     if (!(amount > 0)) throw new Error('Enter the amount you paid.');
+    if (epfPayAmountDiffers_(amount, up.expected)) throw new Error('The amount does not match: you chose to pay ' + epfPayRupees_(up.expected) + ', and this payment is ' + epfPayRupees_(amount) + '. Change the amount first, then upload the receipt again.');
     // What could not be read from the receipt is filled in by the member.
     const readDate = epfParseLoanDate_(epfReadCell_(draft, 'Read Date')) || (/^\d{4}-\d{2}-\d{2}$/.test(String(data.paymentDate || '')) ? epfParseLoanDate_(data.paymentDate) : null);
     const req = { pi: up.pi, amount: amount, consent: 'true', payerConfirmed: data.payerConfirmed, askOffice: data.askOffice, separatePayment: data.separatePayment,

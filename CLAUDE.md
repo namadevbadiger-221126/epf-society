@@ -1976,6 +1976,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
   receipt split and loan to shares were also run once with the Audit Cell
   approving. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "In floating QR code it should ask to enter mobile number and
+  after that tobe shown the due … no need to press any button. And in each upi
+  payment the amount showing is mandatory"; "colour style dont change"): **every
+  UPI QR carries its amount** (both apps). The floating Society QR button and Pay
+  without login open one window (`MemberPayUI.html`, `epfPay.open`; the button
+  passes its own window colours): mobile number → dues by themselves → choose one,
+  or enter another amount → the QR comes by itself and changes while typing. The
+  bank's QR without an amount is no longer shown anywhere: the QR picture on the
+  first page is a door to that window (its squares hold a sentence, not a
+  payment), and the older "Detailed form" makes its amount QR by itself. Without
+  login a receipt needs the chosen amount first (`expected`, kept with the
+  upload): another amount, read or typed, is refused, also for the office check.
+  Part payments still work (owner agreed earlier: compared with the amount the
+  member chose). **Never show a QR without an amount.** Dry run
+  `epfDryRunOnePaymentScreen` 26 checks; QR codes decoded in a browser test. Not yet
+  tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

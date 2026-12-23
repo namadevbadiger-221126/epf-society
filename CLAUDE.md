@@ -61,6 +61,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
+| `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
@@ -1505,6 +1506,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   last date: 30 days from the first payout, ₹100 a day from the 31st day
   (existing rule, `epfPostDisbursementDeadline_`). Dry run 25 checks; all 934
   pass in both apps. Code stamp 23-12-2026 19:00.
+- 23-12-2026 (owner: "Per day 100 from date of disbursement"): **charge for
+  late loan documents** (both apps, `DocumentPenalty.js`). 30 days from the
+  disbursement date, then ₹100 a day from the 31st day until the documents are
+  submitted. The documents are taken without payment; the member sends a waiver
+  request (with them or later); Payment Verification → "Late loan documents:
+  waiver requests" decides the amount to pay (₹0 = waived), then the member pays
+  it separately. Before, the portal asked for the payment with the upload, and
+  that payment always failed (no payment intent was sent). Only loans
+  disbursed from **23-12-2026** (Settings `DOCUMENT_PENALTY_FROM_DATE` changes
+  it): **whether older loans are covered is not decided**. Sanction letter
+  texts changed to match. Not the late EMI penalty, which stays off. Dry run
+  `epfDryRunDocumentPenalty` (31 checks; all 965 pass in both apps). Code
+  stamp 23-12-2026 20:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -3364,6 +3364,7 @@ function epfAdminAction_(admin, action, payload) {
         'Review Note':check?reviewWhen(check)+' · '+String(epfReadCell_(check,'Reviewed By')||'')+' · '+String(epfReadCell_(check,'Administrator Remarks')||''):''};
     });
     result.penaltyWaivers=epfPendingLoanPenaltyWaiverRows_();
+    result.documentWaivers=epfDocPenaltyRequests_();
     return result;
   }
   if (action === 'admin-share-management') {
@@ -4854,11 +4855,12 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     if (!deadline) throw new Error('The recorded disbursement date is missing. Contact the Society office.');
     const alreadySubmitted = !!epfReadCell_(application, 'Post-Disbursement Documents URL');
     const penaltyStatus = epfNormalize_(epfReadCell_(application, 'Post-Disbursement Penalty Status'));
-    if (alreadySubmitted && penaltyStatus !== 'rejected') throw new Error('Documents and any applicable delay penalty have already been submitted for this loan.');
-    const submissionMoment = payload.documentSubmittedAt instanceof Date ? payload.documentSubmittedAt : new Date();
-    documentDelayDays = alreadySubmitted ? Number(epfReadCell_(application, 'Post-Disbursement Delay Days')) || 0 : epfPostDisbursementLateDays_(deadline, submissionMoment);
-    const requiredAmount = alreadySubmitted ? Number(epfReadCell_(application, 'Post-Disbursement Delay Penalty Due')) || documentDelayDays * 100 : documentDelayDays * 100;
-    if (documentDelayDays < 1 || amount !== requiredAmount) throw new Error('The delay charge for ' + documentDelayDays + ' delayed day(s) is ₹' + requiredAmount + '.');
+    if (!alreadySubmitted) throw new Error('Submit the loan documents first. The charge for late documents is paid afterwards, once the Society has decided your waiver request.');
+    if (epfDocPenaltyWaiting_(application)) throw new Error('Do not pay the charge for late documents yet. The Society first decides your waiver request.');
+    if (['payable', 'rejected'].indexOf(penaltyStatus) < 0) throw new Error('No charge for late documents is waiting to be paid for this loan.');
+    documentDelayDays = Number(epfReadCell_(application, 'Post-Disbursement Delay Days')) || 0;
+    const requiredAmount = Number(epfReadCell_(application, 'Post-Disbursement Delay Penalty Due')) || 0;
+    if (documentDelayDays < 1 || !(requiredAmount > 0) || amount !== requiredAmount) throw new Error('The charge to pay for ' + documentDelayDays + ' delayed day(s) is ₹' + requiredAmount + '.');
   }
   if (!isFinite(amount) || amount <= 0) throw new Error('Enter a payment amount greater than zero.');
   // A date typed as yyyy-MM-dd is the day itself (local midnight); new Date('yyyy-MM-dd')
@@ -7047,6 +7049,7 @@ function epfCurrentPostDisbursementPenaltyDue_(applicationId, memberId) {
   if (!record || String(epfReadCell_(record, 'Member ID')).trim() !== String(memberId).trim()) return 0;
   if (epfNormalize_(epfReadCell_(record, 'Application Status')) !== 'disbursed') return 0;
   if (epfNormalize_(epfReadCell_(record, 'Post-Disbursement Penalty Status')) === 'verified') return 0;
+  if (epfDocPenaltyWaiting_(record)) return 0; // nothing is payable before the waiver decision
   return Math.max(0, Number(epfReadCell_(record, 'Post-Disbursement Delay Penalty Due')) || 0);
 }
 
@@ -8438,7 +8441,7 @@ function epfGetLoanDisbursementBankDetails(token, applicationId, disbursementDat
       penalty:Number(epfReadCell_(state.loan, 'Outstanding Penalty')) || 0
     } : null;
     if (currentAccountBalance) currentAccountBalance.total = currentAccountBalance.principal + currentAccountBalance.interest + currentAccountBalance.penalty;
-    return { success:true, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
+    return { success:true, documentPenaltyFrom:epfDateInputValue_(epfDocPenaltyFrom_()), applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
   } catch (error) { return { success:false, message:error.message || 'Registered bank details could not be loaded.' }; }
 }
 
@@ -8500,12 +8503,14 @@ function epfGetPostDisbursementDocumentInfo(token, applicationId) {
     const existingUrl = String(epfReadCell_(application, 'Post-Disbursement Documents URL') || '').trim();
     const submittedAt = epfReadCell_(application, 'Post-Disbursement Documents Submitted Date');
     const lateDays = existingUrl ? Number(epfReadCell_(application, 'Post-Disbursement Delay Days')) || 0 : epfPostDisbursementLateDays_(deadline, new Date());
-    const penaltyDue = existingUrl ? Number(epfReadCell_(application, 'Post-Disbursement Delay Penalty Due')) || 0 : lateDays * 100;
-    return { success: true, applicationId: id, requiredDocuments: requiredDocs.join(', '), deadline: Utilities.formatDate(deadline, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MMM-yyyy'), submitted: !!existingUrl, documentsUrl: existingUrl, documentStatus: String(epfReadCell_(application, 'Post-Disbursement Documents Status') || ''), lateDays: lateDays, penaltyDue: penaltyDue, penaltyStatus: String(epfReadCell_(application, 'Post-Disbursement Penalty Status') || '') };
+    const penaltyDue = existingUrl ? Number(epfReadCell_(application, 'Post-Disbursement Delay Penalty Due')) || 0 : epfDocPenaltyAmount_(application, lateDays);
+    return { success: true, applicationId: id, requiredDocuments: requiredDocs.join(', '), deadline: Utilities.formatDate(deadline, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MMM-yyyy'), submitted: !!existingUrl, documentsUrl: existingUrl, documentStatus: String(epfReadCell_(application, 'Post-Disbursement Documents Status') || ''), lateDays: lateDays, penaltyDue: penaltyDue, penaltyStatus: String(epfReadCell_(application, 'Post-Disbursement Penalty Status') || ''), decisionRemarks: String(epfReadCell_(application, 'Post-Disbursement Waiver Decision Remarks') || '') };
   } catch (error) { return { success: false, message: error.message || 'Document submission details could not be loaded.' }; }
 }
 
-function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, delayPayment) {
+// waiverReason: for late documents, the member's request to waive the charge
+// (may also be sent later). No payment is taken with the documents.
+function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, waiverReason) {
   try {
     const member = epfRequireMember_(token);
     const id = epfRequired_(applicationId, 'Loan application ID');
@@ -8514,7 +8519,7 @@ function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, dela
       'Post-Disbursement Documents Submitted Date','Post-Disbursement Documents Remarks',
       'Post-Disbursement Delay Days','Post-Disbursement Delay Penalty Due',
       'Post-Disbursement Penalty Payment Intimation ID','Post-Disbursement Penalty Status'
-    ]);
+    ].concat(EPF_DOC_PENALTY_COLUMNS_));
     const application = table.records.find(function (row) {
       return String(epfReadCell_(row, 'Application ID')).trim() === id && String(epfReadCell_(row, 'Member ID')).trim() === String(member.memberId).trim();
     });
@@ -8528,14 +8533,8 @@ function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, dela
     const submitted = new Date();
     if (submitted.getTime() < disbursed.getTime()) throw new Error('The recorded disbursement date is in the future. Contact the Society office.');
     const lateDays = epfPostDisbursementLateDays_(deadline, submitted);
-    const penaltyDue = lateDays * 100;
-    if (lateDays > 0) {
-      if (!delayPayment || Number(delayPayment.amount) !== penaltyDue) throw new Error('This submission is ' + lateDays + ' delayed day(s). Submit the ₹' + penaltyDue.toLocaleString('en-IN') + ' delay-penalty payment details with the documents.');
-      if (!delayPayment.paymentDate || !epfParseLoanDate_(delayPayment.paymentDate) || epfParseLoanDate_(delayPayment.paymentDate).getTime() > epfParseLoanDate_(submitted).getTime()) throw new Error('Enter a valid delay-penalty payment date that is not in the future.');
-      if (epfParseLoanDate_(delayPayment.paymentDate).getTime() <= deadline.getTime()) throw new Error('The delay-penalty payment date must be after the 30-day document deadline.');
-      epfRequired_(delayPayment.paymentMode, 'Penalty payment mode');
-      epfRequired_(delayPayment.reference, 'Penalty payment transaction reference');
-    }
+    const penaltyDue = epfDocPenaltyAmount_(application, lateDays);
+    const waiver = penaltyDue > 0 && String(waiverReason || '').trim() ? epfDocPenaltyReason_(waiverReason) : '';
     if (!fileData || typeof fileData !== 'object') throw new Error('Select one combined file containing all documents marked in the checklist.');
     const match = String(fileData.dataUrl || '').match(/^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/=]+)$/);
     if (!match || match[1] !== String(fileData.mimeType || '').toLowerCase()) throw new Error('Documents must be a PDF, JPG, or PNG file.');
@@ -8548,32 +8547,14 @@ function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, dela
     const file = folder.createFile(Utilities.newBlob(bytes, match[1], originalName)).setName(id + '_Post_Disbursement_Documents_' + originalName);
     const memberRecord = epfGetMemberRecord_(member.memberId);
     epfShareSocietyFile_(file, String(memberRecord && (epfReadCell_(memberRecord, 'Email ID') || epfReadCell_(memberRecord, 'Email')) || ''));
-    let penaltyIntimation = null;
-    if (lateDays > 0) {
-      penaltyIntimation = epfSubmitPaymentIntimation_(member, {
-        amount: penaltyDue, loanApplicationId: id, paymentDate: delayPayment.paymentDate,
-        paymentMode: delayPayment.paymentMode, reference: delayPayment.reference,
-        proofUrl: delayPayment.proofUrl || '', documentSubmittedAt: submitted
-      }, 'Post-Disbursement Document Delay Penalty');
-      if (!penaltyIntimation || !penaltyIntimation.success) throw new Error(penaltyIntimation && penaltyIntimation.message || 'Delay-penalty payment intimation could not be submitted.');
-    }
     const late = lateDays > 0;
-    epfSetRecordFields_(table, application, {
-      'Post-Disbursement Documents URL': file.getUrl(),
-      'Post-Disbursement Documents Status': late ? 'SUBMITTED_LATE_PENDING_VERIFICATION' : 'PENDING_VERIFICATION',
-      'Post-Disbursement Documents Submitted Date': submitted,
-      'Post-Disbursement Documents Remarks': late ? 'Submitted ' + lateDays + ' day(s) late. Delay penalty ₹' + penaltyDue + ' recorded for payment verification.' : 'Submitted within 30 days after disbursement.',
-      'Post-Disbursement Delay Days': lateDays,
-      'Post-Disbursement Delay Penalty Due': penaltyDue,
-      'Post-Disbursement Penalty Payment Intimation ID': penaltyIntimation && penaltyIntimation.recordId || '',
-      'Post-Disbursement Penalty Status': late ? 'PENDING_PAYMENT_VERIFICATION' : 'NOT APPLICABLE'
-    });
+    epfSetRecordFields_(table, application, epfDocPenaltySubmitFields_(file.getUrl(), submitted, lateDays, penaltyDue, waiver));
     const adminSetting = epfSettingRecord_(['SOCIETY_EMAIL','SECRETARY_EMAIL']);
     const adminEmail = String(adminSetting && adminSetting.value || '').trim();
-    return epfAdmin1AlertAfterSuccess_({ success:true, message:late ? 'Documents submitted ' + lateDays + ' day(s) late. Delay penalty ₹' + penaltyDue.toLocaleString('en-IN') + ' was sent to the Society for payment verification.' : 'Documents submitted to the Society for verification within the 30-day period.' }, {
+    return epfAdmin1AlertAfterSuccess_({ success:true, message:!late ? 'Documents submitted to the Society for verification within the 30-day period.' : !(penaltyDue > 0) ? 'Documents submitted to the Society for verification.' : 'Documents submitted ' + lateDays + ' day(s) late. The charge is ₹' + penaltyDue.toLocaleString('en-IN') + '. ' + (waiver ? 'Your waiver request was sent with them. Do not pay until the Society decides.' : 'Do not pay now: first send a waiver request from Track Loan Application.') }, {
       category:'Post-disbursement loan documents', memberId:member.memberId,
       reference:id + ':post-disbursement-documents:' + file.getId(),
-      submitted:{ applicationId:id, status:late ? 'Submitted late; penalty verification pending' : 'Pending verification', delayedDays:lateDays, delayPenaltyDue:late ? penaltyDue : 0 },
+      submitted:{ applicationId:id, status:waiver ? 'Submitted late; waiver request to decide' : late ? 'Submitted late' : 'Pending verification', delayedDays:lateDays, delayPenaltyDue:penaltyDue },
       queue:'Loan Applications – post-disbursement documents', alsoTo:adminEmail
     });
   } catch (error) { return { success:false, message:error.message || 'The post-disbursement documents could not be submitted.' }; }
@@ -8586,7 +8567,7 @@ function epfSubmitPostDisbursementPenaltyPayment(token, applicationId, paymentDe
     const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Application Status', 'Member ID', 'Post-Disbursement Documents URL', 'Post-Disbursement Delay Days', 'Post-Disbursement Delay Penalty Due', 'Post-Disbursement Penalty Status', 'Post-Disbursement Penalty Payment Intimation ID']);
     const application = table.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === id && String(epfReadCell_(row, 'Member ID')).trim() === String(member.memberId).trim(); });
     if (!application || epfNormalize_(epfReadCell_(application, 'Application Status')) !== 'disbursed' || !epfReadCell_(application, 'Post-Disbursement Documents URL')) throw new Error('The late document submission was not found for this member.');
-    if (epfNormalize_(epfReadCell_(application, 'Post-Disbursement Penalty Status')) !== 'rejected') throw new Error('A penalty payment can be resubmitted only after the Society rejects the earlier payment intimation.');
+    if (['payable', 'rejected'].indexOf(epfNormalize_(epfReadCell_(application, 'Post-Disbursement Penalty Status'))) < 0) throw new Error('The charge for late documents can be paid only after the Society has decided your waiver request, or again when it could not accept the earlier payment.');
     const amount = Number(epfReadCell_(application, 'Post-Disbursement Delay Penalty Due')) || 0;
     const delayDays = Number(epfReadCell_(application, 'Post-Disbursement Delay Days')) || 0;
     if (!(amount > 0) || !(delayDays > 0)) throw new Error('No late-document penalty is recorded for this submission.');
@@ -8596,13 +8577,13 @@ function epfSubmitPostDisbursementPenaltyPayment(token, applicationId, paymentDe
     const deadline = epfPostDisbursementDeadline_(application);
     if (!deadline || paymentDate.getTime() <= deadline.getTime()) throw new Error('The penalty payment date must be after the 30-day document deadline.');
     const result = epfSubmitPaymentIntimation_(member, {
-      amount: amount, loanApplicationId: id, paymentDate: paymentDetails.paymentDate,
+      paymentIntent: 'Already paid — submit payment details', amount: amount, loanApplicationId: id, paymentDate: paymentDetails.paymentDate,
       paymentMode: paymentDetails.paymentMode, reference: paymentDetails.reference,
       proofUrl: paymentDetails.proofUrl || ''
     }, 'Post-Disbursement Document Delay Penalty');
     if (!result || !result.success) throw new Error(result && result.message || 'Penalty payment intimation could not be resubmitted.');
     epfSetRecordFields_(table, application, { 'Post-Disbursement Penalty Payment Intimation ID': result.recordId || '', 'Post-Disbursement Penalty Status': 'PENDING_PAYMENT_VERIFICATION' });
-    return { success: true, message: 'Penalty payment details were resubmitted to the Society for verification.' };
+    return { success: true, message: 'Payment details for the late documents charge were sent to the Society for verification.' };
   } catch (error) { return { success: false, message: error.message || 'Penalty payment could not be resubmitted.' }; }
 }
 

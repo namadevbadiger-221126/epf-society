@@ -3237,7 +3237,7 @@
         return '<div class="summary-card"><strong>' + escapeHtml(item.value) + '</strong><span>' + escapeHtml(item.label) + '</span></div>';
       }).join('') + '</div>';
     }
-    if (action === 'admin-payment-verification') html += loanPenaltyWaiverRequestsHtml_(response.penaltyWaivers || [])+'<section class="data-record"><h3>Verified EMI month reconciliation</h3><p>Review a posted receipt if its EMI months still appear due.</p><button type="button" class="secondary-action-button" onclick="openVerifiedEmiReconciliation_()">Review verified EMI months</button></section>';
+    if (action === 'admin-payment-verification') html += loanPenaltyWaiverRequestsHtml_(response.penaltyWaivers || [])+documentPenaltyRequestsHtml_(response.documentWaivers || [])+'<section class="data-record"><h3>Verified EMI month reconciliation</h3><p>Review a posted receipt if its EMI months still appear due.</p><button type="button" class="secondary-action-button" onclick="openVerifiedEmiReconciliation_()">Review verified EMI months</button></section>';
     if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
       html += '<form class="portal-form" onsubmit="event.preventDefault(); loadPortalAction(\'' + escapeHtml(action) + '\',\'' + escapeHtml(title) + '\',{applicationSearch:document.getElementById(\'loan-application-search\').value,applicationStatus:document.getElementById(\'loan-application-status\').value})"><label class="portal-field"><span>Find by application ID or member ID</span><input id="loan-application-search" value="' + escapeHtml(response.search || '') + '"></label><label class="portal-field"><span>Queue</span><select id="loan-application-status" onchange="this.form.requestSubmit()"><option value=""' + (!response.selectedStatus ? ' selected' : '') + '>Current actionable applications</option><option value="ALL"' + (response.selectedStatus === 'ALL' ? ' selected' : '') + '>All applications</option><option value="PENDING_CONSENT"' + (response.selectedStatus === 'PENDING_CONSENT' ? ' selected' : '') + '>Awaiting initial email consent</option><option value="PENDING_THREE_PARTY_CONSENT"' + (response.selectedStatus === 'PENDING_THREE_PARTY_CONSENT' ? ' selected' : '') + '>Awaiting nominee / surety consent</option><option value="REJECTED"' + (response.selectedStatus === 'REJECTED' ? ' selected' : '') + '>Rejected (reconsideration)</option><option value="INCOMPLETE_DETAILS"' + (response.selectedStatus === 'INCOMPLETE_DETAILS' ? ' selected' : '') + '>Incomplete details</option><option value="PENDING_SOCIETY_SCRUTINY"' + (response.selectedStatus === 'PENDING_SOCIETY_SCRUTINY' ? ' selected' : '') + '>Pending verification</option><option value="VERIFIED"' + (response.selectedStatus === 'VERIFIED' ? ' selected' : '') + '>Verified</option><option value="PROCESSING"' + (response.selectedStatus === 'PROCESSING' ? ' selected' : '') + '>Sanction in preparation</option><option value="SANCTIONED_PENDING_PROCESSING_FEE"' + (response.selectedStatus === 'SANCTIONED_PENDING_PROCESSING_FEE' ? ' selected' : '') + '>Awaiting processing fee</option><option value="PROCESSING_FEE_RECEIVED"' + (response.selectedStatus === 'PROCESSING_FEE_RECEIVED' ? ' selected' : '') + '>Processing fee received</option><option value="DISBURSEMENT_IN_PROGRESS"' + (response.selectedStatus === 'DISBURSEMENT_IN_PROGRESS' ? ' selected' : '') + '>Disbursement in progress</option><option value="DISBURSED"' + (response.selectedStatus === 'DISBURSED' ? ' selected' : '') + '>Disbursed</option></select></label><button class="secondary-action-button" type="submit">Find applications</button></form>';
     }
@@ -3527,6 +3527,7 @@
     if (action === 'admin-verify-loans' || action === 'admin-process-loans') epfChooseLoanCase_(content, response.rows || []);
     else if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
     if (action === 'admin-payment-verification') {
+      wireDocumentPenaltyRequests_(content);
       content.querySelectorAll('[data-loan-waiver-action]').forEach(function (button) {
         button.addEventListener('click', function () {
           reviewLoanPenaltyWaiverRequest_(button.dataset.waiverId || '', button.dataset.loanWaiverAction || '');
@@ -5713,7 +5714,7 @@
           '<label class="portal-field"><span>Designation</span><input id="sanction-approver-designation" maxlength="120" value="' + escapeHtml(data.approverSignature && data.approverSignature.designation || data.currentAdminDesignation || '') + '" required></label>' +
           '<label class="portal-field"><span>Draw signature below (mouse, stylus, or finger)</span><canvas id="sanction-approver-signature" aria-label="Draw approving administrator signature" style="display:block;width:100%;max-width:700px;height:150px;border:1px solid #b8c8dd;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair"></canvas><small id="sanction-signature-status">A new signature is required whenever sanction terms or the checklist are saved.</small></label>' +
           '<button class="secondary-action-button" type="button" onclick="clearSanctionApproverSignature()">Clear signature</button></section>' +
-          '<h3>Documents the member must submit after disbursement</h3><p>The member must upload every marked document through My Loans → Track Loan Application within 30 days after disbursement. Late submissions carry a charge of ₹100 per delayed day, collected with the document upload. This checklist does not block disbursement.</p>' +
+          '<h3>Documents the member must submit after disbursement</h3><p>The member must upload every marked document through My Loans → Track Loan Application within 30 days after disbursement. From the 31st day the charge is ₹100 a day: the member first asks for a waiver, then pays separately what the Society decides. This checklist does not block disbursement.</p>' +
           '<label><input type="checkbox" id="check-agreement"' + checked('agreement') + '> Additional executed loan-agreement copy, if required by the Society</label>' +
           '<label><input type="checkbox" id="check-ecs"' + checked('ecs') + '> ECS / NACH mandate</label>' +
           '<label><input type="checkbox" id="check-nominee"' + checked('nominee') + '> Additional nominee acknowledgement, only if required by the Society’s approved rules</label>' +
@@ -6154,7 +6155,7 @@
           const node = document.getElementById('loan-documents-due'), parts = String(form.elements.disbursementDate.value || '').split('-').map(Number);
           if (!node) return;
           const due = parts.length === 3 && parts[0] > 2000 ? new Date(parts[0], parts[1] - 1, parts[2] + 30) : null;
-          node.textContent = due ? 'The member’s checklist documents are due by ' + String(due.getDate()).padStart(2, '0') + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + due.getFullYear() + ' (30 days). From the next day the charge is ₹100 a day.' : '';
+          node.textContent = due ? 'The member’s checklist documents are due by ' + String(due.getDate()).padStart(2, '0') + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + due.getFullYear() + ' (30 days).' + (form.elements.disbursementDate.value >= String(bankResult.documentPenaltyFrom || '') ? ' From the next day the charge is ₹100 a day.' : '') : '';
         };
         form.elements.disbursementDate.addEventListener('change', updateDocumentsDue);
         updateDocumentsDue();
@@ -6435,8 +6436,8 @@
           const replyGateNote = '';
           const postDisbursementDocs = status === 'DISBURSED' && application['Post-Disbursement Required Documents']
             ? (application['Post-Disbursement Documents URL']
-              ? '<p><strong>Post-disbursement documents:</strong> ' + escapeHtml(application['Post-Disbursement Documents Status'] || 'Submitted') + ' · <a href="' + escapeHtml(application['Post-Disbursement Documents URL']) + '" target="_blank" rel="noopener">Open submitted file</a></p>' + (Number(application['Post-Disbursement Delay Penalty Due']) > 0 ? '<p><strong>Delayed days:</strong> ' + escapeHtml(application['Post-Disbursement Delay Days']) + ' · <strong>Delay penalty:</strong> ₹' + Number(application['Post-Disbursement Delay Penalty Due']).toLocaleString('en-IN') + ' · <strong>Payment status:</strong> ' + escapeHtml(application['Post-Disbursement Penalty Status'] || 'Pending Society verification') + (application['Post-Disbursement Penalty Receipt Number'] ? ' · Receipt ' + escapeHtml(application['Post-Disbursement Penalty Receipt Number']) : '') + '</p>' + (String(application['Post-Disbursement Penalty Status'] || '').toUpperCase() === 'REJECTED' ? '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openPostDisbursementPenaltyRetry(\'' + escapeHtml(application['Application ID']) + '\')">Resubmit penalty payment details</button></div>' : '') : '')
-              : '<p><strong>Documents due after disbursement:</strong> ' + escapeHtml(application['Post-Disbursement Required Documents']) + '<br>Submit through this app within 30 days, by ' + escapeHtml(application['Post-Disbursement Deadline'] || 'the deadline shown by the Society') + '. Late submission carries ₹100 per delayed day, payable with the document submission.</p><div class="record-actions"><button class="action-button" type="button" onclick="openPostDisbursementDocumentsUpload(\'' + escapeHtml(application['Application ID']) + '\')">Submit required documents</button></div>') : '';
+              ? '<p><strong>Post-disbursement documents:</strong> ' + escapeHtml(application['Post-Disbursement Documents Status'] || 'Submitted') + ' · <a href="' + escapeHtml(application['Post-Disbursement Documents URL']) + '" target="_blank" rel="noopener">Open submitted file</a></p>' + (Number(application['Post-Disbursement Delay Penalty Due']) > 0 ? '<p><strong>Delayed days:</strong> ' + escapeHtml(application['Post-Disbursement Delay Days']) + ' · <strong>Delay penalty:</strong> ₹' + Number(application['Post-Disbursement Delay Penalty Due']).toLocaleString('en-IN') + ' · <strong>Status:</strong> ' + escapeHtml(({ WAIVER_REQUEST_FIRST: 'Send a waiver request first; do not pay now', WAIVER_REQUESTED: 'Waiver request with the Society; do not pay now', PAYABLE: 'Decided by the Society; to be paid separately' })[String(application['Post-Disbursement Penalty Status'] || '').toUpperCase()] || application['Post-Disbursement Penalty Status'] || 'Pending Society verification') + (application['Post-Disbursement Penalty Receipt Number'] ? ' · Receipt ' + escapeHtml(application['Post-Disbursement Penalty Receipt Number']) : '') + '</p>' + (['WAIVER_REQUEST_FIRST','PAYABLE','REJECTED'].indexOf(String(application['Post-Disbursement Penalty Status'] || '').toUpperCase()) >= 0 ? '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openPostDisbursementPenaltyRetry(\'' + escapeHtml(application['Application ID']) + '\')">Late documents charge: what to do</button></div>' : '') : '')
+              : '<p><strong>Documents due after disbursement:</strong> ' + escapeHtml(application['Post-Disbursement Required Documents']) + '<br>Submit through this app within 30 days, by ' + escapeHtml(application['Post-Disbursement Deadline'] || 'the deadline shown by the Society') + '. From the 31st day the charge is ₹100 a day; you may ask the Society to waive it.</p><div class="record-actions"><button class="action-button" type="button" onclick="openPostDisbursementDocumentsUpload(\'' + escapeHtml(application['Application ID']) + '\')">Submit required documents</button></div>') : '';
           const disbursementPdfLinks = [
             ['Loan Disbursement Advice PDF', application['Loan Disbursement Advice PDF URL']],
             ['EMI Schedule PDF', application['EMI Schedule PDF URL']],
@@ -6724,55 +6725,80 @@
 
   function openPostDisbursementDocumentsUpload(applicationId) {
     const content = document.getElementById('app-content');
-    content.innerHTML = '<h2>Submit post-disbursement documents</h2><p>Loading the Society checklist and due date…</p>';
+    content.innerHTML = '<h2>Submit loan documents</h2><p>Loading the Society checklist and due date…</p>';
     google.script.run.withSuccessHandler(function (info) {
-      if (!info || !info.success) { showDataError(content, 'Submit post-disbursement documents', info && info.message); return; }
-      if (info.submitted) {
-        if (String(info.penaltyStatus || '').toUpperCase() !== 'REJECTED') { content.innerHTML = '<h2>Submit post-disbursement documents</h2><p>Documents have already been submitted for this loan. Check the tracker for their status and any delay-penalty payment status.</p>'; return; }
-        content.innerHTML = '<h2>Resubmit delay-penalty payment</h2><p>The Society rejected the earlier payment intimation. The recorded delay charge is <strong>₹' + Number(info.penaltyDue).toLocaleString('en-IN') + '</strong> for ' + Number(info.lateDays) + ' delayed day(s). Enter the corrected payment details below.</p><form id="post-disbursement-penalty-retry-form" class="portal-form"><label class="portal-field"><span>Penalty payment date</span><input type="date" name="penaltyPaymentDate" required></label><label class="portal-field"><span>Penalty payment mode</span><select name="penaltyPaymentMode" required><option value="">Select…</option><option>Cash</option><option>Bank transfer</option><option>UPI</option><option>Cheque</option></select></label><label class="portal-field"><span>Penalty payment transaction reference / receipt details</span><input name="penaltyReference" maxlength="120" required></label><label class="portal-field"><span>Payment proof link (optional)</span><input name="penaltyProofUrl" maxlength="500"></label><button class="action-button" type="submit">Resubmit penalty payment details</button><p id="post-disbursement-penalty-retry-message" class="inline-message"></p></form>';
-        const retryForm = document.getElementById('post-disbursement-penalty-retry-form');
-        retryForm.addEventListener('submit', function (event) {
+      if (!info || !info.success) { showDataError(content, 'Submit loan documents', info && info.message); return; }
+      const rs = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); };
+      // One small form = one server call; the result shows under its button.
+      const wire = function (formId, busy, send) {
+        const form = document.getElementById(formId), message = form.querySelector('.inline-message'), button = form.querySelector('button[type="submit"]');
+        const fail = function (text) { message.textContent = text; message.classList.add('is-error'); button.disabled = false; };
+        form.addEventListener('submit', function (event) {
           event.preventDefault();
-          const message = document.getElementById('post-disbursement-penalty-retry-message');
-          message.textContent = 'Submitting payment details…';
-          google.script.run.withSuccessHandler(function (result) { message.textContent = result && result.success ? result.message : (result && result.message || 'Payment details could not be submitted.'); if (!result || !result.success) message.classList.add('is-error'); }).withFailureHandler(function (error) { message.textContent = error && error.message || 'Payment details could not be submitted.'; message.classList.add('is-error'); }).epfSubmitPostDisbursementPenaltyPayment(memberSessionToken, applicationId, {
-            amount: Number(info.penaltyDue), paymentDate: retryForm.querySelector('[name="penaltyPaymentDate"]').value,
-            paymentMode: retryForm.querySelector('[name="penaltyPaymentMode"]').value,
-            reference: retryForm.querySelector('[name="penaltyReference"]').value,
-            proofUrl: retryForm.querySelector('[name="penaltyProofUrl"]').value
-          });
+          message.classList.remove('is-error'); message.textContent = busy; button.disabled = true;
+          send(form, function (result) {
+            if (!result || !result.success) { fail(result && result.message || 'This could not be saved.'); return; }
+            message.textContent = result.message;
+          }, function (error) { fail(error && error.message || String(error || 'This could not be saved.')); });
+        });
+      };
+      const reasonField = function (required) { return '<label class="portal-field"><span>Reason for the delay (request to waive the charge)</span><textarea name="waiverReason" minlength="10" maxlength="1200"' + (required ? ' required' : '') + '></textarea></label>'; };
+      const charge = '<p>Last date: ' + escapeHtml(info.deadline) + ' · Delayed days: <strong>' + Number(info.lateDays) + '</strong> · Charge at ₹100 a day: <strong>' + rs(info.penaltyDue) + '</strong></p>';
+      if (info.submitted) {
+        const state = String(info.penaltyStatus || '').toUpperCase();
+        if (state === 'WAIVER_REQUEST_FIRST') {
+          content.innerHTML = '<h2>Late documents charge</h2>' + charge + '<p>Your documents are with the Society. Do not pay now: first send a request to waive the charge. The Society then decides how much, if anything, is to be paid.</p><form id="document-waiver-form" class="portal-form">' + reasonField(true) + '<button class="action-button" type="submit">Send waiver request</button><p class="inline-message" role="status"></p></form>';
+          wire('document-waiver-form', 'Sending your request…', function (form, ok, bad) { google.script.run.withSuccessHandler(ok).withFailureHandler(bad).epfSubmitDocumentPenaltyWaiver(memberSessionToken, applicationId, form.elements.waiverReason.value); });
+          return;
+        }
+        if (['PAYABLE', 'REJECTED'].indexOf(state) < 0) {
+          content.innerHTML = '<h2>Submit loan documents</h2><p>Your documents have already been submitted for this loan.</p>' + (state === 'WAIVER_REQUESTED' ? charge + '<p>Your waiver request is with the Society. Do not pay until the Society decides.</p>' : state === 'WAIVED' ? '<p>The Society waived the charge for late documents. Nothing is to be paid.</p>' : '<p>Check the tracker for their status.</p>');
+          return;
+        }
+        content.innerHTML = '<h2>Pay the late documents charge</h2><p>' + (state === 'REJECTED' ? 'The Society could not accept the earlier payment details. Enter the correct ones.' : 'The Society decided your waiver request.') + ' Amount to pay: <strong>' + rs(info.penaltyDue) + '</strong>, as a separate payment, not with your EMI.' + (info.decisionRemarks ? '<br>Society’s remark: ' + escapeHtml(info.decisionRemarks) : '') + '</p><form id="document-penalty-form" class="portal-form"><label class="portal-field"><span>Payment date</span><input type="date" name="penaltyPaymentDate" required></label><label class="portal-field"><span>Payment mode</span><select name="penaltyPaymentMode" required><option value="">Select…</option><option>UPI</option><option>Bank transfer</option><option>Cheque</option></select></label><label class="portal-field"><span>UPI / bank reference number</span><input name="penaltyReference" maxlength="120" required></label><label class="portal-field"><span>Payment proof link (optional)</span><input name="penaltyProofUrl" maxlength="500"></label><button class="action-button" type="submit">Submit payment details</button><p class="inline-message" role="status"></p></form>';
+        wire('document-penalty-form', 'Submitting payment details…', function (form, ok, bad) {
+          const f = form.elements;
+          google.script.run.withSuccessHandler(ok).withFailureHandler(bad).epfSubmitPostDisbursementPenaltyPayment(memberSessionToken, applicationId, { amount: Number(info.penaltyDue), paymentDate: f.penaltyPaymentDate.value, paymentMode: f.penaltyPaymentMode.value, reference: f.penaltyReference.value, proofUrl: f.penaltyProofUrl.value });
         });
         return;
       }
-      const late = Number(info.lateDays) > 0;
-      const penaltyFields = late
-        ? '<div class="data-record"><h3>Late document submission payment</h3><p>Deadline: ' + escapeHtml(info.deadline) + '</p><p>Delayed days as of today: <strong>' + Number(info.lateDays) + '</strong></p><p>Penalty due at ₹100 per delayed day: <strong>₹' + Number(info.penaltyDue).toLocaleString('en-IN') + '</strong></p><p>Pay this amount and enter the payment details below. The Society will verify the payment in Admin → Payment Verification.</p></div><label class="portal-field"><span>Penalty payment date</span><input type="date" name="penaltyPaymentDate" required></label><label class="portal-field"><span>Penalty payment mode</span><select name="penaltyPaymentMode" required><option value="">Select…</option><option>Cash</option><option>Bank transfer</option><option>UPI</option><option>Cheque</option></select></label><label class="portal-field"><span>Penalty payment transaction reference / receipt details</span><input name="penaltyReference" maxlength="120" required></label><label class="portal-field"><span>Payment proof link (optional)</span><input name="penaltyProofUrl" maxlength="500" placeholder="Drive or bank proof link"></label>'
-        : '<p>Documents are due by ' + escapeHtml(info.deadline) + '. No late-document penalty is due today.</p>';
-      content.innerHTML = '<h2>Submit post-disbursement documents</h2><p>Checklist: <strong>' + escapeHtml(info.requiredDocuments) + '</strong></p><form id="post-disbursement-documents-form" class="portal-form">' + penaltyFields + '<label class="portal-field"><span>Required loan documents (one combined file)</span><input type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png" required><small>Upload all checklist items as one PDF, JPG, or PNG. Maximum file size: 5 MB. Submit through this app only.</small></label>' + (late ? '<button class="action-button" type="submit">Submit documents and penalty payment details</button>' : '<button class="action-button" type="submit">Submit documents to Society</button>') + '<p id="post-disbursement-documents-message" class="inline-message"></p></form>';
-      const form = document.getElementById('post-disbursement-documents-form');
-      form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        const file = form.querySelector('[name="documents"]').files[0], message = document.getElementById('post-disbursement-documents-message');
-        if (!file) { message.textContent = 'Select the combined document file.'; message.classList.add('is-error'); return; }
-        if (file.size > 5 * 1024 * 1024 || ['application/pdf','image/jpeg','image/png'].indexOf(file.type) < 0) { message.textContent = 'Choose a PDF, JPG, or PNG file up to 5 MB.'; message.classList.add('is-error'); return; }
-        message.textContent = 'Submitting documents…';
+      const charged = Number(info.penaltyDue) > 0;
+      const note = charged
+        ? '<div class="data-record"><h3>These documents are late</h3>' + charge + '<p>Send the documents now; no payment is needed with them. The charge stops growing on the day you submit. Give your reason below to ask the Society to waive it. You pay only what the Society decides, as a separate payment.</p></div>' + reasonField(false)
+        : '<p>Documents are due by ' + escapeHtml(info.deadline) + '. ' + (Number(info.lateDays) > 0 ? 'They are late by ' + Number(info.lateDays) + ' day(s); please submit them now. No charge is asked for.' : 'From the next day the charge is ₹100 a day.') + '</p>';
+      content.innerHTML = '<h2>Submit loan documents</h2><p>Checklist: <strong>' + escapeHtml(info.requiredDocuments) + '</strong></p><form id="post-disbursement-documents-form" class="portal-form">' + note + '<label class="portal-field"><span>Required loan documents (one combined file)</span><input type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png" required><small>Upload all checklist items as one PDF, JPG, or PNG. Maximum file size: 5 MB. Submit through this app only.</small></label><button class="action-button" type="submit">Submit documents to Society</button><p id="post-disbursement-documents-message" class="inline-message" role="status"></p></form>';
+      wire('post-disbursement-documents-form', 'Submitting documents…', function (form, ok, bad) {
+        const file = form.elements.documents.files[0];
+        if (!file) { bad('Select the combined document file.'); return; }
+        if (file.size > 5 * 1024 * 1024 || ['application/pdf','image/jpeg','image/png'].indexOf(file.type) < 0) { bad('Choose a PDF, JPG, or PNG file up to 5 MB.'); return; }
         const reader = new FileReader();
-        reader.onload = function () {
-          const payment = late ? {
-            amount: Number(info.penaltyDue), paymentDate: form.querySelector('[name="penaltyPaymentDate"]').value,
-            paymentMode: form.querySelector('[name="penaltyPaymentMode"]').value,
-            reference: form.querySelector('[name="penaltyReference"]').value,
-            proofUrl: form.querySelector('[name="penaltyProofUrl"]').value
-          } : null;
-          google.script.run.withSuccessHandler(function (result) {
-            message.textContent = result && result.success ? result.message : (result && result.message ? result.message : 'Documents could not be submitted.');
-            if (!result || !result.success) message.classList.add('is-error');
-          }).withFailureHandler(function (error) { message.textContent = error && error.message ? error.message : 'Documents could not be submitted.'; message.classList.add('is-error'); }).epfSubmitPostDisbursementDocuments(memberSessionToken, applicationId, { name:file.name, mimeType:file.type, dataUrl:reader.result }, payment);
-        };
-        reader.onerror = function () { message.textContent = 'Could not read the selected file.'; message.classList.add('is-error'); };
+        reader.onload = function () { google.script.run.withSuccessHandler(ok).withFailureHandler(bad).epfSubmitPostDisbursementDocuments(memberSessionToken, applicationId, { name:file.name, mimeType:file.type, dataUrl:reader.result }, form.elements.waiverReason ? form.elements.waiverReason.value : ''); };
+        reader.onerror = function () { bad('Could not read the selected file.'); };
         reader.readAsDataURL(file);
       });
-    }).withFailureHandler(function (error) { showDataError(content, 'Submit post-disbursement documents', error && error.message); }).epfGetPostDisbursementDocumentInfo(memberSessionToken, applicationId);
+    }).withFailureHandler(function (error) { showDataError(content, 'Submit loan documents', error && error.message); }).epfGetPostDisbursementDocumentInfo(memberSessionToken, applicationId);
+  }
+
+  // Payment Verification: requests to waive the charge for late loan documents.
+  function documentPenaltyRequestsHtml_(rows) {
+    if (!rows || !rows.length) return '';
+    return '<section class="data-record"><h3>Late loan documents: waiver requests (' + rows.length + ')</h3><p>The charge is ₹100 a day from the 31st day after disbursement. Enter how much the member is to pay: ₹0 waives it in full. The member pays it as a separate payment.</p>' + rows.map(function (r) {
+      return '<form class="portal-form data-record" data-document-waiver="' + escapeHtml(r.applicationId) + '"><p><strong>' + escapeHtml(r.memberId) + ' · ' + escapeHtml(r.applicationId) + '</strong><br>Paid out ' + escapeHtml(r.disbursed) + ' · documents submitted ' + escapeHtml(r.submitted) + ' · ' + Number(r.lateDays) + ' day(s) late · charge ₹' + Number(r.amount).toLocaleString('en-IN') + '</p><p>Member’s reason: ' + escapeHtml(r.reason) + '</p><label class="portal-field"><span>Amount to pay (₹)</span><input type="number" name="amountToPay" min="0" max="' + Number(r.amount) + '" step="1" required></label><label class="portal-field"><span>Society’s reason</span><textarea name="decisionRemarks" minlength="10" maxlength="1200" required></textarea></label><button class="action-button" type="submit">Record the decision</button><p class="inline-message" role="status"></p></form>';
+    }).join('') + '</section>';
+  }
+
+  function wireDocumentPenaltyRequests_(content) {
+    content.querySelectorAll('[data-document-waiver]').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const button = form.querySelector('button[type="submit"]'), message = form.querySelector('.inline-message');
+        const done = function (text, bad) { message.textContent = text; message.classList.toggle('is-error', bad); button.disabled = !bad; };
+        button.disabled = true; message.classList.remove('is-error'); message.textContent = 'Recording the decision…';
+        google.script.run.withSuccessHandler(function (r) { done(r && r.message || 'The decision was not recorded.', !(r && r.success)); })
+          .withFailureHandler(function (e) { done(e && e.message || 'The decision was not recorded.', true); })
+          .epfAdminDecideDocumentPenaltyWaiver(adminSessionToken, form.dataset.documentWaiver, form.elements.amountToPay.value, form.elements.decisionRemarks.value);
+      });
+    });
   }
 
   function openPostDisbursementPenaltyRetry(applicationId) {

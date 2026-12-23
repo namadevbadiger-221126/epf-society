@@ -35,6 +35,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunOverdueByTotal', title: 'Overdue shown = total EMI due less total paid: EMI ₹12,000, ₹10,000 paid three times (each a part payment) → nothing overdue in Oct / Nov; the booking and penalty months are not changed', run: function (t) { epfDryScOverdueTotal_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
+  { fn: 'epfDryRunDocumentPenalty', title: 'Late loan documents: ₹100 a day, waiver request first, then a separate payment', run: function (t) { epfDryScDocumentPenalty_(t); } },
   { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
@@ -88,6 +89,7 @@ function epfDryRunShareFeeDue() { return epfDryRunOne_('epfDryRunShareFeeDue'); 
 function epfDryRunPortalLoanEmi() { return epfDryRunOne_('epfDryRunPortalLoanEmi'); }
 function epfDryRunTallyDownload() { return epfDryRunOne_('epfDryRunTallyDownload'); }
 function epfDryRunPaymentAfterTopUp() { return epfDryRunOne_('epfDryRunPaymentAfterTopUp'); }
+function epfDryRunDocumentPenalty() { return epfDryRunOne_('epfDryRunDocumentPenalty'); }
 function epfDryRunLoanOnRunningLoan() { return epfDryRunOne_('epfDryRunLoanOnRunningLoan'); }
 function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
@@ -923,6 +925,50 @@ function epfDryScLoanOnRunningLoan_(t) {
   const due = epfPostDisbursementDeadline_({ 'Disbursement Date': epfDryDate_(2026, 12, 1) });
   t.check('documents due 30 days after the payout; the charge starts on the 31st day', epfDryIso_(due) === '2026-12-31' && epfPostDisbursementLateDays_(due, epfDryDate_(2026, 12, 31)) === 0 && epfPostDisbursementLateDays_(due, epfDryDate_(2027, 1, 1)) === 1, epfDryIso_(due));
   t.check('a rebond pays only the new money, not the whole sanction', epfLoanCashSanction_({ 'Loan Type': 'Regular Loan', 'Sanctioned Amount': 300000, 'Approved New Money': 120000, 'Loan Policy Version': epfDryDate_(2026, 12, 10) }) === 120000);
+}
+
+function epfDryScDocumentPenalty_(t) {
+  const A = EPF_DRY_MEMBER_A_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, token = 'DRYRUN-DOCS-' + Utilities.getUuid(), now = new Date();
+  const ago = function (n) { return new Date(now.getFullYear(), now.getMonth(), now.getDate() - n); };
+  const loan = function (id, reason, charge) {
+    epfDrySeed_(APPS, Object.assign({ 'Application ID': id, 'Member ID': A, 'Loan Type': 'Regular Loan', 'Loan Purpose': 'Others', 'Application Status': 'DISBURSED', 'Disbursement Date': ago(40), 'Requested Loan Amount': 50000 },
+      epfDocPenaltySubmitFields_('https://drive.google.com/made-up', ago(5), 5, charge, reason)));
+  };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP');
+    loan('LA-DRYRUN-DOC-1', '', 500); loan('LA-DRYRUN-DOC-2', 'Made-up: was in hospital', 500); loan('LA-DRYRUN-DOC-OLD', '', 0);
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + token);
+  });
+  const app = function (y, m, d) { return { 'Disbursement Date': epfDryDate_(y, m, d) }; };
+  t.check('paid out on 23-12-2026: ₹100 for the 31st day, ₹500 for five days', epfDocPenaltyAmount_(app(2026, 12, 23), 1) === 100 && epfDocPenaltyAmount_(app(2026, 12, 23), 5) === 500 && epfDocPenaltyAmount_(app(2026, 12, 23), 0) === 0);
+  t.check('paid out before 23-12-2026: nothing is charged until the Society decides', epfDocPenaltyAmount_(app(2026, 12, 22), 60) === 0);
+  const status = function (r) { return (t.changed(r, APPS, 'Post-Disbursement Penalty Status')[0] || {}).to; };
+  const pay = function (id, amount) { return epfSubmitPostDisbursementPenaltyPayment(token, id, { amount: amount, paymentDate: epfDryIso_(now), paymentMode: 'UPI', reference: '6357000' + id.slice(-1) + '9911' }); };
+  t.refused(t.step('Refused: pay before asking for a waiver', function () { return pay('LA-DRYRUN-DOC-1', 500); }), /only after the Society has decided/);
+  t.check('the office cannot take it from another payment either', epfCurrentPostDisbursementPenaltyDue_('LA-DRYRUN-DOC-1', A) === 0);
+  t.refused(t.step('Refused: no reason given', function () { return epfSubmitDocumentPenaltyWaiver(token, 'LA-DRYRUN-DOC-1', 'late'); }), /at least 10/);
+  const ask = t.step('Member asks for a waiver', function () { return epfSubmitDocumentPenaltyWaiver(token, 'LA-DRYRUN-DOC-1', 'Made-up: papers came late from the office'); });
+  t.ok(ask); t.check('it waits for the Society', status(ask) === 'WAIVER_REQUESTED');
+  t.refused(t.step('Refused: pay while the request waits', function () { return pay('LA-DRYRUN-DOC-1', 500); }), /only after the Society has decided/);
+  const list = t.step('Payment Verification', function () { return epfRunPortalAction(t.token, 'ADMIN', 'admin-payment-verification', {}); });
+  t.check('both requests are listed; the older loan is not', list.result && list.result.documentWaivers.length === 2 && list.result.documentWaivers.every(function (r) { return r.amount === 500 && r.lateDays === 5 && typeof r.submitted === 'string'; }), JSON.stringify(list.result && list.result.documentWaivers));
+  t.refused(t.step('Refused: more than the charge', function () { return epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-1', 600, 'Made-up decision of the Society'); }), /₹0 \(waived in full\) to ₹500/);
+  t.refused(t.step('Refused: amount left empty', function () { return epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-1', '', 'Made-up decision of the Society'); }), /Enter the amount to pay/);
+  const part = t.step('Society decides ₹200', function () { return epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-1', 200, 'Made-up decision of the Society'); });
+  t.ok(part); t.check('₹200 is payable, no Journal entry yet', status(part) === 'PAYABLE' && !t.added(part, EPF_PORTAL_SHEETS.JOURNAL).length);
+  const full = t.step('Society waives the other in full', function () { return epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-2', 0, 'Made-up decision of the Society'); });
+  t.ok(full); t.check('nothing to pay', status(full) === 'WAIVED' && epfCurrentPostDisbursementPenaltyDue_('LA-DRYRUN-DOC-2', A) === 0);
+  t.refused(t.step('Refused: decide it again', function () { return epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-2', 100, 'Made-up decision of the Society'); }), /no longer waiting/);
+  t.refused(t.step('Refused: pay the waived charge', function () { return pay('LA-DRYRUN-DOC-2', 500); }), /only after/);
+  t.refused(t.step('Refused: pay another amount', function () { return pay('LA-DRYRUN-DOC-1', 500); }), /₹200/);
+  const paid = t.step('Member pays ₹200 separately', function () { return pay('LA-DRYRUN-DOC-1', 200); });
+  t.ok(paid); t.check('it goes to Payment Verification', status(paid) === 'PENDING_PAYMENT_VERIFICATION');
+  const pi = (t.added(paid, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS)[0] || { fields: {} }).fields['Intimation ID'];
+  const ok = t.step('Office accepts the payment', function () { return epfReviewPaymentIntimation(t.token, pi, 'VERIFIED', '', 'INTIMATION'); });
+  t.ok(ok);
+  t.check('Journal: ₹200 to Document Delay Penalty Income only; the loan is not touched', (function (j) { return (j['Document Delay Penalty Income'] || {}).cr === 200; })(t.journal(ok)) && !t.changed(ok, EPF_PORTAL_SHEETS.LOANS).length, JSON.stringify(t.journal(ok)));
+  t.check('the application shows it as paid', status(ok) === 'VERIFIED');
 }
 
 function epfDryScPlanTopUp_(t) {

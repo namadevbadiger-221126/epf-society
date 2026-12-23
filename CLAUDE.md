@@ -69,6 +69,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
+| `SOCIETY-APP/AdminPendingCases.js`, `AdminPendingUI.html` | Pending work on Administrator Home: folded lines, a radio button for each case (both apps, same files). |
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
@@ -2006,6 +2007,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   opening balance check now runs on every PNB route. Checks are in
   `epfDryRunPnbReset` (77; all 1,391 pass in both apps). Not yet tested in Apps
   Script.
+- 23-12-2026 (owner: "41 historical loan action pending … mapping and
+  reconciliation 931 … should be in folded form not this much big"; "a radio button
+  be given per case"): **pending work on Administrator Home is folded** (both apps,
+  `AdminPendingCases.js`, `AdminPendingUI.html`). Each box is one line with its
+  count; inside, every case has a radio button that opens that case
+  (`epfPendingFold_`, `epfPendingCases_`, `epfPendingOpen_`: **use these for any new
+  pending box**). Member details awaiting action shows a list, one case at a time;
+  those waiting for the member are listed apart. `epfAdminPendingQueues_` gives the
+  cases, and the count is their number. **What the counts are** (unchanged, nothing
+  cleared): 41 = 40 old Tally loans whose terms the member has not confirmed (Loans
+  rows opened by the Tally account setup) + 1 signed; 931 = 869 Tally preview rows
+  never accepted + 21 mapping exceptions + the same 41 again. Clearing old preview
+  rows waits for the owner. Also fixed: a list where no case needed action came up
+  empty (`epfTabulateViewOnlyRows_`). Dry run `epfDryRunPendingCases` (16 checks;
+  all 1,410 pass in both apps). Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

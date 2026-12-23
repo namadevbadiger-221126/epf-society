@@ -3043,7 +3043,7 @@ function epfAdminOpenLoanCaseCount_() {
   }).length;
 }
 
-function epfAdminPendingMembershipCount_() {
+function epfAdminPendingMembershipRows_() {
   return epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, false).records.filter(function (row) {
     const approval = epfNormalize_(epfReadCell_(row, 'Final Approval Status'));
     if (['pending', 'pendingreview', 'submitted', 'incomplete'].indexOf(approval) >= 0) return true;
@@ -3051,8 +3051,10 @@ function epfAdminPendingMembershipCount_() {
     const payment = epfNormalize_(epfReadCell_(row, 'Payment Intimation Status'));
     const nominee = epfNormalize_(epfReadCell_(row, 'Nominee Review Status'));
     return payment === 'pending' || (payment === 'verified' && nominee !== 'verified' && nominee !== 'correctionrequested');
-  }).length;
+  });
 }
+
+function epfAdminPendingMembershipCount_() { return epfAdminPendingMembershipRows_().length; }
 
 function epfDefaultMembershipMemberId_(application) {
   let digits = String(epfReadCell_(application || {}, 'Mobile Number') || '').replace(/\D/g, '');
@@ -3319,6 +3321,7 @@ function epfAdminAction_(admin, action, payload) {
     // Send pending items and prior decisions together. The UI shows pending
     // work first and keeps completed/rejected submissions in its audit history.
     const sourceRows=epfPaymentReviewRows_();
+    const memberNames=epfPendingNames_();
     const pvAllocations=epfSafeCall_(function(){return epfPvAllocations_();},{});
     const allTransactions=epfPaymentTransactionHistory_('');
     const reviewLogs=epfReadTable_('Payment Reverification Log',false).records;
@@ -3335,6 +3338,7 @@ function epfAdminAction_(admin, action, payload) {
     const reviewText=function(log){return log?String(epfReadCell_(log,'Reverification Decision')||'')+' · '+reviewWhen(log)+' · '+String(epfReadCell_(log,'Reviewed By')||'')+' · '+String(epfReadCell_(log,'Administrator Remarks')||''):'';};
     const rows=sourceRows.map(function(row){
       const memberId=epfReadCell_(row,'Member ID'),category=row['Payment Category'];
+      row._memberName=memberNames[String(memberId||'').trim()]||'';
       row['Available Category Credit']=row['Verification Status']==='PENDING'?epfPaymentCreditBalance_(memberId,category):0;
       const total=Number(row['Total Amount']||row['Payment Amount'])||0;
       row['Suggested Applied Amount']=row['Verification Status']!=='PENDING'?0:category==='Loan Processing Fee'

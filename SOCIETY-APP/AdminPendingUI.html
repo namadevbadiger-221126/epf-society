@@ -1,0 +1,208 @@
+<!-- Administrator Home: pending work folded, one line and a count each (owner, 23-12-2026). Pressing the
+     line opens it; each case inside has a radio button that opens that case. Same file in both apps.
+     Only the size and place of things are set here: the colours are those of the box it stands in. -->
+<style>
+.ap-fold>summary,.ap-cases>summary{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:0;list-style:none;cursor:pointer}
+.ap-fold>summary::-webkit-details-marker,.ap-cases>summary::-webkit-details-marker{display:none}
+.ap-fold>summary::before,.ap-cases>summary::before{content:none}
+.ap-fold>summary::after,.ap-cases>summary::after{content:"";flex:none;width:9px;height:9px;margin:-4px 4px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ap-fold[open]>summary::after,.ap-cases[open]>summary::after{transform:rotate(225deg);margin-top:5px}
+.ap-fold>summary:focus-visible,.ap-cases>summary:focus-visible{outline:3px solid #D99147;outline-offset:3px}
+.ap-head{flex:1 1 auto;min-width:0}
+.ap-head strong{display:block}
+.ap-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4}
+.ap-fold[open]>summary .ap-line{white-space:normal}
+.ap-body{padding-top:6px}
+.ap-cases{margin:4px 0;border-top:1px solid;border-color:rgba(128,128,128,.4)}
+.ap-cases>summary>span{flex:1 1 auto;min-width:0;font-weight:700}
+.ap-list{max-height:320px;margin:0 0 8px;padding:0;overflow:auto;border:0}
+.ap-case{display:flex;align-items:flex-start;gap:10px;min-height:44px;margin:0;padding:8px 4px;cursor:pointer;font-weight:400}
+.ap-case+.ap-case{border-top:1px solid rgba(128,128,128,.25)}
+.ap-case>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.ap-case b,.ap-case small{display:block}
+input.ap-radio.ap-radio{appearance:auto;-webkit-appearance:radio;flex:none;width:20px!important;min-width:20px;height:20px!important;min-height:20px;margin:1px 0 0!important;padding:0!important;box-shadow:none;cursor:pointer}
+input.ap-search{width:100%;margin:0 0 6px}
+.ap-facts{position:sticky;left:12px;box-sizing:border-box;width:min(640px,calc(96vw - 80px));overflow-wrap:anywhere;white-space:normal;text-align:left}
+.ap-facts p{margin:0 0 6px;text-align:left}
+.ap-shown{outline:3px solid #D99147;outline-offset:3px}
+</style>
+<script>
+const epfPendingOpened_ = {};      // which boxes are open; kept when the counts are read again
+let epfPendingFocus_ = null;       // the case to open on the screen being loaded
+let epfPendingWait_ = null;
+
+/* One folded box: heading with its count, one line, and what is inside. */
+function epfPendingFold_(key, heading, line, body) {
+  return '<details class="ap-fold" data-pending-box="' + key + '"' + (epfPendingOpened_[key] ? ' open' : '') + '><summary><span class="ap-head"><strong>' + escapeHtml(heading) + '</strong>' +
+    (line ? '<span class="ap-line">' + escapeHtml(line) + '</span>' : '') + '</span></summary><div class="ap-body">' + body + '</div></details>';
+}
+
+/* The cases of one kind, each with a radio button. Nothing is drawn when there are none. */
+function epfPendingCases_(key, title, cases, after) {
+  if (!cases || !cases.length) return after || '';
+  return '<details class="ap-cases" data-pending-box="' + key + '"' + (epfPendingOpened_[key] ? ' open' : '') + '><summary><span>' + escapeHtml(title) + ' (' + cases.length + ')</span></summary>' +
+    (cases.length > 8 ? '<input type="search" class="ap-search" aria-label="Search ' + escapeHtml(title) + '" placeholder="Search: name, Member ID…">' : '') +
+    '<fieldset class="ap-list" aria-label="' + escapeHtml(title) + '">' + cases.map(function (c, i) { return epfPendingCaseHtml_(key, c, i); }).join('') + '</fieldset>' + (after || '') + '</details>';
+}
+function epfPendingCaseHtml_(key, c, i) {
+  return '<label class="ap-case"><input type="radio" class="ap-radio" name="pending-' + key + '" data-case="' + i + '"><span><b>' + escapeHtml(c.name || c.member || c.id || 'Case ' + (i + 1)) + (c.flag ? memberFlag_(c.flag) : '') + '</b><small>' +
+    escapeHtml([c.name ? c.member : '', c.what, c.date, c.id].filter(Boolean).join(' · ')) + '</small></span></label>';
+}
+
+/* A radio button opens its case when it is pressed. The arrow keys only move between cases; Enter or Space opens. */
+function epfPendingRadios_(root, selector, open) {
+  let moving = false;
+  root.querySelectorAll(selector).forEach(function (radio) {
+    radio.addEventListener('keydown', function (event) {
+      moving = /^Arrow/.test(event.key);
+      if (event.key === 'Enter') { event.preventDefault(); radio.checked = true; open(radio); }
+    });
+    radio.addEventListener('pointerdown', function () { moving = false; });
+    radio.addEventListener('click', function () { if (moving) { moving = false; return; } open(radio); });
+  });
+}
+function epfPendingWire_(root, find, screen) {
+  root.querySelectorAll('.ap-cases').forEach(function (box) {
+    const key = box.dataset.pendingBox, search = box.querySelector('.ap-search');
+    epfPendingRadios_(box, '.ap-radio', function (radio) {
+      const where = screen(key);
+      epfPendingOpen_(where[0], where[1], find(key, Number(radio.dataset.case)) || {});
+    });
+    if (search) search.addEventListener('input', function () {
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      box.querySelectorAll('.ap-case').forEach(function (row) {
+        const text = row.textContent.toLowerCase();
+        row.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
+      });
+    });
+  });
+}
+document.addEventListener('toggle', function (event) {
+  const box = event.target;
+  if (!box.dataset || !box.dataset.pendingBox || !box.isConnected) return;
+  epfPendingOpened_[box.dataset.pendingBox] = box.open;
+}, true);
+/* Every sign-in starts with all the boxes folded. */
+(function () {
+  const base = window.loadPortalDashboard;
+  if (typeof base === 'function') window.loadPortalDashboard = function () {
+    Object.keys(epfPendingOpened_).forEach(function (key) { delete epfPendingOpened_[key]; });
+    return base.apply(this, arguments);
+  };
+})();
+
+/* Opens the screen of a case and, when its list has arrived, the case itself. */
+function epfPendingOpen_(action, title, c) {
+  if (epfPendingWait_) { epfPendingWait_.disconnect(); epfPendingWait_ = null; }
+  epfPendingFocus_ = { action: action, id: String(c.id || '').trim(), member: String(c.member || '').trim() };
+  showPage(action, title);
+  const content = document.getElementById('app-content'), focus = epfPendingFocus_, until = Date.now() + 90000;
+  if (action === 'intake-queue' || !content) return;
+  const look = function () {
+    if (epfPendingFocus_ !== focus || activeTileAction !== action || Date.now() > until || epfPendingShow_(content, focus)) {
+      if (epfPendingWait_ === watch) epfPendingWait_ = null;
+      watch.disconnect();
+    }
+  };
+  const watch = new MutationObserver(function () { window.setTimeout(look, 0); });
+  epfPendingWait_ = watch;
+  watch.observe(content, { childList: true, subtree: true });
+  look();
+}
+function epfPendingShow_(content, focus) {
+  const select = content.querySelector('[data-legacy-member]');
+  if (select && !focus.id) {
+    if (!Array.from(select.options).some(function (o) { return o.value === focus.member; })) return false;
+    select.value = focus.member;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    epfPendingPoint_(select.closest('label') || select);
+    return true;
+  }
+  const key = focus.id || focus.member;
+  if (!key) return true;
+  // Some rows carry the number only on their buttons.
+  const has = function (node) { return node.textContent.indexOf(key) >= 0 || Array.from(node.querySelectorAll('[data-ll-accept],[data-ll-resend]')).some(function (b) { return b.dataset.llAccept === key || b.dataset.llResend === key; }); };
+  // Lists with one row for each case: press Open / View on its row.
+  const row = Array.from(content.querySelectorAll('.epf-case-table tbody tr')).find(function (tr) { return tr.querySelector('.epf-case-view') && has(tr); });
+  if (row) {
+    const button = row.querySelector('.epf-case-view');
+    if (button.getAttribute('aria-expanded') !== 'true') button.click();
+    if (button.getAttribute('aria-expanded') === 'true') epfPendingPoint_(row);
+    return true;
+  }
+  const card = Array.from(content.querySelectorAll('[data-row-card]')).find(has) || Array.from(content.querySelectorAll('tbody tr')).find(has) ||
+    Array.from(content.querySelectorAll('[data-waiver-id]')).filter(function (b) { return b.dataset.waiverId === key; }).map(function (b) { return b.closest('tr,.data-record,section') || b; })[0];
+  if (!card) return false;
+  epfPendingPoint_(card);
+  return true;
+}
+function epfPendingPoint_(node) {
+  for (let box = node.closest('details'); box; box = box.parentNode.closest('details')) box.open = true;
+  // The screen scrolls to its own top when it opens, so the case is brought into view after that.
+  window.setTimeout(function () {
+    if (!node.isConnected) return;
+    node.scrollIntoView({ block: 'start' });
+    node.classList.add('ap-shown');
+    if (!node.hasAttribute('tabindex')) node.tabIndex = -1;
+    node.focus({ preventScroll: true });
+    window.setTimeout(function () { node.classList.remove('ap-shown'); }, 6000);
+  }, 450);
+}
+
+/* Member details awaiting action: a list with one radio button for each case; only the chosen case is shown. */
+function epfPendingIntakeList_(content, rows) {
+  const cards = Array.from(content.querySelectorAll('[data-intake-case]')), focus = epfPendingFocus_ && epfPendingFocus_.action === 'intake-queue' ? epfPendingFocus_ : null;
+  epfPendingFocus_ = null;
+  if (!cards.length || cards.length !== rows.length) return;
+  const list = document.createElement('section');
+  list.className = 'data-record';
+  list.innerHTML = '<h3>Cases (' + cards.length + ')</h3><p>Press the radio button of a case to open it.</p>' + (cards.length > 8 ? '<input type="search" class="ap-search" aria-label="Search the cases" placeholder="Search: name, Member ID…">' : '') +
+    '<fieldset class="ap-list" aria-label="Cases">' + rows.map(function (r, i) {
+      const d = r.details || {};
+      return epfPendingCaseHtml_('intake-list', { id: r.id, member: r.member, name: d.name || r.email, what: r.stage, date: String(r.updated || '').slice(0, 10), flag: r.flag }, i);
+    }).join('') + '</fieldset>';
+  const show = function (index, move) {
+    cards.forEach(function (card, i) { card.style.display = i === index ? '' : 'none'; });
+    if (index >= 0 && move) epfPendingPoint_(cards[index]);
+  };
+  content.insertBefore(list, cards[0]);
+  epfPendingRadios_(list, '.ap-radio', function (radio) { show(Number(radio.dataset.case), true); });
+  const search = list.querySelector('.ap-search');
+  if (search) search.addEventListener('input', function () {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    list.querySelectorAll('.ap-case').forEach(function (row) {
+      const text = row.textContent.toLowerCase();
+      row.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
+    });
+  });
+  const wanted = focus ? cards.findIndex(function (card) { return card.dataset.intakeCase === focus.id; }) : cards.length === 1 ? 0 : -1;
+  if (wanted >= 0) list.querySelectorAll('.ap-radio')[wanted].checked = true;
+  show(wanted, Boolean(focus));
+}
+
+/* What each kind in "Mapping and reconciliation" means, in plain words. */
+function epfPendingMappingWords_(counts) {
+  const words = {
+    'Tally pending review': 'Rows of a Tally import that were previewed and never accepted. A preview posts nothing, so no money is missing from the accounts because of these. Tally is no longer imported, so most are probably left over from earlier previews.',
+    'Tally mapping exceptions': 'Tally rows with no Member ID, or with values that do not agree with the register. These are worth checking.',
+    'Bank reconciliation': 'Bank lines not yet matched. Work on them in Cash & Bank → PNB Statement.',
+    'Possible duplicates': 'Finance entries that look alike and wait for a decision.',
+    'Legacy loan completion': 'The same cases as in the historical loan box above, counted here again.'
+  };
+  const kinds = Object.keys(counts);
+  return kinds.length ? '<ul>' + kinds.map(function (k) { return '<li><strong>' + escapeHtml(k) + ': ' + Number(counts[k]) + '</strong>' + (words[k] ? '. ' + escapeHtml(words[k]) : '') + '</li>'; }).join('') + '</ul>' : '';
+}
+/* Opens one mapping case under its row: everything recorded about it, and the button to its screen. */
+function epfPendingMappingCase_(row, c, go) {
+  const old = row.parentNode.querySelector('.ap-opened');
+  if (old) old.remove();
+  const detail = document.createElement('tr'), cell = document.createElement('td');
+  detail.className = 'ap-opened'; cell.colSpan = row.cells.length;
+  cell.innerHTML = '<div class="ap-facts">' + [['Reference', c.id], ['Member ID', c.member], ['Ledger / loan type', c.ledger], ['Date', c.date], ['Reason', c.reason]].concat(c.facts || []).filter(function (f) { return String(f[1] || '').trim(); })
+    .map(function (f) { return '<p><strong>' + escapeHtml(f[0]) + ':</strong> ' + escapeHtml(f[1]) + '</p>'; }).join('') + '<button type="button" class="secondary-action-button">Open its screen</button></div>';
+  cell.querySelector('button').onclick = go;
+  detail.appendChild(cell);
+  row.parentNode.insertBefore(detail, row.nextSibling);
+  detail.scrollIntoView({ block: 'nearest' });
+}
+</script>

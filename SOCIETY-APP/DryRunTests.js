@@ -71,6 +71,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
+  { fn: 'epfDryRunPendingCases', title: 'Administrator Home, pending work: each count is the number of cases listed, with number, member and date; historical loans and mapping cases (read only)', run: function (t) { epfDryScPendingCases_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -3719,4 +3720,46 @@ function epfDryScProvisionalMember_(t) {
     r = t.step('Audit Cell confirms', function () { return auditor(function () { return epfAdminAuditVerify('', up.pi, ticks); }); }); t.ok(r);
     t.check('the member sees: confirmed', shown().final === 'CONFIRMED', JSON.stringify(shown()));
   } finally { epfGenerateMembershipWelcomePdf_ = keepPdf; epfNmReceipt_ = keepReceipt; }
+}
+
+// Owner, 23-12-2026: the pending boxes on Administrator Home fold, and each case opens by its radio button.
+// The count shown must always be the number of cases listed; nothing is changed by looking.
+function epfDryRunPendingCases() { return epfDryRunOne_('epfDryRunPendingCases'); }
+function epfDryScPendingCases_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_;
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    epfDryPortalLoan_(A, { 'Application ID': '', 'Source': 'Tally account setup', 'Sanction Date': epfDryDate_(2026, 3, 5) });
+    epfDryLoanApplication_('LA-DRYRUN-PENDING', B, 60000);
+    epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRYRUN-DONE', 'Member ID': B, 'Loan Type': 'Regular Loan', 'Application Status': 'REJECTED', 'Application Date': epfDryDate_(2026, 11, 3) });
+    epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-PEND1', 'Member ID': B, 'Payment Date': epfDryDate_(2026, 11, 20), 'Total Amount': 525, 'Verification Status': 'PENDING' });
+    epfDrySeed_(S.MEMBER_REQUESTS, { 'Request ID': 'REQ-DRYRUN-1', 'Member ID': A, 'Request Type': 'GRIEVANCE', 'Request Date': epfDryDate_(2026, 11, 21), 'Request Status': 'PENDING' });
+    epfDrySeed_(S.MEMBER_REQUESTS, { 'Request ID': 'REQ-DRYRUN-2', 'Member ID': A, 'Request Type': 'GRIEVANCE', 'Request Date': epfDryDate_(2026, 11, 21), 'Request Status': 'APPROVED' });
+    epfDrySeed_('Member Detail Intake', { 'Request': 'MD-DRYRUN-1', 'Member ID': A, 'Email': 'alpha@example.invalid', 'Stage': 'Correction requested', 'Updated': epfDryDate_(2026, 11, 22), 'Revision': 1, 'Details': JSON.stringify({ name: 'DRYRUN ALPHA MADEUP' }) });
+    epfDrySeed_(EPF_LEGACY_LOAN_CASES_, { 'Case ID': 'LLC-DRYRUN-1', 'Member ID': B, 'Member Name': 'DRYRUN BETA MADEUP', 'Proposed Loan Account ID': 'PLAN-9000000002', 'Case Status': 'SIGNED_PENDING_ADMIN_REVIEW' });
+    epfDrySeed_(EPF_LEGACY_LOAN_CASES_, { 'Case ID': 'LLC-DRYRUN-2', 'Member ID': A, 'Member Name': 'DRYRUN ALPHA MADEUP', 'Proposed Loan Account ID': 'PLAN-9000000099', 'Case Status': 'PENDING_MEMBER_REVIEW' });
+    epfDrySeed_(EPF_FINANCE_SHEETS_.REVIEW, { 'Review ID': 'REV-DRYRUN-1', 'Import Type': 'vouchers', 'Source File': 'madeup.xlsx', 'Ledger Name': 'MADEUP LEDGER', 'Transaction Date': epfDryDate_(2026, 5, 4), 'Voucher Type': 'Receipt', 'Voucher Number': '77', 'Amount': 1250, 'DrCr': 'Cr', 'Status': 'PENDING', 'Created At': epfDryDate_(2026, 12, 1) });
+  });
+  const still = function (step) { return !step.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }); };
+  const noDates = function (v) { return v == null || typeof v !== 'object' ? true : !(v instanceof Date) && Object.keys(v).every(function (k) { return noDates(v[k]); }); };
+  const sum = t.step('Society actions awaiting attention, with the cases of each queue', function () { return epfGetAdminPendingActionSummary(t.token); }); t.ok(sum);
+  const queue = function (label) { return (sum.result.items || []).find(function (x) { return x.label.indexOf(label) === 0; }) || { cases: [] }; };
+  t.check('every count is the number of cases listed, and they add up to the total', sum.result.items.length > 0 && sum.result.items.every(function (x) { return x.count === x.cases.length && x.count > 0; }) && sum.result.total === sum.result.items.reduce(function (n, x) { return n + x.count; }, 0), JSON.stringify(sum.result).slice(0, 500));
+  const pay = queue('Payment intimations').cases.find(function (c) { return c.id === 'PI-DRYRUN-PEND1'; });
+  t.check('the payment has its number, member, amount, date and flag', pay && pay.name === 'DRYRUN BETA MADEUP' && /₹525/.test(pay.what) && pay.date === '20-11-2026' && 'flag' in pay, JSON.stringify(pay));
+  t.check('only the open request is listed', queue('Member requests').cases.filter(function (c) { return /DRYRUN/.test(c.id); }).map(function (c) { return c.id; }).join() === 'REQ-DRYRUN-1', JSON.stringify(queue('Member requests')));
+  t.check('member details: the name comes from the form', queue('New member').cases.some(function (c) { return c.id === 'MD-DRYRUN-1' && c.name === 'DRYRUN ALPHA MADEUP' && c.what === 'Correction requested'; }), JSON.stringify(queue('New member')));
+  t.check('the loan ready to pay out is listed, the rejected one is not', queue('Loan sanction').cases.some(function (c) { return c.id === 'LA-DRYRUN-PENDING'; }) && JSON.stringify(sum.result).indexOf('LA-DRYRUN-DONE') < 0);
+  t.check('the signed historical loan is listed; the one waiting for the member is not a Society action', queue('Historical').cases.map(function (c) { return c.id; }).join() === 'LLC-DRYRUN-1', JSON.stringify(queue('Historical')));
+  const old = t.step('Historical loan box', function () { return epfGetLegacyLoanAdminStatus(t.token); }); t.ok(old);
+  const g = old.result.groups || {}, a = old.result.actionSummary || {};
+  t.check('its three lists agree with its counts', (g.prepare || []).length === a.toPrepare && g.society.length === a.signed + a.corrections + a.deliveryFailed && g.member.length === a.awaitingMember, JSON.stringify([a, g]).slice(0, 500));
+  t.check('the loan opened from Tally is to be prepared, with its balance', (g.prepare || []).some(function (c) { return c.member === A && /PLAN-9000000001/.test(c.what) && /1,00,000/.test(c.what); }), JSON.stringify(g.prepare));
+  t.check('the one waiting for the member is listed', g.member.length === 1 && g.member[0].id === 'LLC-DRYRUN-2');
+  const map = t.step('Mapping and reconciliation cases', function () { return epfAdminGetMappingActionList(t.token, 'ALL', 0); }); t.ok(map);
+  const row = (map.result.rows || []).find(function (x) { return x.id === 'REV-DRYRUN-1'; });
+  t.check('a preview never accepted is "Tally pending review", with its details', row && row.category === 'Tally pending review' && row.facts.some(function (f) { return f[0] === 'Amount' && f[1] === '1250'; }) && row.facts.some(function (f) { return f[0] === 'Preview made on' && f[1] === '2026-12-01'; }), JSON.stringify(row));
+  t.check('the historical loans are counted there too', map.result.counts['Legacy loan completion'] === a.toPrepare + a.signed + a.corrections + a.deliveryFailed, JSON.stringify(map.result.counts));
+  t.check('no date objects reach the browser', noDates(sum.result) && noDates(old.result) && noDates(map.result));
+  t.check('nothing is changed by looking', still(sum) && still(old) && still(map));
 }

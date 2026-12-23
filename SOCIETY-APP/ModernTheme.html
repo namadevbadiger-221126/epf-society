@@ -577,8 +577,8 @@ html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c)
   box.id = 'lookStats'; box.hidden = true; box.setAttribute('aria-label', 'Largest pending queues');
   grid.parentNode.insertBefore(box, grid);
   function draw() {
-    const rows = currentPortal === 'ADMIN' && !source.hidden ? Array.from(source.querySelectorAll('tbody tr')) : [];
-    const items = rows.map(function (r) { return { name: r.cells[0].textContent, n: Number(r.cells[1].textContent) || 0, open: r.querySelector('button') }; })
+    const rows = currentPortal === 'ADMIN' && !source.hidden ? Array.from(source.querySelectorAll('[data-pending-label]')) : [];
+    const items = rows.map(function (r) { return { name: r.dataset.pendingLabel, n: Number(r.dataset.pendingCount) || 0, open: r }; })
       .filter(function (x) { return x.n && x.open; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 3);
     box.hidden = !items.length || Boolean(tab && !tab.hidden);
     box.replaceChildren.apply(box, items.map(function (x) {

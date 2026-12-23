@@ -210,6 +210,7 @@ function sxGreetingForHour_(hour) { return hour < 12 ? 'Good morning' : hour < 1
 const SX_PENDING_IDS_ = ['member-action-alert', 'member-pending-alert', 'admin-action-alert', 'admin-payment-alert', 'admin-loan-alert', 'admin-pending-summary'];
 function sxPendingState_() {
   const state = { count: 0, loading: false, failed: false, first: null };
+  let summary = 0; // "Society actions" already includes the member, payment and historical loan boxes
   SX_PENDING_IDS_.forEach(function (id) {
     const node = document.getElementById(id);
     if (!node || node.hidden || (!node.classList.contains('sx-folded') && !node.getClientRects().length)) return;
@@ -219,10 +220,18 @@ function sxPendingState_() {
     if (/could not (be )?load/i.test(text) && node.querySelector('.is-error')) { state.failed = true; if (!state.first) state.first = node; return; }
     const heading = node.querySelector('strong');
     const counted = heading && String(heading.textContent).match(/\((\d+)\)\s*$/);
+    const fold = node.querySelector('.ap-fold');
+    if (fold) {
+      const n = Number((String(heading && heading.textContent).match(/^\d+/) || [])[0]) || 0;
+      if (id === 'admin-pending-summary') summary = n; else state.count += n;
+      if (!state.first) state.first = node;
+      return;
+    }
     const rows = node.querySelectorAll('tbody tr, .member-legacy-confirmation-card').length;
     state.count += counted ? Number(counted[1]) : Math.max(1, rows);
     if (!state.first) state.first = node;
   });
+  state.count = Math.max(state.count, summary);
   return state;
 }
 /* Members: the pending-actions boxes stay folded on Home until "Show me" (owner, 20-12-2026). */
@@ -244,17 +253,20 @@ function sxUpdatePending_() {
   line.className = 'greeting-pending is-waiting';
   line.replaceChildren(document.createTextNode(message));
   const show = document.createElement('button');
-  const folded = sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
+  const folded = !sxFoldable_().length || sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
   show.type = 'button'; show.className = 'greeting-pending-link'; show.textContent = folded ? 'Show me' : 'Hide';
   show.setAttribute('aria-expanded', String(!folded));
   show.addEventListener('click', function () {
-    const open = sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
+    const own = sxFoldable_().length > 0; // administrators: the boxes fold by themselves, so the first one is opened
+    const open = !own || sxFoldable_().some(function (n) { return n.classList.contains('sx-folded'); });
     sxFoldable_().forEach(function (n) { n.classList.toggle('sx-folded', !open); });
     sxPendingOpen_ = open;
-    show.textContent = open ? 'Hide' : 'Show me'; show.setAttribute('aria-expanded', String(open));
+    if (own) { show.textContent = open ? 'Hide' : 'Show me'; show.setAttribute('aria-expanded', String(open)); }
     if (!open) return;
     const target = sxPendingState_().first;
     if (!target) return;
+    const box = target.querySelector('.ap-fold');
+    if (box) box.open = true;
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.focus({ preventScroll: true });

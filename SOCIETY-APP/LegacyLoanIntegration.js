@@ -370,7 +370,7 @@ function epfGetLegacyLoanAdminStatus(token) {
     phase='legacy loan and member records';
     const diagnostics={},candidates=epfLegacyLoanCandidates_(maps,diagnostics),cases=epfReadTable_(EPF_LEGACY_LOAN_CASES_,false).records;
     phase='historical loan status summary';
-    return epfLegacyLoanClientSafeValue_({success:true,actionSummary:epfLegacyLoanActionSummary_(candidates,cases,maps)});
+    return epfLegacyLoanClientSafeValue_({success:true,actionSummary:epfLegacyLoanActionSummary_(candidates,cases,maps),groups:epfPendingLegacyGroups_(candidates)});
   } catch(error) {
     const message='Could not load '+phase+': '+String(error&&error.message||error||'Unexpected server error.');
     try{console.error('epfGetLegacyLoanAdminStatus: '+message+' '+String(error&&error.stack||''));}catch(ignoreLog){}
@@ -389,34 +389,8 @@ function epfGetLegacyLoanMappedReference(token, memberId, loanType) {
 function epfGetAdminPendingActionSummary(token) {
   try {
     epfRequireAdmin_(token);
-    const count=function(sheetName,statusField,accepted){return epfReadTable_(sheetName,false).records.filter(function(r){return accepted.indexOf(epfNormalize_(epfReadCell_(r,statusField)))>=0;}).length;};
-    const memberRequests=count(EPF_PORTAL_SHEETS.MEMBER_REQUESTS,'Request Status',['pending']);
-    const intake=epfReadTable_('Member Detail Intake',false).records.filter(function(r){
-      const stage=String(epfReadCell_(r,'Stage')||'');
-      return ['pendingreview','approvalinprogress','approvalemailpending','awaitingemailconfirmation','emailverificationrequested','emailverificationlinkpending','emailacceptedprovisionally','mobilequery','correctionrequested'].indexOf(epfNormalize_(stage))>=0 || intakeLegacySubmittedStage_(stage);
-    }).length;
-    const loanRows=epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS,false).records;
-    const loanStatus=function(r){return epfLoanApplicationStatusCanonical_(epfReadCell_(r,'Application Status'));};
-    const loanVerify=loanRows.filter(function(r){return ['PENDING_SOCIETY_SCRUTINY','INCOMPLETE_DETAILS'].indexOf(loanStatus(r))>=0;}).length;
-    const loanProcess=loanRows.filter(function(r){
-      const status=loanStatus(r);
-      return ['VERIFIED','PROCESSING','SANCTIONED_PENDING_PROCESSING_FEE','PROCESSING_FEE_RECEIVED','DISBURSEMENT_IN_PROGRESS'].indexOf(status)>=0 || (status==='DISBURSED' && Number(epfReadCell_(r,'Remaining Sanctioned Amount'))>0);
-    }).length;
-    const loanConsent=loanRows.filter(function(r){return ['PENDING_CONSENT','PENDING_THREE_PARTY_CONSENT'].indexOf(loanStatus(r))>=0;}).length;
-    const memberships=epfAdminPendingMembershipCount_();
-    const payments=epfPaymentReviewRows_().filter(function(r){return r['Verification Status']==='PENDING';}).length;
-    const legacy=epfReadTable_(EPF_LEGACY_LOAN_CASES_,false).records.filter(function(r){return ['SIGNED_PENDING_ADMIN_REVIEW','CORRECTION_REQUESTED','EMAIL_FAILED'].indexOf(String(epfReadCell_(r,'Case Status')||''))>=0;}).length;
-    const items=[
-      {label:'Member requests and profile / nominee corrections',count:memberRequests,action:'admin-requests',title:'Requests & Grievances'},
-      {label:'New member / nominee intake reviews',count:intake,action:'intake-queue',title:'Member details awaiting approval'},
-      {label:'Loan applications for verification',count:loanVerify,action:'admin-verify-loans',title:'Verify Loan Applications'},
-      {label:'Loan sanction, processing and disbursement',count:loanProcess,action:'admin-process-loans',title:'Process Loan Applications'},
-      {label:'Loan consent follow-up',count:loanConsent,action:'admin-process-loans',title:'Process Loan Applications'},
-      {label:'Payment intimations',count:payments,action:'admin-payment-verification',title:'Payment Verification'},
-      {label:'Membership / nominee review',count:memberships,action:'admin-member-application',title:'Membership Applications'},
-      {label:'Historical Tally loan confirmations',count:legacy,action:'admin-legacy-loans',title:'Complete Tally Loan Details'}
-    ].filter(function(x){return x.count>0;});
-    return {success:true,total:items.reduce(function(n,x){return n+x.count;},0),items:items};
+    const items=epfAdminPendingQueues_().map(function(q){return {label:q.label,count:q.cases.length,action:q.action,title:q.title,cases:q.cases};});
+    return epfClientSafe_({success:true,total:items.reduce(function(n,x){return n+x.count;},0),items:items});
   } catch(error) { return {success:false,message:error.message||'Pending Society actions could not be counted.'}; }
 }
 

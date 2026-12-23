@@ -24,12 +24,12 @@ function loadMappingActionAlert_(quiet){
     targets.filter(function(t){return t.isConnected;}).forEach(function(t){
       const counts=Object.keys(r.counts||{}).map(function(k){return escapeHtml(k)+' '+Number(r.counts[k]);}).join(' · ');
       t.hidden=false;
-      t.innerHTML='<strong>Mapping and reconciliation actions ('+Number(r.total||0)+')</strong><p>Outstanding review records in the portal and bank archive.</p>'+
-        (counts?'<p>'+counts+'</p>':'<p>No outstanding mapping or reconciliation records were found.</p>')+
+      t.innerHTML=epfPendingFold_('mapping','Mapping and reconciliation actions ('+Number(r.total||0)+')',Object.keys(r.counts||{}).map(function(k){return k+' '+Number(r.counts[k]);}).join(' · ')||'Nothing outstanding','<p>Outstanding review records in the portal and bank archive. None of these changes a balance.</p>'+
+        epfPendingMappingWords_(r.counts||{})+(counts?'':'<p>No outstanding mapping or reconciliation records were found.</p>')+
         (r.alreadyRecorded?'<p><small>'+Number(r.alreadyRecorded)+' pending Tally review row(s) exactly match values already in the relevant portal register. They are excluded from this action count. Their original review status is retained for audit.</small></p>':'')+
         (r.warnings||[]).map(function(w){return '<p class="inline-message is-error">'+escapeHtml(w)+'</p>';}).join('')+
         '<p><small>Last checked '+escapeHtml(new Date(mappingActionLastChecked_).toLocaleString('en-IN'))+'. The summary refreshes while the administrator home page is visible.</small></p>'+
-        '<button type="button" class="secondary-action-button" data-view>View case list</button> <button type="button" class="secondary-action-button" data-refresh>Refresh counts</button>';
+        '<button type="button" class="secondary-action-button" data-view>View case list</button> <button type="button" class="secondary-action-button" data-refresh>Refresh counts</button>');
       t.querySelector('[data-view]').onclick=function(){openMappingActionList_();};
       t.querySelector('[data-refresh]').onclick=function(){loadMappingActionAlert_(false);};
     });
@@ -49,7 +49,7 @@ document.addEventListener('visibilitychange',refreshVisibleMappingActions_);
 function openMappingActionList_(){
   const d=document.createElement('dialog');d.style.cssText='width:min(1050px,96vw);max-height:90vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:20px;color:#25384b';
   document.body.appendChild(d);d.addEventListener('close',function(){d.remove();});d.showModal();
-  d.innerHTML='<h2>Mapping and reconciliation cases</h2><p>Review the listed source references before accepting or correcting records in the relevant queue.</p><label class="portal-field"><span>Category</span><select data-category><option value="ALL">All categories</option></select></label><div data-list role="status"></div><p><button type="button" class="secondary-action-button" data-prev>Previous</button> <button type="button" class="secondary-action-button" data-next>Next</button> <button type="button" class="secondary-action-button" data-close>Close</button></p>';
+  d.innerHTML='<h2>Mapping and reconciliation cases</h2><p>Press the radio button of a case to open it. Review the source before accepting or correcting records.</p><label class="portal-field"><span>Category</span><select data-category><option value="ALL">All categories</option></select></label><div data-list role="status"></div><p><button type="button" class="secondary-action-button" data-prev>Previous</button> <button type="button" class="secondary-action-button" data-next>Next</button> <button type="button" class="secondary-action-button" data-close>Close</button></p>';
   const category=d.querySelector('[data-category]'),list=d.querySelector('[data-list]'),prev=d.querySelector('[data-prev]'),next=d.querySelector('[data-next]');
   let page=0,seq=0;
   d.querySelector('[data-close]').onclick=function(){d.close();};
@@ -63,10 +63,10 @@ function openMappingActionList_(){
       category.value=Array.from(category.options).some(function(o){return o.value===selected;})?selected:'ALL';
       page=r.page;prev.disabled=page===0;next.disabled=page+1>=r.pages;
       list.innerHTML=(r.warnings||[]).map(function(w){return '<p class="inline-message is-error">'+escapeHtml(w)+'</p>';}).join('')+
-        '<p>Page '+(page+1)+' of '+r.pages+'</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Category</th><th>Reference</th><th>Member</th><th>Ledger / loan type</th><th>Date</th><th>Reason</th><th>Open</th></tr></thead><tbody>'+
-        (r.rows||[]).map(function(x,i){return '<tr><td>'+escapeHtml(x.category)+'</td><td>'+escapeHtml(x.id)+'</td><td>'+escapeHtml(x.member)+'</td><td>'+escapeHtml(x.ledger)+'</td><td>'+escapeHtml(x.date)+'</td><td>'+escapeHtml(x.reason)+'</td><td><button type="button" class="secondary-action-button" data-row="'+i+'">Open queue</button></td></tr>';}).join('')+
+        '<p>Page '+(page+1)+' of '+r.pages+'</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Open</th><th>Category</th><th>Reference</th><th>Member</th><th>Ledger / loan type</th><th>Date</th><th>Reason</th></tr></thead><tbody>'+
+        (r.rows||[]).map(function(x,i){return '<tr><td><input type="radio" class="ap-radio" name="mapping-case" data-row="'+i+'" aria-label="Open '+escapeHtml(x.id||x.category)+'"></td><td>'+escapeHtml(x.category)+'</td><td>'+escapeHtml(x.id)+'</td><td>'+escapeHtml(x.member)+'</td><td>'+escapeHtml(x.ledger)+'</td><td>'+escapeHtml(x.date)+'</td><td>'+escapeHtml(x.reason)+'</td></tr>';}).join('')+
         '</tbody></table></div>'+(r.rows.length?'':'<p>No cases in this category.</p>');
-      list.querySelectorAll('[data-row]').forEach(function(b){b.onclick=function(){const x=r.rows[Number(b.dataset.row)];d.close();showPage(x.route,x.route==='admin-bank-statement'?'Bank Statement Upload':x.route==='admin-legacy-loans'?'Legacy loan member review':'Financial Statements & Tally Import');};});
+      epfPendingRadios_(list,'[data-row]',function(b){const x=r.rows[Number(b.dataset.row)];epfPendingMappingCase_(b.closest('tr'),x,function(){d.close();epfPendingOpen_(x.route,x.route==='admin-bank-statement'?'Bank Statement Upload':x.route==='admin-legacy-loans'?'Legacy loan member review':'Financial Statements & Tally Import',x);});});
     }).withFailureHandler(function(e){if(d.isConnected&&n===seq)list.textContent=e&&e.message||'Cases could not be loaded. Close and retry.';})
       .epfAdminGetMappingActionList(adminSessionToken,category.value,page);
   }

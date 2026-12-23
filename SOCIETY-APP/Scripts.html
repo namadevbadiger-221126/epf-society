@@ -1549,6 +1549,13 @@
         if (dialog && dialog.open) dialog.close();
         return;
       }
+      const paymentCases = pendingRows.map(function (row) {
+        const amount = Number(row['Total Amount'] || row['Payment Amount'] || 0);
+        return { id: row['Intimation ID'] || row['Request ID'] || '', member: row['Member ID'] || '', name: row._memberName || '', what: (row['Payment Category'] || 'Member payment') + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : ''), flag: row._Flag || '' };
+      });
+      const waiverCases = waiverRows.map(function (row) {
+        return { id: row['Waiver Request ID'] || '', member: row['Member ID'] || '', what: (row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested' };
+      });
       const shown = pendingRows.slice(0, 5).map(function (row) {
         const category = row['Payment Category'] || 'Member payment';
         const memberId = row['Member ID'] || 'Member ID not recorded';
@@ -1560,8 +1567,12 @@
       }).join('');
       const totalPending = pendingRows.length + waiverRows.length;
       alertNodes.forEach(function (node) {
-        node.innerHTML = '<div><strong>' + totalPending + ' payment / penalty-waiver action' + (totalPending === 1 ? '' : 's') + ' pending</strong>' + (pendingRows.length ? '<p>' + pendingRows.length + ' payment intimation' + (pendingRows.length === 1 ? '' : 's') + ' for verification</p><ul>' + shown + '</ul>' : '') + (waiverRows.length ? '<p>' + waiverRows.length + ' penalty-waiver request' + (waiverRows.length === 1 ? '' : 's') + ' for decision</p><ul>' + shownWaivers + '</ul>' : '') + (pendingRows.length > 5 || waiverRows.length > 5 ? '<p>Additional cases are in the full list.</p>' : '') + '<button class="action-button" type="button">Open Payment Verification</button></div>';
-        node.querySelector('button').addEventListener('click', openAdminPaymentVerificationFromNotice_);
+        node.innerHTML = epfPendingFold_('payment', totalPending + ' payment / penalty-waiver action' + (totalPending === 1 ? '' : 's') + ' pending',
+          [pendingRows.length ? pendingRows.length + ' to verify' : '', waiverRows.length ? waiverRows.length + ' penalty waiver' + (waiverRows.length === 1 ? '' : 's') + ' to decide' : ''].filter(Boolean).join(' · '),
+          epfPendingCases_('payment-verify', 'Payments to verify', paymentCases) + epfPendingCases_('payment-waiver', 'Penalty waivers to decide', waiverCases) +
+          '<button class="action-button" type="button" data-pending-all>Open Payment Verification</button>');
+        epfPendingWire_(node, function (id, i) { return (id === 'payment-verify' ? paymentCases : waiverCases)[i]; }, function () { return ['admin-payment-verification', 'Payment Verification']; });
+        node.querySelector('[data-pending-all]').addEventListener('click', openAdminPaymentVerificationFromNotice_);
         node.hidden = false;
       });
       if (dialogContent) {
@@ -1590,10 +1601,18 @@
       if(currentPortal!=='ADMIN'||!alertNodes.some(function(node){return node.isConnected;}))return;
       const rows=data&&Array.isArray(data.rows)?data.rows:[];
       const actionable=rows.filter(function(row){const stage=String(row.stage||'');return ['Pending review','Approval in progress','Approval email pending','Email verification requested','Email verification link pending','Email accepted provisionally','Mobile number query'].indexOf(stage)>=0||/confirmation link re-issued|awaiting member confirmation|confirmation pending/i.test(stage);});
-      if(!actionable.length){alertNodes.forEach(function(node){node.hidden=true;node.replaceChildren();});return;}
+      const waiting=rows.filter(function(row){return actionable.indexOf(row)<0;});
+      if(!actionable.length&&!waiting.length){alertNodes.forEach(function(node){node.hidden=true;node.replaceChildren();});return;}
+      const asCase=function(row){const d=row.details||{};return {id:row.id||'',member:row.member||'',name:d.name||'',what:row.stage||'',date:String(row.updated||'').slice(0,10),flag:row.flag||''};};
+      const groups={'member-society':actionable.map(asCase),'member-waiting':waiting.map(asCase)};
       alertNodes.forEach(function(node){
-        node.innerHTML='<strong>'+actionable.length+' member case'+(actionable.length===1?'':'s')+' awaiting Society action</strong><p>Review pending member details and mobile-number verification queries against Society and department records.</p><button class="action-button" type="button">Open member detail approvals</button>';
-        node.querySelector('button').addEventListener('click',function(){showPage('intake-queue','Member details awaiting approval');});
+        node.innerHTML=epfPendingFold_('member',actionable.length?actionable.length+' member case'+(actionable.length===1?'':'s')+' awaiting Society action':waiting.length+' member detail case'+(waiting.length===1?'':'s')+' waiting for the member',
+          [actionable.length?actionable.length+' for the Society':'',waiting.length?waiting.length+' waiting for the member':''].filter(Boolean).join(' · '),
+          '<p>Review pending member details and mobile-number verification queries against Society and department records.</p>'+
+          epfPendingCases_('member-society','For the Society to decide',groups['member-society'])+epfPendingCases_('member-waiting','Waiting for the member',groups['member-waiting'])+
+          '<button class="action-button" type="button" data-pending-all>Open member detail approvals</button>');
+        epfPendingWire_(node,function(id,i){return (groups[id]||[])[i];},function(){return ['intake-queue','Member details awaiting approval'];});
+        node.querySelector('[data-pending-all]').addEventListener('click',function(){showPage('intake-queue','Member details awaiting approval');});
         node.hidden=false;
       });
     }).withFailureHandler(function(error){
@@ -1972,7 +1991,7 @@
         const requests=document.createElement('button');requests.type='button';requests.className='secondary-action-button';requests.textContent='Open profile and nominee requests';requests.onclick=()=>showPage('admin-requests','Requests & Grievances');el.append(requests);
       }
       for(const r of data.rows){
-        const card=document.createElement('section');card.className='auth-card';
+        const card=document.createElement('section');card.className='auth-card';card.dataset.intakeCase=r.id;
         if(r.flag)card.insertAdjacentHTML('beforeend',epfFlagHtml(r.flag));
         const mobileQuery=r.stage==='Mobile number query';
         const p=document.createElement('p');p.textContent=[r.member,r.details.name,r.email,r.details.mobile||'',r.details.employee||'',mobileQuery?'Entered mobile: '+(r.details.attemptedMobile||''):'',mobileQuery?'Register mobile: '+(r.details.registeredMobile||''):'',mobileQuery?'Member ID supplied: '+(r.details.memberIdEntered||'Not supplied'):'',mobileQuery?'EPF Employee ID supplied: '+(r.details.employeeIdEntered||'Not supplied'):'',r.details.nominee?'Nominee: '+r.details.nominee+' ('+r.details.relationship+')':'','Reported '+r.reported,'Updated '+r.updated,'Revision '+r.revision,r.stage,r.reason].filter(Boolean).join(' · ');card.append(p);
@@ -2105,6 +2124,7 @@
         }
         el.append(card);
       }
+      epfPendingIntakeList_(el,data.rows);
     }).intakeQueue(adminSessionToken,waiting===true);
   }
 
@@ -2981,6 +3001,8 @@
     const viewOnly = cards.filter(function (card) { return !needsAction(card); });
     const pending = cards.filter(needsAction);
     if (!viewOnly.length) return;
+    const place = document.createComment(''); // the cards move into the table below; this keeps their place
+    viewOnly[0].parentNode.insertBefore(place, viewOnly[0]);
     const columns = [];
     const facts = viewOnly.map(function (card) {
       const row = {};
@@ -3026,9 +3048,9 @@
       pending[0].parentNode.insertBefore(head, pending[0]);
       anchor.parentNode.insertBefore(section, anchor.nextSibling);
     } else {
-      const first = viewOnly[0];
-      first.parentNode.insertBefore(section, first);
+      place.parentNode.insertBefore(section, place);
     }
+    place.remove();
     section.querySelector('.epf-case-filter').addEventListener('input', function () {
       const words = this.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       Array.prototype.forEach.call(body.children, function (tr, i) {

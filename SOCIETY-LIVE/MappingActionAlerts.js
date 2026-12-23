@@ -83,8 +83,8 @@ function epfMappingActionRows_() {
   const read=function(name){return epfReadTable_(name,false).records||[];};
   const value=function(r,k){return String(epfReadCell_(r,k)||'').trim();};
   const date=function(v){return v instanceof Date?Utilities.formatDate(v,'Asia/Kolkata','yyyy-MM-dd'):String(v||'');};
-  const add=function(category,id,member,ledger,when,reason,route){
-    rows.push({category:category,id:id||'',member:member||'',ledger:ledger||'',date:date(when),reason:reason||'',route:route});
+  const add=function(category,id,member,ledger,when,reason,route,facts){
+    rows.push({category:category,id:id||'',member:member||'',ledger:ledger||'',date:date(when),reason:reason||'',route:route,facts:facts||[]});
   };
   const source=function(label,fn){try{fn();}catch(e){warnings.push(label+' could not be checked. '+String(e.message||'Please retry.'));}};
   source('Tally import review',function(){
@@ -95,7 +95,9 @@ function epfMappingActionRows_() {
       if(status==='pending'&&!/needs|unmatched|mismatch|review/.test(mapping)&&epfMappingAlreadyRecorded_(r,index)){alreadyRecorded++;return;}
       const mismatch=status!=='pending'||/needs|unmatched|mismatch|review/.test(mapping);
       add(mismatch?'Tally mapping exceptions':'Tally pending review',value(r,'Review ID'),value(r,'Member ID'),value(r,'Ledger Name'),epfReadCell_(r,'Transaction Date'),
-        [value(r,'Status'),value(r,'Mapping Status'),value(r,'Notes')].filter(Boolean).join(' · '),'admin-financial-statements');
+        [value(r,'Status'),value(r,'Mapping Status'),value(r,'Notes')].filter(Boolean).join(' · '),'admin-financial-statements',
+        [['Member name','Member Name'],['Tally group','Tally Group Name'],['Voucher','Voucher Type'],['Voucher number','Voucher Number'],['Amount','Amount'],['Dr / Cr','DrCr'],['Reference','Reference'],['Narration','Narration'],['Opening Dr','Opening Dr'],['Opening Cr','Opening Cr'],
+         ['Kind of import','Import Type'],['Source file','Source File'],['Worksheet','Worksheet'],['Preview made on','Created At']].map(function(f){return [f[0],f[1]==='Created At'?date(epfReadCell_(r,f[1])):value(r,f[1])];}).filter(function(f){return f[1]&&f[1]!=='0';}));
     });
   });
   source('Bank statement reconciliation',function(){

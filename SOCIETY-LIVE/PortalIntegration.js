@@ -5278,6 +5278,7 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
       lines.push(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · ₹'+l.amount);
       if(b)lines.push('  Legacy interest ₹'+(b.legacyInterest||0)+' · other interest ₹'+Math.max(0,Math.round((b.interest-(b.legacyInterest||0))*100)/100)+' · penalty ₹'+b.penalty+' · principal ₹'+b.principal);
       if(d.numberOfShares)lines.push('  Share value ₹'+d.shareValueAmount+' · share fee ₹'+d.shareFeeAmount);
+      if(d.shareNote)lines.push('  '+d.shareNote);
     });
   }
   if(details.adminReview){
@@ -7320,9 +7321,9 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     // A credit created by this intimation may be voided only while unused.
     // Credits used by this payment or later payments are dependent entries.
     const creditTable = epfEnsurePaymentCreditSheet_();
-    const ownCredits = creditTable.records.filter(function (row) { return String(epfReadCell_(row,'Source Intimation ID') || '').trim() === id && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
+    const ownCredits = creditTable.records.filter(function (row) { return epfIsPaymentPart_(epfReadCell_(row,'Source Intimation ID'),id) && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
     if (creditTable.records.some(function (row) { return String(epfReadCell_(row,'Application History') || '').indexOf(marker) >= 0; })) throw new Error('This payment credit was already applied to another due. Reverse that application first, then void this source payment.');
-    if (ownCredits.some(function (row) { return (Number(epfReadCell_(row,'Applied Credit Amount')) || 0) > 0.01; })) throw new Error('Part of this payment is already used as member credit. Reverse the credit application first, then void the source payment.');
+    if (ownCredits.some(function (row) { return (Number(epfReadCell_(row,'Applied Credit Amount')) || 0) > 0.01; })) throw new Error('Part of this payment is already used as member credit. Reverse the credit application first, then void the source payment. If the rest of a share contribution was paid in cash, remove that cash entry in Cash & Bank → Cash Book first.');
 
     const loanTxTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID','Loan Account ID','Member ID','Transaction Date','Transaction Type','Principal Amount','Interest Amount','Legacy Interest Paid','Penalty Amount','Penalty Due','Total Amount','Verification Status','Verified By','Remarks','Accounting Status','New Outstanding Principal','New Outstanding Interest','New Outstanding Penalty','Void Reason','Voided By','Voided At']);
     const loanTx = loanTxTable.records.filter(function (row) { return String(epfReadCell_(row,'Remarks') || '').indexOf('Payment Intimation: ' + id) >= 0 && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
@@ -7495,6 +7496,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       });
     }
     epfReverseUnpaidShareFee_(id, memberId, admin.userId, reason);
+    epfShareGiveBackKept_(id, memberId);
     shareTx.forEach(function (row) { epfSetRecordFields_(shareTable,row,{'Verification Status':'VOIDED_AFTER_VERIFICATION','Void Reason':reason,'Voided By':admin.userId,'Voided At':new Date(),'Remarks':String(epfReadCell_(row,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason}); });
     ownCredits.forEach(function (row) { epfSetRecordFields_(creditTable,row,{'Remaining Credit Amount':0,'Credit Status':'VOIDED','Remarks':String(epfReadCell_(row,'Remarks') || '') + ' | VOIDED by ' + admin.userId + ': ' + reason}); });
     if (processingFeeApplication) {

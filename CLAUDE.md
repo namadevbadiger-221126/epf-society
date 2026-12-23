@@ -55,6 +55,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
+| `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
 | `SOCIETY-APP/ProvisionalPayments.js` | Payments a member submits, shown at once as "Received, subject to bank check"; worked out only, never posted (both apps). |

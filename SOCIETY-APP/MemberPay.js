@@ -182,6 +182,8 @@ function epfPayOptions_(memberId, paymentDate, recordedOnly) {
   o.shares.anyAmount = true;
   o.shares.kept = epfSafeCall_(function () { return Math.round(epfPaymentCreditBalance_(memberId, 'Share Contribution') * 100) / 100; }, 0);
   o.shares.feeDue = epfSafeCall_(function () { return epfPayShareFeeToPay_(memberId); }, 0);
+  // Part of a share contribution received: what is still due (ShareDue.js).
+  o.shares.rest = o.shares.kept > 0.005 ? epfSafeCall_(function () { const h = epfPpHeld_(memberId, 'SHARES'), r = epfShareRest_(h.full || epfPpDefaultFull_('SHARES', o.shares.kept), o.shares.kept); return r.still > 0.005 ? r : null; }, null) : null;
   o.feesReceived = epfSafeCall_(function () { return epfPayFeesReceived_(memberId); }, []);
   if (!recordedOnly) epfSafeCall_(function () { return epfPvApplyToOptions_(memberId, o, epfParseLoanDate_(paymentDate || new Date())); }, null);
   return o;
@@ -352,15 +354,18 @@ function epfReverseUnpaidShareFee_(intimationId, memberId, adminId, reason) {
   const table = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false);
   if (!table.sheet) return '';
   const rows = table.records.filter(function (row) {
-    return String(epfReadCell_(row, 'Source Type')).trim() === 'SHARE_FEE_DUE' && String(epfReadCell_(row, 'Source ID')).trim() === 'SFD-' + intimationId && !String(epfReadCell_(row, 'Reversal Entry ID') || '').trim();
+    return String(epfReadCell_(row, 'Source Type')).trim() === 'SHARE_FEE_DUE' && epfIsPaymentPart_(epfReadCell_(row, 'Source ID'), 'SFD-' + intimationId) && !String(epfReadCell_(row, 'Reversal Entry ID') || '').trim();
   });
   if (!rows.length) return '';
-  const journalId = String(epfReadCell_(rows[0], 'Journal Entry ID'));
-  const reversal = epfJournalPost_({ sourceType: 'SHARE_FEE_DUE_REVERSAL', sourceId: journalId, date: new Date(), memberId: memberId,
-    description: 'Share fee due cancelled: share payment ' + intimationId + ' voided · ' + reason, paymentMode: '', reference: '', preparedBy: adminId,
-    lines: rows.map(function (row) { return { accountName: String(epfReadCell_(row, 'Account Name')).trim(), debit: Number(epfReadCell_(row, 'Credit')) || 0, credit: Number(epfReadCell_(row, 'Debit')) || 0, description: 'Reversal of journal ' + journalId }; }) }, true);
-  rows.forEach(function (row) { epfSetRecordFields_(table, row, { 'Reversal Entry ID': reversal }); });
-  return reversal;
+  // One entry for each part of a payment that was split across heads.
+  return Array.from(new Set(rows.map(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')); }))).map(function (journalId) {
+    const own = rows.filter(function (row) { return String(epfReadCell_(row, 'Journal Entry ID')) === journalId; });
+    const reversal = epfJournalPost_({ sourceType: 'SHARE_FEE_DUE_REVERSAL', sourceId: journalId, date: new Date(), memberId: memberId,
+      description: 'Share fee due cancelled: share payment ' + intimationId + ' voided · ' + reason, paymentMode: '', reference: '', preparedBy: adminId,
+      lines: own.map(function (row) { return { accountName: String(epfReadCell_(row, 'Account Name')).trim(), debit: Number(epfReadCell_(row, 'Credit')) || 0, credit: Number(epfReadCell_(row, 'Debit')) || 0, description: 'Reversal of journal ' + journalId }; }) }, true);
+    own.forEach(function (row) { epfSetRecordFields_(table, row, { 'Reversal Entry ID': reversal }); });
+    return reversal;
+  }).join(', ');
 }
 
 /* --------------------------- Emails to the member --------------------------- */
@@ -406,7 +411,7 @@ function epfPayBalanceLines_(memberId, details) {
   if (type.indexOf('share') === 0) {
     out.push('Shares held: ' + Number(o.shares.current || 0).toLocaleString('en-IN'));
     if (o.shares.feeDue > 0.005) out.push('Share fee still to pay: ' + epfPayRupees_(o.shares.feeDue));
-    if (o.shares.kept > 0.005) out.push('Kept towards your next shares: ' + epfPayRupees_(o.shares.kept) + '. Still to pay for 5 shares: ' + epfPayRupees_(Math.max(0, 525 - o.shares.kept)));
+    if (o.shares.rest) out.push('Kept towards your next ' + o.shares.rest.shares + ' shares: ' + epfPayRupees_(o.shares.kept) + '. Still to pay: ' + epfPayRupees_(o.shares.rest.still) + ' (' + epfShareRestText_(o.shares.rest) + ')');
   } else if (epfIsLoanRepaymentPaymentType_(details.paymentType)) {
     const loan = o.loans.find(function (l) { return l.ref === String(details.loanAccountId || '').trim(); });
     if (!loan) out.push('Loan ' + (details.loanAccountId || '') + ': nothing more to pay.');
@@ -460,7 +465,7 @@ function epfPublicPaymentDues(input) {
     if (o.shares.feeDue > 0.005) list.push({ purpose: 'SHAREFEE', due: r2(o.shares.feeDue), text: 'For shares paid without the share fee' });
     o.fees.forEach(function (f) { list.push(f.alreadySubmitted ? { purpose: 'FEE', due: 0, text: 'Your payment is being checked. Do not pay it again.' } : { purpose: 'FEE', due: r2(f.amount), text: f.deadline ? 'Pay by ' + epfPayDay_(f.deadline) : 'For your loan application' }); });
     if (!o.fees.length && o.feesReceived.length) list.push({ purpose: 'FEE', due: 0, text: 'Already received on ' + o.feesReceived[0].date + '. Do not pay it again.' });
-    if (o.shares.kept > 0.005 && o.shares.kept < 525) list.push({ purpose: 'SHARES', due: r2(525 - o.shares.kept), text: 'Rest of your part payment for 5 shares' });
+    if (o.shares.rest) list.push({ purpose: 'SHARES', due: r2(o.shares.rest.still), text: 'Rest for ' + o.shares.rest.shares + ' shares: ' + epfShareRestText_(o.shares.rest) });
     return { success: true, asOf: o.asOf, dues: list, total: r2(list.reduce(function (s, x) { return s + x.due; }, 0)) };
   } catch (error) { return { success: false, message: error && error.message || 'The dues could not be loaded.' }; }
 }
@@ -766,6 +771,7 @@ function epfPayAcceptMatched_(token, userId, onlyPi) {
     if (/SPLIT REQUESTED|OFFICE CHECK/.test(note)) return leave('the office has to decide where the money goes');
     const allocation = allocations.find(function (a) { return String(epfReadCell_(a, 'Intimation ID')).trim() === pi; });
     if (!allocation || known.indexOf(epfNormalize_(epfReadCell_(allocation, 'Payment Category'))) < 0) return leave('the purpose has to be checked by the office');
+    if (epfNormalize_(epfReadCell_(allocation, 'Payment Category')) === 'sharecontribution' && amount < 100) return leave('it is less than one share (₹100), so it is probably a share fee: use Review payment allocation');
     if (epfCbAlreadyRecorded_(memberId, ref)) return leave('money with this bank reference is already in the books');
     if (!/paid for the member/.test(note)) {
       directory = directory || epfCbDirectory_();

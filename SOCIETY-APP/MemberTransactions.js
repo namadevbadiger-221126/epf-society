@@ -1034,7 +1034,7 @@ function epfGetMyAccountChanges(token) {
     const day = function (v) { const d = v instanceof Date ? v : (v ? new Date(v) : null); return d && !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
     const out = [];
     // Part payments kept until the rest is paid (PartPayment.js, 22-12-2026).
-    const partPayments = epfSafeCall_(function () { return epfPpList_(memberId).map(function (x) { return { words: x.words, held: x.held, full: x.full, still: x.still, since: (x.parts[0] || {}).date || '' }; }); }, []) || [];
+    const partPayments = epfSafeCall_(function () { return epfPpList_(memberId).map(function (x) { return { words: x.words, held: x.held, full: x.full, still: x.still, shareStill: x.shareStill, feeStill: x.feeStill, since: (x.parts[0] || {}).date || '' }; }); }, []) || [];
     if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [], partPayments: partPayments };
     const reqs = epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; });
     reqs.forEach(function (r) {

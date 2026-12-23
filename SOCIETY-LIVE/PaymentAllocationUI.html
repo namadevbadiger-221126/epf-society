@@ -60,7 +60,7 @@ function openPaymentAllocationReview_(id,source) {
   let context=null,lines=[],previewInput=null,locked=null,sequence=0;
   const kindGroups=[['Loan repayment',[['EMI','EMI instalments'],['LOAN_BALANCE','Part payment of loan balance'],['FORECLOSURE','Foreclosure (close the loan)'],['ADVANCE','Festival advance repayment']]],
     ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only'],['PENALTY_ONLY','Late penalty only (separate payment, after the waiver decision)']]],
-    ['Shares and fees',[['SHARE','Share contribution and fee'],['PROCESSING_FEE','Loan processing fee']]]];
+    ['Shares and fees',[['SHARE','Share contribution and fee'],['SHARE_FEE','Share fee for shares paid earlier'],['PROCESSING_FEE','Loan processing fee']]]];
   const EXTRA_KINDS=['FORECLOSURE','LOAN_BALANCE','CUSTOM'];
   const fail=m=>{const n=dialog.querySelector('[data-error]');if(n){n.textContent=m;n.classList.remove('gw-loading');n.classList.add('pa-err');
     const old=dialog.querySelector('[data-order-help]');if(old)old.remove();
@@ -130,7 +130,7 @@ function openPaymentAllocationReview_(id,source) {
       if(!r||!r.success){fail(r&&r.message||'Could not load payment.');return;}
       if(r.locked){renderLocked(r);return;}
       context=r;const o=r.original;
-      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.allocationMode==='PENALTY_ONLY'?'PENALTY_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?'SHARE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
+      let kind=o.allocationMode==='LEGACY_INTEREST_ONLY'?'LEGACY_INTEREST_ONLY':o.allocationMode==='PENALTY_ONLY'?'PENALTY_ONLY':o.category==='Advance EMI'?'ADVANCE':o.category==='Share Contribution'?(r.shares&&r.shares.feeDue>0.005&&Math.abs(r.shares.feeDue-o.amount)<.005?'SHARE_FEE':'SHARE'):o.category==='Share Fee Due'?'SHARE_FEE':o.category==='Loan Processing Fee'?'PROCESSING_FEE':
         o.category==='Foreclosure of Loan Account'?'FORECLOSURE':o.category==='Part Payment of Loan'?'LOAN_BALANCE':o.category==='Loan EMI'?'EMI':'';
       lines=[{kind,amount:o.amount,loanAccountId:o.loanAccountId||'',emiMonths:o.emiMonths||[],
         numberOfShares:r.numberOfShares||5,applicationId:r.applicationId||'',custom:{interest:0,penalty:0,principal:0},override:false,extraInterest:0}];
@@ -192,10 +192,18 @@ function openPaymentAllocationReview_(id,source) {
     const host=box.querySelector('[data-specific]');
     if(!l.kind){host.textContent='Choose the payment type to enter its details.';return;}
     if(l.kind==='SHARE'){
-      host.innerHTML=field('Number of shares','<input data-shares type="number" min="5" step="5" required value="'+esc(l.numberOfShares||5)+'">')+
-        '<p>₹100 share value and ₹5 share fee per share.</p>';
-      host.querySelector('[data-shares]').oninput=e=>{l.numberOfShares=Number(e.target.value);l.amount=l.numberOfShares*105;box.querySelector('[data-amount]').value=l.amount;invalidate();};return;
+      host.innerHTML=field('Number of shares (all of them)','<input data-shares type="number" min="5" step="5" required value="'+esc(l.numberOfShares||5)+'">')+
+        '<p class="pa-note">₹100 share value and ₹5 share fee per share.</p><div data-share-rest></div>';
+      const amountBox=box.querySelector('[data-amount]');
+      host.querySelector('[data-shares]').oninput=e=>{
+        // The amount follows the shares only while it is the full price; money received in part stays as it is.
+        const whole=!l.amount||Math.abs(Number(l.amount)-(l.numberOfShares||0)*105)<.005;
+        l.numberOfShares=Number(e.target.value);if(whole){l.amount=l.numberOfShares*105;amountBox.value=l.amount;}
+        invalidate();drawShareRest(host,l,box);};
+      amountBox.addEventListener('input',()=>drawShareRest(host,l,box));
+      drawShareRest(host,l,box);return;
     }
+    if(l.kind==='SHARE_FEE'){drawShareFee(host,l);box.querySelector('[data-amount]').addEventListener('input',()=>drawShareFee(host,l));return;}
     if(l.kind==='PROCESSING_FEE'){
       host.innerHTML=field('Loan application','<select data-app required>'+option('','Select application',!l.applicationId)+context.applications.map(a=>option(a.id,a.id+' · due '+money(a.due),a.id===l.applicationId)).join('')+'</select>');
       host.querySelector('[data-app]').onchange=e=>{l.applicationId=e.target.value;invalidate();};return;
@@ -204,6 +212,40 @@ function openPaymentAllocationReview_(id,source) {
     host.innerHTML='<div class="pa-grid" style="margin-top:8px">'+field('Loan account','<select data-loan required>'+option('','Select account',!l.loanAccountId)+context.loans.map(a=>option(a.id,a.id+' · '+a.type,a.id===l.loanAccountId)).join('')+'</select>')+'</div><div data-due></div>';
     host.querySelector('[data-loan]').onchange=e=>{l.loanAccountId=e.target.value;l.emiMonths=[];l.due=null;invalidate();loadDue(box,l,i);};
     if(l.loanAccountId)loadDue(box,l,i);
+  }
+  // Share money that is not the full price: paid in cash, or a due for the member (ShareDue.js).
+  function drawShareRest(host,l,box){
+    const slot=host.querySelector('[data-share-rest]'),s=context.shares||{},n=Number(l.numberOfShares)||0,full=n*105,amount=Number(l.amount)||0,kept=Number(s.kept)||0;
+    const same=(a,b)=>Math.abs(a-b)<.005,still=Math.round((full-amount-kept)*100)/100;
+    slot.className='';
+    if(!(amount>0)||n<5||n%5||same(amount,full)){l.shareRest='';slot.replaceChildren();return;}
+    if(kept>.005&&same(still,0)){l.shareRest='';slot.innerHTML='<p class="pa-note"><strong>'+esc(money(amount)+' now and '+money(kept)+' kept earlier make '+money(full)+' for '+n+' shares.')+'</strong></p>';return;}
+    if(still<0){l.shareRest='';slot.innerHTML='<p class="pa-note"><strong>This is more than '+esc(n+' shares ('+money(full)+')')+'. Enter the right number of shares, or put the extra in another component.</strong></p>';return;}
+    const share=Math.min(still,Math.max(0,n*100-amount-kept)),fee=Math.round((still-share)*100)/100;
+    const cell=(k,v)=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+    l.shareRest=l.shareRest||'';
+    const radio=(v,t,sub)=>'<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0"><input type="radio" name="shareRest" value="'+v+'"'+(l.shareRest===v?' checked':'')+' style="flex:none;margin:3px 0 0;width:18px;height:18px;min-height:0"><span><b>'+esc(t)+'</b><br><small>'+esc(sub)+'</small></span></label>';
+    const noFee=same(amount,n*100)&&!(kept>.005);
+    slot.className='pa-extra';
+    slot.innerHTML='<div class="pa-dues">'+cell(n+' shares cost',money(full))+cell('Received now',money(amount))+(kept>.005?cell('Kept earlier',money(kept)):'')+cell('Balance',money(still))+'</div>'+
+      '<p class="pa-note"><b>Balance: '+esc([share>.005?'share contribution '+money(share):'',fee>.005?'share fee '+money(fee):''].filter(Boolean).join(' and '))+'. What happened to it?</b></p>'+
+      radio('CASH','Paid in cash at the office','The '+n+' shares are recorded now. The member gets one email with the bank and cash amounts.')+
+      (noFee?radio('','Share fee not paid: keep it as due','The '+n+' shares are recorded now and '+money(fee)+' share fee stays due.')
+        :radio('DUE','Not paid: create the due','The member sees '+[share>.005?money(share)+' share contribution':'',fee>.005?money(fee)+' share fee':''].filter(Boolean).join(' and ')+' as due and can pay it. The shares are added when it is paid.'))+
+      '<div class="pa-grid" data-cash'+(l.shareRest==='CASH'?'':' hidden')+'>'+field('Date the cash was received','<input data-cash-date type="date" value="'+esc(l.cashDate||'')+'">')+
+        field('Cash receipt number','<input data-cash-receipt maxlength="60" value="'+esc(l.cashReceipt||'')+'">')+'</div>'+
+      (amount<100&&amount%5===0?'<p class="pa-note">Less than one share (₹100). Is it the fee of shares paid earlier? <button type="button" class="secondary-action-button" data-as-fee>Take as share fee</button></p>':'');
+    slot.querySelectorAll('[name=shareRest]').forEach(x=>x.onchange=()=>{l.shareRest=x.value;slot.querySelector('[data-cash]').hidden=x.value!=='CASH';invalidate();});
+    slot.querySelector('[data-cash-date]').onchange=e=>{l.cashDate=e.target.value;invalidate();};
+    slot.querySelector('[data-cash-receipt]').oninput=e=>{l.cashReceipt=e.target.value;};
+    const b=slot.querySelector('[data-as-fee]');if(b)b.onclick=()=>{l.kind='SHARE_FEE';l.shareRest='';drawLines();invalidate();};
+  }
+  function drawShareFee(host,l){
+    const s=context.shares||{},due=Number(s.feeDue)||0,amount=Number(l.amount)||0,missing=Math.round((amount-due)*100)/100;
+    host.innerHTML='<div class="pa-dues"><div><span>Shares held</span><b>'+esc(Number(s.current||0).toLocaleString('en-IN'))+'</b></div><div><span>Share fee due in the books</span><b>'+esc(money(due))+'</b></div></div>'+
+      (missing>.005?'<div class="pa-extra"><label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0"><input type="checkbox" data-fee-before'+(l.feeUnpaidBefore?' checked':'')+' style="flex:none;margin:3px 0 0;width:18px;height:18px;min-height:0"><span>'+esc((missing/5)+' shares were recorded earlier without their share fee ('+money(missing)+')')+'</span></label><p class="pa-note">The fee was not noted as due then. It is noted now and paid with this payment. No shares are added.</p></div>'
+        :'<p class="pa-note">The payment settles the share fee due. No shares are added.</p>');
+    const c=host.querySelector('[data-fee-before]');if(c)c.onchange=()=>{l.feeUnpaidBefore=c.checked;invalidate();};
   }
   function loadDue(box,l,i){
     const host=box.querySelector('[data-due]'),f=dialog.querySelector('[data-form]'),n=++sequence;
@@ -276,7 +318,7 @@ function openPaymentAllocationReview_(id,source) {
         return '<li>'+esc(d.paymentType+' · '+(d.loanAccountId||d.loanApplicationId||'')+' · '+money(l.amount))+
           (b?'<br>'+esc('Legacy interest '+money(b.legacyInterest)+' · total interest '+money(b.interest)+(d.previewExtraInterest?' (incl. legacy interest balance '+money(d.previewExtraInterest)+(d.reviewExtraInterestFrom?' for '+d.reviewExtraInterestFrom.split('-').reverse().join('-')+' to '+String(d.reviewExtraInterestTo||'').split('-').reverse().join('-'):'')+')':'')+' · penalty '+money(b.penalty)+' · principal '+money(b.principal)):'')+
           (d.previewAfterTopUp?'<br><strong>'+esc(d.previewAfterTopUp.text)+'</strong>':'')+
-          (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+'</li>';
+          (d.numberOfShares?'<br>'+esc('Share value '+money(d.shareValueAmount)+' · share fee '+money(d.shareFeeAmount)):'')+(d.shareNote?'<br><strong>'+esc(d.shareNote)+'</strong>':'')+'</li>';
       }).join('')+'</ul><p><strong>Reason</strong> '+esc(plan.reason)+'</p></div>'+
       '<details open><summary>Email to member</summary><p data-email-header></p><pre data-email-body style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>'+
       '<div class="pa-actions"><button class="action-button" data-accept>Accept and record components</button></div>';

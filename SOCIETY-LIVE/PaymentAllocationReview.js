@@ -73,7 +73,7 @@ function epfAdminGetAllocationContext(token,id,source,account,dateInput) {
     }
     original.allocationMode=String(epfReadCell_(rec.row,'Loan Allocation Mode')||'');
     return {success:true,original:original,loans:options,applications:apps,due:due,
-      numberOfShares:Number(epfReadCell_(rec.row,'Number of Shares'))||0,
+      numberOfShares:Number(epfReadCell_(rec.row,'Number of Shares'))||0,shares:account?null:epfShareReviewContext_(rec.memberId),
       applicationId:String(epfReadCell_(rec.row,'Loan Application ID')||'')};
   }catch(e){return {success:false,message:e.message};}
 }
@@ -144,10 +144,10 @@ function epfBuildPaymentAllocationPlan_(rec,input,adminId) {
       if(kind==='EMI'&&Object.keys(a.emiMonthAllocations||{}).length===0)throw new Error('The payment leaves no amount for the selected EMI after interest and penalty. Choose legacy interest or a part payment.');
     }else if(kind==='SHARE'){
       if(seen.share)throw new Error('Use one share contribution line.');seen.share=true;
-      const shares=Number(line.numberOfShares);
-      if(!Number.isInteger(shares)||shares<5||shares%5!==0||Math.abs(amount-shares*105)>0.005)
-        throw new Error('Share contribution must be in multiples of 5 shares, with ₹100 value and ₹5 fee per share.');
-      d.paymentType='Share Contribution';d.numberOfShares=shares;d.shareValueAmount=shares*100;d.shareFeeAmount=shares*5;
+      epfShareReviewShares_(rec.memberId,line,amount,d);
+    }else if(kind==='SHARE_FEE'){
+      if(seen.shareFee)throw new Error('Use one share fee line.');seen.shareFee=true;
+      epfShareReviewFee_(rec.memberId,line,amount,d);
     }else if(kind==='PROCESSING_FEE'){
       const app=String(line.applicationId||'').trim(),key='app:'+app;
       if(!app||seen[key])throw new Error('Select a distinct loan application for each processing fee.');seen[key]=true;
@@ -211,8 +211,10 @@ function epfAdminAcceptPaymentAllocation(token,id,source,input) {
       const child=String(id)+'-S'+String(i+1).padStart(2,'0');
       const d=JSON.parse(JSON.stringify(line.details));
       if(d.previewBreakdown)d.reviewExpectedBreakdown=d.previewBreakdown;
+      epfShareReviewBefore_(child,rec.memberId,d,admin.userId);
       const receipt=epfCommitVerifiedPayment_(child,rec.memberId,d,admin.userId);
       if(d.journalWarning)throw new Error('Component '+(i+1)+' needs journal reconciliation: '+d.journalWarning);
+      epfShareReviewAfter_(child,rec.memberId,d,admin);
       receipts.push(receipt);
       if(d.paymentBreakdown){
         const b=d.paymentBreakdown;

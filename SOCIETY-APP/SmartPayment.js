@@ -298,6 +298,8 @@ function epfSmartPaymentPart_(options, part, label) {
     const into = ' into ' + (options.span || 'your share account') + '.', rs = function (n) { return '₹' + n.toLocaleString('en-IN'); };
     const whole = function (total, unit) { const n = Math.round(total / unit); return n > 0 && Math.abs(n * unit - total) < 0.01 ? n * EPF_SHARE_STEP_ : 0; };
     const base = { purpose: purpose, amount: amount, paymentType: 'Share Contribution', account: options.span };
+    const rest = options.shares.anyAmount ? options.shares.rest : null;
+    if (rest && Math.abs(amount - rest.still) < 0.005) return Object.assign(base, { numberOfShares: rest.shares, mode: 'KEPT', text: rest.shares + ' shares: ' + rs(amount) + ' paid now (' + epfShareRestText_(rest) + ') + ' + rs(rest.held) + ' kept from your earlier part payment' + into });
     let shares = whole(amount, group);
     if (shares) return Object.assign(base, { numberOfShares: shares, mode: '', text: shares + ' shares (' + rs(shares * 100) + ' share value + ' + rs(shares * 5) + ' share fee)' + into });
     // The other ways are for the member's own payment screens (epfPayOptions_) only.

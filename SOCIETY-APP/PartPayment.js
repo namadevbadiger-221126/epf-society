@@ -133,7 +133,7 @@ function epfPpDonePrepare_(memberId, name, key, amount) {
     if (!(n >= 5) || Math.abs(n - Math.round(n)) > 1e-9 || Math.round(n) % 5) {
       const want = kept.full > total ? kept.full : Math.ceil(total / 525) * 525;
       throw new Error(name + ': ' + epfPpMoney_(kept.held) + ' kept + ' + epfPpMoney_(amount) + ' now = ' + epfPpMoney_(total) + ', which is not a whole number of shares (₹105 each, groups of 5). ' +
-        (total < want ? 'The rest for ' + epfPpMoney_(want) + ' is ' + epfPpMoney_(want - total) + ': if the member paid less again, choose "Part payment – keep it until the rest is paid" so it is kept too.' : 'Put the extra under another purpose.'));
+        (total < want ? 'The rest for ' + epfPpMoney_(want) + ' is ' + epfPpMoney_(want - total) + ': if the member paid less again, choose "Part payment – rest not paid, create the due" so it is kept too.' : 'Put the extra under another purpose.'));
     }
     p.shares = Math.round(n);
   }
@@ -169,7 +169,7 @@ function epfPpDonePost_(admin, o) {
   if (p.shares) epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': o.shareId, 'Member ID': o.memberId, 'Transaction Date': o.date, 'Transaction Type': 'Purchase',
     'Number of Shares': p.shares, 'Share Value': 100, 'Total Amount': p.shares * 100, 'Payment Mode': o.paymentMode, 'Bank/UPI Reference': o.reference, 'Receipt Number': journalId,
     'Verified By': admin.userId, 'Verification Status': 'VERIFIED', 'Remarks': p.text + '. Journal ' + journalId + '; share fee ₹' + (p.shares * EPF_SHARE_FEE_PER_SHARE_) + ' to Share Fee Income.' });
-  o.emailNote = epfPpTellMember_(o.memberId, 'DONE', { head: p.head, amount: p.amount, held: p.held, total: p.total, shares: p.shares, date: o.date, ref: o.reference, mode: o.modeWords });
+  o.emailNote = o.noEmail ? '' : epfPpTellMember_(o.memberId, 'DONE', { head: p.head, amount: p.amount, held: p.held, total: p.total, shares: p.shares, date: o.date, ref: o.reference, mode: o.modeWords });
   return journalId;
 }
 
@@ -183,6 +183,25 @@ function epfPpDoneBankPost_(admin, row, bankRowId, suffix, g, note) {
   return id;
 }
 
+// Cash received at the office: date, receipt number, and not already in the cash book.
+function epfPpCashCheck_(memberId, name, amount, cashDate, cashReceipt) {
+  if (!(amount > 0)) throw new Error('Enter the cash amount received.');
+  const date = epfCbDate_(cashDate);
+  if (!date) throw new Error('Enter the date the cash was received.');
+  const today = new Date(); today.setHours(23, 59, 59, 0);
+  if (date > today) throw new Error('The cash date cannot be after today.');
+  if (date < EPF_CB_BOOK_START_) throw new Error('The cash date is before 01-10-2026, the start of the portal\'s cash book.');
+  const receipt = epfLimit_(String(cashReceipt || '').trim(), 60, 'Cash receipt number');
+  if (!receipt) throw new Error('Enter the cash receipt number (the Society\'s receipt given for the cash).');
+  const twin = epfSafeCall_(function () {
+    return (epfCbJournalEntries_() || []).find(function (e) {
+      return String(e.memberId || '').toUpperCase() === memberId.toUpperCase() && Math.abs(epfCbRound_(e.move.CASH) - amount) < 0.01 && e.date && Math.abs(e.date - date) <= 31 * 86400000;
+    });
+  }, null);
+  if (twin) throw new Error(name + ': ' + epfPpMoney_(amount) + ' in cash is already in the cash book (' + (twin.sourceId || twin.id) + ', ' + Utilities.formatDate(twin.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') + '). Remove that cash entry first, so the cash is not counted twice.');
+  return { date: date, receipt: receipt };
+}
+
 // Cash and Bank → Balances → Part payments kept → "Rest paid in cash…".
 function epfPpCashComplete_(admin, req) {
   const memberId = epfRequired_(req.memberId, 'Member ID');
@@ -190,28 +209,16 @@ function epfPpCashComplete_(admin, req) {
   if (!member) throw new Error('No member was found with Member ID ' + memberId + '.');
   const name = String(epfReadCell_(member, 'Full Name') || memberId);
   const amount = epfCbRound_(req.amount);
-  if (!(amount > 0)) throw new Error('Enter the cash amount received.');
-  const date = epfCbDate_(req.cashDate);
-  if (!date) throw new Error('Enter the date the cash was received.');
-  const today = new Date(); today.setHours(23, 59, 59, 0);
-  if (date > today) throw new Error('The cash date cannot be after today.');
-  if (date < EPF_CB_BOOK_START_) throw new Error('The cash date is before 01-10-2026, the start of the portal\'s cash book.');
-  const receipt = epfLimit_(String(req.cashReceipt || '').trim(), 60, 'Cash receipt number');
-  if (!receipt) throw new Error('Enter the cash receipt number (the Society\'s receipt given for the cash).');
+  const checked = epfPpCashCheck_(memberId, name, amount, req.cashDate, req.cashReceipt);
+  const date = checked.date, receipt = checked.receipt;
   const p = epfPpDonePrepare_(memberId, name, req.holdFor, amount);
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  const twin = epfSafeCall_(function () {
-    return (epfCbJournalEntries_() || []).find(function (e) {
-      return String(e.memberId || '').toUpperCase() === memberId.toUpperCase() && Math.abs(epfCbRound_(e.move.CASH) - amount) < 0.01 && e.date && Math.abs(e.date - date) <= 31 * 86400000;
-    });
-  }, null);
-  if (twin) throw new Error(name + ': ' + epfPpMoney_(amount) + ' in cash is already in the cash book (' + (twin.sourceId || twin.id) + ', ' + Utilities.formatDate(twin.date, tz, 'dd-MM-yyyy') + '). Remove that cash entry first, so the cash is not counted twice.');
   if (req.preview) return { success: true, preview: true, message: name + ': ' + p.text + '. Cash receipt ' + receipt + ' on ' + Utilities.formatDate(date, tz, 'dd-MM-yyyy') + '. Press Record to save it; the member is told by email.' };
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const first = String(epfReadCell_(epfPpHeld_(memberId, p.head.key).rows[0], 'Credit ID') || '');
     const o = { memberId: memberId, p: p, date: date, sourceType: 'CASHBANK_HELD_CASH', sourceId: 'CASHHELD-' + first, shareId: 'SHR-CASHHELD-' + first,
-      debitAccount: 'Cash in Hand', debitText: 'Cash received, receipt ' + receipt, paymentMode: 'Cash', reference: receipt, note: String(req.note || '').trim().slice(0, 200), modeWords: 'cash at the Society office (receipt ' + receipt + ')' };
+      debitAccount: 'Cash in Hand', debitText: 'Cash received, receipt ' + receipt, paymentMode: 'Cash', reference: receipt, note: String(req.note || '').trim().slice(0, 200), modeWords: 'cash at the Society office (receipt ' + receipt + ')', noEmail: req.noEmail === true };
     const journalId = epfPpDonePost_(admin, o);
     epfCbWriteLog_(admin.userId, { 'Action': 'CASH_CONFIRM', 'Journal Entry ID': journalId, 'Account': 'Cash in Hand', 'Amount': amount, 'Received From / Paid To': name + ' (' + memberId + ')',
       'Note': 'Rest of a part payment for the ' + p.head.words + ', cash receipt ' + receipt });
@@ -270,9 +277,14 @@ function epfPpTellMember_(memberId, kind, d) {
     if (kind === 'KEPT') {
       subject = 'Part payment received – ' + epfPpMoney_(d.still) + ' still to be paid for your ' + d.head.words;
       body = 'Dear ' + name + ',\n\nWe received ' + epfPpMoney_(d.amount) + ' from you on ' + day + ' through ' + d.mode + (d.ref ? ' (reference ' + d.ref + ')' : '') + ' towards your ' + d.head.words + '.\n\n' +
-        'The full amount is ' + epfPpMoney_(d.full) + (d.held > d.amount + 0.005 ? ' and ' + epfPpMoney_(d.held) + ' has been received so far' : '') + ', so ' + epfPpMoney_(d.still) + ' is still to be paid.\n\n' +
+        'The full amount is ' + epfPpMoney_(d.full) + (d.held > d.amount + 0.005 ? ' and ' + epfPpMoney_(d.held) + ' has been received so far' : '') + ', so ' + epfPpMoney_(d.still) + ' is still to be paid' + (d.head.key === 'SHARES' ? ': ' + epfShareRestText_(epfShareRest_(d.full, d.held)) : '') + '.\n\n' +
         'Until then the amount received is kept in your account as a part payment. Please pay the remaining ' + epfPpMoney_(d.still) + ' through the bank or at the Society office. When it is received, both parts together will be recorded as your ' + d.head.words + '.\n\n' +
         'Member ID: ' + memberId;
+    } else if (kind === 'SPLIT') {
+      subject = 'Your share contribution is received – ' + d.shares + ' shares';
+      body = 'Dear ' + name + ',\n\nWe received ' + epfPpMoney_(d.total) + ' from you for ' + d.shares + ' shares.\n\n' +
+        'Through the bank: ' + epfPpMoney_(d.bank) + ' on ' + day + ' (reference ' + d.ref + ')\nIn cash: ' + epfPpMoney_(d.cash) + ' on ' + d.cashDay + ' (cash receipt ' + d.cashReceipt + ')\n\n' +
+        'Share value: ' + epfPpMoney_(d.shares * 100) + '\nShare fee: ' + epfPpMoney_(d.shares * EPF_SHARE_FEE_PER_SHARE_) + '\n\nMember ID: ' + memberId;
     } else {
       subject = 'Your ' + d.head.words + ' is now complete';
       body = 'Dear ' + name + ',\n\nWe received ' + epfPpMoney_(d.amount) + ' from you on ' + day + ' through ' + d.mode + '. Together with the ' + epfPpMoney_(d.held) + ' kept earlier as a part payment, ' +
@@ -307,6 +319,8 @@ function epfPpList_(memberId) {
   out.forEach(function (x) {
     if (!(x.full > 0)) x.full = epfPpDefaultFull_(x.key, x.held);
     x.still = x.full > 0 ? Math.max(0, epfCbRound_(x.full - x.held)) : 0;
+    // Shares: share contribution and share fee still due, on their own lines.
+    if (x.key === 'SHARES') { const r = epfShareRest_(x.full, x.held); x.shareStill = r.share; x.feeStill = r.fee; }
   });
   return out;
 }

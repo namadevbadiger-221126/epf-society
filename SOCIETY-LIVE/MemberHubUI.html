@@ -362,7 +362,7 @@ function hubLoadAccountChanges_() {
       '<p class="hub-dim">The Society received only part of these amounts. The part received is kept in your account. Please pay the rest through the bank or at the Society office; then both parts are recorded together.</p>' +
       '<ul class="hub-list">' + parts.map(function (p) {
         return '<li><div class="hub-loan-head"><strong>' + hubEsc_(p.words.charAt(0).toUpperCase() + p.words.slice(1)) + '</strong>' + (p.since ? '<span class="hub-chip is-dim">' + hubEsc_(p.since) + '</span>' : '') + '</div>' +
-          '<p>Received ' + hubMoney_(p.held) + (p.full ? ' of ' + hubMoney_(p.full) + ' · <strong>still to pay ' + hubMoney_(p.still) + '</strong>' : '') + '</p></li>';
+          '<p>Received ' + hubMoney_(p.held) + (p.full ? ' of ' + hubMoney_(p.full) + ' · <strong>still to pay ' + hubMoney_(p.still) + '</strong>' : '') + '</p>' + (p.shareStill != null ? hubRows_([['Share contribution due', hubMoney_(p.shareStill)], ['Share fee due', hubMoney_(p.feeStill)]]) : '') + '</li>';
       }).join('') + '</ul>' : '';
     if (!list.length) { box.innerHTML = partsHtml; return; }
     box.innerHTML = partsHtml + '<h3 id="hub-changes-title">Corrections made in your account</h3>' +
@@ -511,13 +511,14 @@ function hubPayNowForm_(box, o, hint) {
   const due = loans.reduce(function (s, l) { return s + (l.dueNow || 0); }, 0);
   const sub = {
     LOAN: loans.length ? (due > 0.5 ? 'EMI due ' + hubMoney_(due) : 'Balance today ' + hubMoney_(loans.reduce(function (s, l) { return s + l.payoff; }, 0))) : 'No running loan',
-    SHARES: 'You hold ' + Number(o.shares.current || 0).toLocaleString('en-IN') + ' shares · ₹525 buys 5 shares',
+    SHARES: (o.shares.rest ? hubMoney_(o.shares.rest.still) + ' due for ' + o.shares.rest.shares + ' shares · ' : '') + 'You hold ' + Number(o.shares.current || 0).toLocaleString('en-IN') + ' shares' + (o.shares.rest ? '' : ' · ₹525 buys 5 shares'),
     FEE: fees.length ? 'Due ' + hubMoney_(fees.reduce(function (s, f) { return s + f.amount; }, 0)) : sent.length ? 'Sent, being checked' : (o.feesReceived || []).length ? 'Already received' : 'Nothing due',
     FESTIVAL: festival.length ? 'Balance today ' + hubMoney_(festival[0].payoff) : 'Nothing due',
     SHAREFEE: o.shares.feeDue > 0.005 ? hubMoney_(o.shares.feeDue) + ' due' : '₹5 a share, if you paid for shares without it',
     PENALTY: hubPenaltyLoan_(o) ? hubMoney_(hubPenaltyLoan_(o).penaltyPayable) + ' as decided by the Society' : ''
   };
   const list = o.shares.feeDue > 0.005 ? ['SHAREFEE', 'LOAN', 'SHARES', 'FEE', 'FESTIVAL'] : ['LOAN', 'SHARES', 'SHAREFEE', 'FEE', 'FESTIVAL'];
+  if (o.shares.rest) list.unshift(list.splice(list.indexOf('SHARES'), 1)[0]);
   if (hubPenaltyLoan_(o)) list.push('PENALTY');
   const loanPart = function (which) {
     const mine = which === 'FESTIVAL' ? festival : loans;
@@ -548,9 +549,10 @@ function hubPayNowForm_(box, o, hint) {
       const pl = hubPenaltyLoan_(o);
       part = { amount: pl ? pl.penaltyPayable : 0, html: pl ? '<div class="hub-alert is-warn">' + hubEsc_(pl.penaltyText) + '</div>' + hubRows_([['Loan account', pl.ref], ['Late penalty to pay', hubMoney_(pl.penaltyPayable)]]) : '' };
     } else if (state.purpose === 'SHARES') {
-      const kept = o.shares.kept || 0;
-      part = { amount: state.rest && kept > 0 ? Math.round((525 - kept) * 100) / 100 : state.shares * 105 };
-      part.html = hubRows_(hubShareRows_(o.shares)) + (kept > 0.005 && kept < 525 ? '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay only the rest of your earlier part payment: ' + hubMoney_(525 - kept) + ' (' + hubMoney_(kept) + ' is kept for you)</span></label>' : '') +
+      const kept = o.shares.kept || 0, owed = o.shares.rest;
+      if (state.rest == null) state.rest = !!owed;
+      part = { amount: state.rest && owed ? owed.still : state.shares * 105 };
+      part.html = hubRows_(hubShareRows_(o.shares)) + (owed ? hubRows_([['Already received', hubMoney_(kept) + ' of ' + hubMoney_(owed.full)], ['Share contribution due', hubMoney_(owed.share)], ['Share fee due', hubMoney_(owed.fee)]]) + '<label class="hub-check"><input type="checkbox" name="payRest"' + (state.rest ? ' checked' : '') + '><span>Pay what is due for these ' + owed.shares + ' shares: ' + hubMoney_(owed.still) + '</span></label>' : '') +
         (state.rest ? '' : '<span class="hub-stepper"><button type="button" data-more="-5" aria-label="Five fewer shares">−</button><output aria-live="polite">' + state.shares + ' shares</output><button type="button" data-more="5" aria-label="Five more shares">+</button></span>' +
         hubRows_([['Share value', hubMoney_(state.shares * 100)], ['Share fee (₹5 a share)', hubMoney_(state.shares * 5)], ['Shares after this payment', hubCount_((o.shares.provisional ? o.shares.provisional.after : o.shares.current || 0) + state.shares)]]));
       part.latest = hubLatestSlot_('SHARES');
@@ -621,6 +623,7 @@ function openSmartPayment_(payload) {
   hubPay_ = { hint: payload && payload.hint || '', editOf: payload && payload.editOf || '', note: payload && payload.note || '' };
   const content = hubContent_();
   content.innerHTML = '<h2>Pay or upload a payment</h2><div class="hub">' + (hubPay_.editOf ? '<div class="hub-alert is-warn"><strong>New receipt for ' + hubEsc_(hubPay_.editOf) + '.</strong> ' + hubEsc_(hubPay_.note) + '</div>' : '') +
+    '<div class="hub-alert is-warn" data-share-dues hidden></div>' +
     '<details class="hub-card" data-paynow><summary><strong>Pay now: choose, then scan the QR</strong></summary><div data-paynow-body style="margin-top:12px"></div></details>' +
     '<h3 style="margin:0">Already paid? Upload the receipt</h3>' +
     '<ol class="hub-steps" aria-label="Steps"><li aria-current="step">1 Upload receipt</li><li>2 Choose purpose</li><li>3 Done</li></ol>' +
@@ -645,7 +648,32 @@ function openSmartPayment_(payload) {
     payNow.dataset.loaded = '1';
     hubPayNow_(payNow.querySelector('[data-paynow-body]'), hubPay_.hint);
   });
+  if (!hubPay_.editOf) hubShareDues_(content.querySelector('[data-share-dues]'), payNow);
   hubLoadRecentPayments_(content.querySelector('[data-recent]'));
+}
+
+// Share contribution and share fee due, seen as soon as the page opens (owner,
+// 23-12-2026: a member could not see the share fee due and sent it as shares).
+function hubShareDues_(box, payNow) {
+  google.script.run.withSuccessHandler(function (r) {
+    if (!box.isConnected || !r || !r.success) return;
+    const s = r.options.shares || {}, fee = s.feeDue > 0.005, list = [];
+    if (s.rest) list.push(['SHARES', 'Balance for ' + s.rest.shares + ' shares', s.rest.still, [['Share contribution due', hubMoney_(s.rest.share)], ['Share fee due', hubMoney_(s.rest.fee)]]]);
+    if (fee) list.push(['SHAREFEE', 'Share fee payable', s.feeDue, [['For shares paid without the fee', hubMoney_(s.feeDue)]]]);
+    if (!list.length) return;
+    box.innerHTML = list.map(function (x) {
+      return '<strong>' + hubEsc_(x[1]) + ': ' + hubMoney_(x[2]) + '</strong>' + hubRows_(x[3]) + '<div class="hub-actions" style="margin:8px 0"><button class="hub-btn is-primary" type="button" data-pay-due="' + x[0] + '">Pay ' + hubMoney_(x[2]) + '</button></div>';
+    }).join('');
+    box.hidden = false;
+    box.querySelectorAll('[data-pay-due]').forEach(function (b) {
+      b.onclick = function () {
+        hubPay_.hint = b.getAttribute('data-pay-due'); hubPay_.options = r.options;
+        payNow.dataset.loaded = '1'; payNow.open = true;
+        hubPayNowForm_(payNow.querySelector('[data-paynow-body]'), r.options, hubPay_.hint);
+        payNow.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      };
+    });
+  }).withFailureHandler(function () {}).epfGetMemberPayScreen(memberSessionToken);
 }
 
 function hubLoadRecentPayments_(box) {
@@ -817,7 +845,7 @@ function renderSmartPaymentDetails_() {
   const loanFor = function (pp) { const mine = loansOf(pp); return mine.find(function (l) { return l.ref === chosen('ref' + pp); }) || mine[0]; };
   const feeFor = function () { return openFees.find(function (f) { return f.applicationId === chosen('feeApp'); }) || openFees[0]; };
   // Shares: the whole amount when it can be placed, else whole groups of ₹525.
-  const sharesWhole = function () { const t = total(), kept = o.shares.kept || 0; return t > 0 && (near(t % 525, 0) || near(t % 500, 0) || t + kept <= 525.005); };
+  const sharesWhole = function () { const t = total(), kept = o.shares.kept || 0; return t > 0 && (near(t % 525, 0) || near(t % 500, 0) || t + kept <= 525.005 || (o.shares.rest && t <= o.shares.rest.still + 0.005)); };
   const sharesAmount = function () { return shares ? shares * 105 : sharesWhole() ? total() : Math.floor(total() / 525) * 525; };
   const primaryAmount = function () {
     const pp = purpose(), t = total();

@@ -37,11 +37,33 @@ function epfShareFeeDueOf_(memberId, entries) {
   return m ? Math.max(0, m.due) : 0;
 }
 
+// Shares recorded in the portal's books whose share fee is neither received nor
+// noted as due: these members cannot see the fee in their dues. Worked out from
+// the Journal (₹5 for every ₹100 of Share Capital); nothing is changed.
+function epfShareFeeNotNoted_(entries) {
+  const out = Object.create(null), capital = epfNormalize_('Share Capital'), income = epfNormalize_('Share Fee Income');
+  entries.forEach(function (e) {
+    const key = String(e.memberId || '').trim().toUpperCase();
+    if (!key) return;
+    (e.heads || []).forEach(function (h) {
+      const account = epfNormalize_(h.account), amount = (Number(h.amount) || 0) * (h.side === 'Cr' ? 1 : -1);
+      if (account !== capital && account !== income) return;
+      const m = out[key] = out[key] || { memberId: String(e.memberId).trim(), capital: 0, fee: 0, date: null };
+      if (account === income) m.fee += amount;
+      else { m.capital += amount; if (amount > 0 && e.date && (!m.date || e.date > m.date)) m.date = e.date; }
+    });
+  });
+  return Object.keys(out).map(function (k) {
+    const m = out[k], missing = Math.round((m.capital * EPF_SHARE_FEE_PER_SHARE_ / 100 - m.fee) * 100) / 100;
+    return { memberId: m.memberId, date: m.date, missing: missing, shares: Math.floor(missing / EPF_SHARE_FEE_PER_SHARE_ + 1e-6) };
+  }).filter(function (m) { return m.shares > 0 && m.date; });
+}
+
 // Administrator list: every member with a share fee still due, and the history.
 function epfAdminShareFeeDues(token) {
   epfRequireAdmin_(token);
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  const dues = epfShareFeeDues_();
+  const entries = epfCbJournalEntries_(), dues = epfShareFeeDues_(entries);
   const names = Object.create(null);
   epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.forEach(function (row) {
     const id = String(epfReadCell_(row, 'Member ID') || '').trim().toUpperCase();
@@ -52,7 +74,9 @@ function epfAdminShareFeeDues(token) {
     return { memberId: m.memberId, name: names[k] || '', due: m.due,
       entries: m.entries.map(function (x) { return { id: x.id, date: x.date ? Utilities.formatDate(x.date, tz, 'dd-MM-yyyy') : '', amount: x.amount, side: x.side, what: x.side === 'Dr' ? 'Fee due recorded' : 'Fee received', sourceId: x.sourceId, description: x.description }; }) };
   }).sort(function (a, b) { return (b.due > 0.005) - (a.due > 0.005) || a.name.localeCompare(b.name); });
-  return { success: true, rows: rows, total: Math.round(rows.reduce(function (t, r) { return t + Math.max(0, r.due); }, 0) * 100) / 100 };
+  const notNoted = epfShareFeeNotNoted_(entries).map(function (m) { return { memberId: m.memberId, name: names[m.memberId.toUpperCase()] || '', shares: m.shares, amount: m.missing, date: Utilities.formatDate(m.date, tz, 'yyyy-MM-dd') }; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  return { success: true, rows: rows, notNoted: notNoted, total: Math.round(rows.reduce(function (t, r) { return t + Math.max(0, r.due); }, 0) * 100) / 100 };
 }
 
 // For shares already recorded without the fee (for example before this

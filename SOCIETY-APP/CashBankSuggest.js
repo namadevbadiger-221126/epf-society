@@ -571,7 +571,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
         const lock = LockService.getScriptLock(); lock.waitLock(20000);
         try {
           const ids = epfCbShareCashPost_(admin, row, bankRowId, suffix, g, (note ? note + ' · ' : '') + label);
-          ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
+          ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', ') + (g.emailNote ? ' (' + g.emailNote + ')' : ''));
         } finally { lock.releaseLock(); }
         return;
       }
@@ -815,6 +815,8 @@ function epfCbShareCashPost_(admin, row, bankRowId, suffix, g, note) {
     'Verified By': admin.userId, 'Remarks': sc.text + '. Journal ' + bankJ + ' (bank) and ' + cashJ + ' (cash); share fee ₹' + (sc.shares * EPF_SHARE_FEE_PER_SHARE_) + ' to Share Fee Income.', 'Verification Status': 'VERIFIED' });
   epfCbWriteLog_(admin.userId, { 'Action': 'CASH_CONFIRM', 'Journal Entry ID': cashJ, 'Account': 'Cash in Hand', 'Amount': sc.cash, 'Received From / Paid To': g.name + ' (' + g.memberId + ')',
     'Note': 'Cash part of a share contribution, receipt ' + sc.cashReceipt + '; bank part on PNB line ' + bankRowId });
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  g.emailNote = epfPpTellMember_(g.memberId, 'SPLIT', { shares: sc.shares, total: sc.total, bank: sc.bank, cash: sc.cash, date: date, ref: ref, cashDay: Utilities.formatDate(sc.cashDate, tz, 'dd-MM-yyyy'), cashReceipt: sc.cashReceipt });
   return [bankJ, cashJ];
 }
 

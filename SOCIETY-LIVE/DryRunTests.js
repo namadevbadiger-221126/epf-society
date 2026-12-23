@@ -44,6 +44,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPaymentLink', title: 'Private link in the payment email: opens that payment only, edit and send again, report a problem, ends in time or when the email changes', run: function (t) { epfDryScPaymentLink_(t); } },
   { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
   { fn: 'epfDryRunSharesPartCash', title: 'Shares paid ₹100 through the bank and the rest in cash (one share record, bank and cash entries)', run: function (t) { epfDryScSharesCash_(t); } },
+  { fn: 'epfDryRunShareDue', title: '₹100 received as share contribution with no due: rest taken in cash, or ₹400 + ₹25 made due and paid later; ₹25 taken as the fee of earlier shares; voids', run: function (t) { epfDryScShareDue_(t); } },
   { fn: 'epfDryRunPartPayment', title: 'Part payment kept until the rest is paid: ₹100 towards shares kept and the member told, rest ₹425 from the bank completes 5 shares; ₹25 membership fee kept, rest ₹75 in cash; remove gives the kept part back', run: function (t) { epfDryScPartPayment_(t); } },
   { fn: 'epfDryRunClosureLegacyInterest', title: 'Loan closure from a bank line with the legacy interest balance the member paid (recorded as in Payment Verification)', run: function (t) { epfDryScClosureLegacy_(t); } },
   { fn: 'epfDryRunPnbLegacyInterest', title: 'After the PNB reset: legacy interest balance from Tally put on the loans, catch-up for loans already re-recorded, loan closure in one Accept', run: function (t) { epfDryScPnbLegacyInterest_(t); } },
@@ -68,6 +69,7 @@ function epfDryRunProvisionalPayments() { return epfDryRunOne_('epfDryRunProvisi
 function epfDryRunPaymentLink() { return epfDryRunOne_('epfDryRunPaymentLink'); }
 function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
 function epfDryRunSharesPartCash() { return epfDryRunOne_('epfDryRunSharesPartCash'); }
+function epfDryRunShareDue() { return epfDryRunOne_('epfDryRunShareDue'); }
 function epfDryRunPartPayment() { return epfDryRunOne_('epfDryRunPartPayment'); }
 function epfDryRunClosureLegacyInterest() { return epfDryRunOne_('epfDryRunClosureLegacyInterest'); }
 function epfDryRunBulkRepayment() { return epfDryRunOne_('epfDryRunBulkRepayment'); }
@@ -1533,6 +1535,110 @@ function epfDryScPartPayment_(t) {
   t.check('Cash ₹75 + kept ₹25 → Membership Fee Income ₹100', Math.abs(jsum(mc, 'Cash in Hand', 'Debit') - 75) < 0.01 && Math.abs(jsum(mc, 'Member Payment Credits - Membership Fee', 'Debit') - 25) < 0.01 && Math.abs(jsum(mc, 'Membership Fee Income', 'Credit') - 100) < 0.01,
     JSON.stringify(t.added(mc, EPF_PORTAL_SHEETS.JOURNAL).map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })));
   t.balanced(mc);
+}
+
+// Owner, 23-12-2026: ₹100 came as share contribution and no due is recorded.
+// The office chooses: rest in cash, or a due of ₹400 + ₹25. A ₹25 share
+// contribution that is the fee of earlier shares is taken as share fee.
+function epfDryScShareDue_(t) {
+  const A = 'CS9000000041', B = 'CS9000000042', C = 'CS9000000043';
+  epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN IOTA MADEUP'); epfDryMember_(B, 'DRYRUN KAPPA MADEUP'); epfDryMember_(C, 'DRYRUN LAMBDA MADEUP'); });
+  const jsum = function (res, acc, side) { return t.added(res, EPF_PORTAL_SHEETS.JOURNAL).filter(function (r) { return r.fields['Account Name'] === acc; }).reduce(function (a, r) { return a + (Number(r.fields[side]) || 0); }, 0); };
+  const text = function (res) { return JSON.stringify(res && (res.result || String(res.error && res.error.message || res.error)) || '').slice(0, 500); };
+  const books = function (res) { return JSON.stringify(t.added(res, EPF_PORTAL_SHEETS.JOURNAL).map(function (r) { return [r.fields['Account Name'], r.fields['Debit'], r.fields['Credit']]; })) + text(res); };
+  const mail = function () { return EPF_DRY_RUN_.emails.map(function (e) { return e.subject + ' ' + (e.body || ''); }); };
+  const pay = function (id, amount, day, ref) {
+    const r = epfDryUpload_(id, 'Payment successful\n₹' + amount + '\nTo: EPF EMPLOYEES CO OP CREDIT SOCIETY\nFrom: ' + (id === A ? 'DRYRUN IOTA' : id === B ? 'DRYRUN KAPPA' : 'DRYRUN LAMBDA') + '\n' + day + ' Nov 2026, 10:15 am\nUPI transaction ID\n' + ref + '\nGoogle Pay');
+    const s = t.step('₹' + amount + ' sent as share contribution (' + id.slice(-2) + ')', function () { return epfPaySubmit_({ memberId: id }, { pi: r.pi, amount: r.read.amount, paymentDate: r.read.date, reference: r.read.reference, paymentMode: 'UPI', consent: 'true', primary: { purpose: 'SHARES', amount: amount } }, ''); });
+    t.ok(s); return r.pi;
+  };
+  const review = function (pi, amount, day, ref, line, what) {
+    const input = { paymentDate: '2026-11-' + day, amount: amount, paymentMode: 'UPI', reference: ref, reason: 'Dry run: share payment reviewed.', lines: [Object.assign({ amount: amount }, line)] };
+    const seen = epfAdminPreviewPaymentAllocation(t.token, pi, 'INTIMATION', input);
+    if (!seen.success) return { refused: seen.message };
+    input.previewFingerprint = seen.fingerprint;
+    const s = t.step(what, function () { return epfAdminAcceptPaymentAllocation(t.token, pi, 'INTIMATION', input); });
+    epfCacheDirty_();
+    return Object.assign(s, { preview: seen });
+  };
+
+  // A: the rest was paid in cash.
+  const a1 = pay(A, 100, '03', '631100000411');
+  const ctx = epfAdminGetAllocationContext(t.token, a1, 'INTIMATION', '', '');
+  t.check('review dialog knows the shares, the kept part and the fee due', ctx.success && ctx.shares && ctx.shares.kept === 0 && ctx.shares.feeDue === 0, JSON.stringify(ctx).slice(0, 300));
+  const none = review(a1, 100, '03', '631100000411', { kind: 'SHARE', numberOfShares: 5 }, '');
+  t.check('without a choice it is refused and says ₹400 + ₹25', /share contribution ₹400 and share fee ₹25/.test(none.refused || ''), JSON.stringify(none));
+  const noReceipt = review(a1, 100, '03', '631100000411', { kind: 'SHARE', numberOfShares: 5, shareRest: 'CASH', cashDate: '2026-11-04' }, '');
+  t.check('cash without a receipt number is refused', /cash receipt number/.test(noReceipt.refused || ''), JSON.stringify(noReceipt));
+  const a2 = review(a1, 100, '03', '631100000411', { kind: 'SHARE', numberOfShares: 5, shareRest: 'CASH', cashDate: '2026-11-04', cashReceipt: 'CR-DRYRUN-41' }, 'Rest ₹425 paid in cash');
+  t.ok(a2);
+  t.check('Bank ₹100, Cash ₹425 → Share Capital ₹500, Share Fee Income ₹25', jsum(a2, 'Bank', 'Debit') === 100 && jsum(a2, 'Cash in Hand', 'Debit') === 425 && jsum(a2, 'Share Capital', 'Credit') === 500 && jsum(a2, 'Share Fee Income', 'Credit') === 25, books(a2));
+  t.check('5 shares once, nothing left as due', t.added(a2, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS).length === 1 && !epfPpList_(A).length, JSON.stringify(epfPpList_(A)));
+  const am = mail().filter(function (m) { return /CR-DRYRUN-41/.test(m); });
+  t.check('one email with the bank and the cash part', am.length === 1 && /Through the bank ₹100/.test(am[0]) && /in cash ₹425 on 04-11-2026/.test(am[0]), am.join(' || ').slice(0, 900));
+  t.balanced(a2);
+  const av = t.step('Void refused while the cash part stands', function () { return epfVoidVerifiedPaymentRecord(t.token, a1, 'INTIMATION', 'Dry run: void before the cash entry is removed.'); });
+  t.check('refused, says to remove the cash entry first', /remove that cash entry/.test(text(av)) && !t.added(av, EPF_PORTAL_SHEETS.JOURNAL).length, text(av));
+
+  // B: the rest is not paid; the due is created and paid later.
+  const b1 = pay(B, 100, '05', '631100000421');
+  const b2 = review(b1, 100, '05', '631100000421', { kind: 'SHARE', numberOfShares: 5, shareRest: 'DUE' }, 'Rest not paid: create the due');
+  t.ok(b2);
+  t.check('Bank ₹100 → kept for the member; no shares yet', jsum(b2, 'Bank', 'Debit') === 100 && jsum(b2, 'Member Payment Credits - Share Contribution', 'Credit') === 100 && !t.added(b2, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS).length, books(b2));
+  const due = epfPpList_(B)[0] || {};
+  t.check('due: ₹400 share contribution and ₹25 share fee', due.still === 425 && due.shareStill === 400 && due.feeStill === 25, JSON.stringify(due));
+  t.check('email names both dues', mail().some(function (m) { return /Still to be paid: share contribution ₹400 and share fee ₹25, ₹425 in all/.test(m); }), mail().slice(-1).join('').slice(0, 900));
+  const bo = epfPayOptions_(B, '2026-11-10').shares;
+  t.check('member can pay it: ₹425 due, on two lines', bo.rest && bo.rest.still === 425 && bo.rest.share === 400 && bo.rest.fee === 25, JSON.stringify(bo));
+  t.balanced(b2);
+  const b3 = pay(B, 425, '10', '631100000422');
+  const b4 = review(b3, 425, '10', '631100000422', { kind: 'SHARE', numberOfShares: 5 }, 'The member pays ₹425');
+  t.ok(b4);
+  t.check('Bank ₹425 + kept ₹100 → Share Capital ₹500, Share Fee Income ₹25, 5 shares', jsum(b4, 'Bank', 'Debit') === 425 && jsum(b4, 'Member Payment Credits - Share Contribution', 'Debit') === 100 && jsum(b4, 'Share Capital', 'Credit') === 500 && jsum(b4, 'Share Fee Income', 'Credit') === 25 && t.added(b4, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS).length === 1, books(b4));
+  t.check('nothing is due any more', !epfPpList_(B).length, JSON.stringify(epfPpList_(B)));
+  t.balanced(b4);
+  const bv = t.step('That payment is voided', function () { return epfVoidVerifiedPaymentRecord(t.token, b3, 'INTIMATION', 'Dry run: void of the completing payment.'); });
+  t.ok(bv); epfCacheDirty_();
+  t.check('the ₹100 is kept for the member again and ₹425 is due', (epfPpList_(B)[0] || {}).still === 425, JSON.stringify(epfPpList_(B)));
+  const bv2 = t.step('The first ₹100 is voided too', function () { return epfVoidVerifiedPaymentRecord(t.token, b1, 'INTIMATION', 'Dry run: void of the part payment.'); });
+  t.ok(bv2); epfCacheDirty_();
+  t.check('no due is left', !epfPpList_(B).length, JSON.stringify(epfPpList_(B)));
+
+  // 10 shares, ₹600 received on a bank line: ₹400 + ₹50 due, then paid by the member.
+  const l1 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 12), amount: 600, ref: '631100000423', narration: 'UPI/CR/631100000423/DRYRUN KAPPA' });
+  const h = t.step('Bank line ₹600 towards 10 shares, due created', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l1, lines: [{ type: 'MEMBER', memberId: B, purpose: 'PART_HOLD', holdFor: 'SHARES', amount: 600, fullAmount: 1050 }] }] }); });
+  t.ok(h); epfCacheDirty_();
+  const h10 = epfPayOptions_(B, '2026-11-13').shares.rest || {};
+  t.check('₹400 + ₹50 due for 10 shares', h10.shares === 10 && h10.share === 400 && h10.fee === 50, JSON.stringify(h10));
+  const h2 = pay(B, 450, '14', '631100000424');
+  const h3 = review(h2, 450, '14', '631100000424', { kind: 'SHARE', numberOfShares: 10 }, 'The member pays ₹450');
+  t.check('10 shares recorded', jsum(h3, 'Share Capital', 'Credit') === 1000 && jsum(h3, 'Share Fee Income', 'Credit') === 50, books(h3));
+
+  // C: ₹500 for shares without the fee noted, then ₹25 sent as share contribution.
+  epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-DRYRUN-43', 'Member ID': C, 'Transaction Date': epfDryDate_(2026, 10, 20), 'Transaction Type': 'Purchase', 'Number of Shares': 5, 'Share Value': 100, 'Total Amount': 500, 'Verification Status': 'VERIFIED', 'Verified By': 'DRYRUN' });
+  epfDrySnapshot_(); epfCacheDirty_();
+  epfDryBankLine_({ date: epfDryDate_(2026, 11, 15), amount: 25, ref: '631100000431', narration: 'UPI/CR/631100000431/DRYRUN LAMBDA' }); epfDrySnapshot_();
+  const c1 = pay(C, 25, '15', '631100000431');
+  t.check('₹25 is not accepted by itself as a part of shares', !epfPpList_(C).length, JSON.stringify(epfPpList_(C)));
+  const ask = review(c1, 25, '15', '631100000431', { kind: 'SHARE_FEE' }, '');
+  t.check('the office must confirm that the shares were recorded without the fee', /recorded earlier without their share fee/.test(ask.refused || ''), JSON.stringify(ask));
+  const c2 = review(c1, 25, '15', '631100000431', { kind: 'SHARE_FEE', feeUnpaidBefore: true }, '₹25 taken as share fee');
+  t.ok(c2);
+  t.check('Bank ₹25, share fee noted and paid; no shares, no share capital, nothing due', jsum(c2, 'Bank', 'Debit') === 25 && jsum(c2, 'Share Fee Income', 'Credit') === 25 && !jsum(c2, 'Share Capital', 'Credit') && !t.added(c2, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS).length && epfShareFeeDueOf_(C) === 0, books(c2));
+  t.balanced(c2);
+  const cv = t.step('…and voided', function () { return epfVoidVerifiedPaymentRecord(t.token, c1, 'INTIMATION', 'Dry run: void of the share fee payment.'); });
+  t.ok(cv); epfCacheDirty_();
+  t.check('the fee noted with it is taken back too', epfShareFeeDueOf_(C) === 0 && jsum(cv, 'Share Fee Income', 'Debit') === 25, books(cv));
+  t.balanced(cv);
+
+  // Shares booked without a fee and without a due are listed, so that the due can be added.
+  epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-DRYRUN-43', date: epfDryDate_(2026, 11, 18), memberId: C, description: 'Shares without the fee', paymentMode: 'Bank transfer', reference: 'DRY43', preparedBy: 'DRYRUN',
+    lines: [{ accountName: 'Bank', debit: 500, credit: 0, description: 'x' }, { accountName: 'Share Capital', debit: 0, credit: 500, description: '5 shares' }] });
+  epfDrySnapshot_(); epfCacheDirty_();
+  const ls = epfAdminShareFeeDues(t.token), mine = ls.notNoted.filter(function (x) { return x.memberId === C; })[0] || {};
+  t.check('member listed: 5 shares, ₹25 not noted as due; members who paid the fee are not', mine.shares === 5 && mine.amount === 25 && mine.date === '2026-11-18' && !ls.notNoted.some(function (x) { return x.memberId === A || x.memberId === B; }), JSON.stringify(ls.notNoted));
+  epfAdminShareFeeDueAdd(t.token, { memberId: C, shares: 5, date: '2026-11-18', reason: 'Dry run: share fee not noted.' }); epfCacheDirty_();
+  t.check('after adding, the member sees ₹25 and is off the list', epfPayOptions_(C, '2026-11-20').shares.feeDue === 25 && !epfAdminShareFeeDues(t.token).notNoted.some(function (x) { return x.memberId === C; }));
 }
 
 function epfDryScSharesCash_(t) {

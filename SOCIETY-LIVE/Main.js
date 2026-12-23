@@ -1324,7 +1324,7 @@ function getLoanApplicationForm(token) {
     eligibility.latestLoanAvailedDate = requestType.latestLoanDate ? epfDateInputValue_(requestType.latestLoanDate) : '';
     eligibility.loanRequestReason = requestType.reason;
     const member = epfGetMemberRecord_(session.memberId);
-    return epfToClientValue_({
+    return epfClientSafe_({
       success: true,
       memberId: session.memberId,
       memberName: String(epfReadCell_(member, 'Full Name') || ''),

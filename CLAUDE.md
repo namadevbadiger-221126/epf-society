@@ -1428,6 +1428,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   members and nomination splits are unchanged. Dry run
   `epfDryRunMemberUpdates` (47 checks; all 868 pass in both apps). Code stamp
   23-12-2026 13:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner's screenshot, Society app: "Eligibility details could not be
+  loaded", loan application not submitted): `epfGetLoanEligibilityPreview` and
+  `getLoanApplicationForm` returned the opening share date as a Date inside the
+  answer. **google.script.run gives the browser an empty answer when a Date is
+  anywhere inside a returned object** (`epfToClientValue_` changes only a value
+  that is itself a date). Now text, and both go through `epfClientSafe_`
+  (PortalIntegration, both apps): use it for any answer that may carry sheet
+  values. It affected every member with a dated opening share balance; the
+  Society app then switched Submit off. The Society form also shows the surety's
+  name and commitments again (`showSurety`). Dry run
+  `epfDryRunLoanApplicationForm` (27 checks, also looks for dates in 13 other
+  member screens). Code stamp 23-12-2026 14:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

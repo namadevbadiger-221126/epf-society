@@ -59,6 +59,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
   { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
+  { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -2662,4 +2663,51 @@ function epfDryScMemberUpdates_(t) {
   r = t.step('An update that breaks a rule (guardian missing for a minor nominee)', function () { return update(token, Object.assign({}, father, { nomineeName: 'DRYRUN MINOR MADEUP', nomineeDob: '2020-01-01', nomineeUpdateReason: 'Correction to Society record' })); });
   t.check('saved for the Society, not in use', r.result && !r.result.provisional && nominee(C) === mother.nomineeName, r.result && r.result.message);
   t.check('emails went only to the made-up addresses', mails() > 0, '');
+}
+
+// Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.
+// google.script.run gives the browser an empty answer when a Date is anywhere
+// inside it, so every answer the member's screens read is checked for dates.
+function epfDryRunLoanApplicationForm() { return epfDryRunOne_('epfDryRunLoanApplicationForm'); }
+function epfDryDatesIn_(value, path) {
+  if (Object.prototype.toString.call(value) === '[object Date]') return [path || 'answer'];
+  if (!value || typeof value !== 'object') return [];
+  return Object.keys(value).reduce(function (all, k) { return all.concat(epfDryDatesIn_(value[k], (path ? path + '.' : '') + k)); }, []);
+}
+function epfDryScLoanForm_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, token = 'DRYRUN-LOAN-FORM', tokenB = 'DRYRUN-LOAN-FORM-B';
+  epfDrySetup_(t, function () {
+    const more = { 'Date of Joining EPFO': epfDryDate_(2010, 4, 1), 'Society Admission Date': epfDryDate_(2015, 4, 1), 'Date of Birth': epfDryDate_(1988, 5, 10), 'Date of Retirement': epfDryDate_(2048, 5, 31), 'Opening Share Balance': 1000, 'Basic Salary': '' };
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP', more); epfDryMember_(B, 'DRYRUN BETA MADEUP', more); epfDryMember_(C, 'DRYRUN GAMMA MADEUP', more);
+    [A, B].forEach(function (id, i) {
+      epfDrySeed_(APP_CONFIG.SHEETS.NOMINEES, { 'Member ID': id, 'Nominee ID': 'NOM-DRYRUN-' + i, 'Nominee Name': 'DRYRUN NOMINEE ' + i + ' MADEUP', 'Relationship': 'Spouse', 'Date of Birth': epfDryDate_(1990, 1, 1), 'Mobile Number': '900000009' + i, 'Email ID': 'nominee' + i + '@example.invalid', 'Nominee Status': 'Active', 'Nominee Share Percentage': 100 });
+    });
+    epfDryPortalLoan_(B, { 'Loan Type': 'Salaried Secured Loan' });
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + tokenB, B, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + B); epfPuSessionStart_(tokenB);
+  });
+  const reaches = function (label, r) {
+    const dates = epfDryDatesIn_(r, '');
+    return t.check(label + ' reaches the browser', !!(r && r.success) && !dates.length, r && r.success ? 'dates in ' + dates.slice(0, 4).join(', ') : JSON.stringify(r));
+  };
+  [['a member without a loan', token], ['a member with a PLAN loan', tokenB]].forEach(function (x) {
+    const r = epfGetLoanEligibilityPreview(x[1], '8', '1', 'Salaried Secured Loan');
+    reaches('Eligibility of ' + x[0], r);
+    t.check('…with the opening share date as text', !!(r.eligibility && r.eligibility.openingSharesAsOfDate === '2026-09-30'), JSON.stringify(r.eligibility && r.eligibility.openingSharesAsOfDate));
+    reaches('Application form data of ' + x[0], getLoanApplicationForm(x[1]));
+    reaches('Amount check of ' + x[0], epfGetLoanPolicyPreview(x[1], { loanType: 'Salaried Secured Loan', loanAmount: '200000', payMatrixLevel: '8', payMatrixCell: '1', repaymentChoice: 'Term (months)', loanPeriod: '48' }));
+    reaches('Member and nominee data of ' + x[0], epfGetMemberApprovedDetails(x[1]));
+  });
+  reaches('Surety details', getLoanSuretyDisplay(token, C));
+  // The other read screens of the member portal that need only the sign-in.
+  ['epfGetMyPortfolio', 'epfGetMyPendingPortalActions', 'epfGetMemberLoanHub', 'getMyLoanApplications', 'getMyLoans', 'getMyNominee', 'getMyProfile', 'getMyShares', 'getMyAccountSnapshot', 'epfGetMyAccountChanges', 'epfGetMemberPayScreen', 'epfGetMyPayTransactions', 'epfSmartPaymentRecent'].forEach(function (name) {
+    let r; try { r = globalThis[name](tokenB); } catch (error) { r = null; t.fail(name + ' stopped: ' + epfDryErr_(error)); return; }
+    t.check(name + ': no dates inside the answer', !epfDryDatesIn_(r, '').length, epfDryDatesIn_(r, '').slice(0, 4).join(', '));
+  });
+  const sent = t.step('Submit the application', function () {
+    return createLoanApplicationForConsent(token, { loanType: 'Salaried Secured Loan', loanPurpose: 'Repayment of Bank Loan', loanAmount: '200000', repaymentChoice: 'Term (months)', loanPeriod: '48', payMatrixLevel: '8', payMatrixCell: '1', salaryMonth: epfPreviousMonthKey_(epfDryIso_(new Date()).slice(0, 7)), caseOrMisappropriation: 'No', otherBankLoans: 'No', suretyMemberId: C, loanDeclaration: 'true' });
+  });
+  t.ok(sent);
+  t.check('one application is recorded and an application number comes back', t.added(sent, EPF_PORTAL_SHEETS.LOAN_APPLICATIONS).length === 1 && /^LA-/.test(String(sent.result && sent.result.applicationId || '')), JSON.stringify(sent.result));
+  t.check('the answer to Submit reaches the browser', !epfDryDatesIn_(sent.result, '').length, epfDryDatesIn_(sent.result, '').join(', '));
 }

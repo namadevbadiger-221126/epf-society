@@ -939,6 +939,21 @@ function epfToClientValue_(value) {
   return value == null ? '' : value;
 }
 
+// google.script.run hands the browser an empty answer when a returned object
+// holds a Date anywhere inside it, so a screen says only "could not be loaded".
+// Use this on any answer that may carry sheet values: dates become text at
+// every depth (epfToClientValue_ changes only a value that is itself a date).
+function epfClientSafe_(value) {
+  if (value instanceof Date) return isNaN(value.getTime()) ? '' : epfToClientValue_(value);
+  if (Array.isArray(value)) return value.map(epfClientSafe_);
+  if (value && typeof value === 'object') {
+    const out = {};
+    Object.keys(value).forEach(function (key) { out[key] = epfClientSafe_(value[key]); });
+    return out;
+  }
+  return value;
+}
+
 function epfPick_(record, fields) {
   const result = {};
   fields.forEach(function (field) { result[field] = epfToClientValue_(epfLoanApplicationNumericCell_(field, record[field])); });
@@ -1751,7 +1766,7 @@ function epfCalculateLoanEligibility_(memberId, declaredBasicSalary, excludeAppl
   const serviceIneligible = reasons.some(function (reason) { return /at least two years|at least one year/i.test(reason); });
   const zeroGrossEligibility = grossEligible <= 0;
   const baseMissing = !retirement || epfoServiceMonths === null || societyServiceMonths === null || !(basicSalary > 0) || !!salaryMatrixIssue || !shares.shares || !nominee;
-  return { memberId: memberId, excludeApplicationId:excludeApplicationId || "", monthsToRetirement: months, shareCount: shares.shares, shareCredit: shares.credit, openingShares:shares.openingShares, openingSharesAsOfDate:shares.openingSharesAsOfDate, shareLimit: shareCap, retirementLimit: capByRetirement, salaryLimit: salaryCap, societyLoanLimit: 1000000, regularDisbursementCap: EPF_REGULAR_DISBURSEMENT_CAP_, secondSpellWaitDays: EPF_SECOND_SPELL_WAIT_DAYS_, openLoanCount: countableRegularAccounts, existingLoans: countableRegularAccounts, legacyLoanOutstanding:legacyLoanOutstanding, legacyLoanAsOfDate:legacyLoanSnapshot.valid ? epfDateInputValue_(legacyLoanAsOfDate) : null, legacyLoanSource:legacyLoanSnapshot.source || '', festivalAdvanceCount: festivalOpenLoans.length, hasActiveFestivalAdvance: hasActiveFestivalAdvance, eligibleAmount: eligible, regularEligibleAmount: eligible, grossEligibleAmount: grossEligible, existingRegularPrincipalOutstanding: regularPrincipalOutstanding, regularPrincipalAsOfDate: epfDateInputValue_(new Date()), existingRegularOutstanding: regularOutstanding, existingPortalRegularOutstanding:regularOutstanding - legacyLoanOutstanding, existingFestivalOutstanding: festivalOpenLoans.reduce(function (sum, loan) { return sum + epfLoanOutstandingAmount_(loan); }, 0), basicSalary: basicSalary, registeredBasicSalary: registeredBasicSalary, matrixBasicSalary:salaryProfile.matrixBasicSalary, designation:salaryProfile.designation, payMatrixLevel:salaryProfile.payMatrixLevel, payMatrixCell:salaryProfile.payMatrixCell, salaryMatrixMismatch:!!salaryMatrixIssue, salaryMatrixIssue:salaryMatrixIssue, salaryBasis:salaryProfile.source, epfoServiceMonths: epfoServiceMonths, societyServiceMonths: societyServiceMonths, nomineeFound: !!nominee, eligible: !baseMissing && !balanceSources.unresolved && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && eligible > 0 && countableRegularAccounts < 3, festivalEligible: !hasActiveFestivalAdvance && !baseMissing && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && grossEligible >= 23456, missingData: missingData || !!balanceSources.unresolved || shares.openingSharesUnusable || legacyLoanSnapshotUnusable, ineligibilityReasons: reasons };
+  return { memberId: memberId, excludeApplicationId:excludeApplicationId || "", monthsToRetirement: months, shareCount: shares.shares, shareCredit: shares.credit, openingShares:shares.openingShares, openingSharesAsOfDate:shares.openingSharesAsOfDate ? epfDateInputValue_(shares.openingSharesAsOfDate) : null, shareLimit: shareCap, retirementLimit: capByRetirement, salaryLimit: salaryCap, societyLoanLimit: 1000000, regularDisbursementCap: EPF_REGULAR_DISBURSEMENT_CAP_, secondSpellWaitDays: EPF_SECOND_SPELL_WAIT_DAYS_, openLoanCount: countableRegularAccounts, existingLoans: countableRegularAccounts, legacyLoanOutstanding:legacyLoanOutstanding, legacyLoanAsOfDate:legacyLoanSnapshot.valid ? epfDateInputValue_(legacyLoanAsOfDate) : null, legacyLoanSource:legacyLoanSnapshot.source || '', festivalAdvanceCount: festivalOpenLoans.length, hasActiveFestivalAdvance: hasActiveFestivalAdvance, eligibleAmount: eligible, regularEligibleAmount: eligible, grossEligibleAmount: grossEligible, existingRegularPrincipalOutstanding: regularPrincipalOutstanding, regularPrincipalAsOfDate: epfDateInputValue_(new Date()), existingRegularOutstanding: regularOutstanding, existingPortalRegularOutstanding:regularOutstanding - legacyLoanOutstanding, existingFestivalOutstanding: festivalOpenLoans.reduce(function (sum, loan) { return sum + epfLoanOutstandingAmount_(loan); }, 0), basicSalary: basicSalary, registeredBasicSalary: registeredBasicSalary, matrixBasicSalary:salaryProfile.matrixBasicSalary, designation:salaryProfile.designation, payMatrixLevel:salaryProfile.payMatrixLevel, payMatrixCell:salaryProfile.payMatrixCell, salaryMatrixMismatch:!!salaryMatrixIssue, salaryMatrixIssue:salaryMatrixIssue, salaryBasis:salaryProfile.source, epfoServiceMonths: epfoServiceMonths, societyServiceMonths: societyServiceMonths, nomineeFound: !!nominee, eligible: !baseMissing && !balanceSources.unresolved && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && eligible > 0 && countableRegularAccounts < 3, festivalEligible: !hasActiveFestivalAdvance && !baseMissing && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && grossEligible >= 23456, missingData: missingData || !!balanceSources.unresolved || shares.openingSharesUnusable || legacyLoanSnapshotUnusable, ineligibilityReasons: reasons };
 }
 
 function epfGetLoanEligibilityPreview(token, payMatrixLevel, payMatrixCell, loanType) {
@@ -1784,7 +1799,7 @@ function epfGetLoanEligibilityPreview(token, payMatrixLevel, payMatrixCell, loan
       eligibility.selectedBasicSalary = selected;
       eligibility.salaryBasis = 'Member-selected 7th CPC pay level and current cell. The Society must verify the uploaded salary slip.';
     }
-    return { success:true, eligibility:eligibility };
+    return epfClientSafe_({ success:true, eligibility:eligibility });
   } catch (error) { return { success:false, message:error.message || 'Eligibility could not be calculated.' }; }
 }
 

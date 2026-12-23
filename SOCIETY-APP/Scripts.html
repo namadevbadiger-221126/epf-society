@@ -4898,7 +4898,7 @@
     }).epfGetMemberApprovedDetails(memberSessionToken);
     ['loanType','payMatrixLevel','payMatrixCell'].forEach(function (name) {
       const field = form.querySelector('[name="' + name + '"]');
-      if (field) field.addEventListener('change', refreshEligibility);
+      if (field) field.addEventListener('change', function () { refreshEligibility(); });
     });
   }
 

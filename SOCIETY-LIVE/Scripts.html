@@ -4930,7 +4930,30 @@
         }).epfGetLoanPolicyPreview(memberSessionToken, request);
       }, 250);
     };
+    // Name and surety commitments of the member typed as surety (also after a
+    // saved draft is put back, which raises no change event).
+    const suretyField = form.querySelector('[name="suretyMemberId"]');
+    let suretyShownFor = '';
+    const showSurety = function (again) {
+      const target = form.querySelector('#suretyNamePreview');
+      if (!suretyField || !target) return;
+      const id = String(suretyField.value || '').trim();
+      if (!again && id === suretyShownFor) return;
+      suretyShownFor = id;
+      if (!id) { target.textContent = 'Enter a surety member ID to display registered details and surety eligibility.'; return; }
+      const current = function () { return content.isConnected && form.isConnected && String(suretyField.value || '').trim() === id; };
+      const failed = function (message) { if (!current()) return; suretyShownFor = ''; target.textContent = message || 'The surety details could not be loaded. Please try again.'; };
+      target.textContent = 'Checking the surety record…';
+      google.script.run.withSuccessHandler(function (r) {
+        if (!r || !r.success) { failed(r && r.message); return; }
+        if (!current()) return;
+        const summary = r.suretySummary || {};
+        target.textContent = r.name + ' · ' + r.memberId + ' · Active surety commitments: ' + Number(summary.count || 0) + '/4 · ' + (r.suretyEligible ? 'Within the surety limit.' : 'Not eligible: four or more active commitments. Choose another surety.');
+      }).withFailureHandler(function (error) { failed(error && error.message); }).getLoanSuretyDisplay(memberSessionToken, id);
+    };
+    if (suretyField) suretyField.addEventListener('change', function () { showSurety(true); });
     const refreshEligibility = function (onComplete) {
+      showSurety(false);
       const level = form.querySelector('[name="payMatrixLevel"]');
       const cell = form.querySelector('[name="payMatrixCell"]');
       const loanType = form.querySelector('[name="loanType"]');
@@ -5032,7 +5055,7 @@
     }).epfGetMemberApprovedDetails(memberSessionToken);
     ['loanType','payMatrixLevel','payMatrixCell'].forEach(function (name) {
       const field = form.querySelector('[name="' + name + '"]');
-      if (field) field.addEventListener('change', refreshEligibility);
+      if (field) field.addEventListener('change', function () { refreshEligibility(); });
     });
   }
 

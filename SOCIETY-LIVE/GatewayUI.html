@@ -173,7 +173,7 @@
     },
     newform: function () { return '<slot name="newmember"></slot>' + back('gate', 'Back to the first page'); },
     noemail: function () {
-      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com"').replace('</label>', '</label>' + (VIEW.ask === 'birth' ? '<label>Your date of birth<input id="x" type="date"></label>' : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + back('mobile', 'Change mobile number');
+      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com"').replace('</label>', '</label>' + (VIEW.ask === 'birth' ? '<label>Your date of birth<input id="x" type="date"></label>' : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + (VIEW.ask === 'birth' ? '' : back('sendnoid', 'I am not an EPFO employee')) + back('mobile', 'Change mobile number');
     },
     emailok: function () {
       return '<h2>Your email is accepted</h2><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + go_('method', 'Continue to log in') + back('gate', 'Back to the first page');
@@ -286,12 +286,14 @@
     },
     newform: function () { newBox.hidden = false; renderNewMemberAdmissionForm(admission.application || {}); show('newform'); },
     newid: function () { newMemberAccessToken = ''; newMemberOtpSent = false; showNewMemberAccess(); show('newid'); },
-    sendemail: function () {
+    sendnoid: function () { DO.sendemail(true); },
+    sendemail: function (notEmployee) {
+      notEmployee = notEmployee === true;
       const email = value();
       if (!/^\S+@\S+\.\S+$/.test(email)) { problem('Enter a full email address, like name@example.com.'); return; }
       const extra = (ui.getElementById('x') || { value: '' }).value.trim();
-      if (!extra) { problem(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.'); return; }
-      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); });
+      if (!extra && !notEmployee) { problem(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.'); return; }
+      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : notEmployee ? { notEmployee: true } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); });
     }
   };
   ui.addEventListener('click', function (event) {

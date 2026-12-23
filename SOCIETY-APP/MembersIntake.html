@@ -171,6 +171,7 @@ lookup.onclick=()=>{
     if(result.first){
       const label=document.createElement('label');label.textContent='Your email address';const input=document.createElement('input');input.type='email';input.required=true;label.append(input);lookup.before(label);input.id='proposed-email';
       const proof=document.createElement('label'),detail=document.createElement('input');proof.textContent=result.ask==='birth'?'Your date of birth':'Your EPF Employee ID';detail.type=result.ask==='birth'?'date':'text';detail.maxLength=40;detail.required=true;detail.id='proposed-proof';proof.append(detail);lookup.before(proof);
+      if(result.ask!=='birth'){const none=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.id='proposed-none';tick.style.width='auto';none.append(tick,' I am not an EPFO employee');tick.onchange=()=>{detail.required=!tick.checked;detail.disabled=tick.checked};lookup.before(none);}
       tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email. When the other detail matches the Society record, the email is accepted provisionally at once; otherwise the Society checks it first.');
     }else tell(result.message);
     lookup.hidden=false;lookup.textContent=result.first?'Submit email':'Submit and send my private link';
@@ -179,7 +180,7 @@ lookup.onclick=()=>{
       if(proposed&&(!proposed.reportValidity()||!proof.reportValidity()))return;
       lookup.disabled=true;
       const run=google.script.run.withFailureHandler(fail).withSuccessHandler(message=>{form.hidden=true;tell(message)});
-      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value,result.ask==='birth'?{birth:proof.value}:{employee:proof.value});else run.intakeRequestPrefill(mobile.value);
+      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value,result.ask==='birth'?{birth:proof.value}:document.getElementById('proposed-none').checked?{notEmployee:true}:{employee:proof.value});else run.intakeRequestPrefill(mobile.value);
     };
   }).withFailureHandler(e=>{mobile.readOnly=false;fail(e)}).intakeStart(mobile.value);
 };

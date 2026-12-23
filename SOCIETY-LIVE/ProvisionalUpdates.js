@@ -355,8 +355,10 @@ function epfPuEmailCheck_(row, proof) {
     return { ok: ok, text: ok ? 'Date of birth matches the Society record.' : (given.birth ? 'The date of birth entered does not match the Society record.' : 'No date of birth was entered.') };
   }
   const recorded = epfPuIdText_(epfReadCell_(row, 'Employee ID')), typed = epfPuIdText_(given.employee).slice(0, 40);
+  // Some members are not EPFO employees and have no such ID: the Society decides.
+  if (given.notEmployee) return { ok: false, text: 'No date of birth is recorded, and the member says that they are not an EPFO employee.' };
   // A slip in typing does not use up the one try.
-  if (typed && typed !== recorded && !epfPuBirthFromId_(typed)) throw new Error('Check your EPF Employee ID: it has 17 characters, two letters followed by 15 digits, and the 3rd to 8th characters are your date of birth (day, month, year).');
+  if (typed && typed !== recorded && !epfPuBirthFromId_(typed)) throw new Error('Check your EPF Employee ID: it has 17 characters, two letters followed by 15 digits, and the 3rd to 8th characters are your date of birth (day, month, year). If you are not an EPFO employee, choose that instead.');
   if (recorded) {
     const same = typed === recorded;
     return { ok: same, birth: same ? epfPuBirthFromId_(recorded) : '',

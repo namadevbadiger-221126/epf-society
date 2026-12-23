@@ -1410,10 +1410,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   decision), ID and date of birth saved, marked NOT COMPARED and first in the
   administrator's list. A refused email ends its sign-ins, removes a password
   made with it and takes back details sent from it. Loan application lists show
-  "Member Details Check". The 17 is counted from one example; IDs on record are
-  compared as they are. Also fixed: "Decision recorded." shown as an error;
+  "Member Details Check". The format is for employees only: IDs on record of members who are
+  not employees look different, are not wrong and are never changed. Such a
+  member without a date of birth chooses "I am not an EPFO employee" and waits
+  for the administrator (suggested to the owner, not yet confirmed). Also fixed: "Decision recorded." shown as an error;
   the audit's empty "before". New nominees of NEW members and nomination
-  splits are unchanged. Dry run `epfDryRunMemberUpdates` (36 checks; all 857
+  splits are unchanged. Dry run `epfDryRunMemberUpdates` (37 checks; all 858
   pass in both apps). Code stamp 23-12-2026 12:00. Not yet tested in Apps
   Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor

@@ -2568,6 +2568,11 @@ function epfDryScMemberUpdates_(t) {
     return ['ZZ02019000000000', 'ZZ320190000000002', 'Z1020190000000002'].map(function (id) { try { return intakeSubmitEmailRequest('9000000005', 'e.new@example.invalid', { employee: id }); } catch (error) { return error.message; } });
   });
   t.check('each is refused with the reason, nothing is saved and the member can try again', r.result.every(function (x) { return /17 characters/.test(x); }) && !intake(E) && !cell(E, 'Email ID'), r.result.join(' | '));
+  r = t.step('A member who is not an EPFO employee (another kind of ID on record, no date of birth)', function () {
+    epfDryMember_('CS9000000006', 'DRYRUN MEMBER F MADEUP', { 'Email ID': '', 'Date of Birth': '', 'Employee ID': 'NON-EMP-MADEUP-6' });
+    return intakeSubmitEmailRequest('9000000006', 'f.new@example.invalid', { notEmployee: true });
+  });
+  t.check('waits for the Society with that reason; the ID on record is not touched', !cell('CS9000000006', 'Email ID') && cell('CS9000000006', 'Employee ID') === 'NON-EMP-MADEUP-6' && /not an EPFO employee/.test(intake('CS9000000006')[5]), String(r.result));
   r = t.step('Member E: neither detail on record, an Employee ID is typed', function () { return intakeSubmitEmailRequest('9000000005', 'e.new@example.invalid', { employee: 'ZZ020190000000002' }); });
   t.check('accepted at once; the ID and its date of birth are saved', /accepted provisionally/i.test(r.result) && cell(E, 'Email ID') === 'e.new@example.invalid' && cell(E, 'Employee ID') === 'ZZ020190000000002' && iso(E, 'Date of Birth') === '1990-01-02', String(r.result));
   t.check('marked NOT COMPARED and first in the administrator’s list', /NOT COMPARED/.test(intakeQueue(t.token, false).rows[0].reason) && intakeQueue(t.token, false).rows[0].member === E, '');

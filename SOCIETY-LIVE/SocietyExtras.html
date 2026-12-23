@@ -436,7 +436,7 @@
         '<input type="email" class="sx-input" id="sxEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address">' +
         (VIEW.ask === 'birth' ? '<label for="sxExtra">Your date of birth</label><input type="date" class="sx-input" id="sxExtra">' : '<label for="sxExtra">Your EPF Employee ID</label><input type="text" class="sx-input" id="sxExtra" autocapitalize="characters" autocomplete="off" maxlength="40">') +
         '<p class="sx-err" id="sxErr" hidden></p>' +
-        btn('sendemail', 'Send to the Society') + btn('id', 'Change mobile number', 'sx-back');
+        btn('sendemail', 'Send to the Society') + (VIEW.ask === 'birth' ? '' : btn('sendnoid', 'I am not an EPFO employee', 'sx-back')) + btn('id', 'Change mobile number', 'sx-back');
     },
     emailok: function () {
       return '<h3>Your email is accepted</h3><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + btn('method', 'Continue to log in') + btn('who', 'Back to the first step', 'sx-back');
@@ -523,13 +523,15 @@
     email: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('EMAIL'); show('code'); sendLoginOTP(); },
     sms: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('SMS'); show('code'); sendLoginOTP(); },
     pass: function () { setMemberAuthMethod('PASSWORD'); show('pass'); },
-    sendemail: function () {
+    sendnoid: function () { DO.sendemail(true); },
+    sendemail: function (notEmployee) {
+      notEmployee = notEmployee === true;
       var email = (panel.querySelector('#sxEmail') || {}).value || '';
       email = email.trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a full email address, like name@example.com.');
       var extra = ((panel.querySelector('#sxExtra') || {}).value || '').trim();
-      if (!extra) return err(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.');
-      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); }, 'Checking… please wait');
+      if (!extra && !notEmployee) return err(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.');
+      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : notEmployee ? { notEmployee: true } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); }, 'Checking… please wait');
     },
     unknown: function () { show('unknown'); },
     newstart: function () { server('epfGatewayStartNewMember', [num], function () { show('newcode'); }, 'Sending a code… please wait'); },

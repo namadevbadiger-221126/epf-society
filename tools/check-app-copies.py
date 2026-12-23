@@ -21,8 +21,13 @@ Each difference is one of:
   known    - listed under "knownDrift" (found earlier, not yet fixed)
   DRIFT    - new: one copy was changed and the other was not
 
+It also checks the size of each project: Apps Script refuses to save one of
+about 10 MB ("The project is too large to save"). Seen 23-12-2026: 9.9 MB was
+accepted, 10.4 MB was refused.
+
 Usage (from the repository root):
   python3 tools/check-app-copies.py            # summary; exit 1 on new drift
+                                               # or a project too large
   python3 tools/check-app-copies.py --all      # also list allowed differences
   python3 tools/check-app-copies.py --show Main.js doGet
                                                # show the lines that differ
@@ -38,6 +43,9 @@ APP = os.path.join(ROOT, 'SOCIETY-APP')
 LIVE = os.path.join(ROOT, 'SOCIETY-LIVE')
 ALLOWED_FILE = os.path.join(ROOT, 'tools', 'app-copies-allowed.json')
 
+SIZE_WARN_MB = 8.0   # time to make room
+SIZE_MAX_MB = 9.5    # do not commit: the next push may be refused
+
 CODE_EXT = ('.js', '.html', '.json')
 TOP = '(top of file)'
 FUNCTION_LINE = re.compile(r'^\s{0,4}(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(')
@@ -52,6 +60,23 @@ THEME_SWAPS = [
 def read_text(path):
     with open(path, encoding='utf-8', errors='replace') as handle:
         return handle.read().replace('\r\n', '\n')
+
+
+def check_sizes():
+    """Print the size of what clasp sends for each app; True when one is too large."""
+    too_large = False
+    for folder in (APP, LIVE):
+        files = [(os.path.getsize(os.path.join(folder, n)), n)
+                 for n in os.listdir(folder) if n.endswith(CODE_EXT)]
+        size = sum(s for s, _ in files) / 1048576.0
+        note = 'ok'
+        if size > SIZE_WARN_MB:
+            note = 'TOO LARGE' if size > SIZE_MAX_MB else 'getting large, make room'
+            note += '; largest: ' + ', '.join(
+                '%s %.2f MB' % (n, s / 1048576.0) for s, n in sorted(files, reverse=True)[:5])
+        too_large = too_large or size > SIZE_MAX_MB
+        print('Size of %-13s %.2f MB of about 10 MB - %s' % (os.path.basename(folder), size, note))
+    return too_large
 
 
 def normalise(text):
@@ -197,7 +222,8 @@ def main(argv):
         print('Make the same change in the other copy, or, if the difference is on purpose,')
         print('add it to tools/app-copies-allowed.json with the reason.')
         print('See the lines: python3 tools/check-app-copies.py --show <file> <piece>')
-    return 1 if counts['DRIFT'] else 0
+    too_large = check_sizes()
+    return 1 if counts['DRIFT'] or too_large else 0
 
 
 if __name__ == '__main__':

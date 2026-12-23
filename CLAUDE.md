@@ -28,6 +28,12 @@ finished, update the relevant section in the same commit.
 - **Both app copies:** before committing a change to `SOCIETY-APP/` or
   `SOCIETY-LIVE/`, run `python3 tools/check-app-copies.py` and fix any NEW
   DRIFT (or list it as on purpose, with the reason).
+- **Project size:** Apps Script refuses a project of about **10 MB** ("The
+  project is too large to save"; 23-12-2026: 9.9 MB accepted, 10.4 MB refused
+  for the Society app). The same check prints both sizes, warns above 8 MB and
+  fails above 9.5 MB; both update scripts check before `clasp push`. The cause
+  was the two loan fund pictures (4.8 MB), now 290 px (shown at 58 px, look
+  unchanged): both apps are about 6 MB. Never put large pictures in the code.
 - **One session at a time**, so two sessions do not edit the same files.
 - **This repository is PUBLIC** (it serves the launcher through GitHub Pages).
   Never commit member data, bank statements, Tally exports, real Excel/CSV

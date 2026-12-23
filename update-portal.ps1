@@ -32,6 +32,11 @@ $stamp = Select-String -Path (Join-Path $app 'PnbReset.js') -Pattern "EPF_CODE_S
 if ($stamp) { Write-Host ('  Latest code downloaded (code of ' + $stamp.Matches[0].Groups[1].Value + ').') } else { Write-Host '  Latest code downloaded.' }
 
 Write-Host 'Step 3 of 4: sending the code to Apps Script (clasp push)' -ForegroundColor Cyan
+# Apps Script refuses a project of about 10 MB, so check before sending.
+$sizeMB = [math]::Round(((Get-ChildItem $app -File | Where-Object { '.js', '.html', '.json' -contains $_.Extension -and $_.Name -ne '.clasp.json' } | Measure-Object Length -Sum).Sum / 1MB), 2)
+Write-Host ('  Size of the code: ' + $sizeMB + ' MB (Apps Script takes about 10 MB).')
+if ($sizeMB -gt 9.95) { Set-Location $HOME; throw 'The code is too large for Apps Script, so nothing was sent and the app is unchanged. Paste this message to Claude.' }
+if ($sizeMB -gt 8) { Write-Host '  It is getting large. Please tell Claude to make room.' -ForegroundColor Yellow }
 Set-Location $app
 clasp push --force
 if ($LASTEXITCODE -ne 0) { throw 'clasp push failed. Copy the messages above and paste them to Claude.' }

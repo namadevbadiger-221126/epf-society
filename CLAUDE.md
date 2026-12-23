@@ -54,6 +54,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
+| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
@@ -1333,6 +1334,24 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   recovery emails already open only their own item; reminders and meeting
   emails open the login first. Dry run `epfDryRunPaymentLink` (25 checks). Code
   stamp 23-12-2026 08:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: a member pays ₹100 as shares with no such due; create the
+  due of ₹400 + ₹25, or record the rest as cash and send a receipt split into
+  cash and bank): **balance of a share payment** (both apps, `ShareDue.js`).
+  Payment Verification → Review payment allocation, and a PNB line in Cash &
+  Bank, ask what happened to the balance: **Paid in cash** (cash date and
+  receipt number; shares recorded, one email with bank and cash amounts) or
+  **Not paid: create the due**. The bank part stays in Member Payment Credits
+  and **the shares count only when the full ₹525 is received** (Claude's
+  choice, told to the owner). Dues show as share contribution and share fee
+  (`epfShareRest_`) at the top of the member's Upload a Payment, in Pay now,
+  in My Loan Account and in Balances. Share payments under ₹100 are not
+  accepted by themselves. New allocation type **Share fee for shares paid
+  earlier** ("Take as share fee"): with its tick it notes the missing fee and
+  settles it, no shares added, nothing asked of the member. Balances → Show
+  share fees due also lists shares recorded without a fee and never noted
+  (`epfShareFeeNotNoted_`), with Add. A void gives a used kept part back. Dry
+  run `epfDryRunShareDue` (41 checks). Code stamp 23-12-2026 11:00. Not yet
+  tested in Apps Script; the owner's ₹25 payment is for the owner to accept.
 - 23-12-2026 (owner: a cheque paying a member back for Society meeting
   expenses "was shown in the loan payment"): **Society expense paid to a
   member** (both apps, `MemberExpense.js`). Cause: PNB prints only the payee's
@@ -1354,6 +1373,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfDryRunMemberExpense` (32 checks; all 765 pass in both apps). Code stamp
   23-12-2026 09:00. Not yet tested in Apps Script; the owner's own entry is
   not corrected.
+- 23-12-2026 (owner: bank and cash balance, interest received against earned
+  and shares growing "should show like a health card … in left side with 4d
+  tile with clicking button of society logo in the bottom center"):
+  **Society health card** (both apps, `SocietyHealth.js`,
+  `SocietyHealthUI.html`, identical files; colours come from `--cx-…` or the
+  Society values after the comma). Left column of Administrator Home from
+  1280 px; four in a row above the options on a small window, two by two on a
+  phone. The logo turns a tile over to its working and a button to the full
+  page. Administrators only (not Audit Cell, App Preview or members; whether
+  members should see it was asked, not answered). Read only, and **no rule of
+  its own**: `epfAdminSocietyHealth(token, part)` = Cash & Bank balances,
+  `epfIsBuild_` from 01-10-2026, and `epfAllMemberAccounts_` (new
+  `shareMonths`). Three calls after Home opens, read again after 3 minutes or
+  Refresh. In the Society app the three Dashboard buttons stand one below the
+  other while the card is beside them. Dry run `epfDryRunSocietyHealth`
+  (15 checks). Code stamp 23-12-2026 10:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

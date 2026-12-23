@@ -52,7 +52,7 @@
    "verifyLoginOTP": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
    "switchLoginTab": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
    "showScreen": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
-   "submitNewMemberDetails": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
+   "verifyNewMemberAccess": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
    "getCurrentTiles": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
    "pianoActionMarkup": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",
    "renderPianoGroups": "Society app look (owner: keep its theme, fonts, login and menus) (login labels, nameplate, menus)",

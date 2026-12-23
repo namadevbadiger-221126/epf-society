@@ -203,23 +203,7 @@
       return '<h2>Enter your code</h2><p>If <b>' + esc(num) + '</b> is on an accepted application, a 6-digit code has been sent to the email address on it. The code works for 15 minutes.</p>' + field('6-digit code', 'type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-enter="newverify"') + go_('newverify', 'Continue') + back('newstart', 'Send a new code') + back('newid', 'Use my Application ID instead') + back('mobile', 'Change mobile number');
     },
     newid: function () { return '<slot name="newmember"></slot>' + back('gate', 'Back to the first page'); },
-    welcome: function () {
-      const a = admission.application || {}, norm = function (v) { return String(v || '').toLowerCase().replace(/[^a-z]/g, ''); };
-      const pay = norm(a['Payment Intimation Status']), nom = norm(a['Nominee Review Status']);
-      const paid = pay === 'pending' || pay === 'verified', named = nom === 'verified' || nom === 'approved' || (paid && nom !== 'correctionrequested');
-      const items = [
-        ['Admission payment', paid, pay === 'verified' ? 'Checked by the Society' : 'Sent, the Society is checking it', pay === 'rejected' ? 'The Society asked you to correct this' : 'Pay and send the payment details'],
-        ['Nominee details', named, nom === 'verified' || nom === 'approved' ? 'Checked by the Society' : 'Sent, the Society is checking them', nom === 'correctionrequested' ? 'The Society asked you to correct this' : 'Say who should receive your benefits'],
-        ['Your details', paid, 'Sent with your application', 'Check them on the next page']
-      ];
-      const left = items.filter(function (x) { return !x[1]; }).length;
-      return '<h2>Welcome to your new Society family, ' + esc(a['Applicant Name'] || 'new member') + '</h2>' +
-        (admission.referredBy ? '<div class="ref"><p>Your membership was referred by</p><p><b>' + esc(admission.referredBy) + '</b></p></div>' : '') +
-        '<p>' + (left ? 'Complete ' + (left === 1 ? 'this step' : 'these ' + left + ' steps') + ' to finish joining. We are glad to grow together with you.' : 'All your steps are sent. The Society will check them and open your member login.') + '</p>' +
-        '<ul class="todo">' + items.map(function (x, n) { return '<li class="' + (x[1] ? 'ok' : '') + '"><i>' + (x[1] ? '✓' : n + 1) + '</i><span><b>' + x[0] + '</b><small>' + (x[1] ? x[2] : x[3]) + '</small></span></li>'; }).join('') + '</ul>' +
-        go_('newform', left ? 'Fill these details' : 'See what I sent') + back('gate', 'Do it later');
-    },
-    newform: function () { return '<slot name="newmember"></slot>' + back('gate', 'Back to the first page'); },
+    newform: function () { return '<slot name="newmember"></slot>' + back('gate', 'Stop now, continue later'); },
     noemail: function () {
       return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com" value="' + esc(VIEW.mail || '') + '"').replace('</label>', '</label>' + (VIEW.noid || VIEW.ask !== 'employee' ? '<label>Your date of birth<input id="x" type="date"></label>' + (VIEW.ask === 'birth-id' ? '<label>Your EPF Employee ID (not in our records yet; leave blank if you have none)<input id="x2" type="text" autocapitalize="characters" autocomplete="off" maxlength="40"></label>' : '') : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + (VIEW.ask !== 'employee' ? '' : back('sendnoid', VIEW.noid ? 'I am an EPFO employee' : 'I am not an EPFO employee')) + back('mobile', 'Change mobile number');
     },
@@ -334,10 +318,10 @@
       if (!/^\d{6}$/.test(value())) { problem('Enter all 6 digits of the code.'); return; }
       server('epfGatewayVerifyNewMember', [num, value()], function (reply) {
         if (!reply || !reply.success) { problem(reply && reply.message || 'The code could not be checked. Please try again.'); return; }
-        newMemberAccessToken = reply.token; admission = reply; show('welcome');
+        newMemberAccessToken = reply.token; admission = reply; DO.newform();
       });
     },
-    newform: function () { newBox.hidden = false; renderNewMemberAdmissionForm(admission.application || {}); show('newform'); },
+    newform: function () { newBox.hidden = false; renderNewMemberAdmissionForm(admission.application || {}, admission.referredBy); show('newform'); },
     newid: function () { newMemberAccessToken = ''; newMemberOtpSent = false; showNewMemberAccess(); show('newid'); },
     sendnoid: function () { VIEW.mail = value(); VIEW.noid = !VIEW.noid; show('noemail'); },
     sendemail: function () {

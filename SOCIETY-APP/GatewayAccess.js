@@ -24,7 +24,8 @@ function epfGatewayCheckMobile(mobile) {
   return { status: 'waiting', message: started && started.message || EPF_GATEWAY_CONTACT_ };
 }
 
-// The one accepted application awaiting admission that carries this mobile number.
+// The accepted application awaiting admission that carries this mobile number. When the
+// same person was referred twice: the one with payment details, else the latest.
 function epfGatewayAcceptedApplication_(mobile) {
   const digits = intakeDigits_(mobile);
   if (!digits) return null;
@@ -33,7 +34,9 @@ function epfGatewayAcceptedApplication_(mobile) {
       ['referral', 'newmembership'].indexOf(epfNormalize_(epfReadCell_(row, 'Application Type'))) >= 0 &&
       epfNormalize_(epfReadCell_(row, 'Final Approval Status')) === 'acceptedpendingpayment';
   });
-  if (found.length !== 1) return null;
+  if (!found.length) return null;
+  const rank = function (row) { return epfReadCell_(row, 'Payment Intimation Status') ? 1 : 0; };
+  found.sort(function (a, b) { return rank(b) - rank(a) || b._rowNumber - a._rowNumber; });
   const id = String(epfReadCell_(found[0], 'Application ID') || '').trim();
   const email = String(epfReadCell_(found[0], 'Email ID') || '').trim();
   return id && email ? { id: id, email: email, row: found[0] } : null;

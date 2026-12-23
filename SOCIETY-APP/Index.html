@@ -198,7 +198,7 @@
                  and recovery sign-in, where registering as a member does not apply. -->
             <div class="member-entry-links" id="memberEntryLinks">
               <a class="intake-entry" target="_top" href="<?= ScriptApp.getService().getUrl() ?>?intake=1"><strong>Register my email and nominee</strong><span>First-time member details</span></a>
-              <button class="secondary-action-button" id="new-member-access-toggle" type="button" onclick="showNewMemberAccess()">Accepted new member? Payment intimation & nominee details</button>
+              <button class="secondary-action-button" id="new-member-access-toggle" type="button" onclick="showNewMemberAccess()">Accepted new member? Finish joining</button>
               <div id="new-member-access" class="new-member-access" hidden></div>
             </div>
           </section>
@@ -345,6 +345,7 @@
   <?!= include('MemberHubUI'); ?>
 <?!= include('MemberHomeUI'); ?>
   <?!= include('MemberPayUI'); ?>
+  <?!= include('NewMemberUI'); ?>
   <?!= include('GatewayUI'); ?>
   <?!= include('HelpAssistantUI'); ?>
   <?!= include('ModernTheme'); ?>

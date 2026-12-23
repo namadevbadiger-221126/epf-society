@@ -3082,7 +3082,7 @@ function epfAdminPendingMembershipCount_() {
     if (approval !== 'acceptedpendingpayment') return false;
     const payment = epfNormalize_(epfReadCell_(row, 'Payment Intimation Status'));
     const nominee = epfNormalize_(epfReadCell_(row, 'Nominee Review Status'));
-    return payment === 'verified' && nominee !== 'verified' && nominee !== 'correctionrequested';
+    return payment === 'pending' || (payment === 'verified' && nominee !== 'verified' && nominee !== 'correctionrequested');
   }).length;
 }
 
@@ -3291,10 +3291,11 @@ function epfAdminAction_(admin, action, payload) {
   }
   if (action === 'admin-member-application' || action === 'admin-withdrawal-application') {
     const rows = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, true).records.filter(function (row) {
+      if (action === 'admin-member-application') row['Still To Be Done'] = epfNmAdminToDo_(row);
       const withdrawal = epfContainsAny_(epfReadCell_(row, 'Application Type'), ['withdrawal']);
       return action === 'admin-withdrawal-application' ? withdrawal : !withdrawal;
     });
-    return epfRowsResult_(rows, ['Application ID', 'Application Type', 'Member ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Mobile Number', 'Email ID', 'Referral Date', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Final Approval Status', 'Society Decision Date', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Payment Intimation Remarks', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted', 'Applicant Nominee Legal Binding Accepted', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Remarks']);
+    return epfRowsResult_(rows, ['Application ID', 'Still To Be Done', 'Application Type', 'Member ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Mobile Number', 'Email ID', 'Referral Date', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Final Approval Status', 'Society Decision Date', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Payment Intimation Remarks', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted', 'Applicant Nominee Legal Binding Accepted', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Remarks']);
   }
   if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
     const loanApplications = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Processing Remarks', 'Admin Correction History', 'Consent Links Dispatch Status', 'Consent Links Dispatch Error', 'Special Loan Requested Amount','Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History']);
@@ -3719,16 +3720,17 @@ function epfAcceptedMembership_(applicationId, email) {
       ['referral', 'newmembership'].indexOf(epfNormalize_(epfReadCell_(row, 'Application Type'))) >= 0;
   });
   if (!application || epfNormalize_(epfReadCell_(application, 'Final Approval Status')) !== 'acceptedpendingpayment') throw new Error('This application is not awaiting new-member admission.');
-  if (epfNormalize_(epfReadCell_(application, 'Email ID')) !== epfNormalize_(email)) throw new Error('The application ID and email address do not match.');
+  if (email && epfNormalize_(epfReadCell_(application, 'Email ID')) !== epfNormalize_(email)) throw new Error('The application ID and email address do not match.');
   return { table: table, application: application };
 }
 
 function epfStartNewMemberPaymentAccess(applicationId, email) {
   try {
     const id = epfRequired_(applicationId, 'Application ID');
-    const address = epfRequired_(email, 'Email address');
+    // Without an email the code goes to the one on the application, never elsewhere.
+    const found = epfAcceptedMembership_(id, email);
+    const address = epfRequired_(epfReadCell_(found.application, 'Email ID'), 'Email address');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('Enter a valid email address.');
-    const found = epfAcceptedMembership_(id, address);
     const cache = CacheService.getScriptCache();
     const key = 'EPF_NEW_MEMBER_OTP_' + epfHash_(id.toLowerCase() + '|' + address.toLowerCase());
     epfReserveOtpRequest_('NEW_MEMBER', address);
@@ -3738,21 +3740,21 @@ function epfStartNewMemberPaymentAccess(applicationId, email) {
     const expiry = Date.now() + 15 * 60 * 1000;
     cache.put(key, JSON.stringify({ otp: otp, expiry: expiry, attempts: 0, applicationId: id, email: address }), 900);
     cache.put(throttleKey, '1', 60);
-    epfEmail_(address, 'EPF Society – new-member payment and nominee OTP',
+    epfEmail_(address, 'EPF Society – code to continue your membership',
       'Dear ' + String(epfReadCell_(found.application, 'Applicant Name') || 'Applicant') + ',\n\n' +
       'Your one-time verification code is: ' + otp + '\nIt is valid for 15 minutes and can be used once. Do not share it.\n\n' +
       'Application ID: ' + id + '\nThe EPF Employees’ Co-operative Credit Society Limited');
-    return { success: true, message: 'If the accepted application and email match, a 6-digit OTP has been sent. Check your inbox.' };
+    return { success: true, message: 'If this application is accepted, a 6-digit code has been sent to the email address on it. Check your inbox.' };
   } catch (error) {
-    return { success: true, message: 'If the accepted application and email match, a 6-digit OTP has been sent. Check your inbox.' };
+    return { success: true, message: 'If this application is accepted, a 6-digit code has been sent to the email address on it. Check your inbox.' };
   }
 }
 
 function epfVerifyNewMemberPaymentAccess(applicationId, email, enteredOtp) {
   try {
     const id = epfRequired_(applicationId, 'Application ID');
-    const address = epfRequired_(email, 'Email address');
-    const found = epfAcceptedMembership_(id, address);
+    const found = epfAcceptedMembership_(id, email);
+    const address = epfRequired_(epfReadCell_(found.application, 'Email ID'), 'Email address');
     const cache = CacheService.getScriptCache();
     const key = 'EPF_NEW_MEMBER_OTP_' + epfHash_(id.toLowerCase() + '|' + address.toLowerCase());
     epfOtpCheckAttempts_('NEW_MEMBER', address);
@@ -3771,7 +3773,7 @@ function epfVerifyNewMemberPaymentAccess(applicationId, email, enteredOtp) {
     epfOtpSucceeded_('NEW_MEMBER', address);
     const token = Utilities.getUuid() + Utilities.getUuid();
     cache.put('EPF_NEW_MEMBER_SESSION_' + epfHash_(token), JSON.stringify({ applicationId: id, email: address, expiry: Date.now() + 30 * 60 * 1000 }), 1800);
-    return { success: true, token: token, application: epfPick_(found.application, ['Application ID', 'Applicant Name', 'Employee ID', 'Date of Birth', 'Marital Status', 'Designation', 'Office / Regional Office', 'Date of Joining EPFO', 'Mobile Number', 'Email ID', 'Final Approval Status', 'Payment Intimation Status', 'Payment Intimation Remarks', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Number of Shares Applied', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship']) };
+    return { success: true, token: token, application: epfNmView_(found.application) };
   } catch (error) {
     return { success: false, message: error.message || 'OTP verification failed.' };
   }
@@ -3781,151 +3783,11 @@ function epfRequireNewMemberSession_(token) {
   const cache = CacheService.getScriptCache();
   const key = 'EPF_NEW_MEMBER_SESSION_' + epfHash_(String(token || ''));
   const raw = cache.get(key);
-  if (!raw) throw new Error('Your applicant session expired. Request a new OTP.');
+  if (!raw) throw new Error('This page was open too long. What you saved is kept. Please log in again with your mobile number to continue.');
   const session = JSON.parse(raw);
-  if (Date.now() >= session.expiry) { cache.remove(key); throw new Error('Your applicant session expired. Request a new OTP.'); }
+  if (Date.now() >= session.expiry) { cache.remove(key); throw new Error('This page was open too long. What you saved is kept. Please log in again with your mobile number to continue.'); }
   const found = epfAcceptedMembership_(session.applicationId, session.email);
   return { key: key, session: session, table: found.table, application: found.application };
-}
-
-function epfNewMemberNomineeValues_(input) {
-  const gender = epfLimit_(String(input.nomineeGender || '').trim(), 30, 'Nominee gender');
-  const nomineeEmail = epfLimit_(String(input.nomineeEmail || '').trim(), 150, 'Nominee email');
-  const dobText = String(input.nomineeDob || '').trim();
-  const parsedDob = dobText ? new Date(dobText + (dobText.length === 10 ? 'T00:00:00' : '')) : null;
-  const nomineeDob = parsedDob && !isNaN(parsedDob.getTime()) ? parsedDob : dobText;
-  const nomineeGuardianName = epfLimit_(String(input.nomineeGuardianName || '').trim(), 150, 'Guardian name');
-  const nomineeGuardianRelationship = epfLimit_(String(input.nomineeGuardianRelationship || '').trim(), 80, 'Guardian relationship');
-  const nomineeLegalBindingAccepted = String(input.nomineeLegalBindingAccepted || '') === 'true';
-  return {
-    'Applicant Nominee Name': epfLimit_(String(input.nomineeName || '').trim(), 150, 'Nominee name'),
-    'Applicant Nominee Gender': gender,
-    'Applicant Nominee Date of Birth': nomineeDob,
-    'Applicant Nominee Relationship': epfLimit_(String(input.nomineeRelationship || '').trim(), 80, 'Nominee relationship'),
-    'Applicant Nominee Mobile': epfLimit_(input.nomineeMobile, 40, 'Nominee mobile'),
-    'Applicant Nominee Email': nomineeEmail,
-    'Applicant Nominee Address': epfLimit_(input.nomineeAddress, 500, 'Nominee address'),
-    'Applicant Nominee Guardian Name': nomineeGuardianName,
-    'Applicant Nominee Guardian Relationship': nomineeGuardianRelationship,
-    'Applicant Nominee Terms Accepted': String(input.nomineeTermsAccepted) === 'true' ? 'TRUE' : 'FALSE',
-    'Applicant Nominee Legal Binding Accepted': nomineeLegalBindingAccepted ? 'TRUE' : ''
-  };
-}
-
-function epfNewMemberNomineeWarnings_(application, nomineeValues) {
-  const warnings = [];
-  const add = function (message) { if (message && warnings.indexOf(message) < 0) warnings.push(message); };
-  const maritalStatus = epfReadCell_(application, 'Marital Status');
-  const name = String(nomineeValues['Applicant Nominee Name'] || '').trim();
-  const relationship = String(nomineeValues['Applicant Nominee Relationship'] || '').trim();
-  const email = String(nomineeValues['Applicant Nominee Email'] || '').trim();
-  const dobValue = nomineeValues['Applicant Nominee Date of Birth'];
-  if (!name) add('Nominee name is missing.');
-  if (!relationship) add('Nominee relationship is missing.');
-  if (!['female','male','other','not specified'].includes(epfNormalize_(nomineeValues['Applicant Nominee Gender']))) add('Nominee gender is missing or not in the listed choices.');
-  if (!dobValue || !(dobValue instanceof Date) || isNaN(dobValue.getTime())) add('Nominee date of birth is missing or invalid.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) add('Nominee email is missing or invalid.');
-  if (!String(nomineeValues['Applicant Nominee Mobile'] || '').trim()) add('Nominee mobile number is missing.');
-  if (nomineeValues['Applicant Nominee Terms Accepted'] !== 'TRUE') add('The nominee terms were not accepted.');
-  try { epfValidateNomineeRelationshipForMaritalStatus_(maritalStatus, relationship); }
-  catch (error) { add(error && error.message ? error.message : 'Nominee relationship needs Society verification.'); }
-  const marital = epfCanonicalMaritalStatus_(maritalStatus);
-  if (['divorced','widowed'].indexOf(marital) >= 0 && nomineeValues['Applicant Nominee Legal Binding Accepted'] !== 'TRUE') add('The required legal and Society-record declaration was not accepted.');
-  if (dobValue instanceof Date && !isNaN(dobValue.getTime()) && epfAgeOnDate_(dobValue, new Date()) < 18) {
-    if (!String(nomineeValues['Applicant Nominee Guardian Name'] || '').trim() || !String(nomineeValues['Applicant Nominee Guardian Relationship'] || '').trim()) add('A minor nominee needs guardian name and relationship.');
-    if (epfNormalize_(nomineeValues['Applicant Nominee Guardian Name']) === epfNormalize_(epfReadCell_(application, 'Applicant Name'))) add('Guardian name matches the applicant name and needs Society review.');
-  }
-  const applicantEmail = String(epfReadCell_(application, 'Email ID') || '').trim().toLowerCase();
-  if (email && email.toLowerCase() === applicantEmail) add('The nominee email matches the applicant email and needs Society review.');
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    try {
-      const proposedMember = { 'Member ID':String(epfReadCell_(application, 'Member ID') || ''), 'Full Name':epfReadCell_(application, 'Applicant Name'), 'Email ID':applicantEmail, 'Membership Status':'Active' };
-      epfValidateNomineeEmailAgainstMembers_(proposedMember['Member ID'], name, relationship, email, proposedMember);
-    } catch (error) { add(error && error.message ? error.message : 'Nominee email needs Society verification.'); }
-  }
-  return warnings;
-}
-
-function epfSubmitNewMemberPaymentAndNominee(token, payload) {
-  try {
-    const access = epfRequireNewMemberSession_(token);
-    const input = payload || {};
-    const paymentStatus = epfNormalize_(epfReadCell_(access.application, 'Payment Intimation Status'));
-    const nomineeStatus = epfNormalize_(epfReadCell_(access.application, 'Nominee Review Status'));
-    const nomineeValues = epfNewMemberNomineeValues_(input);
-    const nomineeWarnings = epfNewMemberNomineeWarnings_(access.application, nomineeValues);
-    const applicantEmail = String(epfReadCell_(access.application, 'Email ID') || access.session.email || '').trim().toLowerCase();
-    if (paymentStatus === 'verified') {
-      if (nomineeStatus !== 'correctionrequested') throw new Error('The Society has not requested a nominee correction for this application.');
-      epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, ['Nominee Review Status', 'Nominee Review Remarks', 'Nominee Resubmitted Date', ...Object.keys(nomineeValues)]);
-      const refreshed = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, true);
-      const application = refreshed.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')) === String(epfReadCell_(access.application, 'Application ID')); });
-      if (!application) throw new Error('Membership application was not found.');
-      epfSetRecordFields_(refreshed, application, Object.assign({}, nomineeValues, {
-        'Nominee Review Status': 'PENDING', 'Nominee Review Remarks': nomineeWarnings.length ? 'REVIEW FLAGS: ' + nomineeWarnings.join(' | ') : '', 'Nominee Resubmitted Date': new Date()
-      }));
-      CacheService.getScriptCache().remove(access.key);
-      try { epfEmail_(access.session.email, 'EPF Society – nominee correction received', 'Your corrected nominee details for application ' + epfReadCell_(application, 'Application ID') + ' have been received. The Society will verify them against office records.' + (nomineeWarnings.length ? '\n\nPlease note these items for Society verification:\n• ' + nomineeWarnings.join('\n• ') : '')); } catch (ignore) {}
-      const correctionId = String(epfReadCell_(application, 'Application ID') || '') + ':nominee-correction:' + new Date().getTime();
-      return epfAdmin1AlertAfterSuccess_({ success:true, reviewRequired:nomineeWarnings.length > 0, reviewWarnings:nomineeWarnings, message:'Corrected nominee details were submitted for Society verification. Your verified payment remains recorded.' + (nomineeWarnings.length ? ' Review flags: ' + nomineeWarnings.join(' | ') : ''), recordId:correctionId }, {
-        category:'New-member nominee correction', memberId:String(epfReadCell_(application, 'Member ID') || ''),
-        submitted:nomineeValues, queue:'Membership Applications'
-      });
-    }
-    if (paymentStatus === 'pending') throw new Error('A payment intimation is already awaiting Society review.');
-    const sharesText = String(input.numberOfShares == null ? '' : input.numberOfShares).trim();
-    const sharesNumber = Number(sharesText);
-    const sharesValid = Number.isInteger(sharesNumber) && sharesNumber >= 5 && sharesNumber % 5 === 0;
-    if (!sharesValid) nomineeWarnings.push('Initial share count is missing or not a multiple of five; Society review is required.');
-    const shares = sharesValid ? sharesNumber : sharesText;
-    const paymentDateText = String(input.paymentDate || '').trim();
-    const parsedPaymentDate = paymentDateText ? new Date(paymentDateText + (paymentDateText.length === 10 ? 'T00:00:00' : '')) : null;
-    const paymentDate = parsedPaymentDate && !isNaN(parsedPaymentDate.getTime()) ? parsedPaymentDate : paymentDateText;
-    if (!(paymentDate instanceof Date)) nomineeWarnings.push('Payment date is missing or invalid; Society review is required.');
-    const paymentMode = epfLimit_(String(input.paymentMode || '').trim(), 50, 'Payment mode');
-    if (['upi', 'neft / imps', 'bank transfer', 'cheque', 'other'].indexOf(paymentMode.toLowerCase()) < 0) nomineeWarnings.push('Payment mode is missing or not in the listed choices.');
-    if (paymentMode.toLowerCase() === 'cash') throw new Error('Cash is recorded only by the Society office. Choose how you paid by UPI or bank, or choose Other.');
-    const reference = String(input.reference || '').trim();
-    const now = new Date();
-    const applicationId = String(epfReadCell_(access.application, 'Application ID'));
-    const amount = sharesValid ? 100 + sharesNumber * 105 : 0;
-    epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, [
-      'Payment Intimation Status', 'Payment Intimation Date', 'Payment Date', 'Payment Amount', 'Payment Mode',
-      'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Payment Intimation Remarks',
-      'Applicant Nominee Name', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship',
-      'Applicant Nominee Gender', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Nominee Review Status', 'Nominee Review Remarks',
-      'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted'
-    ]);
-    const refreshed = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, true);
-    const application = refreshed.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')) === applicationId; });
-    if (!application) throw new Error('Membership application was not found.');
-    let paymentProofUrl = epfLimit_(input.proofUrl, 500, 'Payment proof link');
-    if (input.proofFile) {
-      try { paymentProofUrl = epfSavePaymentProof_(input.proofFile, applicationId, applicantEmail); }
-      catch (proofError) { nomineeWarnings.push('Payment proof was not accepted: ' + (proofError.message || 'invalid file')); }
-    }
-    if (!reference && !paymentProofUrl) nomineeWarnings.push('Payment reference or proof is missing.');
-    epfSetRecordFields_(refreshed, application, {
-      'Payment Intimation Status': 'PENDING', 'Payment Intimation Date': now, 'Payment Date': paymentDate,
-      'Payment Amount': amount, 'Payment Mode': paymentMode,
-      'Payment Reference': epfLimit_(reference || (paymentProofUrl ? 'Receipt attached' : ''), 120, 'Transaction reference'),
-      'Payment Proof URL': paymentProofUrl,
-      'Number of Shares Applied': shares, 'Payment Intimation Remarks': nomineeWarnings.length ? 'REVIEW FLAGS: ' + nomineeWarnings.join(' | ') : '',
-      'Nominee Review Status': 'PENDING', 'Nominee Review Remarks': nomineeWarnings.length ? 'REVIEW FLAGS: ' + nomineeWarnings.join(' | ') : ''
-    });
-    epfSetRecordFields_(refreshed, application, nomineeValues);
-    CacheService.getScriptCache().remove(access.key);
-    try { epfEmail_(access.session.email, 'EPF Society – payment and nominee details received', 'Your payment intimation and nominee details for application ' + applicationId + ' have been received. The Society will verify them and contact you if anything is needed.'); } catch (ignore) {}
-    return epfAdmin1AlertAfterSuccess_({
-      success:true, reviewRequired:nomineeWarnings.length > 0, reviewWarnings:nomineeWarnings, message:'Payment intimation and nominee details were submitted for Society verification. Total intimated: ₹' + amount + '.' + (nomineeWarnings.length ? ' Review flags: ' + nomineeWarnings.join(' | ') : ''), recordId:applicationId
-    }, {
-      category:'New-member payment and nominee submission', memberId:String(epfReadCell_(application, 'Member ID') || ''),
-      submitted:Object.assign({ amount:amount, paymentDate:paymentDate, paymentMode:paymentMode, reference:reference }, nomineeValues),
-      queue:'Membership Applications'
-    });
-  } catch (error) {
-    return { success: false, message: error.message || 'Your details could not be submitted.' };
-  }
 }
 
 function epfCreateMembershipApplication_(member, payload, kind) {
@@ -3939,6 +3801,15 @@ function epfCreateMembershipApplication_(member, payload, kind) {
   const mobile = kind === 'withdrawal' ? String(epfReadCell_(memberRecord, 'Mobile Number') || '') : epfRequired_(payload.mobile, 'Mobile number');
   const email = kind === 'withdrawal' ? String(epfReadCell_(memberRecord, 'Email ID') || '') : epfRequired_(payload.email, 'Email address');
   if (kind !== 'withdrawal' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
+  // The new member signs in with this mobile number, so it must be usable and on one application only.
+  if (kind !== 'withdrawal') {
+    if (!intakeDigits_(mobile)) throw new Error('Enter the 10-digit mobile number of the new member.');
+    if (intakeMatches_(epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records, 'CS' + intakeDigits_(mobile)).some(function (row) { return !epfIsClosedMember_(row); })) throw new Error('This mobile number already belongs to a member of the Society.');
+    const open = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, true).records.find(function (row) {
+      return intakeDigits_(epfReadCell_(row, 'Mobile Number')) === intakeDigits_(mobile) && !epfContainsAny_(epfReadCell_(row, 'Application Type'), ['withdrawal']) && ['pending', 'acceptedpendingpayment'].indexOf(epfNormalize_(epfReadCell_(row, 'Final Approval Status'))) >= 0;
+    });
+    if (open) throw new Error('This mobile number is already on application ' + epfReadCell_(open, 'Application ID') + ', which is ' + (epfNormalize_(epfReadCell_(open, 'Final Approval Status')) === 'pending' ? 'waiting for the Society' : 'accepted: the new member can log in with the mobile number and finish joining') + '. There is no need to send it again.');
+  }
   if (kind === 'withdrawal' && !applicantName) throw new Error('Your member profile is incomplete. Contact the Society before submitting a withdrawal request.');
   const declarationConfirmed = String(payload.declaration || '').trim().toLowerCase() === 'true';
   if (kind !== 'withdrawal' && !declarationConfirmed) throw new Error('Confirm that the details provided in respect of the new member are true and correct.');
@@ -3948,36 +3819,6 @@ function epfCreateMembershipApplication_(member, payload, kind) {
   const membershipWithdrawn = kind === 'withdrawal' || previousMembership !== 'Yes' ? '' : epfReferralYesNo_(payload.membershipWithdrawn, 'Withdrawal of previous Society membership');
   const applicationType = kind === 'withdrawal' ? 'WITHDRAWAL' : (kind === 'referral' ? 'REFERRAL' : 'NEW_MEMBERSHIP');
   const applicationId = epfNewId_('MA');
-  const referralNomineeInput = kind === 'referral' ? {
-    nomineeName:String(payload.nomineeName || '').trim().slice(0, 150),
-    nomineeGender:String(payload.nomineeGender || '').trim().slice(0, 30),
-    nomineeDob:String(payload.nomineeDob || '').trim().slice(0, 40),
-    nomineeRelationship:String(payload.nomineeRelationship || '').trim().slice(0, 80),
-    nomineeMobile:String(payload.nomineeMobile || '').trim().slice(0, 40),
-    nomineeEmail:String(payload.nomineeEmail || '').trim().slice(0, 150),
-    nomineeAddress:String(payload.nomineeAddress || '').trim().slice(0, 500),
-    nomineeGuardianName:String(payload.nomineeGuardianName || '').trim().slice(0, 150),
-    nomineeGuardianRelationship:String(payload.nomineeGuardianRelationship || '').trim().slice(0, 80)
-  } : null;
-  const hasReferralNominee = !!(referralNomineeInput && Object.keys(referralNomineeInput).some(function (key) { return !!referralNomineeInput[key]; }));
-  let referralNomineeWarnings = [];
-  if (hasReferralNominee) {
-    const safeDate = referralNomineeInput.nomineeDob ? new Date(referralNomineeInput.nomineeDob + 'T00:00:00') : null;
-    const nomineeValues = {
-      'Applicant Nominee Name':referralNomineeInput.nomineeName,
-      'Applicant Nominee Gender':referralNomineeInput.nomineeGender,
-      'Applicant Nominee Date of Birth':safeDate && !isNaN(safeDate.getTime()) ? safeDate : referralNomineeInput.nomineeDob,
-      'Applicant Nominee Relationship':referralNomineeInput.nomineeRelationship,
-      'Applicant Nominee Mobile':referralNomineeInput.nomineeMobile,
-      'Applicant Nominee Email':referralNomineeInput.nomineeEmail,
-      'Applicant Nominee Address':referralNomineeInput.nomineeAddress,
-      'Applicant Nominee Guardian Name':referralNomineeInput.nomineeGuardianName,
-      'Applicant Nominee Guardian Relationship':referralNomineeInput.nomineeGuardianRelationship,
-      'Applicant Nominee Terms Accepted':'FALSE',
-      'Applicant Nominee Legal Binding Accepted':''
-    };
-    referralNomineeWarnings = epfNewMemberNomineeWarnings_({'Applicant Name':applicantName,'Email ID':email,'Marital Status':payload.maritalStatus}, nomineeValues);
-  }
   let withdrawalConfirmationUrl = '';
   let noDuesCertificateUrl = '';
   if (membershipWithdrawn === 'Yes') {
@@ -3990,7 +3831,7 @@ function epfCreateMembershipApplication_(member, payload, kind) {
     'Application Type': applicationType,
     'Referral Member ID': member.memberId,
     'Applicant Name': applicantName,
-    'Date of Birth': payload.dateOfBirth ? new Date(payload.dateOfBirth) : '',
+    'Date of Birth': epfNmDay_(payload.dateOfBirth) || '',
     'Marital Status': epfLimit_(payload.maritalStatus, 40, 'Marital status'),
     'Previous Department': '',
     'Rendered Service Before Joining EPFO': renderedService,
@@ -4000,7 +3841,7 @@ function epfCreateMembershipApplication_(member, payload, kind) {
     'Referral OTP Verified': 'No',
     'Referral Status': 'SUBMITTED',
     'Employee ID': epfLimit_(payload.employeeId, 80, 'Employee ID'),
-    'Date of Joining EPFO': payload.dateJoining ? new Date(payload.dateJoining) : '',
+    'Date of Joining EPFO': epfNmDay_(payload.dateJoining) || '',
     'Designation': epfLimit_(payload.designation, 120, 'Designation'),
     'Office / Regional Office': epfLimit_(payload.office, 160, 'Office'),
     'Previous Similar Society Membership': previousMembership,
@@ -4011,18 +3852,6 @@ function epfCreateMembershipApplication_(member, payload, kind) {
     'Admission Fee': kind === 'withdrawal' ? '' : 100,
     'Withdrawal Confirmation Submitted': kind === 'withdrawal' ? 'Yes' : '',
     'Applicant Declaration': applicantDeclaration,
-    'Applicant Nominee Name': referralNomineeInput ? referralNomineeInput.nomineeName : '',
-    'Applicant Nominee Gender': referralNomineeInput ? referralNomineeInput.nomineeGender : '',
-    'Applicant Nominee Date of Birth': referralNomineeInput && referralNomineeInput.nomineeDob ? (isNaN(new Date(referralNomineeInput.nomineeDob + 'T00:00:00').getTime()) ? referralNomineeInput.nomineeDob : new Date(referralNomineeInput.nomineeDob + 'T00:00:00')) : '',
-    'Applicant Nominee Relationship': referralNomineeInput ? referralNomineeInput.nomineeRelationship : '',
-    'Applicant Nominee Mobile': referralNomineeInput ? referralNomineeInput.nomineeMobile : '',
-    'Applicant Nominee Email': referralNomineeInput ? referralNomineeInput.nomineeEmail : '',
-    'Applicant Nominee Address': referralNomineeInput ? referralNomineeInput.nomineeAddress : '',
-    'Applicant Nominee Guardian Name': referralNomineeInput ? referralNomineeInput.nomineeGuardianName : '',
-    'Applicant Nominee Guardian Relationship': referralNomineeInput ? referralNomineeInput.nomineeGuardianRelationship : '',
-    'Applicant Nominee Terms Accepted': 'FALSE',
-    'Nominee Review Status': hasReferralNominee ? 'REFERRAL_DETAILS_PENDING_APPLICANT' : '',
-    'Nominee Review Remarks': hasReferralNominee ? 'Preliminary nominee details were provided by the referral member. The applicant must confirm or correct them through the private application link; Society verification and formal register steps are still required.' + (referralNomineeWarnings.length ? ' REVIEW FLAGS: ' + referralNomineeWarnings.join(' | ') : '') : '',
     'Final Approval Status': 'PENDING',
     'Remarks': kind === 'withdrawal' ? epfLimit_(payload.details, 1000, 'Withdrawal reason') : 'Submitted through member portal'
   };
@@ -4113,12 +3942,9 @@ function epfReviewMembershipApplication(token, applicationId, decision, remarks)
     epfSetRecordFields_(table, application, updates);
     if (choice === 'approve' && !isWithdrawal) {
       const applicantEmail = String(epfReadCell_(application, 'Email ID')).trim();
-      const webAppUrl = ScriptApp.getService().getUrl() || '';
-      const applicantAccessUrl = webAppUrl ? webAppUrl + '?newMember=1&applicationId=' + encodeURIComponent(applicationId) : 'the Society portal login page';
-      const body = 'Your new membership application has been accepted, subject to payment and completion of admission formalities.\n\n' +
+      const body = 'Your new membership application has been accepted. To finish joining, pay the initial amount and give your nominee details.\n\n' +
         'Membership fee: ₹100\nMinimum share contribution: 5 shares × ₹100 = ₹500\nShare fee (5%): ₹25\nTotal initial amount: ₹625\n\n' +
-        'After making payment, open this new-member payment and nominee form: ' + applicantAccessUrl + '\nEnter this email address, verify with the OTP sent to you, and submit your payment reference and nominee details. The Society will verify the payment and nominee against office records before activating your membership.\n\n' +
-        'Application ID: ' + applicationId + '\nThe EPF Employees’ Co-operative Credit Society Limited';
+        epfNmHowToOpen_(applicationId) + '\n\nApplication ID: ' + applicationId + '\nThe EPF Employees’ Co-operative Credit Society Limited';
       try { epfEmail_(applicantEmail, 'EPF Society membership accepted – payment and admission steps', body); } catch (emailError) {}
     }
     if (choice === 'approve' && isWithdrawal) {
@@ -4141,13 +3967,12 @@ function epfGetMembershipAdmissionDetails(token, applicationId) {
     const application = table.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
     if (!application || epfContainsAny_(epfReadCell_(application, 'Application Type'), ['withdrawal'])) throw new Error('New membership application was not found.');
     if (epfNormalize_(epfReadCell_(application, 'Payment Intimation Status')) !== 'verified') throw new Error('Payment must be verified before admission can be completed.');
-    if (epfNormalize_(epfReadCell_(application, 'Nominee Review Status')) === 'correctionrequested') throw new Error('Waiting for the applicant to submit corrected nominee details.');
     const existingMember = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.find(function (row) { return String(epfReadCell_(row, 'Membership Application ID')).trim() === String(applicationId).trim(); });
     const details = epfPick_(application, ['Application ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Date of Birth', 'Marital Status', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Designation', 'Office / Regional Office', 'Date of Joining EPFO', 'Mobile Number', 'Email ID', 'Final Approval Status', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted']);
     details['Existing Member ID'] = existingMember
       ? String(epfReadCell_(existingMember, 'Member ID')).trim()
       : epfDefaultMembershipMemberId_(application);
-    return { success: true, application: details };
+    return { success: true, application: details, edit: epfNmView_(application), corrections: epfNmText_(application, 'Applicant Corrections') };
   } catch (error) {
     return { success: false, message: error.message || 'Membership details could not be loaded.' };
   }
@@ -4184,7 +4009,7 @@ function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
   body.appendParagraph('Member ID: ' + memberId);
   body.appendParagraph('Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',');
   body.appendParagraph('Your membership of The EPF Employees’ Co-operative Credit Society Limited has been recorded following Society approval and completion of the admission requirements.');
-  body.appendParagraph('We welcome you as a member and look forward to supporting your savings and welfare. Your nominee details have been recorded as verified against Society office records: ' + nomineeName + '.');
+  body.appendParagraph('We welcome you as a member and look forward to supporting your savings and welfare. ' + (nomineeName ? 'Your nominee details have been recorded as verified against Society office records: ' + nomineeName + '.' : 'Your nominee details are still to be completed. Please log in and give them under My Profile, Update My Details.'));
   body.appendParagraph('Please quote your Member ID in all correspondence with the Society.');
   body.appendParagraph('');
   body.appendParagraph('Yours faithfully,');
@@ -4215,8 +4040,9 @@ function epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName) {
 }
 
 // cashReceipt: number of the office's cash receipt when the administrator says the
-// money was received in cash (the applicant cannot choose Cash).
-function epfReviewNewMemberPayment(token, applicationId, decision, remarks, cashReceipt) {
+// money was received in cash (the applicant cannot choose Cash). cashShares: shares
+// paid for in cash; with it the applicant need not have sent any payment details.
+function epfReviewNewMemberPayment(token, applicationId, decision, remarks, cashReceipt, cashShares) {
   try {
     const admin = epfRequireAdmin_(token);
     const choice = epfNormalize_(decision);
@@ -4227,21 +4053,32 @@ function epfReviewNewMemberPayment(token, applicationId, decision, remarks, cash
     ]);
     const application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
     if (!application || epfNormalize_(epfReadCell_(application, 'Final Approval Status')) !== 'acceptedpendingpayment') throw new Error('Accepted new membership application was not found.');
-    if (epfNormalize_(epfReadCell_(application, 'Payment Intimation Status')) !== 'pending') throw new Error('This application has no payment intimation awaiting review.');
+    const cashNumber = epfLimit_(String(cashReceipt || '').trim(), 60, 'Cash receipt number');
+    const payState = epfNormalize_(epfReadCell_(application, 'Payment Intimation Status'));
+    if (payState === 'verified') throw new Error('The payment of this application is already verified.');
+    if (payState !== 'pending' && !(choice === 'verify' && cashNumber)) throw new Error('This application has no payment intimation awaiting review.');
     const note = epfLimit_(remarks, 1000, 'Remarks');
+    if (choice === 'verify' && cashNumber && cashShares) {
+      const n = epfNmShares_(cashShares);
+      if (!n) throw new Error('The number of shares must be 5 or a multiple of 5.');
+      const cashPaid = { 'Number of Shares Applied': n, 'Payment Amount': 100 + n * 105 };
+      if (payState !== 'pending') cashPaid['Payment Date'] = epfNmDay_(new Date());
+      const cashTable = epfNmFind_(applicationId);
+      epfNmSet_(cashTable, cashPaid);
+      Object.assign(application, cashPaid);
+    }
     if (choice === 'reject') {
       const reason = note || 'Please review and correct your payment or nominee details.';
       epfSetRecordFields_(appTable, application, { 'Payment Intimation Status': 'REJECTED', 'Payment Intimation Remarks': reason, 'Payment Reviewed By': admin.userId, 'Payment Review Date': new Date() });
       const webAppBaseUrl = ScriptApp.getService().getUrl() || '';
       const accessUrl = webAppBaseUrl ? webAppBaseUrl + '?newMember=1&applicationId=' + encodeURIComponent(applicationId) : 'the Society portal login page';
-      try { epfEmail_(String(epfReadCell_(application, 'Email ID')), 'EPF Society – please resubmit your new-member details', 'Your payment intimation / admission details for application ' + applicationId + ' need correction before the Society can proceed.\n\nSociety remarks: ' + reason + '\n\nOpen the new-member payment intimation form: ' + accessUrl + '\nVerify with an OTP sent to your application email, then submit the corrected details.'); } catch (ignore) {}
+      try { epfEmail_(String(epfReadCell_(application, 'Email ID')), 'EPF Society – please resubmit your new-member details', 'Your payment intimation / admission details for application ' + applicationId + ' need correction before the Society can proceed.\n\nSociety remarks: ' + reason + '\n\nOpen the new-member payment intimation form: ' + accessUrl + '\nPress “Send me the code”, enter the code from your email and open Payment.'); } catch (ignore) {}
       return { success: true, message: 'Payment intimation was rejected. The applicant can submit corrected details.' };
     }
     const shares = Number(epfReadCell_(application, 'Number of Shares Applied'));
     const amount = Number(epfReadCell_(application, 'Payment Amount'));
     if (!Number.isInteger(shares) || shares < 5 || shares % 5 !== 0) throw new Error('Applicant share count is invalid; ask them to submit the payment details again.');
     if (amount !== 100 + shares * 105) throw new Error('Payment amount does not match ₹100 membership fee plus shares and share fee.');
-    const cashNumber = epfLimit_(String(cashReceipt || '').trim(), 60, 'Cash receipt number');
     if (cashNumber) {
       const cashFields = { 'Payment Mode': 'Cash', 'Payment Reference': cashNumber };
       epfSetRecordFields_(appTable, application, cashFields);
@@ -4303,7 +4140,6 @@ function epfRequestNewMemberNomineeCorrection(token, applicationId, remarks) {
     ]);
     const application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
     if (!application || epfNormalize_(epfReadCell_(application, 'Final Approval Status')) !== 'acceptedpendingpayment') throw new Error('Accepted new membership application was not found.');
-    if (epfNormalize_(epfReadCell_(application, 'Payment Intimation Status')) !== 'verified') throw new Error('Verify the payment before requesting a nominee correction.');
     const reason = epfRequired_(remarks, 'Correction instructions');
     epfSetRecordFields_(appTable, application, {
       'Nominee Review Status': 'CORRECTION_REQUESTED', 'Nominee Review Remarks': epfLimit_(reason, 1000, 'Correction instructions'),
@@ -4313,8 +4149,8 @@ function epfRequestNewMemberNomineeCorrection(token, applicationId, remarks) {
     const webAppUrl = webAppBaseUrl ? webAppBaseUrl + '?newMember=1&applicationId=' + encodeURIComponent(applicationId) : 'the Society web app login page';
     const email = String(epfReadCell_(application, 'Email ID') || '').trim();
     try { epfEmail_(email, 'EPF Society – nominee details need correction',
-      'The Society needs you to correct the nominee details for application ' + applicationId + '.\n\nSociety remarks: ' + reason + '\n\nOpen the nominee correction form: ' + webAppUrl + '\nVerify with an OTP sent to your application email. Your payment remains verified; submit corrected nominee details only.'); } catch (ignore) {}
-    return { success: true, message: 'Nominee correction request sent to the applicant. Their verified payment and receipts remain unchanged.' };
+      'The Society needs you to correct the nominee details for application ' + applicationId + '.\n\nSociety remarks: ' + reason + '\n\nOpen the nominee correction form: ' + webAppUrl + '\nPress “Send me the code”, enter the code from your email and open Nominee. Your payment is not affected.'); } catch (ignore) {}
+    return { success: true, message: 'Nominee correction request sent to the applicant. Their payment and receipts remain unchanged.' };
   } catch (error) {
     return { success: false, message: error.message || 'Nominee correction request could not be sent.' };
   }
@@ -4333,10 +4169,9 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       'Applicant Nominee Legal Binding Accepted',
       'Nominee Review Status', 'Nominee Review Remarks'
     ]);
-    const application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
+    let application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
     if (!application || epfNormalize_(epfReadCell_(application, 'Final Approval Status')) !== 'acceptedpendingpayment') throw new Error('Only an accepted application awaiting payment can be completed.');
     if (epfNormalize_(epfReadCell_(application, 'Payment Intimation Status')) !== 'verified') throw new Error('Society must verify the applicant’s payment and record the three receipts before admission can be completed.');
-    if (epfNormalize_(epfReadCell_(application, 'Nominee Review Status')) === 'correctionrequested') throw new Error('Wait for the applicant to submit corrected nominee details before completing admission.');
     if (String(input.nomineeVerified) !== 'true') throw new Error('Confirm that all applicant-submitted member and nominee details were compared with current Society and department office records.');
     const requestedMemberId = epfRequired_(input.memberId || epfDefaultMembershipMemberId_(application), 'New member ID');
     const membersBeforeAdmission = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true);
@@ -4353,11 +4188,18 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
     epfFindVerifiedAdmissionReceipt_(admissionReceipt, 100, applicationId, ['admission fee', 'membership fee']);
     epfFindVerifiedAdmissionReceipt_(shareReceipt, shares * 100, applicationId, ['share contribution']);
     epfFindVerifiedAdmissionReceipt_(feeReceipt, shares * 5, applicationId, ['share fee']);
-    const nomineeName = epfRequired_(epfReadCell_(application, 'Applicant Nominee Name'), 'Applicant nominee name');
-    const nomineeDobValue = epfReadCell_(application, 'Applicant Nominee Date of Birth');
-    const nomineeDob = nomineeDobValue ? (nomineeDobValue instanceof Date ? nomineeDobValue : new Date(nomineeDobValue)) : '';
-    if (!nomineeDob || isNaN(nomineeDob.getTime())) throw new Error('Enter a valid nominee date of birth.');
-    const nomineeRelationship = epfRequired_(epfReadCell_(application, 'Applicant Nominee Relationship'), 'Applicant nominee relationship');
+    // Corrections from the office records first, then what is still missing.
+    if (epfNmOfficeEdits_(applicationId, input.edits, admin.userId).length) application = epfNmFind_(applicationId).application;
+    const todo = epfNmToDo_(application), nomineeOpen = todo.nominee.left.concat(todo.nominee.check), nomineeLater = String(input.nomineeLater) === 'true';
+    if (nomineeOpen.length && !nomineeLater) throw new Error('Nominee details still open: ' + nomineeOpen.join('; ') + '. Fill them here from the office records, ask the applicant, or tick “Open the membership now, nominee details later”.');
+    const nomineeName = epfNmText_(application, 'Applicant Nominee Name');
+    const nomineeRelationship = epfNmText_(application, 'Applicant Nominee Relationship');
+    const nomineeDob = epfNmDay_(epfReadCell_(application, 'Applicant Nominee Date of Birth')) || '';
+    // An unfinished nominee is put in the register only when the person is known,
+    // allowed for the marital status and accepted by the applicant; blanks stay blank.
+    const registerNominee = !nomineeOpen.length || (!!nomineeName && !!nomineeRelationship && epfNormalize_(epfReadCell_(application, 'Applicant Nominee Terms Accepted')) === 'true' &&
+      !todo.nominee.left.some(function (x) { return /^(another nominee|your declaration)/.test(x); }) && !!epfCanonicalMaritalStatus_(epfReadCell_(application, 'Marital Status')));
+    const nomineeStill = nomineeOpen.concat(todo.nominee.later);
     const now = new Date();
     const memberValues = {
       'Member ID': memberId, 'Employee ID': epfReadCell_(application, 'Employee ID'),
@@ -4369,20 +4211,9 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       'Date of Admission': now, 'Admission Fee': 100, 'Membership Status': 'Active',
       'Referral Member ID': epfReadCell_(application, 'Referral Member ID'), 'Membership Application ID': applicationId
     };
-    epfValidateNomineeRelationshipForMaritalStatus_(memberValues['Marital Status'], nomineeRelationship);
-    // Google Sheets can return a checked checkbox cell as Boolean true rather
-    // than the uppercase text "TRUE". Normalize both forms before rejecting
-    // an otherwise accepted nominee declaration.
-    if (epfNormalize_(epfReadCell_(application, 'Applicant Nominee Terms Accepted')) !== 'true') throw new Error('The applicant did not accept the nominee update terms. Request a new nominee submission.');
-    if (['divorced','widowed'].indexOf(epfNormalize_(memberValues['Marital Status'])) >= 0 && epfNormalize_(epfReadCell_(application, 'Applicant Nominee Legal Binding Accepted')) !== 'true') throw new Error('The applicant did not accept the required legal and Society-record declaration. Request a new nominee submission.');
-    const nomineeEmail = epfRequired_(epfReadCell_(application, 'Applicant Nominee Email'), 'Applicant nominee email');
-    const nomineeGuardianName = String(epfReadCell_(application, 'Applicant Nominee Guardian Name') || '').trim();
-    const nomineeGuardianRelationship = String(epfReadCell_(application, 'Applicant Nominee Guardian Relationship') || '').trim();
-    if (epfAgeOnDate_(nomineeDob, new Date()) < 18) {
-      if (!nomineeGuardianName || !nomineeGuardianRelationship) throw new Error('A nominee under 18 requires a guardian name and relationship.');
-      if (epfNormalize_(nomineeGuardianName) === epfNormalize_(memberValues['Full Name'])) throw new Error('The guardian details must be different from the member’s own details.');
-    }
-    epfValidateNomineeEmailAgainstMembers_(memberId, nomineeName, nomineeRelationship, nomineeEmail, memberValues);
+    const nomineeEmail = todo.nominee.check.length ? '' : epfNmText_(application, 'Applicant Nominee Email');
+    const nomineeGuardianName = epfNmText_(application, 'Applicant Nominee Guardian Name');
+    const nomineeGuardianRelationship = epfNmText_(application, 'Applicant Nominee Guardian Relationship');
     const membersTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, Object.keys(memberValues));
     const existingMember = membersTable.records.find(function (row) { return String(epfReadCell_(row, 'Member ID')).trim() === memberId; });
     if (existingMember && String(epfReadCell_(existingMember, 'Membership Application ID')).trim() !== applicationId) throw new Error('That member ID is already in use.');
@@ -4392,7 +4223,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
     const existingNominees = nomineeTable.records.filter(function (row) { return epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), memberId) && (!epfNormalize_(epfReadCell_(row, 'Nominee Status')) || epfNormalize_(epfReadCell_(row, 'Nominee Status')) === 'active'); });
     if (existingNominees.length > 1) throw new Error('More than one active nominee row matches this member ID. Reconcile the nominee register before continuing.');
     const existingNominee = existingNominees[0] || null;
-    if (existingNominee) {
+    if (existingNominee && registerNominee) {
       const existingDisplay = epfNomineeDisplay_(existingNominee);
       const expectedNominee = {
         'Nominee Name':nomineeName, 'Gender':nomineeGender, 'Date of Birth':epfToClientValue_(nomineeDob), 'Relationship':nomineeRelationship,
@@ -4405,14 +4236,14 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       if (differs) throw new Error('An active nominee already exists and differs from this application. Reconcile the nominee register before continuing.');
     }
     if (!existingMember) epfAppendRecord_(EPF_PORTAL_SHEETS.MEMBERS, memberValues);
-    if (!existingNominee) epfAppendRecord_(EPF_PORTAL_SHEETS.NOMINEES, {
+    if (!existingNominee && registerNominee) epfAppendRecord_(EPF_PORTAL_SHEETS.NOMINEES, {
       'Nominee ID': epfNewId_('NOM'), 'Member ID': memberId, 'Nominee Name': nomineeName, 'Gender':nomineeGender,
       'Date of Birth': nomineeDob, 'Relationship': nomineeRelationship,
       'Mobile Number': epfLimit_(epfReadCell_(application, 'Applicant Nominee Mobile'), 40, 'Nominee mobile'), 'Email ID': nomineeEmail,
       'Address': epfLimit_(epfReadCell_(application, 'Applicant Nominee Address'), 500, 'Nominee address'), 'Nominee Share Percentage': 100,
       'Guardian Name': nomineeGuardianName, 'Guardian Relationship': nomineeGuardianRelationship,
       'Nominee Change Reason':'Initial nomination','Nominee Terms Accepted':'TRUE','Nomination Accepted Date':now,
-      'Nominee Status': 'ACTIVE', 'Remarks': 'Verified against Society and department office records by ' + admin.userId
+      'Nominee Status': 'ACTIVE', 'Remarks': (nomineeOpen.length ? 'Registered with details still to be given: ' + nomineeOpen.join('; ') + '. Membership opened by ' : 'Verified against Society and department office records by ') + admin.userId
     });
 
     const shareTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, ['Transaction ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Number of Shares', 'Share Value', 'Total Amount', 'Receipt Number', 'Verified By', 'Verification Status', 'Remarks']);
@@ -4440,7 +4271,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       if (!fileId) throw new Error('The existing welcome letter record has an invalid file link. Reconcile the Documents tab before continuing.');
       pdf = DriveApp.getFileById(fileId[1]);
     } else {
-      pdf = epfGenerateMembershipWelcomePdf_(application, memberId, nomineeName);
+      pdf = epfGenerateMembershipWelcomePdf_(application, memberId, nomineeOpen.length ? '' : nomineeName);
       epfAppendRecord_(EPF_PORTAL_SHEETS.DOCUMENTS, {
         'Document ID': epfNewId_('DOC'), 'Member ID': memberId, 'Document Type': 'Membership Welcome Letter',
         'Document Name': 'Membership Welcome Letter - ' + memberId + '.pdf', 'File URL': pdf.getUrl(),
@@ -4448,13 +4279,13 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
         'Remarks': 'Generated from approved membership application ' + applicationId
       });
     }
-    epfSetRecordFields_(appTable, application, { 'Member ID': memberId, 'Final Approval Status': 'ACTIVE', 'Approved Member ID': memberId, 'Society Decision Date': now, 'Approved By': admin.userId, 'Membership Fee Receipt Number': admissionReceipt, 'Share Receipt Number': shareReceipt, 'Share Fee Receipt Number': feeReceipt, 'Nominee Review Status': 'VERIFIED', 'Nominee Review Remarks': 'Verified against Society office records by ' + admin.userId });
+    epfSetRecordFields_(appTable, application, { 'Member ID': memberId, 'Final Approval Status': 'ACTIVE', 'Approved Member ID': memberId, 'Society Decision Date': now, 'Approved By': admin.userId, 'Membership Fee Receipt Number': admissionReceipt, 'Share Receipt Number': shareReceipt, 'Share Fee Receipt Number': feeReceipt, 'Nominee Review Status': nomineeOpen.length ? 'INCOMPLETE' : 'VERIFIED', 'Nominee Review Remarks': nomineeOpen.length ? 'Membership opened by ' + admin.userId + ' with nominee details still to be given: ' + nomineeOpen.join('; ') : 'Verified against Society office records by ' + admin.userId });
     const receiptTable = epfReadTable_(EPF_PORTAL_SHEETS.RECEIPTS, true);
     receiptTable.records.filter(function (row) { return String(epfReadCell_(row, 'Remarks')).indexOf('Application ID: ' + applicationId) >= 0; }).forEach(function (row) {
       epfSetRecordFields_(receiptTable, row, { 'Member ID': memberId });
     });
     const memberEmail = String(epfReadCell_(application, 'Email ID')).trim();
-    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now registered. Member ID: ' + memberId + '. The membership welcome letter is attached.\n\nThe EPF Employees’ Co-operative Credit Society Limited';
+    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now registered. Member ID: ' + memberId + '. The membership welcome letter is attached.' + (nomineeStill.length ? '\n\nStill to be given for your nominee: ' + nomineeStill.join(', ') + '. Log in and open My Profile, Update My Details.' : '') + '\n\nThe EPF Employees’ Co-operative Credit Society Limited';
     let emailNotice = '';
     try {
       const options = { subject: 'EPF Society membership welcome letter – ' + memberId, body: body, attachments: [pdf.getBlob()] };

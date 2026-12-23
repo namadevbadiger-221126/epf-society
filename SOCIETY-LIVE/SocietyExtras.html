@@ -443,14 +443,8 @@
         '<input type="text" class="sx-input" id="sxCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code" aria-label="6-digit code"><p class="sx-err" id="sxErr" hidden></p>' +
         btn('newverify', 'Continue') + btn('newstart', 'Send a new code', 'sx-back') + btn('newid', 'Use my Application ID instead', 'sx-back') + btn('id', 'Change mobile number', 'sx-back');
     },
-    welcome: function () {
-      var a = (admission && admission.application) || {};
-      return '<h3>Welcome to your new Society family, ' + esc(a['Applicant Name'] || 'new member') + '</h3>' +
-        (admission && admission.referredBy ? '<p>Your membership was referred by <b>' + esc(admission.referredBy) + '</b>.</p>' : '') +
-        '<p>Your admission payment, nominee details and your details are on the next page. We are glad to grow together with you.</p>' + btn('newform', 'Open my details') + btn('who', 'Do it later', 'sx-back');
-    },
-    newform: function () { return '<h3>New member details</h3>'; },
-    newformEnd: function () { return btn('who', 'Back to the first step', 'sx-back'); },
+    newform: function () { return ''; },
+    newformEnd: function () { return btn('who', 'Stop now, continue later', 'sx-back'); },
     unknown: function () {
       return '<h3>We could not find this number</h3><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number with <b>Register my email and nominee</b> below. To join, ask a present member to refer you.</p>' +
         btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back');
@@ -529,10 +523,10 @@
       if (!/^\d{6}$/.test(code)) return err('Enter the 6-digit code from your email.');
       server('epfGatewayVerifyNewMember', [num, code], function (reply) {
         if (!reply || !reply.success) return err(reply && reply.message || 'The code is incorrect or has expired.');
-        newMemberAccessToken = reply.token; admission = reply; show('welcome');
+        newMemberAccessToken = reply.token; admission = reply; DO.newform();
       });
     },
-    newform: function () { var box = document.getElementById('new-member-access'); box.hidden = false; renderNewMemberAdmissionForm((admission && admission.application) || {}); show('newform'); },
+    newform: function () { var box = document.getElementById('new-member-access'); box.hidden = false; renderNewMemberAdmissionForm((admission && admission.application) || {}, admission && admission.referredBy); show('newform'); },
     newid: function () { newMemberAccessToken = ''; showNewMemberAccess(); show('newform'); }
   };
   card.addEventListener('click', function (event) {

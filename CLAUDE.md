@@ -54,6 +54,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
+| `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration in three steps (details, payment, nominee), each saved by itself; administrator's page to correct and open the membership (both apps, same files). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
@@ -1814,6 +1815,28 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `EPF_SCREEN_WORDS_`; a new feature needs a Help topic; nothing else.** Checked
   in a browser with made-up sign-ins. Code stamp 23-12-2026 23:00. Not yet
   tested in Apps Script.
+- 24-12-2026 (owner: an accepted new member was stopped with "nominee DOB is
+  invalid or missing", could not submit nor save an incomplete form; "change
+  the new member registration step for easy going"): **new member registration
+  in three steps** (both apps, `NewMember.js`, `NewMemberUI.html`). Cause:
+  payment and nominee were one form; it was saved but shown in red and then
+  locked, and the administrator's admission refused the same missing date. Now
+  Your details, Payment and Nominee are saved one by one, in any order,
+  incomplete allowed; the applicant logs in again with the mobile number and
+  sees only what is left. Dates are day / month / year lists
+  (`epfNmDay_`). The referral asks only name, mobile, email and the yes / no
+  questions; nominee questions are gone from it. Administrator (Membership
+  Applications): "Still To Be Done" column, **Email what is left**, **Received
+  in cash at the office**, **Check details & open membership** (every field can
+  be corrected; `Office Corrections` keeps the change). A missing nominee
+  detail stops the opening unless "Open the membership now, nominee details
+  later" is ticked (Claude's choice): then the welcome email says what to give,
+  and the member adds it in Update My Details. **Verified payment is still
+  needed.** A mobile of a current member or of an open application is refused at
+  the referral. Applications already waiting go on in the new steps with what
+  they saved. Dry run `epfDryRunNewMember` (51 checks; all 1,166 pass in both
+  apps); screens checked in a browser with made-up data. Code stamp 24-12-2026
+  02:00. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

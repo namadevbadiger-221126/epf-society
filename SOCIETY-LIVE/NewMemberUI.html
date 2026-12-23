@@ -1,0 +1,239 @@
+<!-- New member joining (owner, 23-12-2026: "easy going"). Same file in both apps.
+     1. renderNewMemberAdmissionForm: three short steps (your details, payment,
+        nominee) in the login card. Each is saved by itself, also unfinished;
+        the first page always says in plain words what is still to be given.
+        Dates are chosen as day, month and year, because an empty date box on a
+        phone is easily taken for a filled one.
+     2. completeMembershipAdmission: the administrator's last page, with the
+        details open for correction and "nominee details later".
+     Server: NewMember.js. No colours of its own: it takes those of the page. -->
+<style>
+  .nm-steps{display:grid;gap:12px;margin:14px 0;padding:0;list-style:none}
+  .nm-steps li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:4px 12px;padding:14px;border:1px solid rgba(128,128,128,.55);border-radius:14px;text-align:left}
+  .nm-steps i{display:grid;place-items:center;width:34px;height:34px;border:2px solid currentColor;border-radius:50%;font-style:normal;font-weight:700}
+  .nm-steps li>div>*{display:block;text-align:left}
+  .nm-steps small{font-size:14.5px;line-height:1.45}
+  .nm-steps button{margin-top:10px}
+  .nm-form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;text-align:left}
+  .nm-form .portal-field>span{display:block;margin-bottom:5px}
+  .nm-form :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:46px;font-size:16px}
+  .nm-day{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+  .nm-form .declaration-checkbox{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
+  .nm-form .declaration-checkbox input{width:21px;height:21px;margin:2px 0 0}
+  .nm-form fieldset{display:grid;gap:14px;margin:0;padding:14px;border:1px solid rgba(128,128,128,.55);border-radius:14px}
+  .nm-form :is(button,.inline-message){margin:0}
+  .nm-form p{margin:0!important}.nm-say:empty{display:none}
+  /* The page's own heading colour is dark in the Dark and Crystal looks. */
+  #epfGate #new-member-access.new-member-access h3{color:inherit!important}
+  .nm-total{font-size:19px;font-weight:700}
+</style>
+<script>
+(function () {
+  const esc = function (v) { return escapeHtml(String(v == null ? '' : v)); };
+  const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); };
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MARITAL = ['Single', 'Married', 'Widowed', 'Divorced'], GENDERS = ['Female', 'Male', 'Other', 'Not specified'];
+  const RELATIONS = { single: ['Father', 'Mother'], married: ['Spouse'], other: ['Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'], '': ['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'] };
+  const relationsFor = function (marital) { const c = portalMaritalCategory_(marital); return RELATIONS[c === 'widowed' || c === 'divorced' ? 'other' : c] || RELATIONS['']; };
+  const show = function (iso) { return iso ? iso.split('-').reverse().join('-') : ''; };
+  let app = {}, referredBy = '', box = null;
+
+  /* ---- fields ---- */
+  const field = function (label, inner) { return '<label class="portal-field"><span>' + label + '</span>' + inner + '</label>'; };
+  const input = function (name, label, value, more) { return field(label, '<input name="' + name + '" value="' + esc(value) + '" ' + (more || '') + '>'); };
+  const choice = function (name, label, list, value, first) {
+    const now = String(value || ''), all = !now || list.some(function (x) { return x.toLowerCase() === now.toLowerCase(); }) ? list : [now].concat(list);
+    return field(label, '<select name="' + name + '"><option value="">' + (first || 'Choose one') + '</option>' + all.map(function (x) { return '<option' + (x.toLowerCase() === now.toLowerCase() ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>');
+  };
+  function day(name, label, iso, fromYear, toYear) {
+    const p = String(iso || '').split('-'), year = new Date().getFullYear(), opt = function (v, text, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + text + '</option>'; };
+    let days = opt('', 'Day'), months = opt('', 'Month'), years = opt('', 'Year');
+    for (let d = 1; d <= 31; d++) days += opt(d, d, d === +p[2]);
+    MONTHS.forEach(function (m, i) { months += opt(i + 1, m, i + 1 === +p[1]); });
+    for (let y = year - fromYear; y >= year - toYear; y--) years += opt(y, y, y === +p[0]);
+    if (p[0] && (+p[0] > year - fromYear || +p[0] < year - toYear)) years += opt(p[0], p[0], true);
+    return '<div class="portal-field" role="group" aria-label="' + esc(label) + '"><span>' + label + '</span><div class="nm-day" data-day="' + name + '"><select aria-label="Day">' + days + '</select><select aria-label="Month">' + months + '</select><select aria-label="Year">' + years + '</select></div></div>';
+  }
+  // '' when nothing is chosen; an error text in words when it is half chosen or not a real day.
+  function readDay(node, label) {
+    const v = Array.prototype.map.call(node.querySelectorAll('select'), function (s) { return +s.value; });
+    if (!v[0] && !v[1] && !v[2]) return '';
+    if (!v[0] || !v[1] || !v[2]) throw new Error(label + ': choose the day, the month and the year.');
+    const d = new Date(v[2], v[1] - 1, v[0]);
+    if (d.getMonth() !== v[1] - 1) throw new Error(label + ': there is no ' + v[0] + ' ' + MONTHS[v[1] - 1] + ' in ' + v[2] + '.');
+    if (d > new Date()) throw new Error(label + ': this day is after today.');
+    return v[2] + '-' + String(v[1]).padStart(2, '0') + '-' + String(v[0]).padStart(2, '0');
+  }
+  function collect(form) {
+    const data = {};
+    form.querySelectorAll('[name]').forEach(function (n) { if (n.type !== 'file') data[n.name] = n.type === 'checkbox' ? String(n.checked) : n.value.trim(); });
+    form.querySelectorAll('[data-day]').forEach(function (n) { data[n.dataset.day] = readDay(n, n.previousElementSibling.textContent); });
+    return data;
+  }
+  const minor = function (iso) { if (!iso) return false; const p = iso.split('-').map(Number); return new Date(p[0] + 18, p[1] - 1, p[2]) > new Date(); };
+
+  const nomineeFields = function (a) {
+    const list = relationsFor(a.marital);
+    return input('nomineeName', 'Nominee’s full name', a.nomineeName, 'autocomplete="off" maxlength="150"') +
+      choice('nomineeRelationship', 'Relationship', list, a.nomineeRelationship || (list.length === 1 ? list[0] : '')) +
+      day('nomineeDob', 'Nominee’s date of birth', a.nomineeDob, 0, 105) +
+      '<fieldset data-guardian hidden><p>The nominee is under 18. Give a guardian who is not the member.</p>' + input('nomineeGuardianName', 'Guardian’s full name', a.nomineeGuardianName, 'maxlength="150"') + input('nomineeGuardianRelationship', 'Guardian’s relationship to the nominee', a.nomineeGuardianRelationship, 'maxlength="80"') + '</fieldset>' +
+      choice('nomineeGender', 'Gender', GENDERS, a.nomineeGender) +
+      input('nomineeMobile', 'Nominee’s mobile number (can be given later)', a.nomineeMobile, 'type="tel" inputmode="tel" maxlength="20"') +
+      input('nomineeEmail', 'Nominee’s own email (can be given later)', a.nomineeEmail, 'type="email" maxlength="150"') +
+      field('Nominee’s address (can be given later)', '<textarea name="nomineeAddress" rows="2" maxlength="500">' + esc(a.nomineeAddress) + '</textarea>');
+  };
+  const detailFields = function (a) {
+    return input('name', 'Full name', a.name, 'autocomplete="name" maxlength="150"') + day('birth', 'Date of birth', a.birth, 16, 80) + choice('marital', 'Marital status', MARITAL, a.marital) +
+      input('employee', 'Employee ID (if you have one)', a.employee, 'maxlength="80" autocapitalize="characters"') + input('designation', 'Designation', a.designation, 'maxlength="120"') + input('office', 'Office', a.office, 'maxlength="150"') + day('joined', 'Date of joining EPFO', a.joined, 0, 45);
+  };
+  function wireGuardian(form) {
+    const node = form.querySelector('[data-day=nomineeDob]'), part = form.querySelector('[data-guardian]');
+    const set = function () { let iso = ''; try { iso = readDay(node, ''); } catch (ignore) {} part.hidden = !minor(iso); };
+    node.addEventListener('change', set); set();
+  }
+
+  /* ---- the new member ---- */
+  function note(text, bad) {
+    const n = box.querySelector('.nm-say'); if (!n) return;
+    n.textContent = text || ''; n.classList.toggle('is-error', !!bad);
+    if (text) n.scrollIntoView({ block: 'nearest' });
+  }
+  const SAY = '<p class="inline-message nm-say" role="status" aria-live="polite"></p>';
+  function put(html) { box.innerHTML = html; const h = box.querySelector('h3'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } }
+
+  function hub(message, bad) {
+    const t = app.todo, item = function (n, key, title, kn, text, button) {
+      const s = t[key];
+      return '<li><i aria-hidden="true">' + (s.done ? '✓' : n) + '</i><div><strong>' + title + '</strong><small lang="kn">' + kn + '</small><small>' + text + '</small>' + (button ? '<button class="' + (s.done ? 'secondary-action-button' : 'action-button') + '" type="button" data-nm="' + key + '">' + button + '</button>' : '') + '</div></li>';
+    };
+    const need = function (list) { return 'Still to give: ' + esc(list.join(', ')) + '.'; };
+    const pay = t.payment, nom = t.nominee, started = pay.state === 'open' && (app.paid || app.reference || app.hasReceipt);
+    const payText = pay.state === 'verified' ? money(app.amount) + ' is verified by the Society.' : pay.done ? money(app.amount) + ' sent. The Society is checking it with the bank.' :
+      pay.state === 'rejected' ? 'The Society asked you to correct this: ' + esc(pay.note || 'please check the payment details.') : started ? need(pay.left) : 'Pay ₹625 or more and upload the receipt.';
+    const nomText = nom.note ? 'The Society asked you to correct this: ' + esc(nom.note) : nom.done ? esc(app.nomineeName) + ' (' + esc(app.nomineeRelationship) + ').' + (nom.later.length ? ' Can be given later: ' + esc(nom.later.join(', ')) + '.' : '') : app.nomineeName ? need(nom.left) : 'The person who should receive your benefits.';
+    const left = ['details', 'payment', 'nominee'].filter(function (k) { return !t[k].done; }).length;
+    put('<h3>Welcome to your new Society family, ' + esc(app.name || 'new member') + '</h3>' + (referredBy ? '<p>Your membership was referred by <strong>' + esc(referredBy) + '</strong>.</p>' : '') +
+      '<p>' + (left ? (left === 1 ? 'One step is left. You' : left + ' steps are left. Do them in any order. Each step is saved by itself; you') + ' can stop now and continue later with your mobile number.' : 'All your steps are done. The Society will check them, open your membership and tell you by email.') + '</p>' + SAY +
+      '<ol class="nm-steps">' +
+      item(1, 'details', 'Your details', 'ನಿಮ್ಮ ವಿವರಗಳು', t.details.left.length ? need(t.details.left) : t.details.done ? 'Checked by you.' : 'Look at them once and correct what is wrong.', t.details.done ? 'See or change' : 'Check my details') +
+      item(2, 'payment', 'Payment', 'ಪಾವತಿ', payText, pay.locked ? '' : started ? 'Continue' : 'Pay and send the receipt') +
+      item(3, 'nominee', 'Nominee', 'ನಾಮಿನಿ', nomText, nom.done ? 'See or change' : app.nomineeName ? 'Continue' : 'Give my nominee') + '</ol>' +
+      (nom.check.length ? '<p class="inline-message">The office will look at this: ' + esc(nom.check.join(' ')) + '</p>' : ''));
+    note(message, bad);
+    box.querySelectorAll('[data-nm]').forEach(function (b) { b.addEventListener('click', function () { PAGE[b.dataset.nm](); }); });
+  }
+
+  // A step's page. Save sends whatever is filled; nothing is refused for being empty.
+  function stepPage(step, title, intro, fields, saveText, before) {
+    put('<h3>' + title + '</h3>' + intro + '<div class="nm-form">' + fields + SAY + '<button class="action-button" type="button" data-save>' + saveText + '</button><button class="secondary-action-button" type="button" data-back>Back without saving</button></div>');
+    const form = box.querySelector('.nm-form'), save = form.querySelector('[data-save]');
+    form.querySelector('[data-back]').addEventListener('click', function () { hub(); });
+    save.addEventListener('click', function () {
+      let data;
+      try { data = collect(form); } catch (error) { note(error.message, true); return; }
+      const send = function () {
+        const all = form.querySelectorAll('button,input,select,textarea'), lock = function (on) { all.forEach(function (x) { x.disabled = on; }); };
+        lock(true); save.textContent = data.proofFile ? 'Reading the receipt and saving… please wait' : 'Saving… please wait'; note('');
+        const fail = function (text) { lock(false); save.textContent = saveText; note(text, true); };
+        google.script.run.withSuccessHandler(function (r) {
+          if (!r || !r.success) { fail(r && r.message || 'Your details could not be saved. Please try again.'); return; }
+          app = r.application; newMemberOtpSent = false;
+          const x = r.read || {}, seen = [x.amount && money(x.amount), x.date && show(x.date), x.reference && 'reference ' + x.reference].filter(Boolean);
+          hub(r.message + (seen.length ? ' Read from your receipt: ' + seen.join(', ') + '.' : '') + (x.flags && x.flags.length ? ' The office will look at this: ' + x.flags.join(' ') : ''));
+        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberSaveStep(newMemberAccessToken, step, data);
+      };
+      if (before) before(form, data, send); else send();
+    });
+    return form;
+  }
+
+  const PAGE = {
+    details: function () {
+      stepPage('details', 'Your details', '<p>Mobile ' + esc(app.mobile) + ' and email ' + esc(app.email) + ' are your login. If one of them is wrong, tell the Society office.</p>', detailFields(app), 'These are correct: save');
+    },
+    payment: function () {
+      const total = function (n) { return n >= 5 && n % 5 === 0 ? 100 + n * 105 : 0; };
+      const form = stepPage('payment', 'Payment', '<p>Membership fee ₹100, and ₹105 for each share (₹100 share + ₹5 fee). At least 5 shares, in fives.</p>',
+        input('numberOfShares', 'Number of shares', app.shares || 5, 'type="number" inputmode="numeric" min="5" step="5"') + '<p class="nm-total" aria-live="polite"></p>' +
+        (window.epfPay ? '<button class="secondary-action-button" type="button" data-qr>Show the QR to pay</button>' : '') +
+        field('Receipt or screenshot (JPG, PNG or PDF, up to 5 MB)' + (app.hasReceipt ? ' – one is already saved' : ''), '<input type="file" data-file accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">') +
+        '<p>The date and reference number are read from the receipt. Fill them only if you have no receipt.</p>' +
+        day('paymentDate', 'Date of payment', app.paid, 0, 1) + input('reference', 'UPI / bank reference number', app.reference === 'Receipt attached' ? '' : app.reference, 'maxlength="120" autocomplete="off"') +
+        choice('paymentMode', 'How you paid', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'], app.mode || 'UPI') + '<p>Paid in cash at the office? Then leave this step; the office enters it with your cash receipt.</p>',
+        'Send my payment details', function (f, data, send) {
+          if (!total(+data.numberOfShares)) { note('Number of shares: enter 5, 10, 15 and so on.', true); return; }
+          const file = f.querySelector('[data-file]').files[0];
+          if (!file) { send(); return; }
+          if (file.size > 5 * 1024 * 1024) { note('The receipt is larger than 5 MB. Choose a screenshot of it.', true); return; }
+          if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(file.type) < 0) { note('Choose a PDF, JPG or PNG receipt.', true); return; }
+          const reader = new FileReader();
+          reader.onload = function () { data.proofFile = { name: file.name, mimeType: file.type, dataUrl: reader.result }; send(); };
+          reader.onerror = function () { note('The receipt could not be read from your phone. Choose it again.', true); };
+          reader.readAsDataURL(file);
+        });
+      const shares = form.querySelector('[name=numberOfShares]'), sum = form.querySelector('.nm-total'), qr = form.querySelector('[data-qr]');
+      const set = function () { const n = total(+shares.value); sum.textContent = n ? 'To pay: ' + money(n) : 'Enter 5, 10, 15 and so on.'; if (qr) { qr.disabled = !n; qr.textContent = n ? 'Show the QR to pay ' + money(n) : 'Show the QR to pay'; } };
+      shares.addEventListener('input', set); set();
+      if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: send the receipt' }); });
+    },
+    nominee: function () {
+      const c = portalMaritalCategory_(app.marital), legal = c === 'widowed' || c === 'divorced';
+      const rule = c === 'single' ? '<p>As you are single, your nominee is your father or mother.</p>' : c === 'married' ? '<p>As you are married, your nominee is your husband or wife.</p>' : '';
+      const form = stepPage('nominee', 'Nominee', rule + '<p>Write the name as in the office and bank records. If you do not know something now, leave it empty and save; you can give it later.</p>',
+        nomineeFields(app) + '<label class="declaration-checkbox"><input type="checkbox" name="nomineeTermsAccepted"' + (app.nomineeTerms ? ' checked' : '') + '><span>I accept that the nominee details must match the Society and office records, and are registered after the Society’s approval.</span></label>' +
+        (legal ? '<label class="declaration-checkbox"><input type="checkbox" name="nomineeLegalBindingAccepted"' + (app.nomineeLegal ? ' checked' : '') + '><span>I confirm this nomination matches my present legal and office records and accept review under the law and the Society’s bye-laws.</span></label>' : ''), 'Save my nominee');
+      wireGuardian(form);
+    }
+  };
+
+  window.renderNewMemberAdmissionForm = function (application, referrer) {
+    box = document.getElementById('new-member-access'); app = application || {}; referredBy = referrer || '';
+    if (!app.todo) { box.innerHTML = '<p class="inline-message is-error">Your application could not be opened. Please ask for a new code.</p>'; return; }
+    hub();
+  };
+
+  /* ---- the administrator's last page ---- */
+  window.completeMembershipAdmission = function (applicationId) {
+    const content = document.getElementById('app-content');
+    content.innerHTML = '<h2>Open the membership</h2><p>Loading the accepted application…</p>';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { showDataError(content, 'Open the membership', r && r.message); return; }
+      const all = r.application || {}, e = r.edit, t = e.todo, open = t.nominee.left.concat(t.nominee.check);
+      const shown = ['Referral Member ID', 'Mobile Number', 'Email ID', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number'];
+      content.innerHTML = '<h2>Open the membership of ' + esc(e.name || applicationId) + '</h2>' +
+        '<p class="inline-message' + (open.length ? ' is-error' : '') + '">' + (open.length ? 'Nominee details still open: ' + esc(open.join('; ')) + '.' : 'The nominee details are complete.') + (t.nominee.later.length ? ' Can be given after joining: ' + esc(t.nominee.later.join(', ')) + '.' : '') + '</p>' +
+        '<details class="data-record"><summary>Application and payment</summary><div class="profile-details">' + shown.filter(function (k) { return all[k] !== '' && all[k] != null; }).map(function (k) { return /URL/.test(k) ? profileLinkRow(k, all[k]) : profileRow(k, all[k]); }).join('') + '</div></details>' +
+        (r.corrections ? '<div class="data-record"><h3>Changed by the new member after the referral</h3><p style="white-space:pre-line">' + esc(r.corrections) + '</p></div>' : '') +
+        '<div class="nm-form"><p>Compare with the office records. You may correct or fill anything here; every change is noted with your ID.</p>' +
+        '<fieldset><legend>Member</legend>' + detailFields(e) + '</fieldset><fieldset><legend>Nominee</legend>' + nomineeFields(e) + '</fieldset>' +
+        input('memberId', 'New Member ID (CS and the 10-digit mobile number)', all['Existing Member ID'] || '') +
+        '<label class="declaration-checkbox"><input type="checkbox" name="nomineeVerified"><span>I compared the member and nominee details with the Society and office records.</span></label>' +
+        '<label class="declaration-checkbox"><input type="checkbox" name="nomineeLater"><span>Open the membership now, nominee details later. The member is told by email what to give.</span></label>' +
+        '<p class="inline-message nm-say" role="status" aria-live="polite"></p><button class="action-button" type="button" data-save>Create the member and send the welcome letter</button></div>';
+      const form = content.querySelector('.nm-form'), save = form.querySelector('[data-save]'), say = form.querySelector('.nm-say');
+      const tell = function (text, bad) { say.textContent = text; say.classList.toggle('is-error', !!bad); };
+      wireGuardian(form);
+      save.addEventListener('click', function () {
+        let data;
+        try { data = collect(form); } catch (error) { tell(error.message, true); return; }
+        const details = { memberId: data.memberId, nomineeVerified: data.nomineeVerified, nomineeLater: data.nomineeLater, edits: data };
+        ['memberId', 'nomineeVerified', 'nomineeLater'].forEach(function (k) { delete data[k]; });
+        save.disabled = true; save.textContent = 'Recording… please wait'; tell('');
+        const fail = function (text) { save.disabled = false; save.textContent = 'Create the member and send the welcome letter'; tell(text, true); };
+        google.script.run.withSuccessHandler(function (x) {
+          if (!x || !x.success) { fail(x && x.message || 'The membership could not be opened.'); return; }
+          window.alert(x.message + (x.pdfUrl ? '\n\nWelcome letter PDF: ' + x.pdfUrl : ''));
+          loadPortalAction('admin-member-application', 'Application for Member', {});
+        }).withFailureHandler(function (error) { fail(error && error.message || 'The membership could not be opened.'); }).epfCompleteMembershipAdmission(adminSessionToken, applicationId, details);
+      });
+    }).withFailureHandler(function (error) { showDataError(content, 'Open the membership', error && error.message); }).epfGetMembershipAdmissionDetails(adminSessionToken, applicationId);
+  };
+
+  window.remindNewMember = function (applicationId, button) {
+    button.disabled = true; button.textContent = 'Sending…';
+    const end = function (text) { button.disabled = false; button.textContent = 'Email what is left'; window.alert(text); };
+    google.script.run.withSuccessHandler(function (r) { end(r && r.message || 'The reminder could not be sent.'); }).withFailureHandler(function (e) { end(e && e.message || 'The reminder could not be sent.'); }).epfAdminRemindNewMember(adminSessionToken, applicationId);
+  };
+})();
+</script>

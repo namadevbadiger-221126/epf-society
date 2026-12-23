@@ -112,7 +112,7 @@
               <button class="secondary-action-button" id="saveMemberPasswordButton" type="button" onclick="saveMemberPassword()">Save password</button>
             </section>
             <a class="intake-entry" target="_top" href="<?= ScriptApp.getService().getUrl() ?>?intake=1"><strong>Register my email and nominee</strong><span>First-time member details →</span></a>
-            <button class="secondary-action-button" id="new-member-access-toggle" type="button" onclick="showNewMemberAccess()">Accepted new member? Payment intimation & nominee details</button>
+            <button class="secondary-action-button" id="new-member-access-toggle" type="button" onclick="showNewMemberAccess()">Accepted new member? Finish joining</button>
             <div id="new-member-access" class="new-member-access" hidden></div>
           </section>
 
@@ -233,6 +233,7 @@
   <?!= include('AdminMemberViewUI'); ?>
   <?!= include('MemberHubUI'); ?>
   <?!= include('MemberPayUI'); ?>
+  <?!= include('NewMemberUI'); ?>
   <?!= include('GatewayUI'); ?>
   <?!= include('HelpAssistantUI'); ?>
   <?!= include('SocietyHomeUI'); ?>

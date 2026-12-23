@@ -69,11 +69,10 @@
     const box = document.getElementById('new-member-access');
     document.getElementById('new-member-access-toggle').hidden = true;
     box.hidden = false;
-    box.innerHTML = '<h3>Accepted applicant access</h3><p>Use the Application ID from your acceptance email and the same email address on your application. We will send a one-time code to that address.</p>' +
+    box.innerHTML = '<h3>Continue your membership</h3><p>We send a one-time code to the email address on your application.</p>' +
       '<label class="portal-field"><span>Application ID</span><input id="new-member-application-id" autocomplete="off" required></label>' +
-      '<label class="portal-field"><span>Applicant email</span><input id="new-member-email" type="email" autocomplete="email" required></label>' +
-      '<label class="portal-field" id="new-member-otp-field" hidden><span>6-digit email OTP</span><input id="new-member-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>' +
-      '<button class="action-button" id="new-member-access-button" type="button" onclick="handleNewMemberAccess()">Send OTP</button>' +
+      '<label class="portal-field" id="new-member-otp-field" hidden><span>6-digit code from your email</span><input id="new-member-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>' +
+      '<button class="action-button" id="new-member-access-button" type="button" onclick="handleNewMemberAccess()">Send me the code</button>' +
       '<p class="inline-message" id="new-member-access-message" role="status" aria-live="polite"></p>';
   }
 
@@ -121,9 +120,8 @@
 
   function sendNewMemberAccessOtp() {
     const applicationId = document.getElementById('new-member-application-id').value.trim();
-    const email = document.getElementById('new-member-email').value.trim();
     const note = document.getElementById('new-member-access-message');
-    if (!applicationId || !email) { note.textContent = 'Enter your Application ID and email address.'; note.classList.add('is-error'); return; }
+    if (!applicationId) { note.textContent = 'Enter your Application ID.'; note.classList.add('is-error'); return; }
     const button = document.getElementById('new-member-access-button');
     button.disabled = true;
     note.textContent = 'Sending OTP…';
@@ -132,19 +130,18 @@
       if (!response || !response.success) { note.textContent = response && response.message ? response.message : 'OTP could not be sent.'; note.classList.add('is-error'); return; }
       newMemberOtpSent = true;
       document.getElementById('new-member-otp-field').hidden = false;
-      button.textContent = 'Verify OTP';
+      button.textContent = 'Continue';
       note.classList.remove('is-error');
       note.textContent = response.message || 'Check the email on your application for the OTP.';
     }).withFailureHandler(function (error) {
       button.disabled = false;
       note.textContent = error && error.message ? error.message : 'OTP could not be sent.';
       note.classList.add('is-error');
-    }).epfStartNewMemberPaymentAccess(applicationId, email);
+    }).epfStartNewMemberPaymentAccess(applicationId, '');
   }
 
   function verifyNewMemberAccess() {
     const applicationId = document.getElementById('new-member-application-id').value.trim();
-    const email = document.getElementById('new-member-email').value.trim();
     const otp = document.getElementById('new-member-otp').value.trim();
     const note = document.getElementById('new-member-access-message');
     if (!/^\d{6}$/.test(otp)) { note.textContent = 'Enter the 6-digit OTP sent to your email.'; note.classList.add('is-error'); return; }
@@ -156,141 +153,12 @@
       if (!response || !response.success) { note.textContent = response && response.message ? response.message : 'OTP verification failed.'; note.classList.add('is-error'); return; }
       newMemberAccessToken = response.token;
       note.textContent = '';
-      renderNewMemberAdmissionForm(response.application || {});
+      renderNewMemberAdmissionForm(response.application || {}, response.referredBy);
     }).withFailureHandler(function (error) {
       button.disabled = false;
       note.textContent = error && error.message ? error.message : 'OTP verification failed.';
       note.classList.add('is-error');
-    }).epfVerifyNewMemberPaymentAccess(applicationId, email, otp);
-  }
-
-  function renderNewMemberAdmissionForm(application) {
-    const box = document.getElementById('new-member-access');
-    const paymentStatus = String(application['Payment Intimation Status'] || '').toLowerCase();
-    const nomineeStatus = String(application['Nominee Review Status'] || '').toLowerCase().replace(/[^a-z]/g, '');
-    const applicationDetails = [
-      ['Applicant name','Applicant Name'],['Employee ID','Employee ID'],['Date of birth','Date of Birth'],
-      ['Marital status','Marital Status'],['Designation','Designation'],['Office / Regional Office','Office / Regional Office'],
-      ['Date of joining EPFO','Date of Joining EPFO'],['Mobile number','Mobile Number'],['Email address','Email ID']
-    ];
-    const detailRows = applicationDetails.map(function (entry) {
-      return '<div><strong>' + escapeHtml(entry[0]) + '</strong><span>' + escapeHtml(String(application[entry[1]] || 'Not recorded')) + '</span></div>';
-    }).join('');
-    const memberApplicationSummary = '<section class="data-record"><h4>Applicant details submitted by the referral member</h4><div class="profile-details">' + detailRows + '</div><p>Review these details and tell the Society if any member detail needs correction before admission is completed.</p></section>';
-    const priorNomineeFields = [
-      ['Nominee name','Applicant Nominee Name'],['Gender','Applicant Nominee Gender'],['Date of birth','Applicant Nominee Date of Birth'],
-      ['Relationship','Applicant Nominee Relationship'],['Mobile number','Applicant Nominee Mobile'],['Email address','Applicant Nominee Email'],
-      ['Address','Applicant Nominee Address'],['Guardian name','Applicant Nominee Guardian Name'],['Guardian relationship','Applicant Nominee Guardian Relationship']
-    ].filter(function (entry) { return String(application[entry[1]] || '').trim(); });
-    const priorNomineeSummary = '<section class="data-record"><h4>Nominee details supplied by the referral member</h4>' + (priorNomineeFields.length ? '<div class="profile-details">' + priorNomineeFields.map(function (entry) { return '<div><strong>' + escapeHtml(entry[0]) + '</strong><span>' + escapeHtml(String(application[entry[1]])) + '</span></div>'; }).join('') + '</div>' : '<p>No nominee details were included in the referral. Enter them below if available.</p>') + (application['Nominee Review Remarks'] ? '<p class="inline-message is-error">' + escapeHtml(application['Nominee Review Remarks']) + '</p>' : '') + '<p>The applicant may confirm or correct these details. They remain unverified until Society review.</p></section>';
-    if (paymentStatus === 'pending' || (paymentStatus === 'verified' && nomineeStatus !== 'correctionrequested')) {
-      const message = paymentStatus === 'pending' ? 'Your payment and nominee details are awaiting Society review.' : 'Your payment is verified. The Society is checking the nominee details before completing admission.';
-      box.innerHTML = '<h3>New-member application status</h3>' + memberApplicationSummary + priorNomineeSummary + '<p>' + escapeHtml(message) + '</p>';
-      newMemberAccessToken = '';
-      return;
-    }
-    const nomineeCorrection = paymentStatus === 'verified' && nomineeStatus === 'correctionrequested';
-    const applicant = application['Applicant Name'] || 'Applicant';
-    const applicantMaritalStatus = portalMaritalCategory_(application['Marital Status']);
-    const nomineeRelationshipOptions = ['Father','Mother','Spouse','Son','Daughter','Brother','Sister','Legal heir','Other'];
-    const referralNomineeRelationship = String(application['Applicant Nominee Relationship'] || '').trim();
-    const defaultNomineeRelationship = referralNomineeRelationship || (applicantMaritalStatus === 'married' ? 'Spouse' : '');
-    const nomineeRelationshipOptionsHtml = nomineeRelationshipOptions.map(function (value) { return '<option value="' + escapeHtml(value) + '"' + (defaultNomineeRelationship.toLowerCase() === value.toLowerCase() ? ' selected' : '') + '>' + escapeHtml(value) + '</option>'; }).join('');
-    const referralNomineeGender = String(application['Applicant Nominee Gender'] || '').trim();
-    const referralNomineeGenderOptions = ['Female','Male','Other','Not specified'].map(function (value) { return '<option value="' + value + '"' + (referralNomineeGender.toLowerCase() === value.toLowerCase() ? ' selected' : '') + '>' + value + '</option>'; }).join('');
-    const referralNomineeDob = memberDateInputValue(application['Applicant Nominee Date of Birth'] || '');
-    const nomineeLegalDeclaration = ['divorced','widowed'].indexOf(applicantMaritalStatus) >= 0 ? '<label class="declaration-checkbox"><input type="checkbox" id="new-member-nominee-legal-binding" required><span>I confirm this nomination request matches my current legal and office records and accept review under applicable law and Society bye-laws.</span></label>' : '';
-    const correction = paymentStatus === 'rejected' ? '<p class="inline-message is-error">Society remarks: ' + escapeHtml(application['Payment Intimation Remarks'] || 'Please correct your submitted details.') + '</p>' : '';
-    const nomineeCorrectionNote = nomineeCorrection ? '<p class="inline-message is-error">Society nominee remarks: ' + escapeHtml(application['Nominee Review Remarks'] || 'Please correct your nominee details.') + ' Your verified payment remains recorded.</p>' : '';
-    const paymentInstructions = nomineeCorrection ? '' : '<p>Dear ' + escapeHtml(applicant) + ', submit your payment reference and nominee details. Initial payment is ₹100 membership fee plus ₹105 per share (share value and 5% share fee). Minimum 5 shares, in multiples of 5.</p>';
-    const paymentFields = nomineeCorrection ? '' :
-      '<label class="portal-field"><span>Payment date</span><input id="new-member-payment-date" type="date" required></label>' +
-      '<label class="portal-field"><span>Initial number of shares (minimum 5; multiples of 5)</span><input id="new-member-shares" type="number" min="5" step="5" value="5" oninput="updateNewMemberAmount()" required></label>' +
-      '<p id="new-member-amount">Total initial payment: ₹625</p>' +
-      '<label class="portal-field"><span>Payment mode</span><select id="new-member-payment-mode" required><option value="">Choose one</option><option>UPI</option><option>NEFT / IMPS</option><option>Bank transfer</option><option>Cheque</option><option value="Other">Other (the Society office will check)</option></select></label>' +
-      '<label class="portal-field"><span>UPI / bank reference number (if available)</span><input id="new-member-payment-reference"></label>' +
-      '<label class="portal-field"><span>Payment proof link (optional)</span><input id="new-member-payment-proof" type="url"></label>' +
-      '<label class="portal-field"><span>Upload receipt or screenshot (optional: PDF, JPG or PNG; up to 5 MB)</span><input id="new-member-payment-proof-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>' +
-      '<p>On iPhone, use Share → Save to Files in the payment app, then choose the saved receipt here. Add a transaction reference or receipt so the Society can verify the payment.</p>';
-    box.innerHTML = '<h3>' + (nomineeCorrection ? 'Update nominee details' : 'Payment intimation and nominee details') + '</h3>' + memberApplicationSummary + priorNomineeSummary + paymentInstructions + correction + nomineeCorrectionNote +
-      '<div class="portal-form">' +
-      paymentFields +
-      '<h4>Nominee details</h4>' +
-      '<p class="nominee-guidance"><strong>Nominee records</strong> must match the Society and department office records and relevant bank or legal records. Society approval is required before registration. If the nominee is under 18, enter a guardian who is not the member.</p>' +
-      '<label class="portal-field"><span>Nominee name</span><input id="new-member-nominee-name" value="' + escapeHtml(application['Applicant Nominee Name'] || '') + '" required></label>' +
-      '<label class="portal-field"><span>Nominee gender</span><select id="new-member-nominee-gender" required><option value="">Choose one</option>' + referralNomineeGenderOptions + '</select></label>' +
-      '<label class="portal-field"><span>Nominee date of birth</span><input id="new-member-nominee-dob" type="date" value="' + escapeHtml(referralNomineeDob) + '" required></label>' +
-      '<label class="portal-field"><span>Relationship to member</span><select id="new-member-nominee-relationship" required><option value="">Choose one</option>' + nomineeRelationshipOptionsHtml + '</select></label>' +
-      '<label class="portal-field"><span>Nominee mobile</span><input id="new-member-nominee-mobile" type="tel" value="' + escapeHtml(application['Applicant Nominee Mobile'] || '') + '"></label>' +
-      '<label class="portal-field"><span>Nominee email</span><input id="new-member-nominee-email" type="email" value="' + escapeHtml(application['Applicant Nominee Email'] || '') + '"></label>' +
-      '<label class="portal-field"><span>Nominee address</span><textarea id="new-member-nominee-address">' + escapeHtml(application['Applicant Nominee Address'] || '') + '</textarea></label>' +
-      '<label class="portal-field"><span>Guardian full name (required if nominee is under 18)</span><input id="new-member-nominee-guardian-name" value="' + escapeHtml(application['Applicant Nominee Guardian Name'] || '') + '"></label>' +
-      '<label class="portal-field"><span>Guardian relationship to nominee (required if nominee is under 18)</span><input id="new-member-nominee-guardian-relationship" value="' + escapeHtml(application['Applicant Nominee Guardian Relationship'] || '') + '"></label>' +
-      '<label class="declaration-checkbox"><input type="checkbox" id="new-member-nominee-terms"><span>I accept that nominee details must match Society and department office records, and a change is registered only after Society approval.</span></label>' +
-      nomineeLegalDeclaration +
-      '<button class="action-button" id="new-member-submit-button" type="button" onclick="submitNewMemberDetails()">' + (nomineeCorrection ? 'Submit corrected nominee details' : 'Submit payment and nominee details') + '</button>' +
-      '<p class="inline-message" id="new-member-submit-message" role="status" aria-live="polite"></p></div>';
-  }
-
-  function updateNewMemberAmount() {
-    const shares = Number(document.getElementById('new-member-shares').value);
-    const target = document.getElementById('new-member-amount');
-    if (!Number.isInteger(shares) || shares < 5 || shares % 5 !== 0) { target.textContent = 'Enter at least 5 shares in multiples of 5.'; return; }
-    target.textContent = 'Total initial payment: ₹' + (100 + shares * 105).toLocaleString('en-IN') + ' (₹100 membership + ₹' + (shares * 100).toLocaleString('en-IN') + ' shares + ₹' + (shares * 5).toLocaleString('en-IN') + ' share fee)';
-  }
-
-  function submitNewMemberDetails() {
-    const correctionOnly = !document.getElementById('new-member-payment-date');
-    const data = {
-      nomineeName: document.getElementById('new-member-nominee-name').value,
-      nomineeGender: document.getElementById('new-member-nominee-gender').value,
-      nomineeDob: document.getElementById('new-member-nominee-dob').value,
-      nomineeRelationship: document.getElementById('new-member-nominee-relationship').value,
-      nomineeMobile: document.getElementById('new-member-nominee-mobile').value,
-      nomineeEmail: document.getElementById('new-member-nominee-email').value,
-      nomineeAddress: document.getElementById('new-member-nominee-address').value,
-      nomineeGuardianName: document.getElementById('new-member-nominee-guardian-name').value,
-      nomineeGuardianRelationship: document.getElementById('new-member-nominee-guardian-relationship').value,
-      nomineeTermsAccepted: String(document.getElementById('new-member-nominee-terms').checked),
-      nomineeLegalBindingAccepted: String(Boolean(document.getElementById('new-member-nominee-legal-binding') && document.getElementById('new-member-nominee-legal-binding').checked))
-    };
-    if (!window.confirm('Warning: nominate the person exactly as shown in current Society and EPFO office records and relevant bank or legal records. A nominee under 18 requires a guardian who is not the member. Society review and any required signed, witnessed, and register steps are still required before formal registration. Continue?')) return;
-    if (!correctionOnly) Object.assign(data, {
-      paymentDate: document.getElementById('new-member-payment-date').value,
-      numberOfShares: document.getElementById('new-member-shares').value,
-      paymentMode: document.getElementById('new-member-payment-mode').value,
-      reference: document.getElementById('new-member-payment-reference').value,
-      proofUrl: document.getElementById('new-member-payment-proof').value
-    });
-    const button = document.getElementById('new-member-submit-button');
-    const note = document.getElementById('new-member-submit-message');
-    const submitData=function(){
-      button.disabled = true;
-      note.textContent = 'Submitting your details…';
-      google.script.run.withSuccessHandler(function (response) {
-        button.disabled = false;
-        if (!response || !response.success) { note.textContent = response && response.message ? response.message : 'Your details could not be submitted.'; note.classList.add('is-error'); return; }
-        note.classList.toggle('is-error', Boolean(response.reviewRequired));
-        note.textContent = response.message || 'Submitted for Society verification.';
-        newMemberAccessToken = '';
-        newMemberOtpSent = false;
-        button.hidden = true;
-      }).withFailureHandler(function (error) {
-        button.disabled = false;
-        note.textContent = error && error.message ? error.message : 'Your details could not be submitted.';
-        note.classList.add('is-error');
-      }).epfSubmitNewMemberPaymentAndNominee(newMemberAccessToken, data);
-    };
-    if(!correctionOnly){
-      const input=document.getElementById('new-member-payment-proof-file');
-      const file=input&&input.files&&input.files[0];
-      if(file){
-        if(file.size>5*1024*1024){note.textContent='Payment proof exceeds the 5 MB limit.';note.classList.add('is-error');return;}
-        if(['application/pdf','image/jpeg','image/png'].indexOf(file.type)<0){note.textContent='Use a PDF, JPG or PNG payment receipt.';note.classList.add('is-error');return;}
-        const reader=new FileReader();reader.onload=function(){data.proofFile={name:file.name,mimeType:file.type,dataUrl:reader.result};submitData();};reader.onerror=function(){note.textContent='The selected payment receipt could not be read.';note.classList.add('is-error');};reader.readAsDataURL(file);return;
-      }
-    }
-    submitData();
+    }).epfVerifyNewMemberPaymentAccess(applicationId, '', otp);
   }
 
   const memberTiles = [
@@ -3408,17 +3276,19 @@
         }
         if (action === 'admin-member-application' && String(row['Final Approval Status'] || '').toLowerCase() === 'accepted_pending_payment') {
           const paymentStatus = String(row['Payment Intimation Status'] || '').toLowerCase();
+          const nmId = escapeHtml(row['Application ID']), nmLeft = /still has to/.test(String(row['Still To Be Done'] || ''));
+          if (nmLeft) html += '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="remindNewMember(\'' + nmId + '\',this)">Email what is left</button></div>';
+          if (paymentStatus === '' || paymentStatus === 'incomplete') html += '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="reviewNewMemberPayment(\'' + nmId + '\',\'VERIFY\',true,5)">Received in cash at the office</button></div>';
           if (paymentStatus === 'pending') {
-            html += '<div class="record-actions"><button class="action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\')">Verify payment & create receipts</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\',true)">Received in cash at the office</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'REJECT\')">Reject payment intimation</button></div>';
+            html += '<div class="record-actions"><button class="action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\')">Verify payment & create receipts</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'VERIFY\',true,' + (Number(row['Number of Shares Applied']) || 5) + ')">Received in cash at the office</button><button class="secondary-action-button" onclick="reviewNewMemberPayment(\'' + escapeHtml(row['Application ID']) + '\',\'REJECT\')">Reject payment intimation</button></div>';
           } else if (paymentStatus === 'rejected') {
             html += '<div class="record-actions"><button class="action-button" onclick="reconsiderRejectedPayment(\'' + escapeHtml(row['Application ID']) + '\',\'NEW_MEMBERSHIP\')">Reopen payment for reconsideration</button></div>';
           } else if (paymentStatus === 'verified') {
             const nomineeStatus = String(row['Nominee Review Status'] || '').toLowerCase();
             if (nomineeStatus === 'correction_requested') {
-              html += '<p>Waiting for the applicant to submit corrected nominee details.</p>';
-            } else {
-              html += '<div class="record-actions"><button class="action-button" onclick="completeMembershipAdmission(\'' + escapeHtml(row['Application ID']) + '\')">Verify nominee & activate membership</button><button class="secondary-action-button" onclick="requestNewMemberNomineeCorrection(\'' + escapeHtml(row['Application ID']) + '\')">Request nominee correction</button></div>';
+              html += '<p>Waiting for the applicant to submit corrected nominee details. You may also correct them yourself.</p>';
             }
+            html += '<div class="record-actions"><button class="action-button" onclick="completeMembershipAdmission(\'' + escapeHtml(row['Application ID']) + '\')">Check details & open membership</button><button class="secondary-action-button" onclick="requestNewMemberNomineeCorrection(\'' + escapeHtml(row['Application ID']) + '\')">Request nominee correction</button></div>';
           }
         }
         if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
@@ -3783,31 +3653,21 @@
     const file = function (name, label, required, condition) { return { name: name, label: label, required: !!required, type: 'file', accept: '.pdf,.jpg,.jpeg,.png', condition: condition || '' }; };
     const checkbox = function (name, label, required, condition) { return { name: name, label: label, required: !!required, type: 'checkbox', condition: condition || '' }; };
     if (action === 'membership' || action === 'referral') {
+      // The new member gives and corrects the rest, and the nominee, after acceptance (NewMemberUI).
+      const ifKnown = action === 'referral' ? ' (if known)' : '';
       const applicationFields = [
       text('applicantName', 'Applicant full name', true), text('employeeId', 'Employee ID', action === 'membership'),
-      text('dateOfBirth', 'Date of birth', true, 'date'), select('maritalStatus', 'Marital status', ['Single', 'Married', 'Widowed', 'Divorced'], true),
+      text('dateOfBirth', 'Date of birth' + ifKnown, !ifKnown, 'date'), select('maritalStatus', 'Marital status' + ifKnown, ['Single', 'Married', 'Widowed', 'Divorced'], !ifKnown),
       radio('previousDepartment', 'Did the new member render service before joining EPFO?', ['Yes', 'No'], true),
       text('mobile', 'Mobile number', true, 'tel'),
       text('email', action === 'referral' ? 'New applicant email (OTP and welcome letter will be sent here)' : 'Email address', true, 'email'),
-      text('designation', 'Designation', true), text('office', 'Office / Regional Office'), text('dateJoining', 'Date of joining EPFO', true, 'date'),
+      text('designation', 'Designation' + ifKnown, !ifKnown), text('office', 'Office / Regional Office'), text('dateJoining', 'Date of joining EPFO' + ifKnown, !ifKnown, 'date'),
       radio('previousMembership', 'Is the new member a member of any Employees’ Co-operative Society?', ['Yes', 'No'], true),
       radio('membershipWithdrawn', 'Has the new member withdrawn membership from that Society?', ['Yes', 'No'], true, 'previousMembership=Yes'),
       file('withdrawalConfirmationFile', 'Upload withdrawal confirmation (PDF, JPG or PNG)', true, 'membershipWithdrawn=Yes'),
       file('noDuesCertificateFile', 'Upload No Dues Certificate (PDF, JPG or PNG)', true, 'membershipWithdrawn=Yes'),
       checkbox('declaration', 'The details provided by me in respect of the new member are true and correct.', true)
       ];
-      if (action === 'referral') applicationFields.push(
-        { name:'referralNomineeNotice', label:'Optional nominee details', type:'info', initial:'If the applicant has already shared nominee details, enter them here. The applicant will see and confirm or correct these details through the private application link; they are not registered until Society review.' },
-        text('nomineeName', 'Nominee name (if provided by applicant)', false),
-        select('nomineeGender', 'Nominee gender (if known)', ['Female','Male','Other','Not specified'], false),
-        text('nomineeDob', 'Nominee date of birth (if known)', false, 'date'),
-        select('nomineeRelationship', 'Nominee relationship (if known)', ['Father','Mother','Spouse','Son','Daughter','Brother','Sister','Other'], false),
-        text('nomineeMobile', 'Nominee mobile (if provided)', false, 'tel'),
-        text('nomineeEmail', 'Nominee email (if provided)', false, 'email'),
-        textarea('nomineeAddress', 'Nominee address (if provided)', false),
-        text('nomineeGuardianName', 'Guardian name (if nominee is a minor)', false, 'text', 'nomineeMinor=true'),
-        text('nomineeGuardianRelationship', 'Guardian relationship (if nominee is a minor)', false, 'text', 'nomineeMinor=true')
-      );
       return applicationFields;
     }
     if (action === 'withdrawal') return [textarea('details', 'Reason for membership withdrawal', true)];
@@ -5305,30 +5165,13 @@
       .epfReviewMembershipApplication(adminSessionToken, applicationId, decision, remarks);
   }
 
-  function completeMembershipAdmission(applicationId) {
-    const content = document.getElementById('app-content');
-    content.innerHTML = '<h2>Complete new membership admission</h2><p>Loading the accepted application…</p>';
-    google.script.run
-      .withSuccessHandler(function (response) {
-        if (!response || !response.success) { showDataError(content, 'Membership admission', response && response.message); return; }
-        const app = response.application || {};
-        content.innerHTML = '<h2>Complete new membership admission</h2><div class="profile-details">' + Object.keys(app).map(function (key) { return profileRow(key, app[key]); }).join('') + '</div>' +
-          '<div class="portal-form">' +
-          '<label class="portal-field"><span>New Member ID</span><input id="admission-member-id" value="' + escapeHtml(app['Existing Member ID'] || '') + '" required></label>' +
-          '<p>The default Member ID is CS followed by the applicant’s registered 10-digit mobile number. Check for an earlier admission before changing it. Review the submitted details against Society and department office records. Correct nominee details must be requested from the applicant through their verified email access.</p>' +
-          '<label><input type="checkbox" id="admission-nominee-verified"> I compared all applicant-submitted member and nominee details with current Society and EPFO department office records</label>' +
-          '<button class="action-button" type="button" onclick="saveMembershipAdmission(\'' + escapeHtml(applicationId) + '\')">Create member records and send welcome letter</button>' +
-          '<p class="inline-message" id="admission-message"></p></div>';
-      })
-      .withFailureHandler(function (error) { showDataError(content, 'Membership admission', error && error.message); })
-      .epfGetMembershipAdmissionDetails(adminSessionToken, applicationId);
-  }
-
-  function reviewNewMemberPayment(applicationId, decision, inCash) {
+  function reviewNewMemberPayment(applicationId, decision, inCash, shares) {
     // Cash is recorded only by the administrator, with the office's cash receipt.
     const cashReceipt = inCash ? window.prompt('Number of the cash receipt given at the office:') : '';
     if (cashReceipt === null) return;
     if (inCash && !cashReceipt.trim()) { window.alert('Enter the cash receipt number.'); return; }
+    const cashShares = inCash ? window.prompt('Number of shares paid for (5, 10, 15 …). The amount is ₹100 + ₹105 a share; 5 shares = ₹625.', String(shares || 5)) : '';
+    if (cashShares === null) return;
     const remarks = window.prompt(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
     if (remarks === null) return;
     google.script.run.withSuccessHandler(function (response) {
@@ -5337,7 +5180,7 @@
       loadPortalAction('admin-member-application', 'Application for Member', {});
     }).withFailureHandler(function (error) {
       window.alert(error && error.message ? error.message : 'Payment review was not saved.');
-    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim());
+    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim(), cashShares);
   }
 
   function requestNewMemberNomineeCorrection(applicationId) {
@@ -5351,20 +5194,6 @@
     }).withFailureHandler(function (error) {
       window.alert(error && error.message ? error.message : 'Correction request could not be sent.');
     }).epfRequestNewMemberNomineeCorrection(adminSessionToken, applicationId, remarks);
-  }
-
-  function saveMembershipAdmission(applicationId) {
-    const details = {
-      memberId: document.getElementById('admission-member-id').value,
-      nomineeVerified: String(document.getElementById('admission-nominee-verified').checked)
-    };
-    const note = document.getElementById('admission-message');
-    note.textContent = 'Recording admission…';
-    google.script.run.withSuccessHandler(function (response) {
-      if (!response || !response.success) { note.textContent = response && response.message ? response.message : 'Admission could not be completed.'; note.classList.add('is-error'); return; }
-      window.alert(response.message + (response.pdfUrl ? '\n\nWelcome letter PDF: ' + response.pdfUrl : ''));
-      loadPortalAction('admin-member-application', 'Application for Member', {});
-    }).withFailureHandler(function (error) { note.textContent = error && error.message ? error.message : 'Admission could not be completed.'; note.classList.add('is-error'); }).epfCompleteMembershipAdmission(adminSessionToken, applicationId, details);
   }
 
   function loadLoanDuplicateReview() {

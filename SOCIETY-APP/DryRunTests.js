@@ -60,6 +60,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
   { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
+  { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
@@ -98,6 +99,7 @@ function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
 function epfDryRunTallyEarlierYears() { return epfDryRunOne_('epfDryRunTallyEarlierYears'); }
+function epfDryRunNewMember() { return epfDryRunOne_('epfDryRunNewMember'); }
 function epfDryRunMemberUpdates() { return epfDryRunOne_('epfDryRunMemberUpdates'); }
 function epfDryRunLinkEqualLoans() { return epfDryRunOne_('epfDryRunLinkEqualLoans'); }
 function epfDryRunReadOnlyScreens() { return epfDryRunOne_('epfDryRunReadOnlyScreens'); }
@@ -3122,4 +3124,100 @@ function epfDryScLinkEqual_(t) {
   t.check('the seven others are still open', open().length === 7);
   const again = t.step('Pressed again on the old list', function () { return epfAdminLinkEqualLoans(t.token, { items: ready.map(item), reason: 'Made-up reason for all' }); }); t.ok(again);
   t.check('nothing is linked or logged twice', !again.result.done.length && again.result.skipped.length === 3 && epfReadTable_(EPF_MISMATCH_LOG_, true).records.length === 3);
+}
+
+/* New member joining (owner, 23-12-2026): each step saved by itself, also
+   unfinished; the nominee's date of birth never stops the rest. */
+function epfDryScNewMember_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, mob = '9000000021', keepPdf = epfGenerateMembershipWelcomePdf_, keepReceipt = epfNmReceipt_;
+  const row = function (id) { epfCacheDirty_(); return epfReadTable_(S.MEMBERSHIP_APPLICATIONS, true).records.find(function (r) { return r['Application ID'] === id; }); };
+  const memberRow = function (id) { epfCacheDirty_(); return epfGetMemberRecord_(id); };
+  const mails = function () { return EPF_DRY_RUN_.emails; }, last = function () { return mails()[mails().length - 1] || {}; };
+  const refer = function (name, mobile, more) { return epfCreateMembershipApplication_({ memberId: A }, Object.assign({ applicantName: name, mobile: mobile, email: 'n' + intakeDigits_(mobile) + '@example.invalid', declaration: 'true', previousDepartment: 'No', previousMembership: 'No' }, more || {}), 'referral'); };
+  const accept = function (id) { return epfReviewMembershipApplication(t.token, id, 'APPROVE', ''); };
+  const signIn = function (mobile) { const found = epfGatewayAcceptedApplication_(mobile); CacheService.getScriptCache().remove('EPF_NEW_MEMBER_OTP_' + epfHash_(found.id.toLowerCase() + '|' + found.email.toLowerCase()) + '_SENT'); CacheService.getScriptCache().remove(epfOtpGuardKey_('SEND_NEW_MEMBER', found.email) + '_C'); epfGatewayStartNewMember(mobile); const code = (String(last().body).match(/code is: (\d{6})/) || [])[1]; return epfGatewayVerifyNewMember(mobile, code); };
+  const noDates = function (v) { return JSON.stringify(v, function (k, x) { return x; }) && !(function deep(x) { return x && typeof x === 'object' && (Object.prototype.toString.call(x) === '[object Date]' || Object.keys(x).some(function (k) { return deep(x[k]); })); })(v); };
+  const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeRelationship: 'Father', nomineeGender: 'Male', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeTermsAccepted: 'true' };
+  try {
+    epfGenerateMembershipWelcomePdf_ = function () { return { getUrl: function () { return 'https://example.invalid/letter'; }, getBlob: function () { return {}; }, addViewer: function () {} }; };
+    epfNmReceipt_ = function (file) { return { url: 'https://example.invalid/receipt', read: epfParsePaymentReceipt_(file.text), payee: epfPayeeCheck_(file.text) }; };
+    epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); });
+
+    /* referral with only what the referring member knows */
+    const ref = t.step('ALPHA refers a new member with name, mobile and email only', function () { return refer('DRYRUN NEWCOMER MADEUP', mob); }); t.ok(ref);
+    const id = ref.result.recordId;
+    t.refused(t.step('Referred a second time', function () { return refer('DRYRUN NEWCOMER MADEUP', '+91 ' + mob); }), /already on application/);
+    t.refused(t.step('A present member referred', function () { return refer('DRYRUN ALPHA MADEUP', '9000000001'); }), /already belongs to a member/);
+    t.ok(t.step('Administrator accepts the application', function () { return accept(id); }));
+    t.check('the email says how to continue', /three short steps/.test(last().body) && !/undefined/.test(last().body), last().body);
+
+    /* the case the owner reported */
+    let s = signIn(mob), token = s.token;
+    t.check('signs in with the mobile number; nothing in the answer is a date object', s.success && s.application.todo.nominee.left.length > 0 && noDates(s), JSON.stringify(s).slice(0, 400));
+    let r = t.step('Nominee sent without the date of birth', function () { return epfNewMemberSaveStep(token, 'nominee', Object.assign({}, father, { nomineeDob: '' })); }); t.ok(r);
+    t.check('it is saved, and only the date of birth is asked for', row(id)['Applicant Nominee Name'] === father.nomineeName && r.result.application.todo.nominee.left.join() === 'the nominee’s date of birth', JSON.stringify(r.result.application.todo.nominee));
+    r = t.step('Payment sent although the nominee is not complete', function () { return epfNewMemberSaveStep(token, 'payment', { numberOfShares: '5', paymentDate: '2026-11-10', reference: '644000000921', paymentMode: 'UPI' }); }); t.ok(r);
+    t.check('the payment is with the office, ₹625', row(id)['Payment Intimation Status'] === 'PENDING' && Number(row(id)['Payment Amount']) === 625 && r.result.application.todo.payment.done);
+    t.check('nothing in the books and no member yet', !t.added(r, S.JOURNAL).length && !t.added(r, S.RECEIPTS).length && !memberRow('CS' + mob));
+    t.check('the office sees what is left', /date of birth/.test(epfNmAdminToDo_(row(id))) && /Details/.test(epfNmAdminToDo_(row(id))) && !/\byou/.test(epfNmAdminToDo_(row(id))), epfNmAdminToDo_(row(id)));
+    t.refused(t.step('The same payment sent again', function () { return epfNewMemberSaveStep(token, 'payment', { numberOfShares: '10', paymentDate: '2026-11-10', reference: '1' }); }), /already with the Society/);
+    r = t.step('A date that does not exist', function () { return epfNewMemberSaveStep(token, 'nominee', Object.assign({}, father, { nomineeDob: '1960-02-31' })); });
+    t.refused(r, /choose a real day/);
+    s = signIn(mob); token = s.token;
+    r = t.step('Another day: the date of birth is added', function () { return epfNewMemberSaveStep(token, 'nominee', Object.assign({}, father, { nomineeDob: '1960-02-29' })); }); t.ok(r);
+    t.check('the nominee is complete', r.result.application.todo.nominee.done && r.result.application.nomineeDob === '1960-02-29', JSON.stringify(r.result.application.todo.nominee));
+    r = t.step('Details given and corrected by the new member', function () { return epfNewMemberSaveStep(token, 'details', { name: 'DRYRUN NEWCOMER MADEUP', birth: '1996-04-12', marital: 'Single', employee: '', designation: 'SSA', office: 'Hubballi', joined: '2025-06-02' }); }); t.ok(r);
+    t.check('all three steps are done; the changes are noted and the email says nothing more is needed', r.result.application.todo.done && /Date of birth: blank → 12-04-1996/.test(row(id)['Applicant Corrections']) && mails().some(function (m) { return /all your joining details/.test(m.subject) && /Nothing more is needed/.test(m.body); }), row(id)['Applicant Corrections']);
+    const pay = t.step('Office verifies the payment', function () { return epfReviewNewMemberPayment(t.token, id, 'VERIFY', '', '', ''); }); t.ok(pay); t.balanced(pay);
+    t.check('three receipts', t.added(pay, S.RECEIPTS).length === 3);
+    const page = epfGetMembershipAdmissionDetails(t.token, id);
+    t.check('the last page opens with the details to edit', page.success && page.edit.nomineeDob === '1960-02-29' && noDates(page), JSON.stringify(page).slice(0, 300));
+    const open = t.step('Office opens the membership', function () { return epfCompleteMembershipAdmission(t.token, id, { memberId: 'CS' + mob, nomineeVerified: 'true', edits: page.edit }); }); t.ok(open);
+    const n1 = epfMemberNomineeRows_('CS' + mob, true);
+    t.check('the member, the nominee with the date of birth and 5 shares are recorded', memberRow('CS' + mob)['Membership Status'] === 'Active' && n1.length === 1 && epfNmIso_(n1[0]['Date of Birth']) === '1960-02-29' && t.added(open, S.SHARE_TRANSACTIONS).length === 1 && row(id)['Final Approval Status'] === 'ACTIVE');
+    t.check('the page is closed afterwards', epfNewMemberSaveStep(token, 'details', {}).success === false);
+
+    /* an application stopped by the old page: sent, date of birth missing */
+    const id2 = refer('DRYRUN SECOND MADEUP', '9000000022', { dateOfBirth: '1990-01-02', maritalStatus: 'Married' }).recordId; accept(id2);
+    epfDrySetup_(t, function () { const f = epfNmFind_(id2); epfNmSet_(f, { 'Payment Intimation Status': 'PENDING', 'Payment Date': epfDryDate_(2026, 11, 12), 'Payment Amount': 625, 'Payment Mode': 'UPI', 'Payment Reference': '644000000922', 'Number of Shares Applied': 5, 'Nominee Review Status': 'PENDING', 'Nominee Review Remarks': 'REVIEW FLAGS: Nominee date of birth is missing or invalid.', 'Applicant Nominee Name': 'DRYRUN SPOUSE MADEUP', 'Applicant Nominee Relationship': 'Spouse', 'Applicant Nominee Terms Accepted': 'TRUE' }); });
+    s = signIn('9000000022');
+    t.check('the stopped new member can sign in again and still give the nominee', s.success && s.application.todo.payment.locked && !s.application.todo.nominee.done && s.application.todo.nominee.left.join() === 'the nominee’s date of birth', JSON.stringify(s.application && s.application.todo));
+    t.ok(t.step('Reminder by email', function () { return epfAdminRemindNewMember(t.token, id2); }));
+    t.check('it names the date of birth', /date of birth/.test(last().body) && last().to === 'n9000000022@example.invalid', last().body);
+    t.ok(t.step('Its payment verified', function () { return epfReviewNewMemberPayment(t.token, id2, 'VERIFY', '', '', ''); }));
+    t.refused(t.step('Opened without the date of birth and without the tick', function () { return epfCompleteMembershipAdmission(t.token, id2, { memberId: 'CS9000000022', nomineeVerified: 'true' }); }), /date of birth/);
+    r = t.step('Opened now, nominee details later', function () { return epfCompleteMembershipAdmission(t.token, id2, { memberId: 'CS9000000022', nomineeVerified: 'true', nomineeLater: 'true' }); }); t.ok(r);
+    const n2 = epfMemberNomineeRows_('CS9000000022', true);
+    t.check('member active, nominee registered with the date blank, application says what is left', !!memberRow('CS9000000022') && n2.length === 1 && !n2[0]['Date of Birth'] && /date of birth/.test(n2[0].Remarks) && row(id2)['Nominee Review Status'] === 'INCOMPLETE');
+    t.check('the welcome email asks the member for it', /Still to be given for your nominee: the nominee’s date of birth/.test(last().body), last().body);
+
+    /* the office fills it; cash without any payment sent; nominee not allowed or not agreed */
+    const id3 = refer('DRYRUN THIRD MADEUP', '9000000023', { dateOfBirth: '1991-01-02', maritalStatus: 'Single' }).recordId; accept(id3);
+    const cash = t.step('Cash ₹1,150 at the office, nothing sent by the new member', function () { return epfReviewNewMemberPayment(t.token, id3, 'VERIFY', '', 'CR-DRYRUN-21', '10'); }); t.ok(cash); t.balanced(cash);
+    t.check('₹1,150 into Cash in Hand', (t.journal(cash)['Cash in Hand'] || t.journal(cash)['Cash'] || {}).dr === 1150, JSON.stringify(t.journal(cash)));
+    r = t.step('Opened with no nominee at all', function () { return epfCompleteMembershipAdmission(t.token, id3, { memberId: 'CS9000000023', nomineeVerified: 'true', nomineeLater: 'true' }); }); t.ok(r);
+    t.check('member active, no nominee row made up', !!memberRow('CS9000000023') && !epfMemberNomineeRows_('CS9000000023', true).length);
+    const id4 = refer('DRYRUN FOURTH MADEUP', '9000000024', { dateOfBirth: '1992-01-02', maritalStatus: 'Married' }).recordId; accept(id4);
+    s = signIn('9000000024'); token = s.token;
+    r = t.step('A married applicant names the father', function () { return epfNewMemberSaveStep(token, 'nominee', Object.assign({}, father, { nomineeDob: '1960-02-29' })); }); t.ok(r);
+    t.check('saved, and the spouse is asked for', !r.result.application.todo.nominee.done && /spouse/i.test(r.result.application.todo.nominee.left.join()), JSON.stringify(r.result.application.todo.nominee));
+    r = t.step('A minor nominee without a guardian', function () { return epfNewMemberSaveStep(token, 'nominee', Object.assign({}, father, { nomineeDob: '2015-02-03' })); });
+    t.check('the guardian is asked for', /guardian/.test(r.result.application.todo.nominee.left.join()));
+    const text = 'Payment successful\n₹625\nTo: EPF EMPLOYEES CO OP CREDIT SOCIETY\nFrom: DRYRUN FOURTH\n14 Nov 2026, 10:15 am\nUPI transaction ID\n644000000924\nGoogle Pay';
+    r = t.step('Only the receipt is sent', function () { return epfNewMemberSaveStep(token, 'payment', { numberOfShares: '5', proofFile: { text: text } }); }); t.ok(r);
+    t.check('date and reference are taken from the receipt', r.result.application.paid === '2026-11-14' && r.result.application.reference === '644000000924' && r.result.application.todo.payment.done && !r.result.read.flags.length, JSON.stringify(r.result.read));
+    const p4 = epfReviewNewMemberPayment(t.token, id4, 'VERIFY', '', '', '');
+    r = t.step('Office corrects the nominee from its records and opens the membership', function () { return epfCompleteMembershipAdmission(t.token, id4, { memberId: 'CS9000000024', nomineeVerified: 'true', edits: { nomineeName: 'DRYRUN WIFE MADEUP', nomineeRelationship: 'Spouse', nomineeDob: '1993-05-06' } }); }); t.ok(r);
+    t.check('the correction is registered and noted with the administrator', p4.success && epfMemberNomineeRows_('CS9000000024', true)[0]['Nominee Name'] === 'DRYRUN WIFE MADEUP' && /DRYRUN-ADMIN.*FATHER MADEUP → DRYRUN WIFE MADEUP/.test(row(id4)['Office Corrections']), row(id4)['Office Corrections']);
+    const dup = epfDryRunNewMemberDuplicate_(t, refer, accept, signIn);
+    t.check('two accepted applications with one mobile number still open (the one with payment details)', dup, '');
+  } finally { epfGenerateMembershipWelcomePdf_ = keepPdf; epfNmReceipt_ = keepReceipt; }
+}
+function epfDryRunNewMemberDuplicate_(t, refer, accept, signIn) {
+  const a = refer('DRYRUN TWICE MADEUP', '9000000025').recordId; accept(a);
+  epfNmSet_(epfNmFind_(a), { 'Payment Intimation Status': 'INCOMPLETE' });
+  epfDrySeed_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, { 'Application ID': 'MA-DRYRUN-2', 'Application Type': 'REFERRAL', 'Applicant Name': 'DRYRUN TWICE MADEUP', 'Mobile Number': '9000000025', 'Email ID': 'n9000000025@example.invalid', 'Final Approval Status': 'ACCEPTED_PENDING_PAYMENT' });
+  epfCacheDirty_();
+  const s = signIn('9000000025');
+  return s.success && s.application.id === a;
 }

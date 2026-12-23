@@ -14,13 +14,16 @@
  * provision"): the date of birth, or, when no date of birth is recorded, the
  * EPF Employee ID (owner: its characters 3 to 8 are the date of birth, DDMMYY).
  * A detail that is on record and does not match: it waits for the administrator,
- * as before, after one try only. When the Society has neither detail, the
- * Employee ID entered is accepted at once and saved with its date of birth
- * (owner, 23-12-2026); the administrator's list marks it NOT COMPARED, first.
+ * as before, after one try only. A detail missing on record is saved as the
+ * member enters it and the email is accepted at once (owner, 23-12-2026): the
+ * Employee ID, or the date of birth of a member who is not an EPFO employee.
+ * Where nothing could be compared, the administrator's list marks it NOT
+ * COMPARED, first. The administrator accepts, edits and accepts, or rejects.
  */
 
 const EPF_PU_EMAIL_STAGE_ = 'Email accepted provisionally';
 const EPF_PU_EMAIL_REFUSED_ = 'Email not accepted';
+const EPF_PU_DETAILS_REFUSED_ = 'Details not accepted';
 const EPF_PU_NOT_COMPARED_ = 'NOT COMPARED';
 const EPF_PU_COLUMNS_ = ['Provisional Status', 'Provisional Accepted At', 'Provisional Changes'];
 const EPF_PU_NOTE_ = 'Accepted provisionally from the member’s own submission. Final acceptance by the Society is pending.';
@@ -343,32 +346,104 @@ function epfPuBirthFromId_(value) {
   return date.getMonth() === month - 1 && date.getDate() === day ? year + '-' + m[2] + '-' + m[1] : '';
 }
 
-// What the page asks for before a new email is accepted.
-function epfPuEmailAsk_(row) { return epfPuBirthOf_(row) ? 'birth' : 'employee'; }
+// What the page asks for before a new email is accepted: 'birth', 'birth-id'
+// (the Employee ID is missing on record and may be added) or 'employee'.
+function epfPuEmailAsk_(row) { return epfPuBirthOf_(row) ? (epfPuIdText_(epfReadCell_(row, 'Employee ID')) ? 'birth' : 'birth-id') : 'employee'; }
 
-// One more detail must match the Members sheet. Returns what the administrator reads.
+// A date of birth typed by a member: a real date, 18 years or older. '' otherwise.
+function epfPuTypedBirth_(value) {
+  const text = String(value == null ? '' : value).trim();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(text + 'T00:00:00') : null;
+  if (!date || isNaN(date.getTime()) || epfDateInputValue_(date) !== text) return '';
+  const age = epfAgeOnDate_(date, new Date());
+  return age >= 18 && age <= 110 ? text : '';
+}
+function epfPuDayText_(iso) { return iso ? iso.split('-').reverse().join('-') : ''; }
+
+// A detail that is on record must match; one that is missing is saved as the
+// member enters it (owner, 23-12-2026). Returns what the administrator reads.
+// A slip in typing is an error, so it does not use up the one try.
 function epfPuEmailCheck_(row, proof) {
   const given = proof && typeof proof === 'object' ? proof : {};
   const birth = epfPuBirthOf_(row);
+  const recorded = epfPuIdText_(epfReadCell_(row, 'Employee ID')), typed = given.notEmployee ? '' : epfPuIdText_(given.employee).slice(0, 40);
+  const read = epfPuBirthFromId_(typed);
+  if (typed && typed !== recorded && !read) throw new Error('Check your EPF Employee ID: it has 17 characters, two letters followed by 15 digits, and the 3rd to 8th characters are your date of birth (day, month, year). If you are not an EPFO employee, choose that instead.');
   if (birth) {
+    if (!given.birth) throw new Error('Enter your date of birth.');
+    if (typed && !recorded && read !== epfDateInputValue_(given.birth)) throw new Error('The date of birth and the EPF Employee ID you entered do not agree: the 3rd to 8th characters of the ID are the day, month and year of birth. Please check both.');
     const ok = epfDateInputValue_(given.birth) === birth;
-    return { ok: ok, text: ok ? 'Date of birth matches the Society record.' : (given.birth ? 'The date of birth entered does not match the Society record.' : 'No date of birth was entered.') };
+    if (ok && typed && !recorded) return { ok: true, employee: typed, text: 'Date of birth matches the Society record. No EPF Employee ID was on record: ' + typed + ' is saved as the member entered it. Please check it.' };
+    return { ok: ok, text: ok ? 'Date of birth matches the Society record.' : 'The date of birth entered does not match the Society record.' };
   }
-  const recorded = epfPuIdText_(epfReadCell_(row, 'Employee ID')), typed = epfPuIdText_(given.employee).slice(0, 40);
-  // Some members are not EPFO employees and have no such ID: the Society decides.
-  if (given.notEmployee) return { ok: false, text: 'No date of birth is recorded, and the member says that they are not an EPFO employee.' };
-  // A slip in typing does not use up the one try.
-  if (typed && typed !== recorded && !epfPuBirthFromId_(typed)) throw new Error('Check your EPF Employee ID: it has 17 characters, two letters followed by 15 digits, and the 3rd to 8th characters are your date of birth (day, month, year). If you are not an EPFO employee, choose that instead.');
+  // Some members are not EPFO employees and have no such ID: their date of birth is saved instead.
+  if (given.notEmployee) {
+    const own = epfPuTypedBirth_(given.birth);
+    if (!own) throw new Error('Enter your correct date of birth.');
+    if (epfPuBirthFromId_(recorded)) return { ok: false, text: 'The member says that they are not an EPFO employee, but an EPF Employee ID is recorded (no date of birth is recorded).' };
+    return { ok: true, birth: own, notCompared: true,
+      text: EPF_PU_NOT_COMPARED_ + ': no date of birth was on record and the member says that they are not an EPFO employee. Accepted on the date of birth the member entered, ' + epfPuDayText_(own) + '. Please check it.' };
+  }
+  if (!typed) throw new Error('Enter your EPF Employee ID. If you are not an EPFO employee, choose that and enter your date of birth.');
   if (recorded) {
     const same = typed === recorded;
-    return { ok: same, birth: same ? epfPuBirthFromId_(recorded) : '',
-      text: same ? 'EPF Employee ID matches the Society record.' : (typed ? 'The EPF Employee ID entered does not match the Society record (no date of birth is recorded).' : 'No date of birth is recorded and no EPF Employee ID was entered.') };
+    return { ok: same, birth: same ? read : '',
+      text: same ? 'EPF Employee ID matches the Society record.' : 'The EPF Employee ID entered does not match the Society record (no date of birth is recorded).' };
   }
   // Nothing to compare with: accepted on the Employee ID entered, marked for the administrator.
-  if (!typed) return { ok: false, text: 'The Society record has neither date of birth nor EPF Employee ID, and no EPF Employee ID was entered.' };
-  const read = epfPuBirthFromId_(typed);
   return { ok: true, birth: read, employee: typed, notCompared: true,
-    text: EPF_PU_NOT_COMPARED_ + ': the Society record had neither date of birth nor EPF Employee ID. Accepted on the Employee ID the member entered, ' + typed + ' (date of birth ' + read.split('-').reverse().join('-') + '). Please check it with the EPFO record.' };
+    text: EPF_PU_NOT_COMPARED_ + ': the Society record had neither date of birth nor EPF Employee ID. Accepted on the Employee ID the member entered, ' + typed + ' (date of birth ' + epfPuDayText_(read) + '). Please check it with the EPFO record.' };
+}
+
+function epfPuBirthColumn_(row) {
+  return Object.keys(row).find(function (name) { return ['dateofbirth', 'birthdate'].indexOf(epfNormalize_(name)) >= 0; }) || 'Date of Birth';
+}
+
+// The email request's details as they are on the member record now, for the
+// administrator's edit boxes.
+function epfPuEmailNow_(r) {
+  if ([EPF_PU_EMAIL_STAGE_, 'Email verification requested'].indexOf(String(r[4])) < 0) return null;
+  const match = intakeMatches_(epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records, String(r[1]));
+  if (match.length !== 1) return null;
+  return { email: String(r[2]), birth: epfPuBirthOf_(match[0]), employee: String(epfReadCell_(match[0], 'Employee ID') || '').trim() };
+}
+
+// The administrator corrects the email, date of birth or Employee ID of an email
+// request before accepting it. Everything is checked before anything is written.
+// Changes r[2] when the email is corrected; returns "Field: old → new" lines.
+function epfPuEditEmail_(sheet, r, d, edits) {
+  const given = edits && typeof edits === 'object' ? edits : {};
+  const text = function (key, old) { return Object.prototype.hasOwnProperty.call(given, key) ? String(given[key] == null ? '' : given[key]).trim() : old; };
+  const table = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true);
+  const match = intakeMatches_(table.records, String(r[1]));
+  intakeRequireMatch_(match);
+  const row = match[0], old = epfPuEmailNow_(r), inUse = r[4] === EPF_PU_EMAIL_STAGE_, registered = intakeRegisteredEmail_(row);
+  if (inUse ? registered !== String(r[2]) : registered) throw new Error('The registered email changed. Verify the record.');
+  const email = intakeEmail_(text('email', old.email)), birth = text('birth', old.birth), employee = text('employee', old.employee);
+  const values = {}, lines = [];
+  if (birth !== old.birth) {
+    if (birth && !epfPuTypedBirth_(birth)) throw new Error('Check the date of birth.');
+    values[epfPuBirthColumn_(row)] = birth ? new Date(birth + 'T00:00:00') : '';
+    lines.push('Date of Birth: ' + (epfPuDayText_(old.birth) || 'blank') + ' → ' + (epfPuDayText_(birth) || 'blank'));
+  }
+  if (employee !== old.employee) {
+    if (employee) intakeText_(employee, 80);
+    if (employee && table.records.some(function (m) { return m._rowNumber !== row._rowNumber && epfPuIdText_(epfReadCell_(m, 'Employee ID')) === epfPuIdText_(employee); })) throw new Error('This Employee ID is recorded for another member.');
+    values['Employee ID'] = employee;
+    lines.push('Employee ID: ' + (old.employee || 'blank') + ' → ' + (employee || 'blank'));
+  }
+  if (email !== old.email) {
+    if (epfPuEmailInUse_(email, row)) throw new Error('This email is already registered to another member.');
+    // Whoever has the first address may also have sent details from it.
+    if (inUse && intakeRows_(sheet).some(function (x) { return x[0] !== r[0] && intakeDigits_(x[1]) === intakeDigits_(r[1]) && String(x[2]).toLowerCase() === old.email && intakeStillOpen_(x[4]); })) throw new Error('Member details were sent from this email and are still waiting in this list. Decide those first, then correct the email.');
+    if (inUse) values['Email ID'] = email;
+    lines.push('Email ID: ' + old.email + ' → ' + email);
+  }
+  if (!lines.length) throw new Error('No change was made. Use the accept button if the details are already correct.');
+  if (Object.keys(values).length) epfSetRecordFields_(epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, Object.keys(values)), row, values);
+  if (email !== old.email && inUse) epfPuSignOut_(epfPuIntakeMember_(r), new Date(d.provisional.at).getTime());
+  r[2] = email;
+  return lines;
 }
 
 function epfPuEmailInUse_(email, exceptRow) {
@@ -393,11 +468,10 @@ function epfPuTryEmail_(row, mobile, email, proof, refusedBefore) {
   try {
     const record = epfPuRecord_(memberId, null, function () {
       const values = { 'Email ID': email };
-      // No date of birth on record: taken from the Employee ID.
+      // Missing on record: saved as entered (date of birth from the Employee ID).
       if (check.employee) values['Employee ID'] = check.employee;
       if (check.birth) {
-        const field = Object.keys(row).find(function (name) { return ['dateofbirth', 'birthdate'].indexOf(epfNormalize_(name)) >= 0; }) || 'Date of Birth';
-        values[field] = new Date(check.birth + 'T00:00:00');
+        values[epfPuBirthColumn_(row)] = new Date(check.birth + 'T00:00:00');
       }
       epfSetRecordFields_(epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, Object.keys(values)), row, values);
     });

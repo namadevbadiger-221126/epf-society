@@ -152,7 +152,7 @@ function intakeMarkLookupSubmitted_(token) {
 function intakeView_(r) {
   const raw=JSON.parse(r[9]||'{}'),provisional=epfPuIntakeRecord_(raw);
   const legacyPending = intakeLegacySubmittedStage_(r[4]);
-  return {id:r[0],member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],details:r[4].startsWith('Email ')||r[4].startsWith('Mobile number')?{...raw,provisional:undefined}:intakeDetails_(raw),provisional:provisional?{at:raw.provisional.at,lines:epfPuLines_(epfPuIntakeMember_(r),provisional)}:null};
+  return {id:r[0],member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],now:epfPuEmailNow_(r),details:r[4].startsWith('Email ')||r[4].startsWith('Mobile number')?{...raw,provisional:undefined}:intakeDetails_(raw),provisional:provisional?{at:raw.provisional.at,lines:epfPuLines_(epfPuIntakeMember_(r),provisional)}:null};
 }
 function intakeLegacySubmittedStage_(stage) {
   const value=String(stage||'').toLowerCase();
@@ -187,7 +187,7 @@ function intakeDecisionNotices_(r,d,decision,note,privateUrl,requestId) {
   return failures;
 }
 // A request that is finished, or an email already in use, does not stop the next one.
-function intakeStillOpen_(stage) { return !['Approved',EPF_PU_EMAIL_STAGE_,EPF_PU_EMAIL_REFUSED_,'Mobile number accepted','Mobile number rejected'].includes(String(stage)); }
+function intakeStillOpen_(stage) { return !['Approved',EPF_PU_EMAIL_STAGE_,EPF_PU_EMAIL_REFUSED_,EPF_PU_DETAILS_REFUSED_,'Mobile number accepted','Mobile number rejected'].includes(String(stage)); }
 function intakeRows_(sheet) { return sheet.getDataRange().getValues().slice(1); }
 function intakeSubmit(d) {
   const member=intakeMobileId_(d.mobile), email=intakeEmail_(d.email), details=intakeDetails_(d);
@@ -450,7 +450,17 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
     const sh=intakeRegister_(),rows=intakeRows_(sh),i=rows.findIndex(r=>r[0]===id);
     if(i<0) throw Error('Request missing.');
     const r=rows[i],d=JSON.parse(r[9]),provisionalRecord=epfPuIntakeRecord_(d);
-    if(adminEditing){
+    if(adminEditing&&Number(r[8])!==Number(version))throw Error('Refresh the queue. This revision has changed.');
+    let emailEdits='',emailCorrected=false;
+    if(adminEditing&&['Email verification requested',EPF_PU_EMAIL_STAGE_].includes(r[4])){
+      if(officeRecordsVerified!==true)throw Error('Confirm that the edited details were checked against Society and department office records.');
+      const before=r[2],lines=epfPuEditEmail_(sh,r,d,adminEdits);
+      emailCorrected=r[2]!==before;
+      emailEdits=' Edited by the administrator: '+lines.join('; ')+'.';
+      d.adminEditHistory=(Array.isArray(d.adminEditHistory)?d.adminEditHistory:[]).concat({at:new Date().toISOString(),officer:officer,fields:lines});
+      r[9]=JSON.stringify(d);
+      sh.getRange(i+2,3).setValue(r[2]);
+    }else if(adminEditing){
       if(!['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation','Correction requested'].includes(r[4]))throw Error('This request is not at an administrator-editable member/nominee review stage.');
       if(officeRecordsVerified!==true)throw Error('Confirm that the edited details were checked against Society and department office records.');
       const allowed=Object.keys(INTAKE_PROFILE_FIELDS_).concat(['name','employee','nominee','relationship']);
@@ -497,15 +507,26 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       if(!['Email verification requested',EPF_PU_EMAIL_STAGE_].includes(r[4]))throw Error('This request is not an email waiting for a decision.');
       return intakeRefuseEmail_(sh,r,d,provisionalRecord,intakeText_(reason,500),stage);
     }
+    if(action==='reject-details'){
+      if(!['Pending review','Awaiting email confirmation','Correction requested'].includes(r[4]))throw Error('This request can no longer be rejected.');
+      const note=intakeText_(reason,500);
+      let kept='';
+      if(provisionalRecord){kept=epfPuTakeBackIntake_(r,provisionalRecord,note);d.provisional.state='TAKEN_BACK';r[9]=JSON.stringify(d);}
+      stage(EPF_PU_DETAILS_REFUSED_,note);
+      const done='The details were rejected'+(provisionalRecord?' and the details recorded before are in use again':'; nothing was changed in the registers')+'.'+kept;
+      try { epfSendSocietyEmail_(r[2],'Your member and nominee details were not accepted','Dear Member,\n\nThe Society checked the member and nominee details you sent and could not accept them.\n\nReason: '+note+'\n\nThe details recorded before remain in use. You can ask for a new private link on the Society registration page and send the correct details.'); }
+      catch(error) { return {success:true,message:done+' The email to the member could not be sent: '+(error&&error.message||error)}; }
+      return {success:true,message:done+' The member was told by email.'};
+    }
     if(r[4]===EPF_PU_EMAIL_STAGE_){
       if(action!=='approve')throw Error('Choose final acceptance, or do not accept this email.');
       const match=intakeMatches_(epfReadTable_('Members',true).records,r[1]);intakeRequireMatch_(match);
       if(intakeRegisteredEmail_(match[0])!==r[2])throw Error('The registered email changed. Verify the record.');
       d.provisional.state='FINAL';r[9]=JSON.stringify(d);
-      stage('Approved','Society gave the final acceptance for the email.');
-      try { epfSendSocietyEmail_(r[2],'Your email registration is finally accepted','Dear Member,\n\nThe Society has checked your email registration for membership '+r[1]+' and given the final acceptance. You need not do anything.'); }
+      stage('Approved','Society gave the final acceptance for the email.'+emailEdits);
+      try { if(emailCorrected)intakeSendLookup_(intakeDigits_(r[1]),r[2]);epfSendSocietyEmail_(r[2],'Your email registration is finally accepted','Dear Member,\n\nThe Society has checked your email registration for membership '+r[1]+' and given the final acceptance.'+(emailEdits?' The Society corrected some of the details you entered; please check them in My Profile.':'')+' You need not do anything.'); }
       catch(error) { return {success:true,message:'Final acceptance recorded. The email to the member could not be sent: '+(error&&error.message||error)}; }
-      return {success:true,message:'Final acceptance recorded and the member was told by email.'};
+      return {success:true,message:(emailEdits?'Your edits are saved. ':'')+'Final acceptance recorded and the member was told by email.'};
     }
     if(r[4].startsWith('Email verification')){
       if(action!=='approve')throw Error('Choose Verify email.');
@@ -518,7 +539,7 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       epfSetRecordFields_(members,matches[0],{'Email ID':r[2]});
       SpreadsheetApp.flush();
       intakeSendLookup_(intakeDigits_(r[1]),r[2]);
-      stage('Approved','Society approved the email and sent a private link.');
+      stage('Approved','Society approved the email and sent a private link.'+emailEdits);
       return {success:true,message:'The email is verified and recorded, and the private link was sent to the member.'};
     }
     if(action==='return' && ['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation'].includes(r[4])){
@@ -684,7 +705,8 @@ function intakeSubmitMobileQuery(mobile,payload){
 
 function rowEmployeeId_(row){return String(epfReadCell_(row,'Employee ID')||'').trim();}
 
-// proof = { birth: 'yyyy-mm-dd', employee: 'EPF Employee ID' }: one recorded detail must match.
+// proof = { birth: 'yyyy-mm-dd', employee: 'EPF Employee ID', notEmployee: true }:
+// a recorded detail must match, a missing one is saved (epfPuEmailCheck_).
 function intakeSubmitEmailRequest(mobile, proposedEmail, proof){
   const email=intakeEmail_(proposedEmail), id=intakeMobileId_(mobile);
   const requestId=Utilities.getUuid();

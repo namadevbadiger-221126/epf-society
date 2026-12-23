@@ -1398,26 +1398,30 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   submission; the request stays pending and keeps before / after of every field
   (Member Requests columns `Provisional Status`, `Provisional Accepted At`,
   `Provisional Changes`; `provisional` in the Details of Member Detail Intake).
-  Final acceptance records nothing twice. Reject / correction / "Do not accept
-  this email" puts the earlier values back (a field changed again later is left
+  Final acceptance records nothing twice. Reject / correction / "Reject this
+  email" puts the earlier values back (a field changed again later is left
   and named; an added nominee row becomes INACTIVE, never deleted) and emails
   the member. A submission that breaks a rule, or a changed mobile number or
-  Employee ID already on record, waits as before. **New email: one detail is
-  asked** (owner): date of birth when recorded, else the EPF Employee ID (17
-  characters, two letters + 15 digits, characters 3 to 8 = DDMMYY of birth; a
-  wrong format can be corrected). On record and not matching = waits, one try
-  only. **Neither recorded = accepted at once on the ID entered** (owner's
-  decision), ID and date of birth saved, marked NOT COMPARED and first in the
-  administrator's list. A refused email ends its sign-ins, removes a password
-  made with it and takes back details sent from it. Loan application lists show
-  "Member Details Check". The format is for employees only: IDs on record of members who are
-  not employees look different, are not wrong and are never changed. Such a
-  member without a date of birth chooses "I am not an EPFO employee" and waits
-  for the administrator (suggested to the owner, not yet confirmed). Also fixed: "Decision recorded." shown as an error;
-  the audit's empty "before". New nominees of NEW members and nomination
-  splits are unchanged. Dry run `epfDryRunMemberUpdates` (37 checks; all 858
-  pass in both apps). Code stamp 23-12-2026 12:00. Not yet tested in Apps
-  Script.
+  Employee ID already on record, waits as before. **New email** (owner, final
+  version the same day): the member also enters the date of birth and / or the
+  EPF Employee ID (17 characters, two letters + 15 digits, characters 3 to 8 =
+  DDMMYY of birth). A detail **on record must match**, else it waits for the
+  administrator (one try; a wrong format can be corrected). A detail **missing
+  on record is saved as entered** and the email is accepted at once; a member
+  who is not an EPFO employee enters the date of birth. When nothing could be
+  compared it is marked NOT COMPARED, first in the administrator's list. The
+  ID format is for employees only: other IDs on record are not wrong and are
+  never changed. **The administrator can Accept, Edit and accept, or Reject**
+  (email requests: `epfPuEditEmail_` corrects email, date of birth, Employee
+  ID; details by private link: edit boxes, and `reject-details` = stage
+  "Details not accepted"; Requests & Grievances already had all three).
+  A rejected or corrected email ends its sign-ins and removes a password made
+  with it; a rejected one also takes back details sent from it. Loan
+  application lists show "Member Details Check". Also fixed: "Decision
+  recorded." shown as an error; the audit's empty "before". New nominees of NEW
+  members and nomination splits are unchanged. Dry run
+  `epfDryRunMemberUpdates` (47 checks; all 868 pass in both apps). Code stamp
+  23-12-2026 13:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

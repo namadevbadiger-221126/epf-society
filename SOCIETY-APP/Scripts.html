@@ -2144,6 +2144,30 @@
           for(const text of r.provisional.lines||[]){const line=document.createElement('p');line.textContent=text;box.append(line);}
           card.append(box);
         }
+        if(r.now){
+          const line=document.createElement('p');line.textContent='On record now · Date of birth: '+(r.now.birth?r.now.birth.split('-').reverse().join('-'):'none')+' · Employee ID: '+(r.now.employee||'none');card.append(line);
+          const panel=document.createElement('details');panel.className='admin-intake-edit-panel';
+          const summary=document.createElement('summary');summary.textContent='Edit the submitted details, then accept';panel.append(summary);
+          const form=document.createElement('form');form.className='portal-form admin-intake-edit-form';
+          for(const [key,caption,type] of [['email','Email address','email'],['birth','Member date of birth','date'],['employee','EPF Employee ID (leave blank if there is none)','text']]){
+            const label=document.createElement('label');label.className='portal-field';
+            const span=document.createElement('span');span.textContent=caption;
+            const input=document.createElement('input');input.type=type;input.name=key;input.value=r.now[key]||'';input.maxLength=key==='email'?200:80;input.required=key==='email';
+            label.append(span,input);form.append(label);
+          }
+          const verifyLabel=document.createElement('label');verifyLabel.className='portal-field';
+          const verify=document.createElement('input');verify.type='checkbox';verify.required=true;
+          const verifyText=document.createElement('span');verifyText.textContent='I checked the edited details against Society records and the email belongs to the member.';
+          verifyLabel.append(verify,verifyText);form.append(verifyLabel);
+          const save=document.createElement('button');save.type='submit';save.className='action-button';save.textContent='Save edits and accept';form.append(save);
+          form.addEventListener('submit',event=>{
+            event.preventDefault();
+            if(!form.reportValidity())return;
+            save.disabled=true;actionStatus.textContent='Saving your edits and recording the acceptance…';actionStatus.classList.remove('is-error');
+            google.script.run.withSuccessHandler(result=>{actionStatus.textContent=result&&result.message||'Saved.';if(!result||!result.success){actionStatus.classList.add('is-error');save.disabled=false;return}window.setTimeout(()=>openIntakeQueue(waiting===true),/could not/i.test(result.message||'')?9000:1500)}).withFailureHandler(error=>{actionStatus.textContent=error&&error.message||'Could not save the edits.';actionStatus.classList.add('is-error');save.disabled=false}).intakeReview(adminSessionToken,r.id,r.revision,'approve-edited','',true,Object.fromEntries(new FormData(form).entries()));
+          });
+          panel.append(form);card.append(panel);
+        }
         for(const [key,label] of Object.entries(labels)){if(r.details[key]){const line=document.createElement('p');line.textContent=label+' · '+r.details[key];card.append(line);}}
         if(mobileQuery){const line=document.createElement('p');line.textContent='Member explanation · '+(r.details.reason||'Not provided');card.append(line);}
         if(mobileQuery&&waiting!==true){
@@ -2214,10 +2238,10 @@
         }
         const legacySubmitted=/confirmation link re-issued|awaiting member confirmation|confirmation pending/i.test(String(r.stage||''));
         const memberSubmitted=['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation'].includes(r.stage)||legacySubmitted;
-        const actions=mobileQuery?[]:r.stage==='Correction requested'?['resend-correction','approve-correction']:r.stage==='Email verification requested'||r.stage==='Email accepted provisionally'?['approve','refuse-email']:emailCase?['approve']:memberSubmitted?['return','approve']:[];
+        const actions=mobileQuery?[]:r.stage==='Correction requested'?['resend-correction','approve-correction','reject-details']:r.stage==='Email verification requested'||r.stage==='Email accepted provisionally'?['approve','refuse-email']:emailCase?['approve']:memberSubmitted?['return','approve'].concat(['Pending review','Awaiting email confirmation'].includes(r.stage)?['reject-details']:[]):[];
         for(const action of actions){
           const b=document.createElement('button');b.className='secondary-action-button';
-          b.textContent=action==='refuse-email'?'Do not accept this email':action==='approve'&&r.provisional?'Final acceptance':action==='return'?'Request edit with private link':action==='resend-correction'?'Reissue private correction link':action==='approve-correction'?'Accept current details after verification':r.stage.startsWith('Email verification')?'Verify email and send private link':'Accept and notify member and nominee';
+          b.textContent=action==='refuse-email'?'Reject this email':action==='reject-details'?'Reject these details':action==='approve'&&r.provisional?'Final acceptance':action==='return'?'Request edit with private link':action==='resend-correction'?'Reissue private correction link':action==='approve-correction'?'Accept current details after verification':r.stage.startsWith('Email verification')?'Verify email and send private link':'Accept and notify member and nominee';
           b.onclick=()=>{
             if(action==='resend-correction'){
               const note=prompt('Enter the specific correction instructions to include in the fresh private link email.');
@@ -2230,6 +2254,7 @@
             let note='';
             if(action==='return'){note=prompt(r.provisional?'What needs correction? The provisional update is taken back until the member sends the corrected details.':'What needs correction?');if(!note)return;}
             if(action==='refuse-email'){note=prompt((r.provisional?'The email is removed from the member record and its sign-ins end. ':'')+'Reason (it is sent to that address):');if(!note||!note.trim())return;}
+            if(action==='reject-details'){note=prompt((r.provisional?'The details recorded before this update come back into use. ':'')+'Reason (it is sent to the member):');if(!note||!note.trim())return;}
             if(approve&&emailCase){if(!confirm('Confirm that you checked against Society records that this email belongs to the member.'))return;}
             else if(approve&&!confirm('Confirm that you checked all submitted member and nominee details against Society and EPFO department office records. Accepting will record the details to the member and nominee registers and email both parties.'))return;
             b.disabled=true;const status=card.querySelector('[role="status"]');status.textContent=approve?(emailCase?'Recording the Society decision…':'Recording the Society decision and notifying the member and nominee…'):'Saving the review decision…';

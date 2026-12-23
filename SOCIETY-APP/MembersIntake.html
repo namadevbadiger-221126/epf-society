@@ -170,9 +170,10 @@ lookup.onclick=()=>{
     const email=form.elements.email;
     if(result.first){
       const label=document.createElement('label');label.textContent='Your email address';const input=document.createElement('input');input.type='email';input.required=true;label.append(input);lookup.before(label);input.id='proposed-email';
-      const proof=document.createElement('label'),detail=document.createElement('input');proof.textContent=result.ask==='birth'?'Your date of birth':'Your EPF Employee ID';detail.type=result.ask==='birth'?'date':'text';detail.maxLength=40;detail.required=true;detail.id='proposed-proof';proof.append(detail);lookup.before(proof);
-      if(result.ask!=='birth'){const none=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.id='proposed-none';tick.style.width='auto';none.append(tick,' I am not an EPFO employee');tick.onchange=()=>{detail.required=!tick.checked;detail.disabled=tick.checked};lookup.before(none);}
-      tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email. When the other detail matches the Society record, the email is accepted provisionally at once; otherwise the Society checks it first.');
+      const proof=document.createElement('label'),detail=document.createElement('input');const byBirth=result.ask!=='employee',caption=document.createElement('span');caption.textContent=byBirth?'Your date of birth':'Your EPF Employee ID';proof.append(caption);detail.type=byBirth?'date':'text';detail.maxLength=40;detail.required=true;detail.id='proposed-proof';proof.append(detail);lookup.before(proof);
+      if(result.ask==='birth-id'){const more=document.createElement('label'),id=document.createElement('input');more.textContent='Your EPF Employee ID (not in our records yet; leave blank if you have none)';id.type='text';id.maxLength=40;id.id='proposed-id';more.append(id);lookup.before(more);}
+      if(!byBirth){const none=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.id='proposed-none';tick.style.width='auto';none.append(tick,' I am not an EPFO employee');tick.onchange=()=>{detail.value='';detail.type=tick.checked?'date':'text';caption.textContent=tick.checked?'Your date of birth':'Your EPF Employee ID'};lookup.before(none);}
+      tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email. A detail that is missing in the Society record is saved as you enter it, and the email is accepted provisionally at once. A detail that does not match the record is checked by the Society first.');
     }else tell(result.message);
     lookup.hidden=false;lookup.textContent=result.first?'Submit email':'Submit and send my private link';
     lookup.onclick=()=>{
@@ -180,7 +181,7 @@ lookup.onclick=()=>{
       if(proposed&&(!proposed.reportValidity()||!proof.reportValidity()))return;
       lookup.disabled=true;
       const run=google.script.run.withFailureHandler(fail).withSuccessHandler(message=>{form.hidden=true;tell(message)});
-      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value,result.ask==='birth'?{birth:proof.value}:document.getElementById('proposed-none').checked?{notEmployee:true}:{employee:proof.value});else run.intakeRequestPrefill(mobile.value);
+      if(proposed)run.withFailureHandler(e=>{lookup.disabled=false;fail(e)}).intakeSubmitEmailRequest(mobile.value,proposed.value,result.ask!=='employee'?{birth:proof.value,employee:(document.getElementById('proposed-id')||{value:''}).value}:document.getElementById('proposed-none').checked?{notEmployee:true,birth:proof.value}:{employee:proof.value});else run.intakeRequestPrefill(mobile.value);
     };
   }).withFailureHandler(e=>{mobile.readOnly=false;fail(e)}).intakeStart(mobile.value);
 };

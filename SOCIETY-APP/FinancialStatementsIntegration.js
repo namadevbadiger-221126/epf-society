@@ -944,6 +944,9 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
   const reconciliationRows = [], issues = [];
   const priorBankKeys = {};
   const queueTables = epfFinanceBankQueueTables_(admin.userId, true);
+  // Every upload screen: from the day after the last uploaded date up to
+  // yesterday (owner, 23-12-2026; PnbReset.js).
+  const allowed = epfBankCheckUploadDates_(queueTables, ledger, rangeFrom, rangeTo), prevClosing = allowed.prevClosing;
   // Lines set aside by the PNB reset (Status RESET) do not block uploading the same statement again.
   queueTables.records.forEach(function (r) { if (String(epfReadCell_(r,'Status')||'').trim().toUpperCase() === 'RESET') return; const k=String(epfReadCell_(r,'Voucher Key')||'').trim(); if(k)priorBankKeys[k]=true; });
   // Lines already in the archive from ANY earlier file, by what the bank line
@@ -1032,18 +1035,19 @@ function epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName
     priorBankKeys[key] = true;
     reconciliationRows.push([epfNewId_('BANKREC'), bridgeBatch, name, String(sheetName || ''), sourceRow, date, ledger, counterLedger, memberId, derivedEntry, category, value, ref, narration, key, 'PENDING', '', '', mappingNotes, loanAccountId, statementBalance, statementDirection]);
   });
-  // Upload by dates (PNB): the first day of this file must open at the balance
+  // PNB: the first day of this file must open at the balance
   // the saved statement closed with; otherwise bank lines are missing between.
-  if (opts.prevClosing && inRangeLines.length) {
+  if (prevClosing && inRangeLines.length) {
     const firstDay = inRangeLines.reduce(function (m, l) { return l.date < m ? l.date : m; }, inRangeLines[0].date);
     const day = inRangeLines.filter(function (l) { return l.date.getTime() === firstDay.getTime(); });
     const open = function (l) { return Math.round((l.balance + l.debit - l.credit) * 100) / 100; };
     const starts = day.filter(function (l) { return !day.some(function (o) { return o !== l && Math.abs(o.balance - open(l)) < 0.5; }); });
-    if (starts.length === 1 && Math.abs(open(starts[0]) - Number(opts.prevClosing.balance)) >= 0.5) {
-      throw new Error('Dates missing: the saved statement ends on ' + opts.prevClosing.date + ' with balance ₹' + Number(opts.prevClosing.balance).toFixed(2) + ', but this file starts on ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' from balance ₹' + open(starts[0]).toFixed(2) + '. Bank lines between ' + opts.prevClosing.date + ' and ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' are missing from this file. Download the statement from the day after ' + opts.prevClosing.date + ' and upload that. Nothing was saved.');
+    if (starts.length === 1 && Math.abs(open(starts[0]) - Number(prevClosing.balance)) >= 0.5) {
+      throw new Error('Dates missing: the saved statement ends on ' + prevClosing.date + ' with balance ₹' + Number(prevClosing.balance).toFixed(2) + ', but this file starts on ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' from balance ₹' + open(starts[0]).toFixed(2) + '. Bank lines between ' + prevClosing.date + ' and ' + Utilities.formatDate(firstDay, 'Asia/Kolkata', 'dd-MM-yyyy') + ' are missing from this file. Download the statement from the day after ' + prevClosing.date + ' and upload that (choose By dates in Cash & Bank). Nothing was saved.');
     }
   }
-  if (!reconciliationRows.length) { const first=issues[0]; throw new Error('No new, valid transactions were found in the selected date range.'+(duplicateRows?' '+duplicateRows+' line(s) were already uploaded earlier (same date, amount and balance / reference), so nothing was added twice.'+(repeatedSamples.length?' For example: '+repeatedSamples.join('; ')+'.':''):'')+(first?' '+first.location+' — '+first.message:' '+epfFinanceHeaderErrorLocation_(name, sheetName))); }
+  // Days whose lines are all saved already are complete: they are only noted as uploaded.
+  if (!reconciliationRows.length && !(allowed.completes && duplicateRows && !issues.length)) { const first=issues[0]; throw new Error('No new, valid transactions were found in the selected date range.'+(duplicateRows?' '+duplicateRows+' line(s) were already uploaded earlier (same date, amount and balance / reference), so nothing was added twice.'+(repeatedSamples.length?' For example: '+repeatedSamples.join('; ')+'.':''):'')+(first?' '+first.location+' — '+first.message:' '+epfFinanceHeaderErrorLocation_(name, sheetName))); }
   if (reconciliationRows.length) {
     const review = queueTables.archiveTable;
     review.sheet.getRange(review.sheet.getLastRow() + 1, 1, reconciliationRows.length, reconciliationRows[0].length).setValues(reconciliationRows);

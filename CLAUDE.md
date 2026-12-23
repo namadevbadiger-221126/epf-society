@@ -1976,6 +1976,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
   receipt split and loan to shares were also run once with the Audit Cell
   approving. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "uploading of bank statement should not be allowed for current
+  date … only upto previous day from next date of last uploaded"): **statement
+  upload dates** (both apps, `epfBankCheckUploadDates_` in `PnbReset.js`, called
+  inside `epfFinanceImportBankStatementBridge`, so every upload screen and every
+  bank follows it). From = the day after the last uploaded date, To = yesterday at
+  the latest; a gap, an uploaded date or today is refused with the dates to use. By
+  month takes only the days not uploaded yet. Claude's choices so the monthly
+  catching-up is never stuck: an older last upload whose To date was the day it was
+  made counts only up to the day before (that day is asked again, saved lines are
+  skipped); From may go back to the day after the last saved bank line when a file
+  ended before its To date; a file whose lines are all saved completes its days. The
+  opening balance check now runs on every PNB route. Checks are in
+  `epfDryRunPnbReset` (77; all 1,391 pass in both apps). Not yet tested in Apps
+  Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

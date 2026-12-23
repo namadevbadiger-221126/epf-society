@@ -1221,6 +1221,48 @@ function epfDryScPnbReset_(t) {
   t.refused(jump, /Dates missing: the saved statement ends on 20-10-2026 with balance ₹800\.00/);
   const novOk = t.step('November file that carries on from ₹800 is accepted', function () { return epfCbUploadRange(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000']), 'dryrun-nov.csv', 'CSV', '2026-11-01', '2026-11-30'); });
   t.ok(novOk);
+  // Upload dates: from the day after the last uploaded date up to yesterday (owner, 23-12-2026).
+  const nowD = new Date(), dayAt = function (back) { return new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() - back); };
+  const isoOf = function (d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); }, dmyOf = function (d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'dd-MM-yyyy'); };
+  const upInfo = function () { return epfPnbStatementMonths_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', true)); };
+  const oldDay = t.step('Refused: November uploaded a second time', function () { return epfCbUploadMonth(t.token, 'eA==', 'dryrun-nov.csv', 'CSV', '2026-11'); });
+  t.refused(oldDay, /already uploaded/);
+  const early2 = t.step('Refused: By dates starting inside the uploaded days', function () { return epfCbUploadRange(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000']), 'dryrun-nov.csv', 'CSV', '2026-11-02', isoOf(dayAt(1))); });
+  t.refused(early2, /already uploaded \(saved up to 30-11-2026\)/);
+  const todayUp = t.step('Refused: To date is today (Cash & Bank)', function () { return epfCbUploadRange(t.token, csv64([dmyOf(dayAt(0)) + ',DRYRUN MADEUP T,,50,1050']), 'dryrun-today.csv', 'CSV', '2026-12-01', isoOf(dayAt(0))); });
+  t.refused(todayUp, /only up to yesterday/);
+  const todayUp2 = t.step('Refused: To date is today (Bank Statement Upload page)', function () { return epfFinanceImportBankStatementBridge(t.token, csv64([dmyOf(dayAt(0)) + ',DRYRUN MADEUP T,,50,1050']), 'dryrun-today.csv', 'CSV', 'Bank', { fromDate: '2026-12-01', toDate: isoOf(dayAt(0)) }); });
+  t.refused(todayUp2, /only up to yesterday/);
+  const pageGap = t.step('Refused: the Bank Statement Upload page leaves dates out', function () { return epfFinanceImportBankStatementBridge(t.token, csv64(['03-12-2026,DRYRUN MADEUP T,,50,1050']), 'dryrun-gap.csv', 'CSV', 'Bank', { fromDate: '2026-12-02', toDate: isoOf(dayAt(1)) }); });
+  t.refused(pageGap, /Dates missing: 01-12-2026/);
+  t.check('a statement file that ended early can be continued from its last bank line', upInfo().earliestFrom === '2026-11-04' && upInfo().nextFrom === '2026-12-01', JSON.stringify(upInfo()));
+  t.check('the last day offered is yesterday', upInfo().lastDay === isoOf(dayAt(1)) && upInfo().months.every(function (m) { return m.to <= isoOf(dayAt(1)); }), JSON.stringify(upInfo().lastDay));
+  // Another bank account follows the same dates.
+  const kccUp = function (from, to, line) { return epfFinanceImportBankStatementBridge(t.token, csv64([line]), 'dryrun-kcc.csv', 'CSV', 'KCC Bank', { fromDate: from, toDate: to }); };
+  t.ok(t.step('Another bank: first statement 01-12 to 05-12', function () { return kccUp('2026-12-01', '2026-12-05', '03-12-2026,DRYRUN MADEUP K,,10,10'); }));
+  t.refused(t.step('Another bank: refused when a day is left out', function () { return kccUp('2026-12-07', '2026-12-08', '07-12-2026,DRYRUN MADEUP K2,,10,20'); }), /Dates missing: 06-12-2026/);
+  t.refused(t.step('Another bank: refused for days already uploaded', function () { return kccUp('2026-12-05', '2026-12-08', '07-12-2026,DRYRUN MADEUP K2,,10,20'); }), /already uploaded \(saved up to 05-12-2026\)/);
+  t.refused(t.step('Another bank: refused for today', function () { return kccUp('2026-12-06', isoOf(dayAt(0)), '07-12-2026,DRYRUN MADEUP K2,,10,20'); }), /only up to yesterday/);
+  // An upload made before this rule, with the day it was made on as To date.
+  const noonLine = dmyOf(dayAt(1)) + ',DRYRUN MADEUP NOON,,100,1100';
+  const oldRule = t.step('Upload up to yesterday, then noted as made yesterday at noon (as the old rule allowed)', function () {
+    const res = epfCbUploadMonth(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000', noonLine]), 'dryrun-dec.csv', 'CSV', isoOf(dayAt(1)).slice(0, 7));
+    // The reset is taken as done two days ago here, before that upload.
+    const st = epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, false);
+    epfSetRecordFields_(st, st.records.filter(function (r) { return String(epfReadCell_(r, 'Setting Name')) === 'PNB_RESET_AT'; }).pop(), { 'Setting Value': isoOf(dayAt(2)) + 'T22:20:00+05:30' });
+    epfCacheDirty_();
+    const log = epfFinanceReadExternalTable_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', true).archive.spreadsheet.getSheetByName('Statement Upload Log'));
+    epfSetRecordFields_(log, log.records[log.records.length - 1], { 'Uploaded At': new Date(dayAt(1).getTime() + 12 * 3600000) });
+    return res;
+  });
+  t.ok(oldRule);
+  t.check('that unfinished day is asked for again', upInfo().nextFrom === isoOf(dayAt(1)), JSON.stringify(upInfo()));
+  const rest = t.step('The same day uploaded again: only its later line is added', function () { return epfCbUploadRange(t.token, csv64([noonLine, dmyOf(dayAt(1)) + ',DRYRUN MADEUP EVENING,,40,1140']), 'dryrun-dec2.csv', 'CSV', isoOf(dayAt(1)), isoOf(dayAt(1))); });
+  t.ok(rest);
+  t.check('one new bank line, the noon line skipped', (rest.result || {}).saved === 1 && /skipped: 1/.test((rest.result || {}).message || ''), JSON.stringify((rest.result || {}).message));
+  t.check('nothing more to upload today', !upInfo().next && upInfo().coveredToIso === isoOf(dayAt(1)), JSON.stringify(upInfo()));
+  const more = t.step('Refused: a further upload today', function () { return epfCbUploadRange(t.token, csv64([noonLine]), 'dryrun-dec3.csv', 'CSV', isoOf(dayAt(1)), isoOf(dayAt(1))); });
+  t.refused(more, /Nothing more can be uploaded today/);
   const again = t.step('The same EMI bank line, uploaded again after the reset, can be recorded', function () {
     const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3000, ref: '690000000901', narration: 'UPI/CR/690000000901/DRYRUN BETA/MADEUPBANK/9000000002@ybl', batch: 'DRYRUN-BATCH-AGAIN' });
     epfDrySnapshot_();

@@ -562,7 +562,7 @@ function cbRenderBank_() {
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
     cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
-    '<p><button type="button" class="action-button" id="cb-accept-members">Accept matched member payments</button> <span class="cb-note">Payments sent by members whose bank reference and amount are the same on an open bank line. It also runs by itself after each statement upload.</span></p><p class="inline-message" id="cb-accept-note" role="status"></p>' +
+    '<p><button type="button" class="action-button" id="cb-accept-members">Accept matched member payments</button> <span class="cb-note">Payments sent by members whose bank reference and amount are the same on an open bank line. After each statement upload they are found by themselves; your press here accepts them (or accept them one by one in Payment Verification). The Audit Cell then confirms them.</span></p><p class="inline-message" id="cb-accept-note" role="status"></p>' +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
   const matchable = shown.filter(function (s) { return s.status === 'PENDING' && s.match; });
   if (matchable.length && !cbQuick_) html += '<p><button type="button" class="action-button" id="cb-confirm-all">Confirm ' + matchable.length + ' matched line(s)</button> <span class="cb-note">Only ticked lines are confirmed. Nothing new is posted for a matched line.</span></p>';
@@ -904,7 +904,7 @@ function cbPartShow_(r, purpose, amount) {
   note.hidden = !hold && !done;
   if (hold) {
     const full = Number(r.querySelector('[data-f="pfull"]').value) || 0, a = Number(amount) || 0;
-    note.textContent = 'Kept for the member, not yet shares or fee income.' + (full > a ? ' Still to pay: ' + cbMoney_(full - a) + '.' : ' Leave the full amount blank for shares (next ₹525) or the membership fee (₹100).') + ' The member gets an email and a note in My Loan Account.';
+    note.textContent = 'Kept for the member, not yet shares or fee income.' + (full > a ? ' Still to pay: ' + cbMoney_(full - a) + '.' : ' Leave the full amount blank for shares (next ₹525) or the membership fee (₹100).') + ' The member gets an email and a note in My Permanent Accounts.';
   } else if (done) note.textContent = 'This amount and the part kept earlier are recorded together; the member is told.';
 }
 function cbPartRead_(bits, r, x) {
@@ -1366,7 +1366,7 @@ function cbResetHtml_(r) {
   return '<details class="cb-reset"><summary>Start again: reset all PNB records from 01-10-2026' + (r.resetAt ? ' · last reset ' + escapeHtml(r.resetAt) : '') + '</summary><div class="cb-form" style="display:block">' +
     '<ol class="cb-note"><li>Press <strong>Preview</strong> to see what would be cleared: every portal entry from 01-10-2026 that moved the PNB account (member payments, office receipts, Cash & Bank entries, loan payouts), member payments still waiting for verification, and the uploaded PNB statement lines.</li>' +
     '<li>Nothing is deleted: entries are reversed and marked, and a full copy of the Master Database and the statement archive is made in Google Drive first. Tally history (up to 30-09-2026, openings, the Tally bridge) is not touched. Cash-only entries stay.</li>' +
-    '<li>Write the reason and press <strong>Prepare</strong>. A <strong>second administrator</strong> approves it in Member-wise Transactions → Waiting for approval. No email goes to members; they see a note in My Loan Account.</li>' +
+    '<li>Write the reason and press <strong>Prepare</strong>. A <strong>second administrator</strong> approves it in Member-wise Transactions → Waiting for approval. No email goes to members; they see a note in My Permanent Accounts.</li>' +
     '<li>Then upload the statements month by month from October 2026 and reconcile them as before. A loan payout that was reset gets a <strong>Put back the loan payout</strong> button on its bank line.</li></ol>' +
     '<p><button type="button" class="secondary-action-button" id="cb-reset-preview">Preview</button></p><div id="cb-reset-plan"></div>' +
     '<label class="portal-field cb-wide"><span>Reason (at least 10 characters)</span><textarea id="cb-reset-reason" rows="2" maxlength="500" style="width:100%">Duplicate and out-of-order PNB entries; statements to be uploaded again month by month from October 2026.</textarea></label>' +

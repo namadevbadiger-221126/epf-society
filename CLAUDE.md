@@ -54,7 +54,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/Sample-Accounts-Book.xlsx` | Design of the new accounts book (made-up data). |
 | `SOCIETY-APP/SOCIETYSOFT-findings.md` | Notes on the older SOCIETYSOFT.zip workspace and all portal features. |
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
-| `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration in three steps (details, payment, nominee), each saved by itself; administrator's page to correct and open the membership (both apps, same files). |
+| `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
+| `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
@@ -1837,6 +1838,47 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   they saved. Dry run `epfDryRunNewMember` (51 checks; all 1,166 pass in both
   apps); screens checked in a browser with made-up data. Code stamp 24-12-2026
   02:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: one form with payment, screenshot read, "automatically be
+  registered", provisional badge until the administrator accepts; payments
+  "accepted by admin-1 and confirmed by Audit cell"; "Member's Permenant
+  accounts not loan accounts"; **"dont delete the existing only to be add on or
+  modify in a complete manner"**, a standing rule): **provisional membership**
+  (both apps, `ProvisionalMember.js`, `epfNewMemberSubmit` /
+  `epfNewMemberReadReceipt` in `NewMember.js`, `NewMemberUI.html`).
+  - **One form**: payment (To be paid / Paid, QR with the amount; IMPS, NEFT and
+    internet banking also accepted), own details, nominee. A receipt that was
+    read counts as Paid; only unread fields are asked. **A receipt with another
+    amount than ₹625, ₹1,150, … is refused at the upload** (also in the three
+    steps, which are kept). Missing things are shown as remarks: Correct it, or
+    Send as it is.
+  - Sending opens the membership: Members row with status **Provisional**, no
+    Date of Admission, password, Home card (Member ID, SPAN, shares subject to
+    bank check, loan from when). `Active` rules leave a provisional member out
+    of loans, surety, voting and reminders. Not opened by itself (goes to the
+    office) without payment, when the receipt is not to the Society or failed,
+    or when the reference or mobile number is already used.
+  - `epfCompleteMembershipAdmission` turns the same row into Active
+    ("Confirmed"). **Date of Admission = day the payment was accepted**, so the
+    year before a loan counts from there. `Hubballi Jurisdiction` No = committee
+    date and resolution needed; Yes = not needed (owner).
+  - **A bank match alone no longer accepts a member payment**
+    (`PAYMENT_CONFIRM_BY` default ADMIN; BANK_STATEMENT = as before): found in
+    the statement → marked FOUND, the administrator accepts (one by one or
+    "Accept matched member payments"), then the Audit Cell's Verified shows
+    "Confirmed" to the member. Every payment sent from 23-12-2026 shows as
+    provisional at once (`EPF_PV_ALL_FROM_`), also those for the office check.
+  - **All member requests**: the form asks with `askRemarks`; the remark is
+    shown with Correct it / Send as it is (`offerSubmitAsIs_`). The valid part
+    of a details update is taken provisionally (`epfPuAcceptParts_`).
+  - Option **My Loan Account is now My Permanent Accounts**, heading "Member's
+    permanent accounts" (action `my-loan` unchanged). Optional nominee
+    questions are back on the referral form.
+  - **Not decided by the owner**: what happens when a payment is never found in
+    the bank; nothing is cancelled by itself. The Audit Cell needs a Users &
+    Access row with User Role "Auditor".
+  Dry run `epfDryRunProvisionalMember` (62 checks; all 1,228 pass in both apps);
+  screens checked in a browser with made-up data. Code stamp 24-12-2026 04:00.
+  Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

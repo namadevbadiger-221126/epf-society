@@ -402,7 +402,7 @@ function epfMemberLoginContext_(input) {
   if (!memberId) throw Error('The Society must complete your Member ID before login.');
 
   const status = String(epfReadCell_(member, 'Membership Status') || '').trim().toLowerCase();
-  if (status && status !== 'active') return { memberId: memberId, member: null };
+  if (status && !epfPmMayLogin_(status)) return { memberId: memberId, member: null };
   // Closed members (CLM IDs) are visible to administrators only: never a member login.
   if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(member)) return { memberId: memberId, member: null };
   if (!status) {
@@ -431,7 +431,7 @@ function loginRecord_(memberId) {
   if (matches.length !== 1) return null;
   const row = matches[0];
   const status = String(epfReadCell_(row, 'Membership Status') || '').trim().toLowerCase();
-  if (status && status !== 'active') return null;
+  if (status && !epfPmMayLogin_(status)) return null;
   if (typeof epfIsClosedMember_ === 'function' && epfIsClosedMember_(row)) return null;
   if (!status) {
     const mobile = intakeDigits_(epfReadCell_(row, 'Mobile Number')) || intakeDigits_(memberId);
@@ -884,8 +884,13 @@ function epfGetMemberDisplayName(token) {
 
 function setMemberPasswordWithEmailOTP(memberId, enteredOTP, salt, verifier, iterations) {
   const login = epfMemberLoginContext_(memberId);
-  memberId = login.memberId;
   if (!login.member) return { success: false, message: 'Member login is unavailable. Contact the Society.' };
+  return epfStoreMemberPassword_(login.memberId, salt, verifier, iterations, function () { return verifyMemberEmailOTP(login.memberId, enteredOTP); });
+}
+
+// Checks and keeps the password data made in the browser. prove: the email code
+// check, or nothing when the member has just proved the email (ProvisionalMember.js).
+function epfStoreMemberPassword_(memberId, salt, verifier, iterations, prove) {
   salt = epfMemberPasswordNormalizeBase64Url_(salt);
   verifier = epfMemberPasswordNormalizeBase64Url_(verifier);
   if (!/^[A-Za-z0-9_-]{22}$/.test(salt) || !/^[A-Za-z0-9_-]{43}$/.test(verifier) || Number(iterations) !== EPF_MEMBER_PASSWORD_ITERATIONS_) {
@@ -901,7 +906,7 @@ function setMemberPasswordWithEmailOTP(memberId, enteredOTP, salt, verifier, ite
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return { success: false, message: 'Password setup is busy. Please try again.' };
   try {
-    const verification = verifyMemberEmailOTP(memberId, enteredOTP);
+    const verification = prove ? prove() : { success: true };
     if (!verification.success) return verification;
     const record = {
       version: 1,
@@ -2552,7 +2557,7 @@ function epfMemberSessionRecordActive_(token, memberId) {
         const values=sheet.getRange(row,1,1,width).getValues()[0];
         if (String(values[idCol]||'').trim()===String(memberId).trim()) {
           const status=String(values[statusCol]||'').trim().toLowerCase();
-          if (status) return status==='active';
+          if (status) return epfPmMayLogin_(status);
         }
       }
     }

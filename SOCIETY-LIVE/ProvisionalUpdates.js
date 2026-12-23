@@ -219,6 +219,8 @@ function epfPuAcceptDetails_(member, result) {
   const earlier = epfPuRequestRecord_(found.row);
   const inUse = 'Your update is accepted provisionally and is already in use, so you can continue with the next step. The Society will check it and give the final acceptance. Reference: ' + result.recordId + '.';
   if (result.reviewRequired) {
+    const taken = epfSafeCall_(function () { return epfPuAcceptParts_(member.memberId, found, earlier); }, null);
+    if (taken) return Object.assign({}, result, { provisional: true, message: 'Your update is accepted provisionally as you sent it' + (taken.waiting.length ? ', except: ' + taken.waiting.join('; ') + '. The Society looks at that part first; everything else is' : ' and is') + ' already in use. The Society will check it and give the final acceptance. Reference: ' + result.recordId + '.' });
     return earlier ? Object.assign({}, result, { message: result.message + ' Your earlier update stays accepted provisionally.' }) : result;
   }
   if (result.duplicatePending && earlier) return Object.assign({}, result, { provisional: true, message: inUse });
@@ -260,6 +262,46 @@ function epfPuAcceptDetails_(member, result) {
   epfPuNomineeNote_(memberId, record, EPF_PU_NOTE_, 'MEMBER_SUBMISSION_PROVISIONAL');
   epfSetRecordFields_(found.table, found.row, { 'Provisional Changes': JSON.stringify(epfPuWithNotes_(memberId, record)) });
   return Object.assign({}, result, { provisional: true, message: inUse });
+}
+
+// Sent "as it is" with a remark (owner, 23-12-2026: "otherwise the provisional
+// submission be accepted"). Every detail that can be used is taken over; one that
+// breaks a rule waits for the Society. null = nothing could be taken over.
+function epfPuAcceptParts_(memberId, found, earlier) {
+  const details = JSON.parse(String(epfReadCell_(found.row, 'Request Details') || '{}')), own = details.memberDetails || {}, nominee = details.nominee, waiting = [];
+  let record = earlier || null, used = 0;
+  const label = function (key) { const f = EPF_MEMBER_REVIEW_FIELDS_.find(function (x) { return x.group === 'Member' && x.key === key; }); return f ? f.label : key; };
+  const take = function (name, write) {
+    try { record = epfPuRecord_(memberId, record, write); used++; }
+    catch (error) { waiting.push(name + ' (' + String(error && error.message || error).replace(/\.$/, '') + ')'); }
+    epfCacheDirty_();
+  };
+  if (nominee) take('Nominee', function () {
+    epfUpdateLoanNomineeFromApplication_(memberId, Object.assign({}, nominee, { nomineeUpdateConfirmation: 'true', officeRecordsVerified: 'true', officeRecordsVerifiedBy: 'PORTAL (provisional)', nomineeSharePercentage: nominee.nomineeShare, memberMaritalStatus: own.maritalStatus }));
+  });
+  const nomineeWaits = waiting.length > 0;
+  Object.keys(own).filter(function (key) { return String(own[key] == null ? '' : own[key]).trim(); }).forEach(function (key) {
+    take(label(key), function () {
+      const current = epfGetMemberRecord_(memberId), text = String(own[key]).trim(), one = {};
+      if (key === 'maritalStatus') {
+        if (['single', 'married', 'divorced', 'widowed'].indexOf(epfNormalize_(text)) < 0) throw new Error('not one of the listed choices');
+        if (epfCanonicalMaritalStatus_(text) === epfCanonicalMaritalStatus_(epfReadCell_(current, 'Marital Status'))) return;
+        if (!nominee || nomineeWaits) throw new Error('a change of marital status goes together with the nominee');
+      }
+      one[key] = own[key];
+      const values = epfPuMemberValues_({ details: one, record: current });
+      if (Object.keys(values).length) epfSetRecordFields_(epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, Object.keys(values)), current, values);
+    });
+  });
+  if (!used || !record || (!record.changes.length && !record.added.length)) return null;
+  const text = JSON.stringify(record);
+  if (text.length > 45000) { epfPuUndo_(memberId, record, 'could not be saved'); epfSetRecordFields_(found.table, found.row, { 'Provisional Status': '' }); return null; }
+  const note = EPF_PU_NOTE_ + (waiting.length ? ' Waiting for the Society: ' + waiting.join('; ') : ' The member sent it with a remark: ' + (details.validationWarnings || []).join('; '));
+  const again = epfPuRequest_(epfReadCell_(found.row, 'Request ID'));
+  epfSetRecordFields_(again.table, again.row, { 'Provisional Status': 'ACCEPTED', 'Provisional Accepted At': new Date(), 'Provisional Changes': text, 'Eligibility Status': waiting.length ? 'ACCEPTED_PROVISIONALLY_WITH_REMARKS' : 'ACCEPTED_PROVISIONALLY', 'Remarks': note.slice(0, 2000) });
+  epfPuNomineeNote_(memberId, record, EPF_PU_NOTE_, 'MEMBER_SUBMISSION_PROVISIONAL');
+  epfSetRecordFields_(again.table, again.row, { 'Provisional Changes': JSON.stringify(epfPuWithNotes_(memberId, record)) });
+  return { waiting: waiting };
 }
 
 // The notes are part of the update too: remembered as its last values, so that

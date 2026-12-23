@@ -1,6 +1,6 @@
 /*
- * Provisional entries (owner, 22-12-2026, option A): a payment the member sent
- * after the receipt check shows in the member's own account at once as
+ * Provisional entries (owner, 22-12-2026, option A; 23-12-2026: "all the
+ * payment details provided by member"): every payment a member sends shows in the member's own account at once as
  * "Received, subject to bank check", with the balance after it.
  *
  * Nothing is written to the books for it. The entry is worked out from the
@@ -13,10 +13,13 @@
  * Bank check: after a PNB statement covering the payment date (and the next
  * EPF_PAY_MATCH_DAYS_ days) is uploaded, a payment that is not in it gets
  * Bank Check = NOT_FOUND on its own row, or DIFFERS when the bank has another
- * amount for the same reference. The administrator still decides it.
+ * amount for the same reference; FOUND when the bank line is there and waits
+ * for acceptance; ALREADY when that bank line is in the books under another
+ * entry. The administrator accepts, then the Audit Cell confirms.
  */
 
 const EPF_PV_LABEL_ = 'Received, subject to bank check';
+const EPF_PV_ALL_FROM_ = new Date(2026, 11, 23);   // from this day a payment waiting for an office check counts too
 const EPF_PV_REMOVED_DAYS_ = 60;   // how long the reason of a removed entry is shown
 
 function epfPvAllocations_() {
@@ -28,6 +31,22 @@ function epfPvAllocations_() {
   return by;
 }
 
+// Sent by the member from EPF_PV_ALL_FROM_ on. Older waiting payments keep the
+// earlier rule: some of them are already in the books from the bank statement.
+function epfPvAll_(row) {
+  const sent = epfReadCell_(row, 'Submitted Date'), day = sent instanceof Date ? sent : epfParseLoanDate_(sent);
+  return !!day && day >= EPF_PV_ALL_FROM_;
+}
+
+// After the administrator's acceptance: 'AUDIT' = the Audit Cell confirms it next,
+// 'CONFIRMED', or '' for payments accepted before this rule.
+function epfPvFinal_(row, confirmed) {
+  if (['verified', 'posted'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0) return '';
+  if (confirmed.payment(String(epfReadCell_(row, 'Intimation ID') || '').trim())) return 'CONFIRMED';
+  const at = epfReadCell_(row, 'Verification Date'), day = at instanceof Date ? at : epfParseLoanDate_(at);
+  return day && day >= EPF_PV_ALL_FROM_ ? 'AUDIT' : '';
+}
+
 // One submitted payment: { state, text }. Only PROVISIONAL counts in a balance.
 function epfPvState_(row, allocations) {
   const status = epfNormalize_(epfReadCell_(row, 'Verification Status')), note = String(epfReadCell_(row, 'Member Note') || '');
@@ -37,12 +56,15 @@ function epfPvState_(row, allocations) {
   const bank = String(epfReadCell_(row, 'Bank Check') || '').trim().toUpperCase();
   if (bank === 'NOT_FOUND') return { state: 'NOT_IN_BANK', text: 'This payment is not in the Society’s bank statement, so it is not counted in your account. The Society office is checking it. If your bank account was debited, contact the office with the payment number.' };
   if (bank === 'DIFFERS') return { state: 'NOT_IN_BANK', text: 'The Society’s bank statement shows another amount for this bank reference, so it is not counted in your account. The Society office is checking it.' };
+  if (bank === 'ALREADY') return { state: 'NOT_IN_BANK', text: 'The bank line of this payment is already recorded in the Society’s books, so it is not counted a second time. The Society office is checking it.' };
   const again = /Sent again by the member/.test(note), history = again ? String(epfReadCell_(row, 'Correction History') || '') : '';
   const checked = /Uploaded receipt read as:/.test(note) || (again && /Uploaded receipt read as:/.test(history));
   const known = (allocations || []).some(function (a) { return epfPvKind_(a) !== ''; });
-  if (!checked || !known || /OFFICE CHECK/.test(note) || (!/Uploaded receipt read as:/.test(note) && /OFFICE CHECK/.test(history)) || epfNormalize_(epfReadCell_(row, 'Payment Mode')) === 'cash')
+  const cash = epfNormalize_(epfReadCell_(row, 'Payment Mode')) === 'cash', found = bank === 'FOUND' ? 'Found in the Society’s bank statement. The administrator accepts it next' : EPF_PV_LABEL_;
+  if (known && !cash && epfPvAll_(row) && !/not a payment to the Society|did not go through|still pending|something is wrong/i.test(note + (/Uploaded receipt read as:/.test(note) ? '' : ' ' + history))) return { state: 'PROVISIONAL', text: found };
+  if (!checked || !known || /OFFICE CHECK/.test(note) || (!/Uploaded receipt read as:/.test(note) && /OFFICE CHECK/.test(history)) || cash)
     return { state: 'OFFICE', text: 'The Society office is checking this payment first. It is counted in your account after that.' };
-  return { state: 'PROVISIONAL', text: EPF_PV_LABEL_ };
+  return { state: 'PROVISIONAL', text: found };
 }
 
 function epfPvKind_(allocation) {
@@ -75,6 +97,10 @@ function epfPvList_(memberId) {
     }
     out.removed.push(item);
   });
+  // The joining payment of a provisional member (ProvisionalMember.js).
+  epfSafeCall_(function () {
+    epfPmWaitingPayments_(memberId).forEach(function (x) { (x.state === 'PROVISIONAL' ? out.items : out.removed).push(x); });
+  }, null);
   out.items.sort(function (a, b) { return a.at - b.at; });
   return out;
 }
@@ -183,29 +209,36 @@ function epfPvWaitingWords_(row, allocations) {
 function epfPvBankCheck_(userId, onlyPi) {
   const waiting = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.filter(function (r) {
     return epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'pending' && epfNormalize_(epfReadCell_(r, 'Payment Mode')) !== 'cash' &&
-      /receipt read as:|Sent again by the member/.test(String(epfReadCell_(r, 'Member Note') || '')) && (!onlyPi || String(epfReadCell_(r, 'Intimation ID')).trim() === onlyPi);
+      (epfPvAll_(r) || /receipt read as:|Sent again by the member/.test(String(epfReadCell_(r, 'Member Note') || ''))) && (!onlyPi || String(epfReadCell_(r, 'Intimation ID')).trim() === onlyPi);
   });
-  const out = { missing: [], differs: [], upto: '' };
-  if (!waiting.length) return out;
+  const joining = onlyPi ? [] : epfReadTable_(EPF_PORTAL_SHEETS.MEMBERSHIP_APPLICATIONS, false).records.filter(function (a) {
+    return epfNormalize_(epfReadCell_(a, 'Final Approval Status')) === 'acceptedpendingpayment' && epfNormalize_(epfReadCell_(a, 'Payment Intimation Status')) === 'pending' && epfNormalize_(epfReadCell_(a, 'Payment Mode')) !== 'cash';
+  });
+  const out = { missing: [], differs: [], found: [], already: [], upto: '' };
+  if (!waiting.length && !joining.length) return out;
   const tables = epfFinanceBankQueueTables_(userId, false), info = epfPnbStatementMonths_(tables), covered = info.coveredToIso ? epfCbDate_(info.coveredToIso) : null;
   if (!covered) return out;
   out.upto = info.coveredTo;
   const tidy = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, days = EPF_PAY_MATCH_DAYS_ * 86400000 + 3600000;
   const lines = epfCbStatementRows_(tables).filter(function (s) { return s.direction === 'CREDIT'; });
-  const changes = [];
-  waiting.forEach(function (r) {
-    const date = epfCbDate_(epfReadCell_(r, 'Payment Date')), amount = Number(epfReadCell_(r, 'Total Amount')) || 0, ref = tidy(epfReadCell_(r, 'UPI Transaction ID / UTR'));
+  const changes = [], joined = [];
+  const judge = function (r, id, amount, reference, to) {
+    const date = epfCbDate_(epfReadCell_(r, 'Payment Date')), ref = tidy(reference);
     let state = '';
     if (date && date >= EPF_CB_BOOK_START_) {
       const sameRef = ref.length >= 8 ? lines.filter(function (s) { return tidy(s.reference) === ref || tidy(s.narration).indexOf(ref) >= 0; }) : [];
       const near = lines.some(function (s) { return s.status === 'PENDING' && Math.abs(s.amount - amount) < 0.01 && Math.abs(s.date - date) <= days; });
-      if (sameRef.length) state = sameRef.some(function (s) { return Math.abs(s.amount - amount) < 0.01; }) ? '' : 'DIFFERS';
+      const same = sameRef.filter(function (s) { return Math.abs(s.amount - amount) < 0.01; });
+      if (sameRef.length) state = !same.length ? 'DIFFERS' : same.some(function (s) { return s.status === 'PENDING'; }) ? 'FOUND' : 'ALREADY';
       else if (!near && covered.getTime() >= date.getTime() + EPF_PAY_MATCH_DAYS_ * 86400000) state = 'NOT_FOUND';
     }
-    const item = { pi: String(epfReadCell_(r, 'Intimation ID')).trim(), amount: amount };
-    if (state === 'NOT_FOUND') out.missing.push(item); else if (state) out.differs.push(item);
-    if (state !== String(epfReadCell_(r, 'Bank Check') || '').trim().toUpperCase()) changes.push({ pi: item.pi, state: state });
-  });
+    const item = { pi: id, amount: amount }, list = { NOT_FOUND: 'missing', DIFFERS: 'differs', FOUND: 'found', ALREADY: 'already' }[state];
+    if (list) out[list].push(item);
+    if (state !== String(epfReadCell_(r, 'Bank Check') || '').trim().toUpperCase()) to.push({ pi: id, state: state });
+  };
+  waiting.forEach(function (r) { judge(r, String(epfReadCell_(r, 'Intimation ID')).trim(), Number(epfReadCell_(r, 'Total Amount')) || 0, epfReadCell_(r, 'UPI Transaction ID / UTR'), changes); });
+  joining.forEach(function (a) { judge(a, epfNmText_(a, 'Application ID'), Number(epfReadCell_(a, 'Payment Amount Received')) || Number(epfReadCell_(a, 'Payment Amount')) || 0, epfReadCell_(a, 'Payment Reference'), joined); });
+  joined.forEach(function (c) { epfNmSet_(epfNmFind_(c.pi), { 'Bank Check': c.state, 'Bank Check At': new Date() }); });
   if (!changes.length) return out;
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Bank Check', 'Bank Check At']);
   changes.forEach(function (c) {
@@ -219,5 +252,8 @@ function epfPvBankCheckText_(r) {
   const list = function (rows) { return rows.map(function (x) { return x.pi + ' ' + epfPayRupees_(x.amount); }).join(', '); }, out = [];
   if (r && r.missing.length) out.push('Not in the bank statement (up to ' + r.upto + '), so no longer shown as received in the member’s account: ' + list(r.missing) + '. Reject them, or ask the member to correct them, in Payment Verification.');
   if (r && r.differs.length) out.push('The bank has another amount for: ' + list(r.differs) + '. Check them in Payment Verification.');
+  if (r && r.already.length) out.push('Their bank line is already in the books under another entry: ' + list(r.already) + '. Check them before accepting, so that the money is not recorded twice.');
+  const joining = r ? r.found.filter(function (x) { return !/^PI-/.test(x.pi); }) : [];
+  if (joining.length) out.push('New members’ joining payments found in the bank: ' + list(joining) + '. Accept them in Membership Applications.');
   return out.join(' ');
 }

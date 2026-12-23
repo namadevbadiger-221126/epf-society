@@ -174,7 +174,7 @@
     },
     {
       icon: '💰', title: 'My Loans', children: [
-        { icon: '💰', title: 'My Loan Account', action: 'my-loan' },
+        { icon: '💰', title: 'My Permanent Accounts', action: 'my-loan' },
         { icon: '📝', title: 'Apply for New Loan', action: 'apply' },
         { icon: '📋', title: 'Track Loan Application', action: 'tracking' },
         { icon: '📩', title: 'Loan Sanction Letters', action: 'sanction' },
@@ -887,6 +887,7 @@
     if (loanQuickActions) loanQuickActions.hidden = currentPortal !== 'ADMIN' || isPreviewMode || adminIsAuditor_;
     if (currentPortal === 'ADMIN' && !isPreviewMode && !adminIsAuditor_) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
     if (currentPortal === 'MEMBER' && !isPreviewMode) { loadMemberActionAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
+    if (typeof epfLoadMembershipCard === 'function') epfLoadMembershipCard();
     renderPortalGreeting_();
     showScreen('portal-screen');
     if (currentPortal === 'ADMIN' && !isPreviewMode && adminIsAuditor_) showPage('admin-audit-review', 'Audit of Accounted Records');
@@ -3668,6 +3669,15 @@
       file('noDuesCertificateFile', 'Upload No Dues Certificate (PDF, JPG or PNG)', true, 'membershipWithdrawn=Yes'),
       checkbox('declaration', 'The details provided by me in respect of the new member are true and correct.', true)
       ];
+      // Asked only if the member already knows them; the new member can give or correct them later.
+      if (action === 'referral') applicationFields.push(
+        select('hubli', 'Is the new member’s office under Hubballi jurisdiction? (if known)', ['Yes', 'No'], false),
+        { name: 'referralNomineeNotice', label: 'Optional nominee details', type: 'info', initial: 'Fill these only if the new member has given them to you. The new member can give or correct them after the application is accepted.' },
+        text('nomineeName', 'Nominee name (if provided by applicant)', false), select('nomineeGender', 'Nominee gender (if known)', ['Female', 'Male', 'Other', 'Not specified'], false),
+        text('nomineeDob', 'Nominee date of birth (if known)', false, 'date'), select('nomineeRelationship', 'Nominee relationship (if known)', ['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'], false),
+        text('nomineeMobile', 'Nominee mobile number (if known)', false, 'tel'), text('nomineeEmail', 'Nominee email (if known)', false, 'email'), textarea('nomineeAddress', 'Nominee address (if known)', false),
+        text('nomineeGuardianName', 'Guardian name (if nominee is a minor)', false, 'text', 'nomineeMinor=true'), text('nomineeGuardianRelationship', 'Guardian relationship to nominee (if nominee is a minor)', false, 'text', 'nomineeMinor=true')
+      );
       return applicationFields;
     }
     if (action === 'withdrawal') return [textarea('details', 'Reason for membership withdrawal', true)];
@@ -4580,7 +4590,7 @@
     return /^VOID/.test(s) ? 'Cancelled by the Society' : ({ PENDING: 'Received, not yet confirmed by the bank', VERIFIED: 'Accepted', POSTED: 'Accepted', REJECTED: 'Not accepted', CORRECTION_REQUESTED: 'To correct' })[s] || s;
   }
 
-  function submitPortalForm(action, title, payload) {
+  function submitPortalForm(action, title, payload, asItIs) {
     const message = document.getElementById('portal-form-message');
     const formNode = document.getElementById('portal-action-form');
     const submitButton = action === 'apply' && formNode ? formNode.querySelector('button[type="submit"]') : null;
@@ -4593,6 +4603,7 @@
         if (node) node.classList.remove('is-error');
         if (!response || !response.success) {
           if (node) { node.textContent = response && response.message ? response.message : 'The entry could not be saved.'; node.classList.add('is-error'); }
+          if (node && response && response.canSubmitAsIs) offerSubmitAsIs_(node, action, title, payload);
           if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalSubmitLabel || 'Submit loan application'; }
           return;
         }
@@ -4604,7 +4615,7 @@
         }
         else if (action.indexOf('admin-') === 0) loadPortalAction(action, title, {});
         else if (response.reviewRequired) {
-          if (node) { node.textContent = response.message || 'Saved for Society review with validation flags. No official register was changed.'; node.classList.add('is-error'); }
+          if (node) { node.textContent = response.message || 'Saved for Society review with validation flags. No official register was changed.'; node.classList.toggle('is-error', !response.provisional && currentPortal === 'ADMIN'); }
           if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalSubmitLabel || 'Submit loan application'; }
         }
         else if (action === 'apply' && response.incomplete) {
@@ -4623,7 +4634,24 @@
         if (node) { node.textContent = error && error.message ? error.message : 'The entry could not be saved.'; node.classList.add('is-error'); }
         if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalSubmitLabel || 'Submit loan application'; }
       })
-      .epfSubmitPortalAction(currentPortal === 'ADMIN' ? adminSessionToken : memberSessionToken, currentPortal, action, payload);
+      .epfSubmitPortalAction(currentPortal === 'ADMIN' ? adminSessionToken : memberSessionToken, currentPortal, action,
+        // A member's first sending asks for the remarks; "Send as it is" sends without asking.
+        currentPortal === 'MEMBER' && !asItIs ? Object.assign({}, payload, { askRemarks: 'true' }) : payload);
+  }
+
+  // Something is missing or not accepted: the member corrects it, or sends it with the remark.
+  function offerSubmitAsIs_(node, action, title, payload) {
+    const box = document.createElement('div');
+    box.className = 'record-actions';
+    box.innerHTML = '<p>Nothing is sent yet. If you cannot correct it now, you can send it with this remark. The Society looks at it and tells you.</p><button class="action-button" type="button">Correct it</button><button class="secondary-action-button" type="button">Send as it is</button>';
+    const buttons = box.querySelectorAll('button');
+    buttons[0].addEventListener('click', function () {
+      box.remove();
+      const form = document.getElementById('portal-action-form'), first = form && (form.querySelector(':invalid:not(fieldset)') || form.querySelector('input:not([type=hidden]):not(:disabled),select,textarea'));
+      if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }); }
+    });
+    buttons[1].addEventListener('click', function () { submitPortalForm(action, title, payload, true); });
+    node.appendChild(box);
   }
 
   function openMissingMemberDetailsUpdate() {

@@ -7,9 +7,13 @@
  *
  * How a payment is confirmed is one setting, so it is easy to change later:
  *   Settings row PAYMENT_CONFIRM_BY
- *     BANK_STATEMENT (or no row)  accepted by itself when the uploaded PNB
+ *     ADMIN (or no row)           the bank statement shows which payments are
+ *                                 found; the administrator accepts them (one
+ *                                 button for all matched ones) and the Audit
+ *                                 Cell confirms (owner, 23-12-2026)
+ *     BANK_STATEMENT              accepted by itself when the uploaded PNB
  *                                 statement has the same bank reference and
- *                                 the same amount
+ *                                 the same amount (the rule until 23-12-2026)
  *     OFFICE                      nothing is accepted by itself; the office
  *                                 verifies every payment as before
  *
@@ -378,7 +382,7 @@ function epfPaySendRecorded_(memberId, pi, x) {
   if (email.indexOf('@') < 1) return false;
   const link = epfPaymentLinkFor_(pi, memberId, email);
   const main = x.parts[0], noFee = x.parts.find(function (p) { return p.mode === 'NOFEE'; }), part = x.parts.find(function (p) { return p.mode === 'PART'; });
-  const body = [x.again ? 'Your corrected payment is recorded again and goes back to the Society office.' : (x.office ? 'Your payment is recorded. It is not yet accepted.' : 'Your payment is received, subject to bank check. It shows in your account now and becomes final when it matches the Society’s bank statement.'), '',
+  const body = [x.again ? 'Your corrected payment is recorded again and goes back to the Society office.' : (x.office ? 'Your payment is recorded. It is not yet accepted.' : 'Your payment is received, subject to bank check. It shows in your account now as provisional.'), '',
     'Payment number: ' + pi, 'Amount: ' + epfPayRupees_(x.total), 'Paid on: ' + epfPayDay_(x.date), 'Bank reference: ' + (x.reference || 'not given')]
     .concat(x.parts.map(function (p) { return 'For: ' + (EPF_PAY_PURPOSES_[p.purpose] ? EPF_PAY_PURPOSES_[p.purpose] + ', ' : '') + epfPayRupees_(p.amount) + '. ' + p.text; }));
   if (!x.office) x.parts.forEach(function (p) {
@@ -387,7 +391,7 @@ function epfPaySendRecorded_(memberId, pi, x) {
   });
   if (noFee) body.push('', 'Share fee payable: ' + epfPayRupees_(noFee.feeDue) + ' (₹5 a share). Please pay it; it stays in your dues until it is paid.');
   if (part) body.push('', 'Still to pay for 5 shares: ' + epfPayRupees_(part.still) + '. The money is kept for you, and the shares are added when the rest is paid.');
-  body.push('', x.office ? 'What happens next: the Society office checks the receipt and tells you.' : 'What happens next: the payment is compared with the bank statement. When it is accepted, the receipt and your balance come to this email. If it is not in the bank, it is taken out of your account and ' + (link ? 'the link below shows' : 'you see') + ' the reason' + (link ? '' : ' after login') + '.',
+  body.push('', x.office ? 'What happens next: the Society office checks the receipt and tells you.' : 'What happens next: the payment is compared with the bank statement. The administrator then accepts it, the receipt and your balance come to this email, and the Audit Cell confirms it. If it is not in the bank, it is taken out of your account and ' + (link ? 'the link below shows' : 'you see') + ' the reason' + (link ? '' : ' after login') + '.',
     '', 'Please check these details. If anything is wrong, or if you did not make this payment, ' + (link ? 'open the link below and press “Something is wrong”, or ' : '') + 'reply to this email with the payment number ' + pi + ', or log in and use Enquiry / Grievance.');
   epfPaymentLinkLines_(link).forEach(function (line) { body.push(line); });
   const subject = noFee ? 'Share fee payable ' + epfPayRupees_(noFee.feeDue) : part ? 'Part payment received – ' + epfPayRupees_(part.still) + ' still to pay' : 'Payment recorded – ' + epfPayRupees_(x.total);
@@ -634,7 +638,7 @@ function epfPaySubmit_(member, data, askedFor) {
     }, false);
     return { success: true, pi: pi, plan: plan, office: office, accepted: isAccepted, provisional: provisional, notInBank: !!bankSays && bankSays.missing.length > 0, noticeMailed: mailed, mailedTo: mailed || isAccepted ? epfPayMaskedEmail_(record) : '',
       message: isAccepted ? 'Payment ' + pi + ' matches the bank and is accepted. Your balance is updated, subject to audit and reconciliation by the Society.'
-        : 'Payment ' + pi + (office ? ' is recorded. The Society office will check it and tell you.' : provisional ? ' is received, subject to bank check, and shows in your account now. It becomes final when it matches the Society’s bank statement; the receipt is then sent to your registered email.' : ' is recorded. It is not counted in your account yet: the Society office is checking it.') };
+        : 'Payment ' + pi + (office ? ' is recorded. The Society office will check it and tell you.' : provisional ? ' is received, subject to bank check, and shows in your account now as provisional. The administrator accepts it after checking it with the Society’s bank statement, and the Audit Cell confirms it. The receipt comes to your registered email.' : ' is recorded. It is not counted in your account yet: the Society office is checking it.') };
   } catch (error) {
     return { success: false, message: error && error.message || 'The payment could not be submitted.' };
   } finally {
@@ -724,10 +728,11 @@ function epfPayOlderForm_(member, data, paymentType) {
 
 function epfPayConfirmBy_() {
   const s = epfSafeCall_(function () { return epfSettingRecord_(['PAYMENT_CONFIRM_BY']); }, null);
-  return epfNormalize_(s && s.value) === 'office' ? 'OFFICE' : 'BANK_STATEMENT';
+  return { office: 'OFFICE', bankstatement: 'BANK_STATEMENT' }[epfNormalize_(s && s.value)] || 'ADMIN';
 }
 
 function epfPayAcceptNow_(pi) {
+  if (epfPayConfirmBy_() !== 'BANK_STATEMENT') return null;
   EPF_PAY_SYSTEM_TOKEN_ = Utilities.getUuid() + Utilities.getUuid();
   try { return epfPayAcceptMatched_(EPF_PAY_SYSTEM_TOKEN_, 'PORTAL-AUTO', pi); }
   finally { EPF_PAY_SYSTEM_TOKEN_ = ''; }
@@ -737,8 +742,9 @@ function epfPayAcceptNow_(pi) {
 // open money-in line of the PNB statement, within 3 days. Anything doubtful
 // (two claims for one reference, another member's sender details, a split for
 // the office, an earlier entry with the same reference) is left for the office.
-function epfPayAcceptMatched_(token, userId, onlyPi) {
-  const out = { accepted: [], left: [], more: 0, off: false };
+// lookOnly: nothing is accepted, the payments that could be are listed in `ready`.
+function epfPayAcceptMatched_(token, userId, onlyPi, lookOnly) {
+  const out = { accepted: [], ready: [], left: [], more: 0, off: false };
   if (epfPayConfirmBy_() === 'OFFICE') { out.off = true; return out; }
   const started = Date.now();
   const tidy = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
@@ -778,8 +784,9 @@ function epfPayAcceptMatched_(token, userId, onlyPi) {
       const who = epfCbIdentify_(directory, epfCbParseNarration_(line.narration));
       if (who && who.confidence !== 'low' && !epfMemberIdMatches_(who.member.id, memberId)) return leave('the bank line looks like it was paid by another member');
     }
+    if (lookOnly) { out.ready.push({ pi: pi, memberId: memberId, amount: amount }); return; }
     try {
-      const res = epfCbLinkExisting_(token, { userId: userId, role: 'ADMIN' }, { bankRowId: line.id, linkIds: [pi], note: 'Accepted by the portal: bank reference and amount match. Subject to reconciliation and audit.' });
+      const res = epfCbLinkExisting_(token, { userId: userId, role: 'ADMIN' }, { bankRowId: line.id, linkIds: [pi], note: (userId === 'PORTAL-AUTO' ? 'Accepted by the portal' : 'Accepted by ' + userId) + ': bank reference and amount match. Subject to reconciliation and audit.' });
       if (!res || !res.success) throw new Error(res && res.message || 'not accepted');
       out.accepted.push({ pi: pi, memberId: memberId, amount: amount, bankRowId: line.id });
     } catch (error) { leave(String(error && error.message || error).slice(0, 300)); }
@@ -791,6 +798,7 @@ function epfPayAcceptText_(r) {
   if (!r || r.off) return '';
   const parts = [];
   if (r.accepted.length) parts.push(r.accepted.length + ' member payment' + (r.accepted.length === 1 ? '' : 's') + ' matched the bank and ' + (r.accepted.length === 1 ? 'was' : 'were') + ' accepted: ' + r.accepted.map(function (x) { return x.pi + ' ' + epfPayRupees_(x.amount); }).join(', ') + '.');
+  if (r.ready && r.ready.length) parts.push(r.ready.length + ' member payment' + (r.ready.length === 1 ? ' is' : 's are') + ' found in the bank and wait' + (r.ready.length === 1 ? 's' : '') + ' for your acceptance: ' + r.ready.map(function (x) { return x.pi + ' ' + epfPayRupees_(x.amount); }).join(', ') + '. Press “Accept matched member payments”.');
   if (r.left.length) parts.push('Left for you to check: ' + r.left.map(function (x) { return x.pi + ' (' + x.why + ')'; }).join('; ') + '.');
   if (r.more) parts.push(r.more + ' more to go: press “Accept matched member payments” again.');
   return parts.join(' ');
@@ -806,7 +814,7 @@ function epfAdminAcceptMatchedPayments(token) {
 
 function epfPayAfterUpload_(token, res) {
   if (!res || !res.success) return res;
-  const text = epfSafeCall_(function () { return epfPayAcceptText_(epfPayAcceptMatched_(token, epfRequireAdmin_(token).userId, '')); }, '');
+  const text = epfSafeCall_(function () { return epfPayAcceptText_(epfPayAcceptMatched_(token, epfRequireAdmin_(token).userId, '', epfPayConfirmBy_() !== 'BANK_STATEMENT')); }, '');
   if (text) res.message += ' ' + text;
   const bank = epfSafeCall_(function () { return epfPvBankCheckText_(epfPvBankCheck_(epfRequireAdmin_(token).userId, '')); }, '');
   if (bank) res.message += ' ' + bank;

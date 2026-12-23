@@ -3,7 +3,7 @@
  * sums when they can, not as a monthly EMI. For such a loan the administrator
  * sets "Repayment Pattern" = BULK on its Loans row (Member Records → Bulk
  * repayment loans). Then:
- *   - the member (My Loan Account, Upload a Payment) and the office (Cash &
+ *   - the member (My Permanent Accounts, Upload a Payment) and the office (Cash &
  *     Bank, Payment Verification) choose the payment date and the portal
  *     works out the interest up to that date: legacy interest balance from
  *     Tally first (its own line), then interest from the last interest date
@@ -130,7 +130,7 @@ function epfBulkQuoteText_(q) {
 
 /* ---------------------------- Member call ---------------------------- */
 
-// My Loan Account → "Work out the interest to a payment date".
+// My Permanent Accounts → "Work out the interest to a payment date".
 function epfGetMyBulkRepaymentQuote(token, loanRef, dateInput, amount) {
   try {
     const member = epfRequireMember_(token);

@@ -162,17 +162,17 @@ function hubCopy_(button, text) {
   const done = function () { const old = button.textContent; button.textContent = 'Copied'; setTimeout(function () { button.textContent = old; }, 1500); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
 }
-const HUB_TITLES_ = { 'upload-payment': 'Upload a payment', apply: 'Apply for New Loan', tracking: 'Track Loan Application', sanction: 'Loan Sanction Letters', loans: 'Existing Loans', referral: 'Refer New Member', 'member-meetings': 'Meetings & Society Rules', nominee: 'Nominee Details', 'my-loan': 'My loan account', 'member-legacy-loans': 'Confirm Historical Loan Details' };
+const HUB_TITLES_ = { 'upload-payment': 'Upload a payment', apply: 'Apply for New Loan', tracking: 'Track Loan Application', sanction: 'Loan Sanction Letters', loans: 'Existing Loans', referral: 'Refer New Member', 'member-meetings': 'Meetings & Society Rules', nominee: 'Nominee Details', 'my-loan': 'My permanent accounts', 'member-legacy-loans': 'Confirm Historical Loan Details' };
 
 /* ================= Member loan home ================= */
 function openLoanHub_() {
   const content = hubContent_();
-  content.innerHTML = '<h2>My loan account</h2><p class="hub-status" role="status"><span class="hub-spin" aria-hidden="true"></span> Loading your loan account…</p>';
+  content.innerHTML = '<h2>Member’s permanent accounts</h2><p class="hub-status" role="status"><span class="hub-spin" aria-hidden="true"></span> Loading your accounts…</p>';
   google.script.run.withSuccessHandler(function (r) {
-    if (!r || !r.success) { content.innerHTML = '<h2>My loan account</h2><p class="hub-status is-error" role="alert">' + hubEsc_(r && r.message || 'Your loan account could not be loaded.') + '</p><button class="hub-btn" type="button" data-retry>Try again</button>'; content.querySelector('[data-retry]').onclick = openLoanHub_; return; }
+    if (!r || !r.success) { content.innerHTML = '<h2>Member’s permanent accounts</h2><p class="hub-status is-error" role="alert">' + hubEsc_(r && r.message || 'Your accounts could not be loaded.') + '</p><button class="hub-btn" type="button" data-retry>Try again</button>'; content.querySelector('[data-retry]').onclick = openLoanHub_; return; }
     renderLoanHub_(r);
   }).withFailureHandler(function (e) {
-    content.innerHTML = '<h2>My loan account</h2><p class="hub-status is-error" role="alert">' + hubEsc_(e && e.message || 'Your loan account could not be loaded.') + '</p>';
+    content.innerHTML = '<h2>Member’s permanent accounts</h2><p class="hub-status is-error" role="alert">' + hubEsc_(e && e.message || 'Your accounts could not be loaded.') + '</p>';
   }).epfGetMemberLoanHub(memberSessionToken);
 }
 
@@ -197,7 +197,7 @@ function hubWaitingHtml_(v, kind) {
     return out.length ? '<p>' + out.join('<br>') + '</p>' : '';
   };
   return '<section class="hub hub-card" style="margin:14px 0"><h3>Payments subject to bank check</h3>' +
-    (items.length ? '<p class="hub-dim">These payments are in your account now. They become final when they match the Society’s bank statement. If a payment is not in the bank, it is taken out and the reason is shown here.</p>' : '') +
+    (items.length ? '<p class="hub-dim">These payments are in your account now. They become final after the bank check: the administrator accepts them and the Audit Cell confirms them. If a payment is not in the bank, it is taken out and the reason is shown here.</p>' : '') +
     '<ul class="hub-list">' + items.map(function (x) { return row(x, 'Received, subject to bank check', 'is-warn', after(x)); }).join('') +
     office.map(function (x) { return row(x, 'Being checked by the office', 'is-dim', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') +
     gone.map(function (x) { return row(x, 'Not counted', 'is-bad', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') + '</ul></section>';
@@ -207,7 +207,7 @@ function renderLoanHub_(r) {
   const content = hubContent_();
   const rec = r.record || {}, c = r.contribution || {};
   const html = [];
-  html.push('<h2>My loan account</h2><div class="hub">');
+  html.push('<h2>Member’s permanent accounts</h2><div class="hub">');
   html.push('<section class="hub-accounts" aria-label="Your permanent account numbers">' +
     '<div class="hub-account"><small>Loan account (PLAN)</small><strong>' + hubEsc_(r.plan || 'Not assigned yet') + '</strong>' + (r.plan ? '<button type="button" data-copy="' + hubEsc_(r.plan) + '">Copy</button>' : '') + '</div>' +
     '<div class="hub-account"><small>Share account (SPAN)</small><strong>' + hubEsc_(r.span || 'Not assigned yet') + '</strong>' + (r.span ? '<button type="button" data-copy="' + hubEsc_(r.span) + '">Copy</button>' : '') + '</div>' +
@@ -681,9 +681,9 @@ function hubLoadRecentPayments_(box) {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { box.innerHTML = '<p class="hub-dim">' + hubEsc_(r && r.message || 'Recent payments could not be loaded.') + '</p>'; return; }
     if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
-    const chip = function (s, check) { return check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
+    const chip = function (s, check, p) { return p.final === 'CONFIRMED' ? '<span class="hub-chip is-good">Confirmed</span>' : p.final === 'AUDIT' ? '<span class="hub-chip is-good">Accepted; Audit Cell confirms next</span>' : check === 'PROVISIONAL' && p.found ? '<span class="hub-chip is-warn">Found in the bank; acceptance next</span>' : check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
     box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table hub-recent"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
-      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status, p.check) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
+      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status, p.check, p) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
         '</td></tr>'; }).join('') +
       '</tbody></table></div>';
     // Payments the office sent back come first on the page.
@@ -1002,11 +1002,11 @@ function renderSmartPaymentDone_(r) {
     '<div class="hub-alert ' + (r.mailedTo ? 'is-good' : 'is-warn') + '">' + (r.mailedTo ? '<strong>An email was sent to ' + hubEsc_(r.mailedTo) + '.</strong> Please open it and check the details.' : '<strong>No email was sent.</strong> Your email address is not registered with the Society, or the email could not be sent. Update it in My Profile.') +
       ' If anything is wrong, reply to that email or use Enquiry / Grievance, with the payment number ' + hubEsc_(r.pi) + '.</div>' +
     (owed ? '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(owed.feeDue) + '.</strong> It stays in your dues until paid.<div class="hub-actions" style="margin-top:10px"><button class="hub-btn is-primary" type="button" data-payfee>Pay ' + hubMoney_(owed.feeDue) + ' now</button></div></div>' : '') +
-    (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>' + (r.provisional ? 'Now: in your account, subject to bank check' : r.notInBank ? 'Now: not found in the bank statement' : 'Now: waiting for the bank match') + '</strong><span>' + (r.notInBank ? 'It is not counted in your account. The Society office checks it.' : 'Your bank reference and amount are compared with the Society’s bank statement.') + '</span></li><li><strong>Then: final</strong><span>The receipt and the balance go to your registered email. Subject to audit by the Society. If the money is not in the bank, the payment is taken out of your account and you see the reason in My Loan Account.</span></li></ul>') +
-    '<div class="hub-actions"><button class="hub-btn' + (owed ? '' : ' is-primary') + '" type="button" data-go="my-loan">Go to my loan account</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
+    (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>' + (r.provisional ? 'Now: in your account, subject to bank check' : r.notInBank ? 'Now: not found in the bank statement' : 'Now: waiting for the bank match') + '</strong><span>' + (r.notInBank ? 'It is not counted in your account. The Society office checks it.' : 'Your bank reference and amount are compared with the Society’s bank statement.') + '</span></li><li><strong>Next: accepted by the administrator</strong><span>The receipt and the balance go to your registered email.</span></li><li><strong>Then: confirmed by the Audit Cell</strong><span>The payment is final. If the money is not in the bank, the payment is taken out of your account and you see the reason in My Permanent Accounts.</span></li></ul>') +
+    '<div class="hub-actions"><button class="hub-btn' + (owed ? '' : ' is-primary') + '" type="button" data-go="my-loan">Go to my permanent accounts</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
   const fee = content.querySelector('[data-payfee]');
   if (fee) fee.onclick = function () { hubPay_.hint = 'SHAREFEE'; window.epfPay.showQr({ amount: owed.feeDue, title: HUB_PURPOSE_NAME_.SHAREFEE, kn: HUB_PURPOSE_KN_.SHAREFEE, note: hubPayNote_('Share fee'), paid: hubPaidUpload_ }); };
-  content.querySelector('[data-go]').onclick = function () { hubGo_('my-loan', 'My loan account'); };
+  content.querySelector('[data-go]').onclick = function () { hubGo_('my-loan', 'My permanent accounts'); };
   content.querySelector('[data-again]').onclick = function () { openSmartPayment_(); };
 }
 
@@ -1045,7 +1045,7 @@ function setupLoanApplicationWizard_(content) {
   boxes[1].appendChild(exception);
   const consentNote = document.createElement('div');
   consentNote.className = 'hub-alert is-warn';
-  consentNote.innerHTML = '<strong>Consent comes next.</strong> After you submit, consent links are emailed to you, your nominee and your surety. The Society reviews the application once all three have consented. You can follow this on My loan account.';
+  consentNote.innerHTML = '<strong>Consent comes next.</strong> After you submit, consent links are emailed to you, your nominee and your surety. The Society reviews the application once all three have consented. You can follow this on My permanent accounts.';
   boxes[2].appendChild(consentNote);
   let last = 0;
   const submit = form.querySelector('button[type="submit"]');

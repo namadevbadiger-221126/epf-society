@@ -7,7 +7,7 @@
  * "Member Payment Credits" sheet and Journal account
  * "Member Payment Credits - <head>" (a liability: money held for the member).
  * Nothing goes to shares or fee income until the whole amount is there. The
- * member gets an email and a note in My Loan Account saying how much is still
+ * member gets an email and a note in My Permanent Accounts saying how much is still
  * to be paid. When the rest comes (a bank line, or cash at the office), one
  * Journal entry takes the kept part out of Member Payment Credits and the new
  * money in, and records the shares / fee once. A member's own payment for the
@@ -269,7 +269,7 @@ function epfPpTellMember_(memberId, kind, d) {
   return epfSafeCall_(function () {
     const member = epfGetMemberRecord_(memberId);
     const email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
-    if (!email || email.indexOf('@') < 1) return 'The member has no email on file; they see it in My Loan Account.';
+    if (!email || email.indexOf('@') < 1) return 'The member has no email on file; they see it in My Permanent Accounts.';
     const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
     const name = String(epfReadCell_(member, 'Full Name') || memberId);
     const day = d.date ? Utilities.formatDate(d.date, tz, 'dd-MM-yyyy') : '';
@@ -291,8 +291,8 @@ function epfPpTellMember_(memberId, kind, d) {
         epfPpMoney_(d.total) + ' is now recorded as your ' + d.head.words + (d.shares ? ' (' + d.shares + ' shares)' : '') + '.\n\nMember ID: ' + memberId;
     }
     const r = epfSendSocietyEmail_({ to: email, subject: subject, body: body });
-    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Loan Account.' : 'The member was told by email.';
-  }, 'The email to the member could not be sent; they see it in My Loan Account.');
+    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Permanent Accounts.' : 'The member was told by email.';
+  }, 'The email to the member could not be sent; they see it in My Permanent Accounts.');
 }
 
 /* ---------------- Lists ---------------- */

@@ -3261,7 +3261,7 @@ function epfAdminAction_(admin, action, payload) {
       const withdrawal = epfContainsAny_(epfReadCell_(row, 'Application Type'), ['withdrawal']);
       return action === 'admin-withdrawal-application' ? withdrawal : !withdrawal;
     });
-    return epfRowsResult_(rows, ['Application ID', 'Still To Be Done', 'Application Type', 'Member ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Mobile Number', 'Email ID', 'Referral Date', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Final Approval Status', 'Society Decision Date', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Payment Intimation Remarks', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted', 'Applicant Nominee Legal Binding Accepted', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Remarks']);
+    return epfRowsResult_(rows, ['Application ID', 'Still To Be Done', 'Submitted With Remarks', 'Provisional Member ID', 'Hubballi Jurisdiction', 'Payment Amount Received', 'Bank Check', 'Committee Approval Date', 'Application Type', 'Member ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Mobile Number', 'Email ID', 'Referral Date', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Final Approval Status', 'Society Decision Date', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Payment Intimation Remarks', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted', 'Applicant Nominee Legal Binding Accepted', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Remarks']);
   }
   if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
     const loanApplications = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Processing Remarks', 'Admin Correction History', 'Consent Links Dispatch Status', 'Consent Links Dispatch Error', 'Special Loan Requested Amount','Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History']);
@@ -3347,7 +3347,7 @@ function epfAdminAction_(admin, action, payload) {
       const latest=latestReverification[String(row._Source||'').toUpperCase()+'|'+recordId];
       row['Latest Re-verification']=reviewText(latest);
       const seen=row['Verification Status']==='PENDING'&&row['Intimation ID']?epfSafeCall_(function(){return epfPvState_(row,pvAllocations[String(row['Intimation ID']).trim()]||[]);},{state:''}).state:'';
-      row['Member Sees']={PROVISIONAL:'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
+      row['Member Sees']={PROVISIONAL:epfNormalize_(row['Bank Check'])==='found'?'Found in the bank statement. The member’s account shows it as provisional; accept it to put it in the books.':'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
       if(row['Member Report'])row['Member Sees']+=(row['Member Sees']?' ':'')+'The member reported that something is wrong: '+row['Member Report'];
       return row;
     });
@@ -3749,6 +3749,11 @@ function epfRequireNewMemberSession_(token) {
   const cache = CacheService.getScriptCache();
   const key = 'EPF_NEW_MEMBER_SESSION_' + epfHash_(String(token || ''));
   const raw = cache.get(key);
+  if (!raw) {
+    // A provisional member who is logged in opens the same form (ProvisionalMember.js).
+    const own = epfPmFormSession_(token);
+    if (own) { const mine = epfAcceptedMembership_(own.applicationId, ''); return { key: '', session: own, table: mine.table, application: mine.application }; }
+  }
   if (!raw) throw new Error('This page was open too long. What you saved is kept. Please log in again with your mobile number to continue.');
   const session = JSON.parse(raw);
   if (Date.now() >= session.expiry) { cache.remove(key); throw new Error('This page was open too long. What you saved is kept. Please log in again with your mobile number to continue.'); }
@@ -3785,6 +3790,14 @@ function epfCreateMembershipApplication_(member, payload, kind) {
   const membershipWithdrawn = kind === 'withdrawal' || previousMembership !== 'Yes' ? '' : epfReferralYesNo_(payload.membershipWithdrawn, 'Withdrawal of previous Society membership');
   const applicationType = kind === 'withdrawal' ? 'WITHDRAWAL' : (kind === 'referral' ? 'REFERRAL' : 'NEW_MEMBERSHIP');
   const applicationId = epfNewId_('MA');
+  // Nominee details the referring member may already know (optional). Nothing is refused
+  // here: the new member confirms or corrects them in the joining form.
+  const referralNominee = {};
+  if (kind === 'referral') Object.keys(EPF_NM_NOMINEE_).forEach(function (key) {
+    const text = String(payload[key] || '').trim();
+    referralNominee[EPF_NM_NOMINEE_[key][0]] = key === 'nomineeDob' ? epfNmDay_(text) || '' : text.slice(0, key === 'nomineeAddress' ? 500 : 150);
+  });
+  const hasReferralNominee = Object.keys(referralNominee).some(function (field) { return !!referralNominee[field]; });
   let withdrawalConfirmationUrl = '';
   let noDuesCertificateUrl = '';
   if (membershipWithdrawn === 'Yes') {
@@ -3818,9 +3831,14 @@ function epfCreateMembershipApplication_(member, payload, kind) {
     'Admission Fee': kind === 'withdrawal' ? '' : 100,
     'Withdrawal Confirmation Submitted': kind === 'withdrawal' ? 'Yes' : '',
     'Applicant Declaration': applicantDeclaration,
+    'Hubballi Jurisdiction': ['Yes', 'No'].indexOf(String(payload.hubli || '')) >= 0 ? payload.hubli : '',
     'Final Approval Status': 'PENDING',
     'Remarks': kind === 'withdrawal' ? epfLimit_(payload.details, 1000, 'Withdrawal reason') : 'Submitted through member portal'
   };
+  if (hasReferralNominee) Object.assign(values, referralNominee, {
+    'Applicant Nominee Terms Accepted': 'FALSE', 'Nominee Review Status': 'REFERRAL_DETAILS_PENDING_APPLICANT',
+    'Nominee Review Remarks': 'Nominee details were given by the referring member. The new member confirms or corrects them in the joining form.'
+  });
   if (kind === 'withdrawal') {
     values['Applicant Name'] = applicantName;
     values['Mobile Number'] = mobile;
@@ -3934,7 +3952,7 @@ function epfGetMembershipAdmissionDetails(token, applicationId) {
     if (!application || epfContainsAny_(epfReadCell_(application, 'Application Type'), ['withdrawal'])) throw new Error('New membership application was not found.');
     if (epfNormalize_(epfReadCell_(application, 'Payment Intimation Status')) !== 'verified') throw new Error('Payment must be verified before admission can be completed.');
     const existingMember = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.find(function (row) { return String(epfReadCell_(row, 'Membership Application ID')).trim() === String(applicationId).trim(); });
-    const details = epfPick_(application, ['Application ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Date of Birth', 'Marital Status', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Designation', 'Office / Regional Office', 'Date of Joining EPFO', 'Mobile Number', 'Email ID', 'Final Approval Status', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted']);
+    const details = epfPick_(application, ['Application ID', 'Referral Member ID', 'Applicant Name', 'Employee ID', 'Date of Birth', 'Marital Status', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Applicant Declaration', 'Designation', 'Office / Regional Office', 'Date of Joining EPFO', 'Mobile Number', 'Email ID', 'Final Approval Status', 'Payment Intimation Status', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number', 'Nominee Review Status', 'Nominee Review Remarks', 'Applicant Nominee Name', 'Applicant Nominee Gender', 'Applicant Nominee Date of Birth', 'Applicant Nominee Relationship', 'Applicant Nominee Mobile', 'Applicant Nominee Email', 'Applicant Nominee Address', 'Applicant Nominee Guardian Name', 'Applicant Nominee Guardian Relationship', 'Applicant Nominee Terms Accepted', 'Hubballi Jurisdiction', 'Committee Approval Date', 'Committee Resolution', 'Submitted With Remarks', 'Payment Amount Received', 'Payment Review Date', 'Bank Check', 'Provisional Member ID']);
     details['Existing Member ID'] = existingMember
       ? String(epfReadCell_(existingMember, 'Member ID')).trim()
       : epfDefaultMembershipMemberId_(application);
@@ -4158,6 +4176,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
     if (epfNmOfficeEdits_(applicationId, input.edits, admin.userId).length) application = epfNmFind_(applicationId).application;
     const todo = epfNmToDo_(application), nomineeOpen = todo.nominee.left.concat(todo.nominee.check), nomineeLater = String(input.nomineeLater) === 'true';
     if (nomineeOpen.length && !nomineeLater) throw new Error('Nominee details still open: ' + nomineeOpen.join('; ') + '. Fill them here from the office records, ask the applicant, or tick “Open the membership now, nominee details later”.');
+    epfPmCommittee_({ table: appTable, application: application }, input, admin.userId);   // only outside Hubballi jurisdiction
     const nomineeName = epfNmText_(application, 'Applicant Nominee Name');
     const nomineeRelationship = epfNmText_(application, 'Applicant Nominee Relationship');
     const nomineeDob = epfNmDay_(epfReadCell_(application, 'Applicant Nominee Date of Birth')) || '';
@@ -4167,6 +4186,8 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       !todo.nominee.left.some(function (x) { return /^(another nominee|your declaration)/.test(x); }) && !!epfCanonicalMaritalStatus_(epfReadCell_(application, 'Marital Status')));
     const nomineeStill = nomineeOpen.concat(todo.nominee.later);
     const now = new Date();
+    // Membership counts from the day the Society accepted the payment (owner, 23-12-2026).
+    const admittedOn = epfNmDay_(epfReadCell_(application, 'Payment Review Date')) || now;
     const memberValues = {
       'Member ID': memberId, 'Employee ID': epfReadCell_(application, 'Employee ID'),
       'Full Name': epfReadCell_(application, 'Applicant Name'), 'Date of Birth': epfReadCell_(application, 'Date of Birth'),
@@ -4174,7 +4195,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       'Office / Regional Office': epfReadCell_(application, 'Office / Regional Office'),
       'Date of Joining EPFO': epfReadCell_(application, 'Date of Joining EPFO'),
       'Mobile Number': epfReadCell_(application, 'Mobile Number'), 'Email ID': epfReadCell_(application, 'Email ID'),
-      'Date of Admission': now, 'Admission Fee': 100, 'Membership Status': 'Active',
+      'Date of Admission': admittedOn, 'Admission Fee': 100, 'Membership Status': 'Active',
       'Referral Member ID': epfReadCell_(application, 'Referral Member ID'), 'Membership Application ID': applicationId
     };
     const nomineeEmail = todo.nominee.check.length ? '' : epfNmText_(application, 'Applicant Nominee Email');
@@ -4202,6 +4223,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       if (differs) throw new Error('An active nominee already exists and differs from this application. Reconcile the nominee register before continuing.');
     }
     if (!existingMember) epfAppendRecord_(EPF_PORTAL_SHEETS.MEMBERS, memberValues);
+    else if (epfPmIsProvisional_(existingMember)) epfSetRecordFields_(membersTable, existingMember, memberValues);   // Provisional → Confirmed
     if (!existingNominee && registerNominee) epfAppendRecord_(EPF_PORTAL_SHEETS.NOMINEES, {
       'Nominee ID': epfNewId_('NOM'), 'Member ID': memberId, 'Nominee Name': nomineeName, 'Gender':nomineeGender,
       'Date of Birth': nomineeDob, 'Relationship': nomineeRelationship,
@@ -4251,7 +4273,7 @@ function epfCompleteMembershipAdmission(token, applicationId, details) {
       epfSetRecordFields_(receiptTable, row, { 'Member ID': memberId });
     });
     const memberEmail = String(epfReadCell_(application, 'Email ID')).trim();
-    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now registered. Member ID: ' + memberId + '. The membership welcome letter is attached.' + (nomineeStill.length ? '\n\nStill to be given for your nominee: ' + nomineeStill.join(', ') + '. Log in and open My Profile, Update My Details.' : '') + '\n\nThe EPF Employees’ Co-operative Credit Society Limited';
+    const body = 'Dear ' + String(epfReadCell_(application, 'Applicant Name') || 'Member') + ',\n\nYour membership is now ' + (epfPmIsProvisional_(existingMember) ? 'confirmed' : 'registered') + '. Member ID: ' + memberId + '. Date of membership: ' + epfPayDay_(admittedOn) + '. The membership welcome letter is attached.' + (nomineeStill.length ? '\n\nStill to be given for your nominee: ' + nomineeStill.join(', ') + '. Log in and open My Profile, Update My Details.' : '') + '\n\nThe EPF Employees’ Co-operative Credit Society Limited';
     let emailNotice = '';
     try {
       const options = { subject: 'EPF Society membership welcome letter – ' + memberId, body: body, attachments: [pdf.getBlob()] };
@@ -9209,6 +9231,10 @@ function epfReviewFlaggedMemberSubmission(adminToken, requestId, decision, remar
 
 function epfSubmitPortalAction(token, role, action, payload) {
   let memberForReview = null;
+  // The form asks first: what is wrong or missing comes back as a remark and
+  // nothing is recorded. Sent again "as it is", it goes for review as before.
+  const askRemarks = !!payload && String(payload.askRemarks) === 'true';
+  if (askRemarks) { payload = Object.assign({}, payload); delete payload.askRemarks; }
   try {
     const data = payload || {};
     if (String(role).toUpperCase() === 'ADMIN') {
@@ -9251,7 +9277,8 @@ function epfSubmitPortalAction(token, role, action, payload) {
       return epfAdmin1AlertAfterSuccess_(result, { category:'Nominee withdrawal request', memberId:member.memberId, submitted:request, queue:'Member Requests' });
     }
     if (action === 'member-details-update') {
-      const result = epfPuAcceptDetails_(member, epfSubmitMemberDetailsUpdate_(member, data));
+      if (epfPmIsProvisional_(epfGetMemberRecord_(member.memberId))) throw new Error('Your membership is still provisional. Correct your details in the joining form: Home, “Complete my joining details”.');
+      const result = epfPuAcceptDetails_(member, (askRemarks ? epfSubmitMemberDetailsUpdateStrict_ : epfSubmitMemberDetailsUpdate_)(member, data));
       return epfAdmin1AlertAfterSuccess_(result, { status:result && result.provisional ? 'Accepted provisionally – final acceptance pending' : '', category:'Member details / nominee update', memberId:member.memberId, submitted:data, queue:'Member details awaiting approval' });
     }
     if (action === 'apply') {
@@ -9278,6 +9305,9 @@ function epfSubmitPortalAction(token, role, action, payload) {
       return { success:false, message:error.message || 'Review the payment history and consent notices before continuing.' };
     }
     const validationMessage = String(role).toUpperCase() === 'MEMBER' && memberForReview && ['membership','referral','withdrawal','share-contribution','loan-processing-fee','loan-emi','advance-loan-emi','part-loan-payment','loan-foreclosure','nominee-withdrawal','apply'].indexOf(action) >= 0 ? epfMemberSubmissionValidationMessage_(error) : '';
+    if (askRemarks && memberForReview && (validationMessage || (action === 'member-details-update' && !/confirm the details update request|still provisional/i.test(String(error && error.message || ''))))) {
+      return { success: false, canSubmitAsIs: true, message: validationMessage || error && error.message || 'Something in the form needs a look.' };
+    }
     if (validationMessage) {
       try { return epfSaveMemberSubmissionForReview_(memberForReview, action, payload, validationMessage); }
       catch (reviewError) { return { success:false, message:'The request could not be processed and its review record could not be saved: ' + (reviewError.message || 'spreadsheet write failed') + '. Original validation note: ' + validationMessage }; }

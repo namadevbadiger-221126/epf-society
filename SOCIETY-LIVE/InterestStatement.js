@@ -25,7 +25,7 @@
  *     from Tally was worked out, what is paid and what is left
  *     (epfAdminLegacyInterestList).
  * And one statement for a single member (owner, 23-12-2026), which the member
- * can download from My Loan Account: interest from 01-04-2026 to today, first
+ * can download from My Permanent Accounts: interest from 01-04-2026 to today, first
  * as booked in Tally (Interest_on_advance), then the legacy interest balance,
  * then as worked out by the portal (epfGetMyInterestStatement).
  * Read only: nothing is written anywhere. Late penalty is not interest and is

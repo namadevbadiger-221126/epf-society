@@ -170,6 +170,27 @@ function epfAuditHistory_() {
   return out;
 }
 
+// What the Audit Cell has confirmed: the latest decision on the record is
+// "Verified – correct". For the member's own screens (accepted / confirmed).
+function epfAuditConfirmed_() {
+  const last = Object.create(null);
+  epfSafeCall_(function () {
+    if (!epfFindSheet_(EPF_AUDIT_SHEET_)) return;
+    epfReadTable_(EPF_AUDIT_SHEET_, false).records.forEach(function (r) {
+      const d = String(epfReadCell_(r, 'Decision') || ''), key = String(epfReadCell_(r, 'Record Key') || '').trim();
+      if (key && d !== 'QUERY_ANSWERED') last[key] = d;
+    });
+  }, null);
+  return {
+    payment: function (pi) { return last[epfAuditBase_(pi)] === 'VERIFIED'; },
+    application: function (id) {
+      return Object.keys(last).some(function (k) { return last[k] === 'VERIFIED'; }) && epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records.some(function (j) {
+        return String(epfReadCell_(j, 'Source ID') || '').trim() === String(id) && /^NEW_MEMBERSHIP_PAYMENT$/i.test(String(epfReadCell_(j, 'Source Type') || '').trim()) && last[String(epfReadCell_(j, 'Journal Entry ID') || '').trim()] === 'VERIFIED';
+      });
+    }
+  };
+}
+
 function epfAuditRowOut_(r) {
   const o = {};
   EPF_AUDIT_HEADERS_.forEach(function (h) { const v = epfReadCell_(r, h); o[h] = v instanceof Date ? epfAuditFmt_(v, h !== 'Record Date') : (v == null ? '' : v); });

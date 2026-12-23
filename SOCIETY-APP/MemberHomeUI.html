@@ -109,7 +109,7 @@ function epfRenderMemberTiles_(snapshot) {
     '<div><dt>Repaid</dt><dd>' + (loans.repaidPercent == null ? '–' : loans.repaidPercent + '%') + '</dd></div></dl>' +
     (shares ? epfMemberTile_('share', epfShareTileInner_(shares, false), 'shares', 'Shares Details', 'See my shares')
       : epfMemberTile_('share', '<span class="tile-label">Share value</span><span class="tile-number">Not recorded</span><span class="tile-sub">No share balance is recorded yet</span>', 'shares', 'Shares Details', 'See my shares')) +
-    (hasLoan || loans.outstanding == null ? epfMemberTile_('loan', epfLoanTileInner_(loans), 'my-loan', 'My loan account', 'See my loan account')
+    (hasLoan || loans.outstanding == null ? epfMemberTile_('loan', epfLoanTileInner_(loans), 'my-loan', 'My permanent accounts', 'See my permanent accounts')
       : epfMemberTile_('loan', epfLoanTileInner_(loans), 'apply', 'Apply for New Loan', 'Apply for a loan'));
   box.querySelectorAll('[data-tile-action]').forEach(function (tile) {
     tile.onclick = function () { showPage(tile.dataset.tileAction, tile.dataset.tileTitle); };

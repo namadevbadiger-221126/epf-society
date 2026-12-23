@@ -1104,7 +1104,7 @@ function epfAdminAuditCleanup(token, requestId, status, note) {
 /* What the member sees (owner, 21-12-2026)                            */
 /* ------------------------------------------------------------------ */
 // No email is sent for a clean-up correction; instead the member sees in
-// their own portal (My Loan Account, also on the phone) what was changed in
+// their own portal (My Permanent Accounts, also on the phone) what was changed in
 // their account, when, and why. Read-only.
 const EPF_MT_MEMBER_WORDS_ = {
   REMOVE_ENTRY: 'A payment recorded twice (or wrongly) was taken out of your account',

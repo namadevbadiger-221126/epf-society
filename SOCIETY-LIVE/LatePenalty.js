@@ -72,7 +72,7 @@ function epfPenaltyWaiverState_(memberId, accountId, recordedPenalty, estimatedP
   });
   if (!decided.length) {
     out.state = 'ASK';
-    out.text = 'Late penalty ' + rs(recorded + estimated) + ' is pending. Please first send a penalty-waiver request (My Loan Account → loan due). You will be asked to pay only what the Society decides, as a separate payment; it is never taken from your EMI.';
+    out.text = 'Late penalty ' + rs(recorded + estimated) + ' is pending. Please first send a penalty-waiver request (My Permanent Accounts → loan due). You will be asked to pay only what the Society decides, as a separate payment; it is never taken from your EMI.';
     return out;
   }
   const d = decided[0];

@@ -1,12 +1,17 @@
 <!-- New member joining (owner, 23-12-2026: "easy going"). Same file in both apps.
-     1. renderNewMemberAdmissionForm: three short steps (your details, payment,
-        nominee) in the login card. Each is saved by itself, also unfinished;
-        the first page always says in plain words what is still to be given.
-        Dates are chosen as day, month and year, because an empty date box on a
-        phone is easily taken for a filled one.
-     2. completeMembershipAdmission: the administrator's last page, with the
+     1. renderNewMemberAdmissionForm: one form in the login card (payment first,
+        then own details and nominee). The receipt is read at once and only
+        confirmed; what is missing is shown as remarks, and the member corrects
+        it or sends the form as it is. Then the membership is open
+        (provisional), the member makes a password and enters the portal.
+        "Three short steps" does the same one step at a time, each saved by
+        itself. Dates are chosen as day, month and year, because an empty date
+        box on a phone is easily taken for a filled one.
+     2. The membership card on the member's Home: Provisional / Confirmed, share
+        account, shares, when a loan is possible, what is still to be given.
+     3. completeMembershipAdmission: the administrator's last page, with the
         details open for correction and "nominee details later".
-     Server: NewMember.js. No colours of its own: it takes those of the page. -->
+     Server: NewMember.js, ProvisionalMember.js. No colours of its own: it takes those of the page. -->
 <style>
   .nm-steps{display:grid;gap:12px;margin:14px 0;padding:0;list-style:none}
   .nm-steps li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:4px 12px;padding:14px;border:1px solid rgba(128,128,128,.55);border-radius:14px;text-align:left}
@@ -26,6 +31,20 @@
   /* The page's own heading colour is dark in the Dark and Crystal looks. */
   #epfGate #new-member-access.new-member-access h3{color:inherit!important}
   .nm-total{font-size:19px;font-weight:700}
+  .nm-form fieldset[hidden],.nm-form [hidden]{display:none!important}
+  .nm-form legend{padding:0 6px;font-weight:700}
+  .nm-read{display:grid;gap:10px;padding:12px;border:1px dashed rgba(128,128,128,.8);border-radius:12px}
+  .nm-facts{margin:0;padding:0}.nm-facts div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.35)}
+  .nm-facts :is(dt,dd){margin:0}.nm-facts dd{font-weight:700;text-align:right;overflow-wrap:anywhere}
+  .nm-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .nm-remarks{margin:0;padding:0 0 0 20px;text-align:left}.nm-remarks li{margin:0 0 6px}
+  #greeting-card[hidden]+#epfMembershipCard,#portal-screen[data-nav-tab]:not([data-nav-tab=HOME]) #epfMembershipCard{display:none}
+  .nm-badge{display:inline-block;padding:3px 12px;border:1.5px solid currentColor;border-radius:99px;font-size:14px;font-weight:700;white-space:nowrap}
+  #epfMembershipCard .nm-card{margin:12px 0;padding:16px!important}.nm-card p{text-align:left!important}
+  /* This page has its own QR with the amount; the one without an amount would confuse. */
+  body:has(#new-member-access .nm-form) #sqBtn{display:none!important}
+  .nm-status{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:19px;font-weight:700}
+  .nm-card{display:grid;gap:10px;text-align:left}.nm-card :is(h3,p){margin:0}.nm-card .nm-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 </style>
 <script>
 (function () {
@@ -36,7 +55,9 @@
   const RELATIONS = { single: ['Father', 'Mother'], married: ['Spouse'], other: ['Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'], '': ['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'] };
   const relationsFor = function (marital) { const c = portalMaritalCategory_(marital); return RELATIONS[c === 'widowed' || c === 'divorced' ? 'other' : c] || RELATIONS['']; };
   const show = function (iso) { return iso ? iso.split('-').reverse().join('-') : ''; };
-  let app = {}, referredBy = '', box = null;
+  let app = {}, referredBy = '', box = null, asMember = false;
+  // The form is used after the one-time code, and again by the provisional member after login.
+  const formToken = function () { return asMember ? memberSessionToken : newMemberAccessToken; };
 
   /* ---- fields ---- */
   const field = function (label, inner) { return '<label class="portal-field"><span>' + label + '</span>' + inner + '</label>'; };
@@ -85,7 +106,8 @@
   };
   const detailFields = function (a) {
     return input('name', 'Full name', a.name, 'autocomplete="name" maxlength="150"') + day('birth', 'Date of birth', a.birth, 16, 80) + choice('marital', 'Marital status', MARITAL, a.marital) +
-      input('employee', 'Employee ID (if you have one)', a.employee, 'maxlength="80" autocapitalize="characters"') + input('designation', 'Designation', a.designation, 'maxlength="120"') + input('office', 'Office', a.office, 'maxlength="150"') + day('joined', 'Date of joining EPFO', a.joined, 0, 45);
+      input('employee', 'Employee ID (if you have one)', a.employee, 'maxlength="80" autocapitalize="characters"') + input('designation', 'Designation', a.designation, 'maxlength="120"') + input('office', 'Office', a.office, 'maxlength="150"') + day('joined', 'Date of joining EPFO', a.joined, 0, 45) +
+      choice('hubli', 'Is your office under Hubballi jurisdiction?', ['Yes', 'No'], a.hubli);
   };
   function wireGuardian(form) {
     const node = form.querySelector('[data-day=nomineeDob]'), part = form.querySelector('[data-guardian]');
@@ -120,6 +142,12 @@
       item(2, 'payment', 'Payment', 'ಪಾವತಿ', payText, pay.locked ? '' : started ? 'Continue' : 'Pay and send the receipt') +
       item(3, 'nominee', 'Nominee', 'ನಾಮಿನಿ', nomText, nom.done ? 'See or change' : app.nomineeName ? 'Continue' : 'Give my nominee') + '</ol>' +
       (nom.check.length ? '<p class="inline-message">The office will look at this: ' + esc(nom.check.join(' ')) + '</p>' : ''));
+    const go = document.createElement('div');
+    go.className = 'nm-form';
+    go.innerHTML = '<button class="action-button" type="button" data-open>' + (left ? 'Send what I have given' : 'Send and open my membership') + '</button><button class="secondary-action-button" type="button" data-one>Do it all on one page</button>';
+    box.appendChild(go);
+    go.querySelector('[data-open]').addEventListener('click', function () { submit('CHECK', {}, hub); });
+    go.querySelector('[data-one]').addEventListener('click', function () { oneForm(); });
     note(message, bad);
     box.querySelectorAll('[data-nm]').forEach(function (b) { b.addEventListener('click', function () { PAGE[b.dataset.nm](); }); });
   }
@@ -141,7 +169,7 @@
           app = r.application; newMemberOtpSent = false;
           const x = r.read || {}, seen = [x.amount && money(x.amount), x.date && show(x.date), x.reference && 'reference ' + x.reference].filter(Boolean);
           hub(r.message + (seen.length ? ' Read from your receipt: ' + seen.join(', ') + '.' : '') + (x.flags && x.flags.length ? ' The office will look at this: ' + x.flags.join(' ') : ''));
-        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberSaveStep(newMemberAccessToken, step, data);
+        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberSaveStep(formToken(), step, data);
       };
       if (before) before(form, data, send); else send();
     });
@@ -187,10 +215,216 @@
     }
   };
 
+  /* ---- the one form ---- */
+  const total = function (n) { return n >= 5 && n % 5 === 0 ? 100 + n * 105 : 0; };
+  const facts = function (list) { return '<dl class="nm-facts">' + list.filter(function (x) { return x[1]; }).map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>'; };
+  const typedPayment = function (r) {
+    r = r || {};
+    return input('amount', 'Amount paid (₹)', r.amount || app.received || '', 'inputmode="decimal" maxlength="12"') + day('date', 'Date of payment', r.date || app.paid, 0, 1) +
+      input('reference', 'UPI / bank reference number (UTR)', r.reference || (app.reference === 'Receipt attached' ? '' : app.reference), 'maxlength="120" autocomplete="off"');
+  };
+  function nomineeRules() {
+    const c = portalMaritalCategory_(app.marital);
+    return '<label class="declaration-checkbox"><input type="checkbox" name="nomineeTermsAccepted"' + (app.nomineeTerms ? ' checked' : '') + '><span>I accept that the nominee details must match the Society and office records, and are registered after the Society’s approval.</span></label>' +
+      '<label class="declaration-checkbox" data-legal' + (c === 'widowed' || c === 'divorced' ? '' : ' hidden') + '><input type="checkbox" name="nomineeLegalBindingAccepted"' + (app.nomineeLegal ? ' checked' : '') + '><span>I confirm this nomination matches my present legal and office records and accept review under the law and the Society’s bye-laws.</span></label>';
+  }
+
+  function oneForm(message, bad) {
+    const pay = app.todo.payment, locked = pay.locked;
+    const payment = locked ? '<p>' + (pay.state === 'verified' ? esc(money(app.received || app.amount)) + ' is accepted by the Society.' : esc(money(app.received || app.amount)) + ' is sent. The Society is checking it with the bank.') + '</p>' :
+      (pay.state === 'rejected' ? '<p class="inline-message is-error">The Society asked you to correct the payment: ' + esc(pay.note || 'please check it.') + '</p>' : '') +
+      '<p>Membership fee ₹100, and ₹105 for each share (₹100 share + ₹5 fee). At least 5 shares, in fives.</p>' +
+      field('Number of shares', '<input data-shares type="number" inputmode="numeric" min="5" step="5" value="' + (app.shares || 5) + '">') + '<div class="nm-status"><span class="nm-total" aria-live="polite"></span><span class="nm-badge" data-paid></span></div>' +
+      '<div data-topay>' + (window.epfPay ? '<button class="action-button" type="button" data-qr>Show the QR to pay</button>' : '') +
+      '<p style="margin-top:12px!important">The QR has this amount in it. Internet banking, IMPS and NEFT are also accepted: pay the same amount to the Society’s bank account and upload that receipt.</p></div>' +
+      field('Upload the receipt or screenshot (JPG, PNG or PDF, up to 5 MB)', '<input type="file" data-file accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">') + '<div data-read aria-live="polite"></div>';
+    put('<h3>Welcome to your new Society family, ' + esc(app.name || 'new member') + '</h3>' + (referredBy ? '<p>Your membership was referred by <strong>' + esc(referredBy) + '</strong>.</p>' : '') +
+      '<p>Pay, upload the receipt, look at your details and send. The receipt is read for you. Your membership opens at once, and the Society confirms it afterwards. If you do not know something now, leave it empty.</p>' +
+      '<div class="nm-form"><fieldset><legend>1. Payment · <span lang="kn">ಪಾವತಿ</span></legend>' + payment + '</fieldset>' +
+      '<fieldset><legend>2. Your details · <span lang="kn">ನಿಮ್ಮ ವಿವರಗಳು</span></legend><p>Mobile ' + esc(app.mobile) + ' and email ' + esc(app.email) + ' are your login. If one of them is wrong, tell the Society office.</p>' + detailFields(app) + '</fieldset>' +
+      '<fieldset><legend>3. Your nominee · <span lang="kn">ನಾಮಿನಿ</span></legend>' + (app.todo.nominee.note ? '<p class="inline-message is-error">The Society asked you to correct this: ' + esc(app.todo.nominee.note) + '</p>' : '') + nomineeFields(app) + nomineeRules() + '</fieldset>' + SAY +
+      '<button class="action-button" type="button" data-send>' + (asMember ? 'Send my details' : 'Send and open my membership') + '</button>' +
+      '<button class="secondary-action-button" type="button" data-keep>Save and continue later</button>' +
+      '<button class="secondary-action-button" type="button" data-steps>' + (asMember ? 'Back to Home' : 'Do it in three short steps instead') + '</button></div>');
+    const form = box.querySelector('.nm-form'), marital = form.querySelector('[name=marital]'), relation = form.querySelector('[name=nomineeRelationship]');
+    wireGuardian(form);
+    marital.addEventListener('change', function () {
+      const list = relationsFor(marital.value), now = relation.value, c = portalMaritalCategory_(marital.value);
+      relation.innerHTML = '<option value="">Choose one</option>' + list.map(function (x) { return '<option' + (x === now || list.length === 1 ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+      form.querySelector('[data-legal]').hidden = !(c === 'widowed' || c === 'divorced');
+    });
+    if (!locked) wirePayment(form);
+    const send = function (mode) { let data; try { data = formData(form); } catch (error) { note(error.message, true); return; } submit(mode, data, oneForm); };
+    form.querySelector('[data-send]').addEventListener('click', function () { send('CHECK'); });
+    form.querySelector('[data-keep]').addEventListener('click', function () { send('SAVE'); });
+    form.querySelector('[data-steps]').addEventListener('click', function () { if (asMember) { loadPortalDashboard('MEMBER', false); return; } let data; try { data = formData(form); } catch (error) { note(error.message, true); return; } submit('SAVE', data, hub, true); });
+    note(message, bad);
+  }
+
+  function formData(form) {
+    const data = collect(form);
+    const read = form.querySelector('[data-right]');
+    if (read) data.receiptRight = read.dataset.right;
+    return data;
+  }
+
+  function wirePayment(form) {
+    const paidTag = form.querySelector('[data-paid]'), toPay = form.querySelector('[data-topay]'), shares = form.querySelector('[data-shares]'), sum = form.querySelector('.nm-total'), qr = form.querySelector('[data-qr]'), file = form.querySelector('[data-file]'), read = form.querySelector('[data-read]');
+    // One line says where it stands: To be paid, or Paid. A receipt that was read counts as paid.
+    const set = function () {
+      const r = app.receipt, paid = r && !r.problem, n = paid && r.amount ? r.amount : total(+shares.value);
+      if (paid && r.shares) shares.value = r.shares;
+      shares.disabled = !!(paid && r.amount); toPay.hidden = !!paid;
+      sum.textContent = n ? money(n) : 'Enter 5, 10, 15 and so on.'; paidTag.textContent = paid ? '✓ Paid' : 'To be paid';
+      if (qr) { qr.disabled = !n; qr.textContent = n ? 'Show the QR to pay ' + money(n) : 'Show the QR to pay'; }
+    };
+    shares.addEventListener('input', set);
+    if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: upload the receipt', paid: function () { window.epfPay.close(); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); } }); });
+    const showRead = function () {
+      const r = app.receipt;
+      if (!r) { read.innerHTML = '<details><summary>No receipt? Enter the payment by hand</summary><div class="nm-form">' + typedPayment() + '</div></details>'; return; }
+      if (r.problem) { read.innerHTML = '<div class="nm-read"><p class="inline-message is-error">' + esc(r.title) + '.</p><p>Upload the correct receipt. If you are sure it is right, send the form; the office will check it.</p><details><summary>See or correct the payment details</summary><div class="nm-form">' + typedPayment(r) + '</div></details></div>'; return; }
+      // Only what could not be read is asked; the rest is shown and can be corrected.
+      const missing = [!r.amount && 'amount', !r.date && 'date', !r.reference && 'reference'].filter(Boolean);
+      const boxes = function (keys) {
+        return (keys.indexOf('amount') < 0 ? '' : input('amount', 'Amount paid (₹)', r.amount || app.received || '', 'inputmode="decimal" maxlength="12"')) + (keys.indexOf('date') < 0 ? '' : day('date', 'Date of payment', r.date || app.paid, 0, 1)) +
+          (keys.indexOf('reference') < 0 ? '' : input('reference', 'UPI / bank reference number (UTR)', r.reference || (app.reference === 'Receipt attached' ? '' : app.reference), 'maxlength="120" autocomplete="off"'));
+      };
+      const draw = function (fix) {
+        read.innerHTML = '<div class="nm-read" data-right="' + (fix ? 'false' : 'true') + '"><strong>Read from your receipt</strong>' +
+          facts([['Amount', r.amount && money(r.amount)], ['Date', show(r.date)], ['Reference', r.reference], ['Paid by', r.mode], ['Shares', r.shares && r.shares + ' (and membership fee ₹100)']]) +
+          (fix ? '<p>Correct what is wrong. The office will look at it.</p><div class="nm-form">' + boxes(['amount', 'date', 'reference']) + '</div>' : missing.length ? '<p>Please fill what could not be read.</p><div class="nm-form">' + boxes(missing) + '</div>' : '<p>Received, subject to bank check. Nothing more is needed for the payment.</p>') +
+          (fix ? '' : '<button class="secondary-action-button" type="button" data-wrong>Something is read wrongly</button>') + '</div>';
+        const wrong = read.querySelector('[data-wrong]');
+        if (wrong) wrong.addEventListener('click', function () { draw(true); });
+      };
+      draw(false);
+    };
+    set();
+    showRead();
+    file.addEventListener('change', function () {
+      const f = file.files[0];
+      if (!f) return;
+      const say = function (text, bad) { read.innerHTML = '<p class="inline-message' + (bad ? ' is-error' : '') + '">' + esc(text) + '</p>'; };
+      if (f.size > 5 * 1024 * 1024) { say('The receipt is larger than 5 MB. Choose a screenshot of it.', true); return; }
+      if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(f.type) < 0) { say('Choose a PDF, JPG or PNG receipt.', true); return; }
+      const buttons = form.querySelectorAll('[data-send],[data-keep],[data-steps]'), hold = function (on) { file.disabled = on; buttons.forEach(function (b) { b.disabled = on; }); };
+      const reader = new FileReader(), fail = function (text) { hold(false); file.value = ''; showRead(); read.insertAdjacentHTML('afterbegin', '<p class="inline-message is-error">' + esc(text) + '</p>'); };
+      hold(true); say('Reading your receipt… please wait');
+      reader.onerror = function () { fail('The receipt could not be read from your phone. Choose it again.'); };
+      reader.onload = function () {
+        google.script.run.withSuccessHandler(function (r) {
+          if (!r || !r.success) { fail(r && r.message || 'The receipt could not be saved. Please try again.'); return; }
+          hold(false); app.receipt = r.receipt; set(); showRead();
+        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberReadReceipt(formToken(), { name: f.name, mimeType: f.type, dataUrl: reader.result });
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+
+  // mode SAVE / CHECK / SEND. back = the page to return to with a message.
+  function submit(mode, data, back, quiet) {
+    const all = box.querySelectorAll('button,input,select,textarea'), was = Array.prototype.map.call(all, function (x) { return x.disabled; });
+    const lock = function (on) { all.forEach(function (x, i) { x.disabled = on || was[i]; }); };
+    lock(true); note(mode === 'SAVE' ? 'Saving… please wait' : 'Sending… please wait');
+    const fail = function (text) { lock(false); note(text, true); };
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { fail(r && r.message || 'Your form could not be saved. Please try again.'); return; }
+      app = r.application; newMemberOtpSent = false;
+      if (r.saved) { back(quiet ? '' : r.message); return; }
+      if (!r.sent) { remarks(r, back); return; }
+      if (asMember) { sentAsMember(r); return; }
+      if (r.memberToken) { opened(r); return; }
+      back(r.message);
+    }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberSubmit(formToken(), mode, data);
+  }
+
+  function remarks(r, back) {
+    put('<h3>Please look at this once</h3><p>Everything you entered is saved. These points are still open:</p><ul class="nm-remarks">' + r.remarks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<p>' + (r.notYet ? 'Your membership cannot open yet: ' + esc(r.notYet) : 'If you can correct them now, please do. If not, send the form as it is: ' + (asMember ? 'the Society takes it with these remarks.' : 'your membership opens provisionally and you can complete the rest later.')) + '</p>' +
+      '<div class="nm-form">' + SAY + '<button class="action-button" type="button" data-fix>Correct it</button><button class="secondary-action-button" type="button" data-as>Send as it is</button></div>');
+    box.querySelector('[data-fix]').addEventListener('click', function () { back(); });
+    // The payment was taken with the first call; nothing has to be sent twice.
+    box.querySelector('[data-as]').addEventListener('click', function () { submit('SEND', {}, back); });
+  }
+
+  /* ---- the membership is open ---- */
+  function card(s) {
+    return '<div class="nm-head"><strong>' + esc(s.name) + '</strong><span class="nm-badge">' + (s.provisional ? 'Provisional' : '✓ Confirmed') + '</span></div>' +
+      facts([['Member ID', s.memberId], ['Share account (SPAN)', s.span], ['Shares', s.shares && s.shares + ' (' + money(s.shareValue) + ')' + (s.provisional ? ', subject to bank check' : '')], ['Payment', s.payment.text], ['Member since', s.since]]) +
+      '<p>' + esc(s.loan) + '</p>' + (s.committee ? '<p>As your office is outside Hubballi jurisdiction, the Society’s committee also approves your membership.</p>' : '');
+  }
+  function enter(r) {
+    memberSessionToken = r.memberToken; asMember = false;
+    if (typeof portalDisplayName !== 'undefined') portalDisplayName = r.displayName || '';
+    if (typeof setPortalDraftIdentity_ === 'function') setPortalDraftIdentity_('MEMBER', r.state.memberId);
+    saveMemberTabSession_(r.memberToken);
+    newMemberAccessToken = '';
+    loadPortalDashboard('MEMBER', false);
+  }
+  function opened(r) {
+    const canSet = memberPasswordCryptoAvailable_();
+    put('<h3>Welcome, you are now a member of the Society</h3><p>' + esc(r.message) + '</p><div class="nm-card data-record">' + card(r.state) + '</div>' +
+      (r.remarks && r.remarks.length ? '<p>You can complete these later, from your Home page:</p><ul class="nm-remarks">' + r.remarks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+      '<div class="nm-form">' + (canSet ? '<fieldset><legend>Make your login password</legend><p>12 letters or more. A short sentence you remember is good.</p>' + input('nmPass', 'New password', '', 'type="password" autocomplete="new-password" minlength="12" maxlength="128"') + input('nmPass2', 'The same password again', '', 'type="password" autocomplete="new-password" minlength="12" maxlength="128"') + '</fieldset>' : '') + SAY +
+      (canSet ? '<button class="action-button" type="button" data-pass>Save the password and open my portal</button>' : '') +
+      '<button class="' + (canSet ? 'secondary-action-button' : 'action-button') + '" type="button" data-skip>' + (canSet ? 'Later: open my portal now' : 'Open my portal') + '</button></div>');
+    box.querySelector('[data-skip]').addEventListener('click', function () { enter(r); });
+    const button = box.querySelector('[data-pass]');
+    if (button) button.addEventListener('click', async function () {
+      const one = box.querySelector('[name=nmPass]').value, two = box.querySelector('[name=nmPass2]').value;
+      if (one.length < 12 || one.length > 128) { note('Choose a password of 12 letters or more.', true); return; }
+      if (one !== two) { note('The two passwords are not the same.', true); return; }
+      button.disabled = true; note('Saving your password… please wait');
+      const fail = function (text) { button.disabled = false; note(text, true); };
+      try {
+        // The password itself never leaves this phone; only its salted proof is sent.
+        const bytes = new Uint8Array(16); window.crypto.getRandomValues(bytes);
+        const salt = bytesToBase64Url_(bytes), proof = await deriveMemberPasswordVerifier_(one, salt, MEMBER_PASSWORD_ITERATIONS_);
+        google.script.run.withSuccessHandler(function (x) { if (!x || !x.success) { fail(x && x.message || 'The password could not be saved.'); return; } enter(r); })
+          .withFailureHandler(function (e) { fail(e && e.message || 'The password could not be saved.'); }).epfNewMemberSetPassword(r.memberToken, salt, proof, MEMBER_PASSWORD_ITERATIONS_);
+      } catch (error) { fail('The password could not be prepared in this browser. Press “Later” and set it from the login page.'); }
+    });
+  }
+
   window.renderNewMemberAdmissionForm = function (application, referrer) {
-    box = document.getElementById('new-member-access'); app = application || {}; referredBy = referrer || '';
+    box = document.getElementById('new-member-access'); app = application || {}; referredBy = referrer || ''; asMember = false;
     if (!app.todo) { box.innerHTML = '<p class="inline-message is-error">Your application could not be opened. Please ask for a new code.</p>'; return; }
-    hub();
+    oneForm();
+  };
+
+  /* ---- the member's Home: the card, and the form again while provisional ---- */
+  const HOME = 'epfMembershipCard';
+  function sentAsMember(r) {
+    put('<h2>Sent</h2><p class="inline-message">' + esc(r.message) + '</p><div class="nm-form"><button class="action-button" type="button" data-home>Back to Home</button></div>');
+    box.querySelector('[data-home]').addEventListener('click', function () { loadPortalDashboard('MEMBER', false); });
+  }
+  window.epfOpenJoiningForm = function () {
+    box = document.getElementById('app-content'); asMember = true; referredBy = '';
+    detailReturnScreen = 'portal-screen'; detailReturnAction = ''; activeTileAction = 'my-joining'; activeTileTitle = 'My joining details';
+    showScreen('detail-screen'); setDetailContextFor_('my-joining');
+    box.innerHTML = '<h2>My joining details</h2><p>Loading your joining form…</p>';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { showDataError(box, 'My joining details', r && r.message); return; }
+      app = r.application; oneForm();
+    }).withFailureHandler(function (e) { showDataError(box, 'My joining details', e && e.message); }).epfGetMyJoiningForm(memberSessionToken);
+  };
+  window.epfLoadMembershipCard = function () {
+    const old = document.getElementById(HOME), token = memberSessionToken;
+    if (currentPortal !== 'MEMBER' || isPreviewMode || !token) { if (old) old.remove(); return; }
+    google.script.run.withSuccessHandler(function (r) {
+      const now = document.getElementById(HOME); if (now) now.remove();
+      const s = r && r.success && r.state, place = document.getElementById('greeting-card');
+      if (!s || token !== memberSessionToken || currentPortal !== 'MEMBER' || !place) return;
+      const node = document.createElement('section');
+      node.id = HOME; node.setAttribute('aria-label', 'My membership');
+      node.innerHTML = '<div class="nm-card data-record">' + card(s) +
+        (s.todo.length ? '<p>Still to be given, any day:</p><ul class="nm-remarks">' + s.todo.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+        (s.provisional ? '<button class="' + (s.todo.length ? 'action-button' : 'secondary-action-button') + '" type="button" data-join>' + (s.todo.length ? 'Complete my joining details' : 'See or correct my joining details') + '</button>' : '') + '</div>';
+      place.insertAdjacentElement('afterend', node);
+      const b = node.querySelector('[data-join]');
+      if (b) b.addEventListener('click', function () { window.epfOpenJoiningForm(); });
+    }).withFailureHandler(function () {}).epfGetMyMembershipState(token);
   };
 
   /* ---- the administrator's last page ---- */
@@ -200,27 +434,30 @@
     google.script.run.withSuccessHandler(function (r) {
       if (!r || !r.success) { showDataError(content, 'Open the membership', r && r.message); return; }
       const all = r.application || {}, e = r.edit, t = e.todo, open = t.nominee.left.concat(t.nominee.check);
-      const shown = ['Referral Member ID', 'Mobile Number', 'Email ID', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number'];
+      const committeeDate = String(all['Committee Approval Date'] || ''), shown = ['Submitted With Remarks', 'Payment Amount Received', 'Payment Review Date', 'Bank Check', 'Provisional Member ID', 'Referral Member ID', 'Mobile Number', 'Email ID', 'Rendered Service Before Joining EPFO', 'Previous Similar Society Membership', 'Previous Membership Withdrawn', 'Withdrawal Confirmation File URL', 'No Dues Certificate File URL', 'Payment Date', 'Payment Amount', 'Payment Mode', 'Payment Reference', 'Payment Proof URL', 'Number of Shares Applied', 'Membership Fee Receipt Number', 'Share Receipt Number', 'Share Fee Receipt Number'];
       content.innerHTML = '<h2>Open the membership of ' + esc(e.name || applicationId) + '</h2>' +
         '<p class="inline-message' + (open.length ? ' is-error' : '') + '">' + (open.length ? 'Nominee details still open: ' + esc(open.join('; ')) + '.' : 'The nominee details are complete.') + (t.nominee.later.length ? ' Can be given after joining: ' + esc(t.nominee.later.join(', ')) + '.' : '') + '</p>' +
         '<details class="data-record"><summary>Application and payment</summary><div class="profile-details">' + shown.filter(function (k) { return all[k] !== '' && all[k] != null; }).map(function (k) { return /URL/.test(k) ? profileLinkRow(k, all[k]) : profileRow(k, all[k]); }).join('') + '</div></details>' +
         (r.corrections ? '<div class="data-record"><h3>Changed by the new member after the referral</h3><p style="white-space:pre-line">' + esc(r.corrections) + '</p></div>' : '') +
         '<div class="nm-form"><p>Compare with the office records. You may correct or fill anything here; every change is noted with your ID.</p>' +
         '<fieldset><legend>Member</legend>' + detailFields(e) + '</fieldset><fieldset><legend>Nominee</legend>' + nomineeFields(e) + '</fieldset>' +
+        '<fieldset data-committee hidden><legend>Committee approval</legend><p>The employee is outside Hubballi jurisdiction, so the committee has to approve this membership.</p>' + day('committeeDate', 'Date of the committee’s approval', /^\d{4}-\d{2}-\d{2}$/.test(committeeDate) ? committeeDate : '', 0, 1) + input('committeeResolution', 'Resolution number', all['Committee Resolution'], 'maxlength="150"') + '</fieldset>' +
         input('memberId', 'New Member ID (CS and the 10-digit mobile number)', all['Existing Member ID'] || '') +
         '<label class="declaration-checkbox"><input type="checkbox" name="nomineeVerified"><span>I compared the member and nominee details with the Society and office records.</span></label>' +
         '<label class="declaration-checkbox"><input type="checkbox" name="nomineeLater"><span>Open the membership now, nominee details later. The member is told by email what to give.</span></label>' +
-        '<p class="inline-message nm-say" role="status" aria-live="polite"></p><button class="action-button" type="button" data-save>Create the member and send the welcome letter</button></div>';
+        '<p class="inline-message nm-say" role="status" aria-live="polite"></p><button class="action-button" type="button" data-save>Confirm the membership and send the welcome letter</button></div>';
       const form = content.querySelector('.nm-form'), save = form.querySelector('[data-save]'), say = form.querySelector('.nm-say');
       const tell = function (text, bad) { say.textContent = text; say.classList.toggle('is-error', !!bad); };
       wireGuardian(form);
+      const hubli = form.querySelector('[name=hubli]'), committee = form.querySelector('[data-committee]'), ask = function () { committee.hidden = hubli.value !== 'No'; };
+      hubli.addEventListener('change', ask); ask();
       save.addEventListener('click', function () {
         let data;
         try { data = collect(form); } catch (error) { tell(error.message, true); return; }
-        const details = { memberId: data.memberId, nomineeVerified: data.nomineeVerified, nomineeLater: data.nomineeLater, edits: data };
-        ['memberId', 'nomineeVerified', 'nomineeLater'].forEach(function (k) { delete data[k]; });
+        const details = { memberId: data.memberId, nomineeVerified: data.nomineeVerified, nomineeLater: data.nomineeLater, committeeDate: data.committeeDate, committeeResolution: data.committeeResolution, edits: data };
+        ['memberId', 'nomineeVerified', 'nomineeLater', 'committeeDate', 'committeeResolution'].forEach(function (k) { delete data[k]; });
         save.disabled = true; save.textContent = 'Recording… please wait'; tell('');
-        const fail = function (text) { save.disabled = false; save.textContent = 'Create the member and send the welcome letter'; tell(text, true); };
+        const fail = function (text) { save.disabled = false; save.textContent = 'Confirm the membership and send the welcome letter'; tell(text, true); };
         google.script.run.withSuccessHandler(function (x) {
           if (!x || !x.success) { fail(x && x.message || 'The membership could not be opened.'); return; }
           window.alert(x.message + (x.pdfUrl ? '\n\nWelcome letter PDF: ' + x.pdfUrl : ''));

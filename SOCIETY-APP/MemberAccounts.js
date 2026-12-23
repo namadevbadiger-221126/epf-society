@@ -422,6 +422,6 @@ function epfGetMemberLoanHub(token) {
       notes: appreciation.notes, ways: appreciation.ways
     };
   } catch (error) {
-    return { success: false, message: error && error.message || 'Your loan account could not be loaded.' };
+    return { success: false, message: error && error.message || 'Your accounts could not be loaded.' };
   }
 }

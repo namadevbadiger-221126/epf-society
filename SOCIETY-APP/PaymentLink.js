@@ -81,9 +81,10 @@ function epfPaymentLinkView_(x) {
   const row = x.row, allocations = epfPaymentLinkAllocations_(x.pi), status = epfNormalize_(epfReadCell_(row, 'Verification Status')), s = epfPvState_(row, allocations);
   const amount = Number(epfReadCell_(row, 'Total Amount')) || 0, date = epfParseLoanDate_(epfReadCell_(row, 'Payment Date'));
   const accepted = status === 'verified' || status === 'posted';
-  const state = accepted ? { chip: 'Accepted', tone: 'good', text: 'This payment is accepted and recorded, subject to audit by the Society.' }
+  const final = accepted ? epfPvFinal_(row, epfAuditConfirmed_()) : '';
+  const state = accepted ? { chip: final === 'CONFIRMED' ? 'Confirmed' : 'Accepted', tone: 'good', text: final === 'CONFIRMED' ? 'This payment is accepted by the Society and confirmed by the Audit Cell.' : final === 'AUDIT' ? 'This payment is accepted and recorded. The Audit Cell confirms it next.' : 'This payment is accepted and recorded, subject to audit by the Society.' }
     : status.indexOf('void') === 0 ? { chip: 'Cancelled', tone: 'bad', text: 'The Society cancelled this payment. It is not counted in your account.' }
-    : s.state === 'PROVISIONAL' ? { chip: EPF_PV_LABEL_, tone: 'warn', text: 'It shows in your account now. It becomes final when it matches the Society’s bank statement.' }
+    : s.state === 'PROVISIONAL' ? { chip: EPF_PV_LABEL_, tone: 'warn', text: (epfNormalize_(epfReadCell_(row, 'Bank Check')) === 'found' ? 'It is found in the Society’s bank statement.' : 'It shows in your account now. The Society compares it with the bank statement.') + ' The administrator accepts it, then the Audit Cell confirms it.' }
     : s.state === 'NOT_IN_BANK' ? { chip: 'Not in the bank statement', tone: 'bad', text: s.text }
     : s.state === 'REJECTED' ? { chip: 'Not accepted', tone: 'bad', text: 'Reason: ' + String(epfReadCell_(row, 'Verification Remarks') || 'ask the Society office.') }
     : s.state === 'CORRECT' ? { chip: 'Please correct it', tone: 'warn', text: 'The Society office wrote: ' + String(epfReadCell_(row, 'Verification Remarks') || '') }

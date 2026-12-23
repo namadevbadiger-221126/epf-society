@@ -336,7 +336,17 @@ function epfGetSanctionApplication(token, applicationId) {
 /* Receipt and verification are separate actions. */
 function epfRecordSanctionDocumentReceipt(token, applicationId, receivedDate, remarks) {
   const admin = epfRequireAdmin_(token);
-  const app = epfSanctionApp_(applicationId), d = epfSanctionDate_(receivedDate,'physical receipt date');
+  const app = epfSanctionApp_(applicationId);
+  // The date is optional: without it nothing is marked as received.
+  if (!String(receivedDate || '').trim()) {
+    const note = String(remarks || '').trim();
+    if (note) {
+      const register = epfSanctionRegister_();
+      register.getRange(epfSanctionEnsureRow_(register,app),21).setValue(note.slice(0,1000));
+    }
+    return (note ? 'Remark saved. ' : '') + 'No date entered, so no paper documents are marked as received. You can continue: the member has 30 days after the payout to submit the documents.';
+  }
+  const d = epfSanctionDate_(receivedDate,'physical receipt date');
   const sh = epfSanctionRegister_(), n = epfSanctionEnsureRow_(sh,app);
   sh.getRange(n,2).setValue('Yes');
   sh.getRange(n,3).setValue(d).setNumberFormat('dd-MM-yyyy');
@@ -351,7 +361,7 @@ function epfVerifySanctionDocuments(token, applicationId, verifiedBy, remarks) {
   const admin = epfRequireAdmin_(token);
   const app = epfSanctionApp_(applicationId), sh = epfSanctionRegister_(), n = epfSanctionRow_(sh,app.applicationId);
   if (!n || !epfSanctionYes_(sh.getRange(n,2).getValue()) || !sh.getRange(n,3).getValue()) {
-    throw new Error('Record physical receipt before verifying the documents.');
+    return 'No paper documents are recorded as received, so there is nothing to check yet. You can continue: the member has 30 days after the payout to submit the documents.';
   }
   const name = String(verifiedBy || admin.userId).trim();
   sh.getRange(n,4).setValue('Yes');

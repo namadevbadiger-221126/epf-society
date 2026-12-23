@@ -916,6 +916,12 @@ function epfDryScLoanOnRunningLoan_(t) {
   const up = t.step('The other member’s running loan went up since the sanction', function () { return epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-PAY-B', '2026-12-01'); });
   t.check('the page says so with both figures before anything is pressed', /was ₹1,00,000 when .* is ₹1,05,000/.test(String(up.result && up.result.consolidationProblem)), String(up.result && up.result.consolidationProblem));
   t.refused(t.step('Refused: pay it out', function () { return payOut('LA-DRYRUN-PAY-B', { confirmConsolidationBalances: true, consolidationSignature: up.result.consolidation.signature }); }), /principal or sanction changed/);
+  const blank = t.step('Sanction page: paper documents date left empty', function () { return epfRecordSanctionDocumentReceipt(t.token, 'LA-DRYRUN-PAY-B', '', ''); });
+  t.check('an empty date does not stop the sanction and marks nothing as received', /You can continue/.test(String(blank.result)) && !t.changed(blank, EPF_SANCTION_CFG.REGISTER).length && !t.added(blank, EPF_SANCTION_CFG.REGISTER).length, String(blank.error || blank.result));
+  const checkBlank = t.step('…and the paper check without a receipt', function () { return epfVerifySanctionDocuments(t.token, 'LA-DRYRUN-PAY-B', 'DRYRUN-ADMIN', ''); });
+  t.check('it says there is nothing to check yet and that the work can continue', /nothing to check yet.*You can continue/.test(String(checkBlank.result)), String(checkBlank.error || checkBlank.result));
+  const due = epfPostDisbursementDeadline_({ 'Disbursement Date': epfDryDate_(2026, 12, 1) });
+  t.check('documents due 30 days after the payout; the charge starts on the 31st day', epfDryIso_(due) === '2026-12-31' && epfPostDisbursementLateDays_(due, epfDryDate_(2026, 12, 31)) === 0 && epfPostDisbursementLateDays_(due, epfDryDate_(2027, 1, 1)) === 1, epfDryIso_(due));
   t.check('a rebond pays only the new money, not the whole sanction', epfLoanCashSanction_({ 'Loan Type': 'Regular Loan', 'Sanctioned Amount': 300000, 'Approved New Money': 120000, 'Loan Policy Version': epfDryDate_(2026, 12, 10) }) === 120000);
 }
 

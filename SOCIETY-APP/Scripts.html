@@ -5695,13 +5695,6 @@
           '<div class="portal-form" id="sanction-form">' +
           '<p id="sanction-message" class="inline-message" role="status" aria-live="polite"></p>' +
           specialDecisionPanel +
-          '<h3>Optional physical-document log (not loan-application approval)</h3><p>This section records actual paper documents only. It does not verify the loan application or save sanction terms. If the member will submit checklist documents online after disbursement, skip these controls. A physical receipt date is needed only when recording an actual physical receipt.</p>' +
-          '<label class="portal-field"><span>Physical documents received on (optional)</span><input type="date" id="sanction-receipt-date" value="' + escapeHtml(sanctionDateInput(data.physicalReceiptDate)) + '"><small>Enter only when recording an actual physical document receipt.</small></label>' +
-          '<label class="portal-field"><span>Receipt remarks</span><textarea id="sanction-receipt-remarks"></textarea></label>' +
-          '<button class="secondary-action-button" type="button" onclick="saveSanctionReceipt(\'' + escapeHtml(applicationId) + '\')">Save optional physical receipt note</button>' +
-          '<label class="portal-field"><span>Documents verified by (administrator)</span><input id="sanction-verified-by" value="' + escapeHtml(data.verifiedBy || '') + '"></label>' +
-          '<label class="portal-field"><span>Verification remarks</span><textarea id="sanction-verify-remarks"></textarea></label>' +
-          '<button class="secondary-action-button" type="button" onclick="verifySanctionDocuments(\'' + escapeHtml(applicationId) + '\')">Record optional physical document verification</button>' +
           '<h3>Sanction terms</h3>' +
           termAdjustmentNotice +
           '<label class="portal-field"><span>Sanction date (required)</span><input type="date" id="sanction-date" value="' + escapeHtml(sanctionDateInput(data.sanctionDate)) + '" required><small>Enter the Society-approved sanction date. This is separate from any physical receipt date.</small></label>' +
@@ -5727,7 +5720,14 @@
           '<label><input type="checkbox" id="check-utilisation"' + checked('utilisation') + '> Utilisation certificate</label>' +
           '<label><input type="checkbox" id="check-other"' + checked('other') + '> Other document</label>' +
           '<label class="portal-field"><span>Other document details</span><input id="check-other-text" value="' + escapeHtml(checklist.otherText || '') + '"></label>' +
-          '<p><strong>Regular-loan processing fee:</strong> due within 7 days of the sanction email and must be verified before disbursement. <strong>Checklist documents:</strong> the member uploads these online within 30 days after disbursement; ₹100 per delayed day applies to late submissions.</p>' +
+          '<p><strong>Regular-loan processing fee:</strong> due within 7 days of the sanction email and must be verified before disbursement. <strong>Checklist documents:</strong> the member uploads these online within 30 days after disbursement; ₹100 per delayed day applies from the 31st day. You do not enter this date: the portal counts it from the payout date and shows it to the member.</p>' +
+          '<details class="data-record"><summary>Paper documents received at the office? Note them here (not needed to continue)</summary><p>Use this only when the member gave paper documents. For documents uploaded online, leave it closed and continue. It does not verify the loan application or save sanction terms.</p>' +
+          '<label class="portal-field"><span>Physical documents received on (optional)</span><input type="date" id="sanction-receipt-date" value="' + escapeHtml(sanctionDateInput(data.physicalReceiptDate)) + '"><small>Leave empty if no paper documents have come yet.</small></label>' +
+          '<label class="portal-field"><span>Receipt remarks</span><textarea id="sanction-receipt-remarks"></textarea></label>' +
+          '<button class="secondary-action-button" type="button" onclick="saveSanctionReceipt(\'' + escapeHtml(applicationId) + '\')">Save paper receipt note</button>' +
+          '<label class="portal-field"><span>Documents verified by (administrator)</span><input id="sanction-verified-by" value="' + escapeHtml(data.verifiedBy || '') + '"></label>' +
+          '<label class="portal-field"><span>Verification remarks</span><textarea id="sanction-verify-remarks"></textarea></label>' +
+          '<button class="secondary-action-button" type="button" onclick="verifySanctionDocuments(\'' + escapeHtml(applicationId) + '\')">Record paper document check</button></details>' +
           sanctionPreviewConfirmation + sanctionSendAction +
           '<p id="sanction-pdf-link"></p></div>';
         const repaymentModeNode = document.getElementById('sanction-repayment-mode');
@@ -5866,7 +5866,7 @@
   }
 
   function saveSanctionReceipt(applicationId) {
-    sanctionResult('Saving the physical receipt note…');
+    sanctionResult('Saving the paper receipt note…');
     google.script.run.withSuccessHandler(function (r) { sanctionResult(r || 'Physical receipt recorded. Sanction terms remain on this page and were not changed.'); }).withFailureHandler(function (e) { sanctionResult(e && e.message ? e.message : 'Could not record receipt.', true); }).epfRecordSanctionDocumentReceipt(adminSessionToken, applicationId, document.getElementById('sanction-receipt-date').value, document.getElementById('sanction-receipt-remarks').value);
   }
 
@@ -6122,7 +6122,7 @@
             '<label class="portal-field"><span id="loan-disbursement-reference-label">Cheque number / bank transfer reference</span><input name="transferReference" maxlength="120" required></label>' +
             '<p id="loan-cash-payout-note" class="inline-message" hidden>Cash selected: enter the signed cash voucher or member acknowledgment number before confirming.</p>' +
             '<label class="portal-field"><span>Disbursement date</span><input name="disbursementDate" type="date" value="' + defaultDate + '" required></label>' +
-            '' +
+            (bankResult.secondSpell ? '' : '<p id="loan-documents-due" class="inline-message"></p>') +
             (bankResult.consolidation && bankResult.consolidation.sources.length ? '<label class="declaration-checkbox"><input name="confirmConsolidationBalances" type="checkbox" required><span>I checked the principal, interest and penalty of the running loan shown above. Add this payout to it.</span></label>' : '') +
             '<label class="declaration-checkbox"><input name="confirmDetails" type="checkbox" required><span id="loan-disbursement-confirm-copy">I checked the fund account, member bank details, amount and payment reference. Proceed to record this disbursement.</span></label>' +
             '<p id="loan-disbursement-message" class="inline-message" role="status" aria-live="polite"></p>' +
@@ -6149,6 +6149,15 @@
         }
         sourceSelect.addEventListener('change', updateFundSourceUi);
         updateFundSourceUi();
+        // Checklist documents: 30 days from the payout, as epfPostDisbursementDeadline_.
+        const updateDocumentsDue = function () {
+          const node = document.getElementById('loan-documents-due'), parts = String(form.elements.disbursementDate.value || '').split('-').map(Number);
+          if (!node) return;
+          const due = parts.length === 3 && parts[0] > 2000 ? new Date(parts[0], parts[1] - 1, parts[2] + 30) : null;
+          node.textContent = due ? 'The member’s checklist documents are due by ' + String(due.getDate()).padStart(2, '0') + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + due.getFullYear() + ' (30 days). From the next day the charge is ₹100 a day.' : '';
+        };
+        form.elements.disbursementDate.addEventListener('change', updateDocumentsDue);
+        updateDocumentsDue();
         // The running loan's balance is worked out to the payout date, so a new
         // date needs new figures and a new tick.
         const submitButton = form.querySelector('button[type="submit"]');

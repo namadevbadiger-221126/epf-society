@@ -1497,6 +1497,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   purpose; refused when money such as the processing fee is on it). Dry run
   `epfDryRunLoanOnRunningLoan` (22 checks; all 931 pass in both apps). Code
   stamp 23-12-2026 18:00. Not yet tested in Apps Script.
+  Same day (owner: the documents date "shows as optional but without clicking
+  and typing it will not continue"): the paper-documents box on the sanction
+  page came before the terms and its buttons refused an empty date. It is now
+  folded under the checklist ("Paper documents received at the office?"), and
+  an empty date only saves the remark. The payout page shows the documents'
+  last date: 30 days from the first payout, ₹100 a day from the 31st day
+  (existing rule, `epfPostDisbursementDeadline_`). Dry run 25 checks; all 934
+  pass in both apps. Code stamp 23-12-2026 19:00.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

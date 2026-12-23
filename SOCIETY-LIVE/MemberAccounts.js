@@ -381,6 +381,7 @@ function epfGetMemberLoanHub(token) {
     const mine = applications.filter(function (app) {
       return epfMemberIdMatches_(epfReadCell_(app, 'Member ID'), memberId) && epfIsActiveLoanApplicationStatus_(epfReadCell_(app, 'Application Status'));
     }).map(function (app) {
+      const flag = epfSafeCall_(function () { return epfFlagLoanApplication_(app, epfFlagAudit_()); }, '');
       const status = epfFriendlyApplicationStatus_(epfReadCell_(app, 'Application Status'));
       const feePi = pendingFees[String(epfReadCell_(app, 'Application ID') || '').trim()];
       if (feePi && epfNormalize_(epfReadCell_(app, 'Application Status')) === 'sanctionedpendingprocessingfee') {
@@ -392,7 +393,7 @@ function epfGetMemberLoanHub(token) {
         applicationId: String(epfReadCell_(app, 'Application ID') || ''),
         loanType: String(epfReadCell_(app, 'Loan Type') || 'Loan'),
         amount: Number(epfReadCell_(app, 'Sanctioned Amount')) || Number(epfReadCell_(app, 'Requested Loan Amount')) || 0,
-        status: status.label, next: status.next, needsAction: status.needsAction,
+        flag: flag, status: status.label, next: status.next, needsAction: status.needsAction,
         feeDue: !feePi && epfNormalize_(epfReadCell_(app, 'Application Status')) === 'sanctionedpendingprocessingfee' ? (Number(epfReadCell_(app, 'Processing Fee Due')) || 0) : 0,
         consent: consent ? { member: consent.member.status, nominee: consent.nominee.status, surety: consent.surety.status } : null,
         surety: suretyId ? (epfMemberNameById_(suretyId) || 'Recorded') : ''

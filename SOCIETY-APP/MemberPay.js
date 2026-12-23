@@ -290,6 +290,8 @@ function epfGetMyPayTransactions(token) {
 }
 
 function epfPayLatest_(memberId) {
+  const flags = epfSafeCall_(function () { return epfFlagIndex_(); }, null);
+  const flagOf = function (r) { return flags ? epfSafeCall_(function () { return flags.remarks(epfReadCell_(r, 'Remarks')) || flags.receipt(epfReadCell_(r, 'Receipt Number')); }, '') : ''; };
   const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
   const visible = function (d) { return d && d > EPF_PORTFOLIO_CUTOVER_ && epfMemberHistoryVisible_(d); };
   const newest = function (list) { return list.sort(function (a, b) { return b.at - a.at || b.row - a.row; }); };
@@ -300,14 +302,14 @@ function epfPayLatest_(memberId) {
   }).map(function (r) {
     const count = Math.abs(Number(epfReadCell_(r, 'Number of Shares')) || 0), at = epfParseLoanDate_(epfReadCell_(r, 'Transaction Date'));
     const out = /withdraw|refund|redeem/i.test(String(epfReadCell_(r, 'Transaction Type') || ''));
-    return { at: at, row: Number(r._rowNumber) || 0, date: epfPayDay_(at), text: out ? 'Shares withdrawn' : 'Share contribution', shares: out ? -count : count, amount: r2(count * 100), receipt: String(epfReadCell_(r, 'Receipt Number') || '').trim() };
+    return { at: at, row: Number(r._rowNumber) || 0, date: epfPayDay_(at), text: out ? 'Shares withdrawn' : 'Share contribution', shares: out ? -count : count, amount: r2(count * 100), receipt: String(epfReadCell_(r, 'Receipt Number') || '').trim(), flag: flagOf(r) };
   }).filter(function (x) { return x.shares; }));
   const txs = epfIsTxs_().filter(function (x) { return epfMemberIdMatches_(x.memberId, memberId) && visible(x.date) && (x.disbursement || x.repayment); });
   const loans = epfGetMemberLoans_(memberId).map(function (loan) {
     const ref = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
     return { ref: ref, festival: epfIsFestivalLoan_(loan), rows: newest(txs.filter(function (x) { return epfLoanAccountIdMatches_(x.account, ref); }).map(function (x) {
       return { at: x.date, row: x.row, date: epfPayDay_(x.date), text: x.disbursement ? 'Loan paid to you' : x.label || 'Repayment', out: x.disbursement, months: x.months, amount: r2(x.disbursement ? x.total || x.principal : x.total || x.principal + x.interest + x.penalty),
-        interest: x.disbursement ? 0 : r2(x.interest), legacy: x.disbursement ? 0 : r2(x.legacy), principal: x.disbursement ? 0 : r2(x.principal), receipt: x.receipt };
+        interest: x.disbursement ? 0 : r2(x.interest), legacy: x.disbursement ? 0 : r2(x.legacy), principal: x.disbursement ? 0 : r2(x.principal), receipt: x.receipt, flag: x.disbursement ? '' : flagOf({ 'Receipt Number': x.receipt }) };
     })) };
   });
   // Fewer than five in the portal: the entries before them come from Tally.

@@ -98,7 +98,7 @@ function epfPaymentLinkView_(x) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', reported = epfReadCell_(row, 'Member Report At');
   const out = { success: true, pi: x.pi, amount: amount, date: epfPayDay_(date), reference: String(epfReadCell_(row, 'UPI Transaction ID / UTR') || ''), mode: String(epfReadCell_(row, 'Payment Mode') || ''),
     purpose: allocations.map(function (a) { return String(epfReadCell_(a, 'Payment Category') || '') + (allocations.length > 1 ? ' ' + epfPayRupees_(epfReadCell_(a, 'Component Amount')) : ''); }).filter(Boolean).join(' + ') || 'Payment',
-    chip: state.chip, tone: state.tone, text: state.text, receipts: receipts, until: epfPayDay_(x.until),
+    flag: epfFlagPayment_(row), chip: state.chip, tone: state.tone, text: state.text, receipts: receipts, until: epfPayDay_(x.until),
     reported: reported ? { at: epfPayDay_(reported), text: String(epfReadCell_(row, 'Member Report') || '') } : null };
   if (status === 'correctionrequested') out.edit = { amount: amount, date: date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : '', reference: out.reference, purpose: epfPaymentLinkPurpose_(x.memberId, allocations), today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'),
     purposes: EPF_PAYMENT_LINK_PURPOSES_.map(function (p) { return { id: p, name: EPF_PAY_PURPOSES_[p] }; }) };

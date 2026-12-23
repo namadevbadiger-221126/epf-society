@@ -136,7 +136,7 @@ function epfPmState_(memberId) {
   const from = provisional ? (pay.state === 'ACCEPTED' || pay.state === 'CONFIRMED' ? epfReadCell_(app, 'Payment Review Date') : '') : admitted;
   const loan = epfPmLoanFrom_(from, epfReadCell_(row, 'Date of Joining EPFO')), day = function (d) { return epfNmIso_(d).split('-').reverse().join('-') || Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'); };
   return {
-    provisional: provisional, memberId: memberId, name: epfNmText_(app, 'Applicant Name'), span: numbers.span,
+    flag: epfFlagMembership_(app, epfFlagAudit_()), payFlag: epfFlagJoining_(app), provisional: provisional, memberId: memberId, name: epfNmText_(app, 'Applicant Name'), span: numbers.span,
     shares: shares, shareValue: shares * 100, received: Number(epfReadCell_(app, 'Payment Amount Received')) || Number(epfReadCell_(app, 'Payment Amount')) || 0,
     payment: pay, since: admitted ? day(admitted) : '',
     loan: loan ? 'You can apply for a loan from ' + day(loan.date) + (loan.service ? ' (two years of EPFO service are also needed).' : ', one year after the Society accepted your payment.') : 'You can apply for a loan one year after the day the Society accepts your payment.',

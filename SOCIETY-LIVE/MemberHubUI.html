@@ -188,7 +188,7 @@ function hubWaitingHtml_(v, kind) {
   const items = mine(v.items), office = mine(v.waiting), gone = mine(v.removed);
   if (!items.length && !office.length && !gone.length) return '';
   const row = function (x, chip, tone, more) {
-    return '<li><div class="hub-loan-head"><strong>' + hubMoney_(x.amount) + ' · ' + hubEsc_(x.purpose) + '</strong><span class="hub-chip ' + tone + '">' + chip + '</span></div><span class="hub-dim">' + hubEsc_([x.pi, x.date ? 'paid on ' + x.date : ''].filter(Boolean).join(' · ')) + '</span>' + more + '</li>';
+    return '<li><div class="hub-loan-head"><strong>' + hubMoney_(x.amount) + ' · ' + hubEsc_(x.purpose) + '</strong><span class="hub-chip ' + tone + '">' + chip + '</span></div>' + (x.state === 'REJECTED' ? '' : epfFlagHtml('PROVISIONAL', { compact: true })) + '<span class="hub-dim">' + hubEsc_([x.pi, x.date ? 'paid on ' + x.date : ''].filter(Boolean).join(' · ')) + '</span>' + more + '</li>';
   };
   const after = function (x) {
     const a = x.after || {}, out = [];
@@ -258,7 +258,7 @@ function renderLoanHub_(r) {
   if (apps.length) {
     let a = '<section class="hub-card" aria-labelledby="hub-apps-title"><h3 id="hub-apps-title">Applications in progress</h3><ul class="hub-list">';
     apps.forEach(function (app) {
-      a += '<li><div class="hub-loan-head"><strong>' + hubEsc_(app.loanType) + ' · ' + hubMoney_(app.amount) + '</strong><span class="hub-chip ' + (app.needsAction ? 'is-warn' : 'is-dim') + '">' + hubEsc_(app.status) + '</span></div>' +
+      a += '<li><div class="hub-loan-head"><strong>' + hubEsc_(app.loanType) + ' · ' + hubMoney_(app.amount) + '</strong><span class="hub-chip ' + (app.needsAction ? 'is-warn' : 'is-dim') + '">' + hubEsc_(app.status) + '</span></div>' + epfFlagHtml(app.flag) +
         '<p>' + hubEsc_(app.next) + '</p>' +
         (app.consent ? '<div class="hub-consent" aria-label="Consent status">' + ['member', 'nominee', 'surety'].map(function (k) {
           const s = app.consent[k], ok = s === 'CONFIRMED';
@@ -470,7 +470,7 @@ function hubLatestHtml_(rows, shares) {
   if (!rows.length) return '<p class="hub-dim">No transactions to show yet.</p>';
   const one = function (x) {
     const more = shares && !x.shares ? [] : shares ? [(x.shares > 0 ? '+' : '−') + hubCount_(Math.abs(x.shares)) + ' shares'] : [x.months, x.principal > 0.005 || x.interest > 0.005 ? 'interest ' + hubMoney_(x.interest) + (x.legacy > 0.005 ? ' (legacy ' + hubMoney_(x.legacy) + ')' : '') + ', principal ' + hubMoney_(x.principal) : ''];
-    return '<li><span style="display:flex;justify-content:space-between;gap:12px"><strong>' + hubEsc_(x.text) + '</strong><strong style="white-space:nowrap">' + hubMoney_(x.amount) + '</strong></span>' + (x.waiting ? '<span><span class="hub-chip is-warn">' + hubEsc_(x.waiting) + '</span></span>' : '') + '<span class="hub-dim">' + hubEsc_([x.date].concat(more, x.receipt).filter(Boolean).join(' · ')) + '</span></li>';
+    return '<li><span style="display:flex;justify-content:space-between;gap:12px"><strong>' + hubEsc_(x.text) + '</strong><strong style="white-space:nowrap">' + hubMoney_(x.amount) + '</strong></span>' + (x.waiting ? '<span><span class="hub-chip is-warn">' + hubEsc_(x.waiting) + '</span></span>' : '') + epfFlagHtml(x.waiting ? 'PROVISIONAL' : x.flag, { compact: true }) + '<span class="hub-dim">' + hubEsc_([x.date].concat(more, x.receipt).filter(Boolean).join(' · ')) + '</span></li>';
   };
   return '<ul class="hub-list">' + rows.slice(0, 3).map(one).join('') + '</ul>' + (rows.length > 3 ? '<details style="margin-top:10px"><summary>Show ' + (rows.length - 3) + ' more</summary><ul class="hub-list" style="margin-top:10px">' + rows.slice(3).map(one).join('') + '</ul></details>' : '');
 }
@@ -810,7 +810,7 @@ function hubLoadRecentPayments_(box) {
     if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
     const chip = function (s, check, p) { return p.final === 'CONFIRMED' ? '<span class="hub-chip is-good">Confirmed</span>' : p.final === 'AUDIT' ? '<span class="hub-chip is-good">Accepted; Audit Cell confirms next</span>' : check === 'PROVISIONAL' && p.found ? '<span class="hub-chip is-warn">Found in the bank; acceptance next</span>' : check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
     box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table hub-recent"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
-      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + chip(p.status, p.check, p) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
+      r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + epfFlagHtml(p.flag, { compact: true }) + (p.flag && p.flag !== 'PROVISIONAL' ? '' : chip(p.status, p.check, p)) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
         '</td></tr>'; }).join('') +
       '</tbody></table></div>';
     // Payments the office sent back come first on the page.

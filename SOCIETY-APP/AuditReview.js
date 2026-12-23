@@ -37,6 +37,7 @@ const EPF_AUDIT_HEADERS_ = ['Audit ID', 'Audited At', 'Auditor', 'Record Key', '
   'Related Record', 'Answer', 'Answered By', 'Answered At'];
 const EPF_AUDIT_DECISIONS_ = {
   VERIFIED: 'Verified – correct',
+  REVISED: 'Corrected by the Audit Cell and confirmed',
   QUERY: 'Query raised',
   QUERY_ANSWERED: 'Query answered',
   REALLOCATION_PREPARED: 'Reallocation sent for approval',
@@ -182,7 +183,8 @@ function epfAuditConfirmed_() {
     });
   }, null);
   return {
-    payment: function (pi) { return last[epfAuditBase_(pi)] === 'VERIFIED'; },
+    // A payment the Audit Cell itself recorded again (reallocation) is final too.
+    payment: function (pi) { return ['VERIFIED', 'NEW_FROM_REALLOCATION'].indexOf(last[epfAuditBase_(pi)]) >= 0; },
     application: function (id) {
       return Object.keys(last).some(function (k) { return last[k] === 'VERIFIED'; }) && epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records.some(function (j) {
         return String(epfReadCell_(j, 'Source ID') || '').trim() === String(id) && /^NEW_MEMBERSHIP_PAYMENT$/i.test(String(epfReadCell_(j, 'Source Type') || '').trim()) && last[String(epfReadCell_(j, 'Journal Entry ID') || '').trim()] === 'VERIFIED';
@@ -256,13 +258,21 @@ function epfAdminAuditList(token, filter) {
   catch (error) { return { success: false, message: error.message || 'The audit list could not be loaded.' }; }
 }
 
+// Status flag of a record in the books. Only for money a member told the Society
+// about (payment sent, joining payment), or recorded again by the Audit Cell.
+function epfAuditFlagOf_(index, g) {
+  if (g.sourceType === 'PAYMENT_INTIMATION') return index.payment(g.key);
+  if (String(g.sourceType).toUpperCase() === 'NEW_MEMBERSHIP_PAYMENT') return index.joining(g.sourceId);
+  return index.audit.state(g.key) === 'REVISED' ? 'REVISED' : '';
+}
+
 function epfAuditList_(token, admin, filter) {
   {
     const f = filter || {};
     const from = f.from ? epfCbDate_(f.from) : null, to = f.to ? epfCbDate_(f.to) : null;
     const member = String(f.member || '').trim().toUpperCase();
     const records = epfAuditRecords_(admin);
-    const history = epfAuditHistory_(), requests = epfAuditRequests_();
+    const history = epfAuditHistory_(), requests = epfAuditRequests_(), flags = epfFlagIndex_();
     const names = Object.create(null);
     const nameOf = function (id) {
       if (!id) return '';
@@ -277,7 +287,7 @@ function epfAuditList_(token, admin, filter) {
     }).map(function (g) {
       const st = epfAuditStatusOf_(g.key, history, requests);
       const b = (g.bankLines || [])[0];
-      return { key: g.key, date: epfAuditFmt_(g.date), sort: g.date.getTime(), memberId: g.memberId, name: nameOf(g.memberId), amount: g.amount, mode: g.mode, recordedAs: g.recordedAs,
+      return { key: g.key, flag: epfAuditFlagOf_(flags, g), date: epfAuditFmt_(g.date), sort: g.date.getTime(), memberId: g.memberId, name: nameOf(g.memberId), amount: g.amount, mode: g.mode, recordedAs: g.recordedAs,
         source: epfAuditSourceLabel_(g.sourceType), reference: g.reference, bank: b ? b.id + ' · ' + b.date + ' · ' + epfAuditMoney_(b.amount) : '', status: st.code, statusLabel: st.label };
     }).sort(function (a, b) { return a.sort - b.sort; });
     const counts = {};
@@ -342,7 +352,7 @@ function epfAuditRecordOut_(token, admin, key) {
     const requests = epfAuditRequests_().filter(function (q) { return q['Target'] === rec.key; }).reverse();
     const block = epfAuditReallocBlock_(rec);
     return { success: true, me: admin.userId, role: admin.role,
-      record: { key: rec.key, date: epfAuditFmt_(rec.date), iso: Utilities.formatDate(rec.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'), memberId: rec.memberId,
+      record: { key: rec.key, flag: epfAuditFlagOf_(epfFlagIndex_(), rec), date: epfAuditFmt_(rec.date), iso: Utilities.formatDate(rec.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'), memberId: rec.memberId,
         name: m ? String(epfReadCell_(m, 'Full Name') || '') : '', amount: rec.amount, mode: rec.mode, reference: rec.reference, recordedAs: rec.recordedAs, source: epfAuditSourceLabel_(rec.sourceType),
         sourceType: rec.sourceType, journalIds: rec.journalIds, heads: rec.heads, loanAccountId: rec.loanAccountId, bankLines: rec.bankLines || [], sig: epfAuditSig_(rec) },
       journal: journal, submission: submission, receipts: receipts, shares: shares, loanTx: loanTx, loanLedger: loanLedger,

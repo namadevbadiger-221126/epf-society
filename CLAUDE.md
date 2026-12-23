@@ -56,6 +56,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
+| `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
@@ -1901,6 +1902,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   is kept as "Detailed form" (EMI months, legacy interest only). The late documents
   charge form reads its receipt too. Dry run `epfDryRunOnePaymentScreen` (23
   checks; all 1,251 pass in both apps). Code stamp 24-12-2026 05:00. Not yet
+  tested in Apps Script.
+- 23-12-2026 (owner: "if any information displays on the portal should be like
+  Member input only: Provisional information, Admin-I Reviewed & Accepted,
+  Admin-2 Confirmed … Red … Yellow … Green or Blue for Revised"; "4d style like
+  on off style"; no effect on theme, colour or style): **status flags** (both
+  apps, `StatusFlag.js`, `StatusFlagUI.html`). `epfFlagHtml(state)` = tray of
+  three raised switches, the stage reached lit; `{compact:true}` = one switch
+  for lists. It only shows, never changes anything. All its styles are written
+  on the flag itself so nothing else changes. States PROVISIONAL, ADMIN1,
+  ADMIN2, REVISED are **worked out** from the records and the Audit Review
+  Register, never stored. **Records from before 23-12-2026 have no flag**, nor
+  do refused ones. On profile and nominee only what the member changed is
+  flagged. Any new screen that shows information given by a member must show
+  it: lists through `epfRunPortalAction` get `_Flag` by record number by
+  themselves (`epfFlagResult_`); other functions use `epfFlagIndex_()`.
+  Only payments had an Audit Cell step, so Audit of Accounted Records has
+  **Member details**: profile, nominee, email, membership, loan application and
+  requests an administrator accepted; Audit Cell only: Confirm (green), Correct
+  the details with a reason (blue, written to Members / Nominees), Ask the
+  office. Email, mobile, Member ID, admission date and nomination share cannot
+  be corrected there. Without an Audit Cell login everything stays yellow. Dry
+  run `epfDryRunStatusFlags` (36 checks; all 1,288 pass in both apps); screens
+  checked in a browser with made-up data. Code stamp 24-12-2026 06:00. Not yet
   tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push

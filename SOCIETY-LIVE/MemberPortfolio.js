@@ -216,7 +216,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
   if (transfersSkipped) notes.push(transfersSkipped + ' loan account transfer(s) in the portal are not added again, because Tally already holds that balance.');
 
   // ---- Running balances, period figures and graph points ------------------
-  const sections = {};
+  const flagOf = epfSafeCall_(function () { return epfFlagIndex_(); }, null), sections = {};
   ['SHARE', 'LOAN', 'FD'].forEach(function (type) {
     const list = entries[type].sort(function (a, b) { return a.date - b.date || (b.debit - a.debit); });
     const sign = type === 'LOAN' ? 1 : -1; // natural balance = sign * (Dr - Cr)
@@ -248,7 +248,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       graph: graph,
       rows: shown.map(function (e) {
         return { date: fmt(e.date), source: e.source, ledger: e.ledger || '', voucherType: e.voucherType, voucherNo: e.voucherNo, particulars: e.particulars,
-          reference: e.reference, debit: e.debit, credit: e.credit, balance: Math.round(e.balance * 100) / 100 };
+          flag: e.source === 'Portal' && flagOf ? epfSafeCall_(function () { return flagOf.receipt(e.reference); }, '') : '', reference: e.reference, debit: e.debit, credit: e.credit, balance: Math.round(e.balance * 100) / 100 };
       }),
       _all: list
     };

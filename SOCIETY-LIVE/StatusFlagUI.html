@@ -1,0 +1,43 @@
+<script>
+/*
+ * Status flag on information given by a member (owner, 23-12-2026): a raised
+ * on / off switch card, the stage reached lit in its own colour.
+ *   red = Provisional information, yellow = Admin-1 Reviewed & Accepted,
+ *   green = Admin-2 Confirmed, blue = Admin-2 Revised.
+ * Server: StatusFlag.js. epfFlagHtml(state) gives the card with the three
+ * switches, epfFlagHtml(state, { compact: true }) one switch for lists; ''
+ * for older records. Shows the status only, it cannot be pressed.
+ *
+ * Every style is written on the flag itself on purpose: nothing outside the
+ * flag changes, and it looks the same in all looks of both apps.
+ */
+const EPF_FLAG_LOOK_ = {
+  PROVISIONAL: { step: 0, text: 'Provisional information', top: '#e2434b', face: '#b5161f', edge: '#6d0b11', ink: '#ffffff', glow: 'rgba(226,67,75,.55)' },
+  ADMIN1: { step: 1, text: 'Admin-1 Reviewed & Accepted', top: '#ffe070', face: '#f4b900', edge: '#8d6800', ink: '#2b2000', glow: 'rgba(244,185,0,.55)' },
+  ADMIN2: { step: 2, text: 'Admin-2 Confirmed', top: '#23935a', face: '#0f6e3c', edge: '#07401f', ink: '#ffffff', glow: 'rgba(35,147,90,.55)' },
+  REVISED: { step: 2, text: 'Admin-2 Revised', top: '#2f77d6', face: '#1453ad', edge: '#0a2f66', ink: '#ffffff', glow: 'rgba(47,119,214,.55)' }
+};
+function epfFlagCss_(list) { return list.map(function (x) { return x + ' !important'; }).join(';'); }
+function epfFlagKey_(look, on, passed, wide) {
+  const ink = on ? look.ink : '#e3e6e9';
+  const lamp = '<span style="' + epfFlagCss_(['display:inline-block', 'flex:none', 'box-sizing:border-box', 'width:10px', 'height:10px', 'margin:0', 'padding:0', 'border-radius:50%', 'border:1px solid rgba(0,0,0,.45)',
+    'background:' + (on ? '#ffffff' : '#2f3438'), 'box-shadow:' + (on ? '0 0 7px 2px rgba(255,255,255,.85)' : 'inset 0 1px 2px rgba(0,0,0,.7)')]) + '"></span>';
+  const word = '<span style="' + epfFlagCss_(['display:inline', 'margin:0', 'padding:0', 'border:0', 'background:none', 'color:' + ink, '-webkit-text-fill-color:' + ink, 'font:inherit', 'letter-spacing:0', 'text-transform:none', 'text-shadow:none', 'text-align:left']) + '">' + (passed ? '✓ ' : '') + look.text.replace('&', '&amp;') + '</span>';
+  return '<span style="' + epfFlagCss_(['display:' + (wide ? 'flex' : 'inline-flex'), 'align-items:center', 'gap:7px', 'box-sizing:border-box', wide ? 'flex:1 1 150px' : 'flex:none', 'min-width:0', 'max-width:100%', 'min-height:' + (wide ? '42px' : '26px'), 'margin:0',
+    'padding:' + (wide ? '7px 10px' : '3px 10px 3px 8px'), 'border-radius:' + (wide ? '9px' : '8px'), 'border:1px solid ' + (on ? look.edge : '#33383c'), 'color:' + ink,
+    'background:' + (on ? 'linear-gradient(180deg,' + look.top + ' 0%,' + look.face + ' 55%,' + look.face + ' 100%)' : 'linear-gradient(180deg,#5a6066 0%,#4a5055 100%)'),
+    'box-shadow:' + (on ? 'inset 0 1px 0 rgba(255,255,255,.55),0 3px 0 ' + look.edge + ',0 5px 9px rgba(0,0,0,.35),0 0 11px ' + look.glow : 'inset 0 2px 4px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.14)'),
+    'transform:' + (on && wide ? 'translateY(-1px)' : 'none'), 'font-size:' + (wide ? '13px' : '12px'), 'font-family:Inter,DM Sans,Arial,sans-serif', 'font-weight:700', 'line-height:1.25', 'white-space:normal', 'text-decoration:none', '-webkit-print-color-adjust:exact', 'print-color-adjust:exact']) + '">' + lamp + word + '</span>';
+}
+function epfFlagHtml(state, options) {
+  const look = EPF_FLAG_LOOK_[state];
+  if (!look) return '';
+  const label = ' role="img" data-epf-flag="' + state + '" aria-label="Status: ' + look.text.replace('&', 'and') + '"';
+  if (options && options.compact) return '<span' + label + ' style="' + epfFlagCss_(['display:inline-block', 'max-width:100%', 'margin:3px 4px 6px 0', 'padding:0', 'border:0', 'background:none', 'vertical-align:middle', 'cursor:default']) + '">' + epfFlagKey_(look, true, false, false) + '</span>';
+  const steps = [EPF_FLAG_LOOK_.PROVISIONAL, EPF_FLAG_LOOK_.ADMIN1, state === 'REVISED' ? look : EPF_FLAG_LOOK_.ADMIN2];
+  return '<span' + label + ' style="' + epfFlagCss_(['display:flex', 'flex-wrap:wrap', 'gap:8px', 'box-sizing:border-box', 'width:100%', 'max-width:640px', 'margin:8px 0 12px', 'padding:9px 9px 11px', 'border-radius:13px', 'border:1px solid #24282b',
+    'background:linear-gradient(180deg,#2c3135 0%,#3b4146 100%)', 'box-shadow:inset 0 3px 7px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.35)', 'cursor:default', '-webkit-print-color-adjust:exact', 'print-color-adjust:exact']) + '">' +
+    steps.map(function (s, i) { return epfFlagKey_(s, i === look.step, i < look.step, true); }).join('') + '</span>';
+}
+window.epfFlagHtml = epfFlagHtml;
+</script>

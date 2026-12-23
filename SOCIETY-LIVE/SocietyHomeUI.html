@@ -183,16 +183,17 @@ function epfToggleProfilePeek_() {
     if (token !== memberSessionToken) return;
     if (!r || !r.success) { failed(r && r.message); return; }
     epfProfilePeekToken_ = token;
-    const list = function (record, fields) {
+    const flags = r.flags || {}, flag = function (s) { return s && typeof epfFlagHtml === 'function' ? ' ' + epfFlagHtml(s, { compact: true }) : ''; };
+    const list = function (record, fields, states) {
       return '<dl class="peek-list">' + fields.map(function (f) {
         const value = String(record[f[0]] == null ? '' : record[f[0]]).trim();
-        return '<div><dt>' + escapeHtml(f[1]) + '</dt><dd' + (value ? '' : ' class="is-missing"') + '>' + escapeHtml(value || 'Not recorded') + '</dd></div>';
+        return '<div><dt>' + escapeHtml(f[1]) + '</dt><dd' + (value ? '' : ' class="is-missing"') + '>' + escapeHtml(value || 'Not recorded') + (value ? flag((states || {})[f[0]]) : '') + '</dd></div>';
       }).join('') + '</dl>';
     };
     const nominees = Array.isArray(r.nominees) ? r.nominees : [];
-    panel.innerHTML = '<section><h3>My profile</h3>' + list(r.profile || {}, [['Member ID', 'Member ID'], ['Share Account (SPAN)', 'Share account'], ['Loan Account (PLAN)', 'Loan account'], ['Designation', 'Designation'], ['Office / Regional Office', 'Office'], ['Mobile Number', 'Mobile'], ['Email ID', 'Email'], ['Date of Admission', 'Member since'], ['Date of Retirement', 'Retirement']]) + '</section>' +
+    panel.innerHTML = '<section><h3>My profile</h3>' + list(r.profile || {}, [['Member ID', 'Member ID'], ['Share Account (SPAN)', 'Share account'], ['Loan Account (PLAN)', 'Loan account'], ['Designation', 'Designation'], ['Office / Regional Office', 'Office'], ['Mobile Number', 'Mobile'], ['Email ID', 'Email'], ['Date of Admission', 'Member since'], ['Date of Retirement', 'Retirement']], flags.profile) + '</section>' +
       '<section><h3>' + (nominees.length > 1 ? 'My nominees (' + nominees.length + ')' : 'My nominee') + '</h3>' +
-      (nominees.length ? nominees.map(function (x) { return list(x, [['Nominee Name', 'Name'], ['Relationship', 'Relationship'], ['Date of Birth', 'Date of birth'], ['Mobile Number', 'Mobile'], ['Nominee Share Percentage', 'Share %']]); }).join('')
+      (nominees.length ? nominees.map(function (x, i) { return flag((flags.nominees || [])[i]) + list(x, [['Nominee Name', 'Name'], ['Relationship', 'Relationship'], ['Date of Birth', 'Date of birth'], ['Mobile Number', 'Mobile'], ['Nominee Share Percentage', 'Share %']]); }).join('')
         : '<p>No nominee is recorded. Please add one.</p>') + '</section>' +
       '<div class="peek-actions"><button type="button" class="secondary-action-button" data-peek="profile">Full profile</button><button type="button" class="action-button" data-peek="member-details-update">' + (nominees.length ? 'Update my details' : 'Add a nominee') + '</button></div>';
     panel.querySelectorAll('[data-peek]').forEach(function (b) {

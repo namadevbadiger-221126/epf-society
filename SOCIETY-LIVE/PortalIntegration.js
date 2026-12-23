@@ -1258,6 +1258,7 @@ function epfAdminGetMemberDirectoryDetails(token, memberId) {
     success:true,
     memberId:id,
     profile:epfMemberProfileDisplay_(primary),
+    flags:epfSafeCall_(function () { return epfFlagFields_(id).profile; }, {}),
     memberRecordRows:memberRows.map(epfMemberProfileDisplay_),
     memberRegisterRowCount:memberRows.length,
     nominees:relatedRows(EPF_PORTAL_SHEETS.NOMINEES, ['Nominee Name','Relationship','Gender','Date of Birth','Mobile Number','Email ID','Address','Nominee Share Percentage','Nominee Status','Nominee Change Reason']),
@@ -1281,6 +1282,7 @@ function epfGetMemberApprovedDetails(token) {
       profile:epfMemberProfileDisplay_(record),
       nominee:epfNomineeDisplay_(nominees[0] || {}),
       nominees:nominees.map(epfNomineeDisplay_),
+      flags:epfSafeCall_(function () { return epfFlagFields_(member.memberId); }, {}),
       hasNominee:nominees.length > 0
     };
   } catch (error) {
@@ -3400,6 +3402,8 @@ function epfAdminAction_(admin, action, payload) {
     });
     result.penaltyWaivers=epfPendingLoanPenaltyWaiverRows_();
     result.documentWaivers=epfDocPenaltyRequests_();
+    result.penaltyWaivers.forEach(function(w){if(epfFlagSince_(w['Requested At']))w._Flag='PROVISIONAL';});
+    result.documentWaivers.forEach(function(w){w._Flag='PROVISIONAL';});
     return result;
   }
   if (action === 'admin-share-management') {
@@ -3491,8 +3495,10 @@ function epfRunPortalAction(token, role, action, payload) {
         'No current Society announcements are published.'
       );
     }
-    if (portalRole === 'ADMIN') return epfAdminAction_(epfRequireAdmin_(token), action, data);
-    return epfMemberAction_(epfRequireMember_(token), action, data);
+    // Red / yellow / green / blue status flags on what members gave (StatusFlag.js).
+    if (portalRole === 'ADMIN') return epfFlagResult_(epfAdminAction_(epfRequireAdmin_(token), action, data), action, '');
+    const signedIn = epfRequireMember_(token);
+    return epfFlagResult_(epfMemberAction_(signedIn, action, data), action, signedIn.memberId);
   } catch (error) {
     return { success: false, message: error.message || 'The spreadsheet data could not be loaded.' };
   }

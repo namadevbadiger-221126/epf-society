@@ -273,7 +273,7 @@ function pfRenderTab_() {
     ? '<div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Particulars</th><th>Voucher</th><th>Reference</th><th>Source</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>' +
       '<tr><td class="pf-date">' + escapeHtml(s.openingDate) + '</td><td colspan="6"><em>Opening balance</em></td><td class="num">' + pfMoney_(s.openingForPeriod) + '</td></tr>' +
       s.rows.map(function (x) {
-        return '<tr><td class="pf-date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.particulars) + '</td><td>' + escapeHtml([x.voucherType, x.voucherNo].filter(Boolean).join(' ')) + '</td><td>' + escapeHtml(x.reference) + '</td><td>' + escapeHtml(x.source) + '</td>' +
+        return '<tr><td class="pf-date">' + escapeHtml(x.date) + '</td><td>' + escapeHtml(x.particulars) + ' ' + epfFlagHtml(x.flag, { compact: true }) + '</td><td>' + escapeHtml([x.voucherType, x.voucherNo].filter(Boolean).join(' ')) + '</td><td>' + escapeHtml(x.reference) + '</td><td>' + escapeHtml(x.source) + '</td>' +
           '<td class="num">' + (x.debit ? pfMoney_(x.debit) : '') + '</td><td class="num">' + (x.credit ? pfMoney_(x.credit) : '') + '</td><td class="num">' + pfMoney_(x.balance) + '</td></tr>';
       }).join('') + '</tbody></table></div>'
     : '<p class="pf-note">No transactions in the selected period.</p>');

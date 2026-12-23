@@ -36,6 +36,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
 <h1 id="title" tabindex="-1">Loading… / ಲೋಡ್ ಆಗುತ್ತಿದೆ…</h1>
 <p id="msg" role="status" aria-live="polite"></p>
 <div id="view" hidden>
+  <div id="flag"></div>
   <div id="state" class="state"><strong id="chip"></strong><span id="text"></span></div>
   <dl id="rows"></dl>
   <section id="receipt" hidden><h2>Receipt / ರಸೀದಿ</h2><dl id="receipts"></dl><button type="button" id="print">Print or save the receipt</button></section>
@@ -59,6 +60,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
 </div>
 <p class="foot" id="foot">This page shows one payment only. For your balance and other payments, <a id="portal">log in to the Society portal</a>.<span id="until"></span></p>
 </main>
+<?!= include('StatusFlagUI') ?>
 <script>
 (function () {
   var key = <?!= keyJson ?>, portal = <?!= portalJson ?>, $ = function (id) { return document.getElementById(id); };
@@ -87,7 +89,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
   }
   function show(r) {
     $('title').textContent = 'Payment ' + r.pi; $('view').hidden = false; msg(r.message || '');
-    $('state').className = 'state ' + r.tone; $('chip').textContent = r.chip; $('text').textContent = r.text;
+    $('state').className = 'state ' + r.tone; $('flag').innerHTML = window.epfFlagHtml ? epfFlagHtml(r.flag) : ''; $('chip').textContent = r.chip; $('text').textContent = r.text;
     rows($('rows'), [['Amount', money(r.amount)], ['Paid on', r.date], ['For', r.purpose], ['Paid by', r.mode], ['Bank reference', r.reference]]);
     $('receipt').hidden = !r.receipts.length;
     rows($('receipts'), r.receipts.map(function (x) { return [x.head + ' · ' + x.number, money(x.amount)]; }));

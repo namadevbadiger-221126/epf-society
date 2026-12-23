@@ -63,6 +63,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
+  { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
@@ -105,6 +106,7 @@ function epfDryRunTallyEarlierYears() { return epfDryRunOne_('epfDryRunTallyEarl
 function epfDryRunProvisionalMember() { return epfDryRunOne_('epfDryRunProvisionalMember'); }
 function epfDryRunNewMember() { return epfDryRunOne_('epfDryRunNewMember'); }
 function epfDryRunMemberUpdates() { return epfDryRunOne_('epfDryRunMemberUpdates'); }
+function epfDryRunStatusFlags() { return epfDryRunOne_('epfDryRunStatusFlags'); }
 function epfDryRunLinkEqualLoans() { return epfDryRunOne_('epfDryRunLinkEqualLoans'); }
 function epfDryRunReadOnlyScreens() { return epfDryRunOne_('epfDryRunReadOnlyScreens'); }
 function epfDryRunPaymentReviewRounds() { return epfDryRunOne_('epfDryRunPaymentReviewRounds'); }
@@ -2866,6 +2868,83 @@ function epfDryScMemberUpdates_(t) {
   t.check('emails went only to the made-up addresses', mails() > 0, '');
 }
 
+// Owner, 23-12-2026: red / yellow / green / blue flags on what members give.
+function epfDryScFlags_(t) {
+  const S = EPF_PORTAL_SHEETS, C = EPF_DRY_MEMBER_C_, B = EPF_DRY_MEMBER_B_, token = 'dryrun-flags-' + Date.now(), now = new Date();
+  let aud;
+  const cell = function (f) { epfCacheDirty_(); return String(epfReadCell_(epfGetMemberRecord_(C), f) || ''); };
+  const fields = function () { epfCacheDirty_(); return epfFlagFields_(C); };
+  const profile = function () { epfCacheDirty_(); return epfRunPortalAction(token, 'MEMBER', 'profile', {}); };
+  const item = function (tk, key) { epfCacheDirty_(); return (epfAdminAuditDetails(tk).rows || []).find(function (x) { return x.key === key; }); };
+  const decide = function (tk, x, more) { return epfAdminAuditDetailsDecide(tk, x.key, Object.assign({ sig: x.sig, checked: true }, more)); };
+  const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeGender: 'Male', nomineeDob: '1955-02-03', nomineeRelationship: 'Father', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeShare: '100', nomineeTermsAccepted: 'true', nomineeUpdateReason: 'Correction to Society record' };
+  const send = function (data) { return epfSubmitPortalAction(token, 'MEMBER', 'member-details-update', Object.assign({ detailsUpdateConfirmation: 'true' }, data)); };
+  const pay = function (id, status, sent, decided) { epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': id, 'Member ID': B, 'Payment Purpose': 'Share Contribution', 'Payment Date': sent, 'Submitted Date': sent, 'Amount Received': 525, 'Payment Mode': 'UPI', 'Bank/UPI Reference': id, 'Verification Status': status, 'Verification Date': decided || '' }); };
+  const audit = function (key, d) { epfAuditWrite_({ userId: 'DRYRUN-AUDITOR' }, { key: key, date: now, memberId: B, amount: 525, recordedAs: 'Shares', journalIds: [], bankLines: [] }, { 'Decision': d }); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(C, 'DRYRUN MEMBER C MADEUP', { 'Marital Status': 'Single', 'Residential Address': 'Old made-up address' }); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
+    aud = epfDryAuditorToken_();
+    const old = epfDryDate_(2026, 11, 10);
+    epfDrySeed_(S.NOMINEES, { 'Member ID': C, 'Nominee ID': 'NOM-DRY-1', 'Nominee Name': 'DRYRUN MOTHER MADEUP', 'Gender': 'Female', 'Date of Birth': old, 'Relationship': 'Mother', 'Mobile Number': '9000000092', 'Email ID': 'mother@example.invalid', 'Nominee Share Percentage': 100, 'Nominee Status': 'ACTIVE', 'Remarks': 'Made-up earlier nominee' });
+    pay('PI-DRY-OLD', 'VERIFIED', old, old); pay('PI-DRY-OLDWAIT', 'PENDING', old); pay('PI-DRY-RED', 'PENDING', now); pay('PI-DRY-YELLOW', 'VERIFIED', now, now);
+    pay('PI-DRY-GREEN', 'VERIFIED', now, now); pay('PI-DRY-BLUE', 'VERIFIED', now, now); pay('PI-DRY-NO', 'REJECTED', now, now);
+    audit('PI-DRY-GREEN', 'VERIFIED'); audit('PI-DRY-BLUE', 'REVISED'); audit('PI-DRY-BLUE', 'VERIFIED');
+    epfDrySeed_(S.RECEIPTS, { 'Receipt Number': 'RCP-DRY-1', 'Member ID': B, 'Verification Status': 'VERIFIED', 'Remarks': 'Payment intimation: PI-DRY-GREEN' });
+    [['LA-DRY-RED', 'PENDING CONSENT', now], ['LA-DRY-YELLOW', 'VERIFIED', now], ['LA-DRY-OLD', 'SANCTIONED', old]].forEach(function (x) {
+      epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': x[0], 'Member ID': B, 'Application Date': x[2], 'Verification Date': x[2], 'Requested Loan Amount': 50000, 'Application Status': x[1] }); });
+  });
+
+  /* payments, receipts, loan applications */
+  const index = epfFlagIndex_(), of = function (id) { return index.any(id); };
+  t.check('payment: sent = red, accepted = yellow, Audit Cell = green, corrected = blue also when confirmed again', of('PI-DRY-RED') === 'PROVISIONAL' && of('PI-DRY-YELLOW') === 'ADMIN1' && of('PI-DRY-GREEN') === 'ADMIN2' && of('PI-DRY-BLUE') === 'REVISED', [of('PI-DRY-RED'), of('PI-DRY-YELLOW'), of('PI-DRY-GREEN'), of('PI-DRY-BLUE')].join());
+  t.check('no flag on older records and on a payment not accepted', !of('PI-DRY-OLD') && !of('PI-DRY-OLDWAIT') && !of('PI-DRY-NO') && !of('LA-DRY-OLD'));
+  t.check('a receipt has the flag of its payment', index.receipt('RCP-DRY-1') === 'ADMIN2');
+  t.check('loan application: red, then yellow', of('LA-DRY-RED') === 'PROVISIONAL' && of('LA-DRY-YELLOW') === 'ADMIN1', of('LA-DRY-RED') + of('LA-DRY-YELLOW'));
+  const list = epfRunPortalAction(t.token, 'ADMIN', 'admin-payment-verification', {}), waiting = (list.rows || []).find(function (r) { return Object.keys(r).some(function (k) { return r[k] === 'PI-DRY-RED'; }); });
+  t.check('the administrator’s payment list carries it', !!waiting && waiting._Flag === 'PROVISIONAL', JSON.stringify(waiting || list.message));
+
+  /* profile and nominee */
+  t.check('a profile nobody has changed has no flags', JSON.stringify(profile().flags) === '{}' && profile().success, JSON.stringify(profile().flags));
+  let r = t.step('The member sends a new address and a nominee', function () { return send(Object.assign({ residentialAddress: 'New made-up address' }, father)); }); t.ok(r);
+  const id = r.result.recordId;
+  let p = profile(), red = Object.keys(p.flags).filter(function (k) { return p.flags[k] === 'PROVISIONAL'; });
+  t.check('only the changed detail is red, and the nominee', red.length === 1 && /address/i.test(red[0]) && fields().nominees.join() === 'PROVISIONAL' && Object.keys(p.flags).length === 1, JSON.stringify(p.flags) + JSON.stringify(fields()));
+  t.check('the nominee page shows it', epfRunPortalAction(token, 'MEMBER', 'nominee', {}).rows[0]._Flag === 'PROVISIONAL', JSON.stringify(epfRunPortalAction(token, 'MEMBER', 'nominee', {})).slice(0, 300));
+  t.check('not yet in the Audit Cell’s list', !item(aud, id));
+  r = t.step('The administrator accepts it', function () { const v = epfPreviewMemberDetailsAcceptance(t.token, id, {}); return epfCompleteMemberDetailsUpdate(t.token, id, v.previewToken, '', true); }); t.ok(r);
+  t.check('now yellow', profile().flags[red[0]] === 'ADMIN1' && fields().nominees[0] === 'ADMIN1', JSON.stringify(fields()));
+
+  /* Audit Cell */
+  let x = item(aud, id);
+  t.check('listed for the Audit Cell with the value before; login details cannot be changed there', !!x && x.flag === 'ADMIN1' && x.canRevise && x.lines.some(function (l) { return /address/i.test(l.field) && l.before === 'Old made-up address' && l.now === 'New made-up address' && l.edit; }), JSON.stringify(x));
+  t.refused(t.step('An administrator tries to confirm it', function () { return decide(t.token, x, { decision: 'CONFIRM' }); }));
+  t.refused(t.step('Confirmed without the tick', function () { return decide(aud, x, { decision: 'CONFIRM', checked: false }); }), /Tick/);
+  r = t.step('The Audit Cell asks the office', function () { return decide(aud, x, { decision: 'QUERY', remark: 'Show the address proof please' }); }); t.ok(r);
+  x = item(t.token, id);
+  t.check('query open, still yellow', x.status === 'QUERY' && !!x.query && x.flag === 'ADMIN1', JSON.stringify([x.status, x.flag]));
+  r = t.step('The office answers', function () { return epfAdminAuditAnswer(t.token, x.query, 'Made-up proof seen at the office'); }); t.ok(r);
+  x = item(aud, id);
+  const line = x.lines.find(function (l) { return /address/i.test(l.field) && l.id.charAt(0) === 'M'; }), change = function (v) { const o = {}; o[line.id] = v; return o; };
+  t.refused(t.step('A correction without a reason', function () { return decide(aud, x, { decision: 'REVISE', values: change('Right made-up address') }); }), /reason/);
+  t.refused(t.step('A correction to an empty value', function () { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: change('') }); }), /empty/);
+  t.refused(t.step('A correction of a detail that is not in this record', function () { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: { 'M|2|Email ID': 'x@example.invalid' } }); }), /cannot be corrected/);
+  const wasWrite = epfAuditWrite_;
+  r = t.step('The register cannot be written during a correction', function () { epfAuditWrite_ = function () { throw new Error('made-up failure'); }; try { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: change('Right made-up address') }); } finally { epfAuditWrite_ = wasWrite; } });
+  t.check('refused and the detail is as it was', !r.result.success && cell('Residential Address') === 'New made-up address', cell('Residential Address'));
+  r = t.step('The Audit Cell corrects the address', function () { return decide(aud, x, { decision: 'REVISE', remark: 'As in the made-up proof', values: change('Right made-up address') }); }); t.ok(r);
+  t.check('on record; the corrected detail is blue, the nominee green; no email', cell('Residential Address') === 'Right made-up address' && fields().profile[red[0]] === 'REVISED' && fields().nominees[0] === 'ADMIN2', JSON.stringify(fields()));
+  t.refused(t.step('An older copy of the page is used again', function () { return decide(aud, x, { decision: 'CONFIRM' }); }), /changed/);
+
+  /* loan application */
+  x = item(aud, 'LA-DRY-YELLOW');
+  r = t.step('The Audit Cell confirms the loan application', function () { return decide(aud, x, { decision: 'CONFIRM' }); }); t.ok(r);
+  t.check('green; nothing to correct on it', !x.canRevise && item(aud, 'LA-DRY-YELLOW').flag === 'ADMIN2');
+  r = t.step('The member changes the address again', function () { return send({ residentialAddress: 'Third made-up address' }); }); t.ok(r);
+  t.check('red again for that detail, the nominee stays green', fields().profile[red[0]] === 'PROVISIONAL' && fields().nominees[0] === 'ADMIN2', JSON.stringify(fields()));
+  t.check('no date object in the answers', !epfDryDatesIn_(epfAdminAuditDetails(aud), '').length && !epfDryDatesIn_(profile(), '').length);
+}
+
 // Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.
 // google.script.run gives the browser an empty answer when a Date is anywhere
 // inside it, so every answer the member's screens read is checked for dates.
@@ -3343,6 +3422,7 @@ function epfDryScProvisionalMember_(t) {
     t.check('membership registered at once, provisional, signed in as the member', !!mt && memberRow(M)['Membership Status'] === 'Provisional' && !memberRow(M)['Date of Admission'] && r.result.displayName === 'DRYRUN JOINER MADEUP', JSON.stringify(r.result).slice(0, 500));
     t.check('SPAN with 5 shares subject to bank check; loan one year after acceptance; what is left is named', st.provisional && st.span === 'SPAN-' + mob && st.shares === 5 && st.payment.state === 'PROVISIONAL' && /one year after/.test(st.loan) && /date of birth/.test(st.todo.join()), JSON.stringify(st));
     t.check('nothing in the books; no date object in the answer', untouched(r) && plainDates(r.result));
+    t.check('flags: membership, payment, details and nominee red', st.flag === 'PROVISIONAL' && st.payFlag === 'PROVISIONAL' && epfFlagFields_(M).membership === 'PROVISIONAL' && Object.keys(epfFlagFields_(M).profile).length > 3, JSON.stringify([st.flag, st.payFlag, epfFlagFields_(M)]));
     t.check('email: provisional, Member ID, what is still to be given', /provisional/.test(last().subject) && last().body.indexOf(M) > 0 && /date of birth/.test(last().body), last().body);
 
     /* password and login */
@@ -3365,7 +3445,7 @@ function epfDryScProvisionalMember_(t) {
     t.check('the member sees: accepted, the Audit Cell confirms next', epfPmState_(M).payment.state === 'ACCEPTED' && /You can apply for a loan from/.test(epfPmState_(M).loan), JSON.stringify(epfPmState_(M)));
     const key = String(t.added(pay, S.JOURNAL)[0].fields['Journal Entry ID']);
     r = t.step('Audit Cell confirms it', function () { return auditor(function () { return epfAdminAuditVerify('', key, ticks); }); }); t.ok(r);
-    t.check('the member sees: confirmed by the Audit Cell', epfPmState_(M).payment.state === 'CONFIRMED', JSON.stringify(epfPmState_(M).payment));
+    t.check('the member sees: confirmed by the Audit Cell', epfPmState_(M).payment.state === 'CONFIRMED' && epfPmState_(M).payFlag === 'ADMIN2' && epfPmState_(M).flag === 'PROVISIONAL', JSON.stringify(epfPmState_(M).payment));
 
     /* the administrator confirms the membership */
     epfDrySetup_(t, function () { epfNmSet_(epfNmFind_(id), { 'Payment Review Date': epfDryDate_(2026, 11, 20) }); });
@@ -3374,7 +3454,7 @@ function epfDryScProvisionalMember_(t) {
     const m = memberRow(M);
     t.check('the same row is Active, admitted on the day the payment was accepted; 5 shares; nominee registered', m['Membership Status'] === 'Active' && epfNmIso_(m['Date of Admission']) === '2026-11-20' && epfShareBalance_(M).shares === 5 && epfMemberNomineeRows_(M, true).length === 1 && epfReadTable_(S.MEMBERS, true).records.filter(function (x) { return x['Member ID'] === M; }).length === 1, JSON.stringify(m));
     const end = epfPmState_(M);
-    t.check('badge: confirmed; loan date one year later or two years of EPFO service; shares counted once', end && !end.provisional && /05-01-2028/.test(end.loan) && !epfPvView_(M).items.length, JSON.stringify(end));
+    t.check('badge: confirmed; loan date one year later or two years of EPFO service; shares counted once', end && !end.provisional && end.flag === 'ADMIN1' && epfFlagFields_(M).nominees[0] === 'ADMIN1' && /05-01-2028/.test(end.loan) && !epfPvView_(M).items.length, JSON.stringify(end));
     t.check('the member’s password still works', !!epfMemberPasswordRecord_(M));
     PropertiesService.getScriptProperties().deleteProperty(epfMemberPasswordPropertyKey_(M));
 

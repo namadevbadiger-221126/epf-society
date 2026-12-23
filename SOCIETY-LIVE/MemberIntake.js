@@ -152,7 +152,7 @@ function intakeMarkLookupSubmitted_(token) {
 function intakeView_(r) {
   const raw=JSON.parse(r[9]||'{}'),provisional=epfPuIntakeRecord_(raw);
   const legacyPending = intakeLegacySubmittedStage_(r[4]);
-  return {id:r[0],member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],now:epfPuEmailNow_(r),details:r[4].startsWith('Email ')||r[4].startsWith('Mobile number')?{...raw,provisional:undefined}:intakeDetails_(raw),provisional:provisional?{at:raw.provisional.at,lines:epfPuLines_(epfPuIntakeMember_(r),provisional)}:null};
+  return {id:r[0],flag:epfSafeCall_(function(){return epfFlagIntake_(Object.fromEntries(INTAKE_FIELDS_.map((f,i)=>[f,r[i]])),{state:()=>''});},''),member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],now:epfPuEmailNow_(r),details:r[4].startsWith('Email ')||r[4].startsWith('Mobile number')?{...raw,provisional:undefined}:intakeDetails_(raw),provisional:provisional?{at:raw.provisional.at,lines:epfPuLines_(epfPuIntakeMember_(r),provisional)}:null};
 }
 function intakeLegacySubmittedStage_(stage) {
   const value=String(stage||'').toLowerCase();

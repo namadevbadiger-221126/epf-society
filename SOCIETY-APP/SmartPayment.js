@@ -445,7 +445,7 @@ function epfSmartPaymentRecent(token) {
     const intimations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.filter(function (row) {
       return epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), member.memberId);
     });
-    const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records, byPayment = epfPvAllocations_(), confirmed = epfAuditConfirmed_();
+    const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records, byPayment = epfPvAllocations_(), confirmed = epfAuditConfirmed_(), flags = epfFlagAudit_();
     const rows = intimations.map(function (row) {
       const id = String(epfReadCell_(row, 'Intimation ID') || '').trim();
       const allocation = allocations.find(function (a) { return String(epfReadCell_(a, 'Intimation ID')).trim() === id; }) || {};
@@ -454,7 +454,7 @@ function epfSmartPaymentRecent(token) {
         amount: Number(epfReadCell_(row, 'Total Amount')) || 0,
         purpose: String(epfReadCell_(allocation, 'Payment Category') || 'Payment'),
         status: String(epfReadCell_(row, 'Verification Status') || 'PENDING').toUpperCase(),
-        check: epfPvState_(row, byPayment[id]).state, found: epfNormalize_(epfReadCell_(row, 'Bank Check')) === 'found', final: epfPvFinal_(row, confirmed),
+        check: epfPvState_(row, byPayment[id]).state, found: epfNormalize_(epfReadCell_(row, 'Bank Check')) === 'found', final: epfPvFinal_(row, confirmed), flag: epfFlagPayment_(row, flags),
         remarks: /^VOID/i.test(String(epfReadCell_(row, 'Verification Status') || '')) ? '' : String(epfReadCell_(row, 'Verification Remarks') || '')
       };
     }).sort(function (a, b) { return b.sort - a.sort; }).slice(0, 12);

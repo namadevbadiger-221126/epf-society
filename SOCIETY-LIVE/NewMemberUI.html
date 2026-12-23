@@ -350,9 +350,9 @@
 
   /* ---- the membership is open ---- */
   function card(s) {
-    return '<div class="nm-head"><strong>' + esc(s.name) + '</strong><span class="nm-badge">' + (s.provisional ? 'Provisional' : '✓ Confirmed') + '</span></div>' +
+    return '<div class="nm-head"><strong>' + esc(s.name) + '</strong>' + (s.flag ? '' : '<span class="nm-badge">' + (s.provisional ? 'Provisional' : '✓ Confirmed') + '</span>') + '</div>' + epfFlagHtml(s.flag) +
       facts([['Member ID', s.memberId], ['Share account (SPAN)', s.span], ['Shares', s.shares && s.shares + ' (' + money(s.shareValue) + ')' + (s.provisional ? ', subject to bank check' : '')], ['Payment', s.payment.text], ['Member since', s.since]]) +
-      '<p>' + esc(s.loan) + '</p>' + (s.committee ? '<p>As your office is outside Hubballi jurisdiction, the Society’s committee also approves your membership.</p>' : '');
+      (s.payFlag && s.payFlag !== s.flag ? '<p>Payment: ' + epfFlagHtml(s.payFlag, { compact: true }) + '</p>' : '') + '<p>' + esc(s.loan) + '</p>' + (s.committee ? '<p>As your office is outside Hubballi jurisdiction, the Society’s committee also approves your membership.</p>' : '');
   }
   function enter(r) {
     memberSessionToken = r.memberToken; asMember = false;

@@ -125,6 +125,10 @@ const EPF_HELP_TOPICS_ = [
     steps: ['The email or mobile you typed is not an active administrator in Users & Access.', 'Ask an existing administrator to add or reactivate it there (mobile numbers match on the last 10 digits).'],
     action: 'admin-access', title: 'Users & Access', k: 'admin login unavailable not working password sign access user add administrator' },
 
+  { who: 'all', q: 'How do I change the colours: Light, Dark or Crystal?', path: 'Top of the page → the three round buttons',
+    steps: ['Press the sun for Light, the moon for Dark or the crystal for Crystal.', 'Your choice is kept on this device.'],
+    k: 'theme look colour color light dark crystal night mode background bright dull' },
+
   // ---------- Members ----------
   { who: 'member', q: 'How do I pay by QR without typing the amount?', path: 'Payments → Upload a Payment → Pay now',
     steps: ['Open Upload a Payment and press “Pay now: choose, then scan the QR”.', 'Choose loan repayment, share contribution, loan processing fee or festival advance. Your dues as of today are shown.', 'For a loan you see the principal, the interest up to that day (legacy interest and unpaid interest on their own lines), the EMI due and the latest transactions. For shares you see your share balance and the latest share transactions.', 'For a loan choose the EMI, a part payment (− and + change it by ₹500) or closing the loan. The balance after the payment is shown.', 'Press Show QR and pay. On the same phone press “Open my UPI app”.', 'Then press “I have paid: upload the receipt”.'],
@@ -174,7 +178,7 @@ const EPF_HELP_TOPICS_ = [
     action: 'upload-payment', title: 'Upload a Payment', k: 'foreclose foreclosure close closure loan full payment settle payoff' },
   { who: 'admin', q: 'How is a special provision (Special Loan) request approved?', path: 'Verify / Process Loan Applications',
     steps: ['Open the application; the member\'s reason and the amount are shown.', 'Enter the amount and your reason and press Approve. This is the first approval.', 'A different administrator opens the same application and approves that amount or less. Only then is it approved. Either administrator can decline it.', 'The amount cannot be more than the member\'s shares support; the member must add shares first.'],
-    note: 'Requests sent before this rule came into the portal need one approval.', k: 'special provision loan exception approve two second administrator first approval decline' },
+    note: 'Requests sent before this rule came into the portal need one approval.', action: 'admin-verify-loans', title: 'Verify Loan Applications', k: 'special provision loan exception approve two second administrator first approval decline' },
   { who: 'member', q: 'How do I apply for a loan?', path: 'My Loans → Apply for New Loan',
     steps: ['Open Apply for New Loan and press "Refresh latest Society data".', 'Choose the loan. Above the amount box you see your existing loan outstanding, the eligibility from your shares and the most you can enter; press the button to enter it, or type a lower amount in full thousands.', 'If you need more, enter that amount, tick the special provision request below it and give your reason. Two administrators must approve it; more than your shares support is sanctioned only after you add shares.', 'Attach last month\'s salary slip and submit. Follow it in Track Loan Application.'],
     action: 'apply', title: 'Apply for New Loan', k: 'apply new loan application borrow eligibility eligible salary slip surety maximum amount thousand special provision exception more than limit' },
@@ -196,7 +200,7 @@ const EPF_HELP_TOPICS_ = [
     k: 'register email add email no email date of birth employee id first login' },
   { who: 'admin', q: 'What does “accepted provisionally” mean for a member’s update?', path: 'Member details awaiting action, and Requests & Grievances',
     steps: ['Email registration, profile and nominee updates of existing members are in use as soon as the member submits them. The card shows each old value and the new value.', 'Correct: press Final acceptance (for a request in Requests & Grievances, use the field-by-field review and send the acceptance email).', 'Partly wrong: edit the details and accept (“Edit the submitted details, then accept” for an email; the edit boxes for member and nominee details).', 'Not correct: ask the member to correct it, or press “Reject this email” / “Reject these details”. The earlier values come back by themselves and the member is told by email.', 'A field changed again later by somebody else is not touched; the message names it.'], note: 'A new email is accepted when the date of birth, or the EPF Employee ID when no date of birth is recorded, matches the Members sheet. If one is recorded and does not match, it waits for you. If neither is recorded, the member enters the Employee ID, or the date of birth when not an EPFO employee, and it is accepted and saved: such cases come first in the list, marked NOT COMPARED, so check them first. Loan applications show a note when the member has an update still waiting.',
-    k: 'provisional provisionally final acceptance pending member details nominee email profile update approve reject take back undo' },
+    action: 'intake-queue', title: 'Member details awaiting approval', k: 'email registration register provisional provisionally final acceptance pending member details nominee email profile update approve reject take back undo' },
   { who: 'member', q: 'How do I change my address, bank or other details?', path: 'My Profile → Update My Details', steps: ['Open Update My Details, change only what is wrong and submit.', 'It is accepted provisionally and is in use at once, so you can go on to the next step. The Society gives the final acceptance later.', 'If a detail needs the Society first, the message says so. If an update is not accepted, your earlier details come back and you get an email with the reason.'], action: 'member-details-update', title: 'Update My Details', k: 'update change address phone mobile email bank account ifsc details correct profile' },
   { who: 'member', q: 'How do I add or change my nominee?', path: 'My Profile → Nominee Details', steps: ['Open Nominee Details and update. Guardian details are asked only for a nominee under 18.', 'The change is accepted provisionally at once; you can apply for a loan with the new nominee. The Society gives the final acceptance later.', 'To withdraw a nominee use Enquiry / Grievance → Withdrawal of Nominee.'], action: 'nominee', title: 'Nominee Details', k: 'nominee nomination change add guardian' },
   { who: 'member', q: 'How do I refer a new member?', path: 'Membership → Refer New Member', steps: ['Open Refer New Member and fill in their details; follow it in Track New Membership.'], action: 'referral', title: 'Refer New Member', k: 'refer new member join membership friend colleague' },
@@ -207,7 +211,7 @@ const EPF_HELP_TOPICS_ = [
   // ---------- Administrators: payments ----------
   { who: 'admin', q: 'How do I approve and sign a loan notice?', path: 'Administrator → Recovery Review → Notices waiting for your approval',
     steps: ['The Loan Follow-up Officer prepares the notice. Nothing is sent until you approve it.', 'Read the notice. If something is wrong, write the reason and press “Return to the officer”.', 'If it is right, enter the legal adviser who approved this notice format and tick the boxes.', 'Press “Send me a signing code”. Type the code from your email and press “Approve, sign and send”.', 'The case then shows when the member opened the notice and what the member answered.'],
-    note: 'The person who prepared the notice cannot approve it. The one-time code is a portal sign-off, not an Aadhaar eSign or a DSC.', action: 'admin-recovery-review', title: 'Recovery Review', k: 'notice legal recovery sign otp code approve digital overdue loan emi missed surety' },
+    note: 'The person who prepared the notice cannot approve it. The one-time code is a portal sign-off, not an Aadhaar eSign or a DSC.', action: 'admin-recovery-review', title: 'Recovery Review', k: 'notice follow-up recovery officer legal recovery sign otp code approve digital overdue loan emi missed surety' },
   { who: 'admin', q: 'How do I get a repayment plan or salary deduction agreed without paper?', path: 'Recovery Review → the case → Ask for a digital agreement',
     steps: ['Repayment plan: enter the amount a month, the months, the first date and the Board approval, then send it to the member.', 'Salary deduction, step 1: send the request to the pay officer of the employer. Do this only after the member asked for it.', 'Salary deduction, step 2: when the employer has agreed, send the agreement to the member.', 'Each person opens the link with a one-time code and agrees or refuses with a second code. The answer and the signed PDF show in the case.'],
     note: 'Ask your legal adviser whether a one-time code is enough for a salary deduction agreement, or whether an Aadhaar eSign or DSC is needed.', action: 'admin-recovery-review', title: 'Recovery Review', k: 'consent agreement employer salary deduction repayment plan otp digital sign paperless' },
@@ -333,7 +337,7 @@ const EPF_HELP_TOPICS_ = [
     action: 'admin-bulk-repayment', title: 'Bulk Repayment Loans', k: 'bulk repayment lump sum lumpsum not monthly irregular no emi interest to date payment date part payment member pays when possible' },
   { who: 'admin', q: 'What is the Society health card on Administrator Home?', path: 'Administrator Home (left side; on a phone above the options)',
     steps: ['Five tiles: Punjab National Bank, KCC Bank, cash balance, interest received against interest earned, and share contributions growing.', 'Press the Society logo at the bottom of a tile to turn it over and see how the figure was worked out; press the logo again to turn it back.', 'The button on the turned tile opens the full page behind the figure.', 'On the share tile, “Check the months” lists every share entry of a month, with the entries that are not ₹100 a share first.', 'Refresh reads the books again; the date and time of the figures stand under the heading.'],
-    note: 'The card only reads. Bank and cash are the balances in the portal books, as in Cash & Bank; bank lines not yet recorded are not in them. Interest is from 01-04-2026, as in Interest on Loans; Tally does not split its receipts, so April to September receipts are taken as interest first. Share capital is ₹100 a share; other money in the share accounts, such as a share fee, is on its own line, and the two together are the total in Member Portfolio.', k: 'health card society tiles bank balance cash balance interest received earned share capital growth graph dashboard logo turn' },
+    note: 'The card only reads. Bank and cash are the balances in the portal books, as in Cash & Bank; bank lines not yet recorded are not in them. Interest is from 01-04-2026, as in Interest on Loans; Tally does not split its receipts, so April to September receipts are taken as interest first. Share capital is ₹100 a share; other money in the share accounts, such as a share fee, is on its own line, and the two together are the total in Member Portfolio.', k: 'health card society tiles bank balance cash balance interest received earned share capital growth graph dashboard logo turn pnb kcc check the months august september every share entry' },
   { who: 'admin', q: 'Interest earned from loans: statement of all members', path: 'Finance and Registers → Interest on Loans: Earned, Working, Legacy',
     steps: ['Choose the dates (or press Last month, This financial year…) and press Show.', 'Each member: interest due at the start, earned, received and due at the end, with totals. Legacy interest balance is shown on its own.', 'Read the Note column first: it names loans whose figure is not complete, for example a loan payout not yet on the PLAN loan.', 'Download (CSV for Excel) for the auditor.'],
     note: 'Nothing is changed on this page. Received is Interest Income in the Journal. Late penalty is not interest and is left out.',
@@ -456,6 +460,15 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', q: 'Mismatches and duplicates against Tally', path: 'Finance and Registers → Mismatch & Duplicate Review', steps: ['Each case offers Edit, Transfer, Remove, Link or Keep; decisions are logged.'], action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'mismatch duplicate tally difference wrong balance review' },
   { who: 'admin', q: 'Send entries to Tally', path: 'Finance and Registers → Tally Download (date range)', steps: ['Choose From / To, download the XML (or CSV) and import it in Tally (Gateway → Import → Transactions).', 'Then press "Mark as sent to Tally".'], action: 'admin-tally-export', title: 'Tally Download (date range)', k: 'tally export download xml import vouchers send' },
   { who: 'admin', q: 'Reports and dashboard', path: 'Dashboard → Dashboard Overview / Member Report & Loan Report', steps: ['Open the report and download if needed.'], action: 'admin-reports', title: 'Member Report & Loan Report', k: 'report reports dashboard summary loan report member report' },
+  { who: 'admin', q: 'Late loan documents: decide the waiver request (₹100 a day)', path: 'Payment Verification → Late loan documents: waiver requests',
+    steps: ['The member submits the documents without paying and sends a waiver request.', 'Under "Late loan documents: waiver requests" enter how much the member is to pay; ₹0 waives the whole charge.', 'The member then pays only that amount, as a separate payment.'],
+    note: 'The charge is ₹100 a day from the 31st day after the payout. It is not the late penalty on EMIs.', action: 'admin-payment-verification', title: 'Payment Verification', k: 'late document documents charge penalty waiver waive 100 per day 31st day decide loan papers' },
+  { who: 'recovery', q: 'How do I prepare a loan notice?', path: 'Assigned Recovery Cases → Open assigned cases → the case → Notice',
+    steps: ['Open the case. If a notice is not possible yet, the reason is shown there.', 'Fill in the loan agreement or bye-law clause, how to pay and the reply date; tick the surety letter if it is needed.', 'Tick that you checked the replies, the amounts and the loan document, then press "Send to the administrator for approval".', 'An administrator reads it, approves it and signs it with a one-time code. Only then does it go to the member.', 'If it is returned, the reason is shown on the case: correct it and send it again.'],
+    action: 'recovery-cases', title: 'Open assigned cases', k: 'notice prepare legal letter approval sign returned surety follow-up recovery officer case overdue arrears' },
+  { who: 'all', q: 'I got a loan letter or agreement from the Society with a link', path: 'The email from the Society → the link in it',
+    steps: ['Open the link and enter the one-time code sent to your email. No login is needed; only that letter opens.', 'Read it, choose your answer (pay on a date, repayment plan, pay from salary, or already paid / the amount is wrong) and send it.', 'An agreement asks for a second code before it is signed.'],
+    note: 'Do not forward the email or tell anyone the code.', k: 'loan notice letter link email code reply answer agree repayment plan salary deduction surety employer consent sign dispute recovery' },
   { who: 'admin', q: 'Announcements to members', path: 'Governance and Settings → Announcements', steps: ['Add the announcement; members see it on their home screen.'], action: 'admin-announcements', title: 'Announcements', k: 'announcement notice message members circular' },
   { who: 'admin', q: 'Emails should come from the Society address (accounts@epfcoopsocietyhubli.com), not a personal Gmail', path: 'Gmail of the account that deployed the portal → Settings → Accounts → "Send mail as"; then Apps Script editor → run epfCheckEmailSender',
     steps: ['Every portal email already shows the Society name and has Reply-To accounts@epfcoopsocietyhubli.com, so replies reach the Society.', 'To make it come FROM the Society address: in the Gmail of the account that deployed the portal open Settings → See all settings → Accounts → "Send mail as" → Add another email address → accounts@epfcoopsocietyhubli.com, and confirm with the code sent to that mailbox.', 'In the Apps Script editor choose epfCheckEmailSender and press Run (allow the Gmail permission). The log must say "OK: emails will be sent FROM accounts@…".', 'Another address can be set in Settings with the row SOCIETY_SENDER_EMAIL.'],
@@ -465,14 +478,110 @@ const EPF_HELP_TOPICS_ = [
     k: 'update portal deploy new version powershell clasp live latest changes not showing old version' }
 ];
 
+/* Other words people type for a screen (search box and Help box). A screen is
+   offered only when it is in the menu of the person who is signed in. When a
+   screen is added, add its words here; when a feature is added, give it a
+   topic above: the search box finds both. */
+const EPF_SCREEN_WORDS_ = {
+  // Members
+  'profile': 'my name mobile email member id personal details ನನ್ನ ವಿವರ',
+  'member-portfolio': 'all accounts balance passbook statement graph fd deposit span plan fixd',
+  'shares': 'share balance certificate capital how many shares ಷೇರು',
+  'member-tally-history': 'old entries history previous transactions passbook tally',
+  'nominee': 'nomination family guardian percentage ನಾಮಿನಿ',
+  'member-details-update': 'change edit address phone mobile email bank account correct profile update',
+  'my-loan': 'loan balance outstanding due emi interest statement pdf corrections overdue penalty bulk lump sum ಸಾಲ',
+  'loans': 'loan balance outstanding running loan ಸಾಲ',
+  'apply': 'new loan application eligibility special provision special loan salary slip surety festival advance ಸಾಲ',
+  'tracking': 'loan status application stage late documents submit incomplete waiver',
+  'sanction': 'sanction letter download pdf approved loan',
+  'member-legacy-loans': 'old tally loan confirm previous loan',
+  'referral': 'new member join introduce friend',
+  'membership-tracking': 'new member status referral application',
+  'membership-letter': 'confirmation letter download new member',
+  'withdrawal': 'resign leave close membership exit',
+  'upload-payment': 'pay now qr upi receipt emi shares share fee processing fee festival advance late penalty separate payment pay money ಪಾವತಿ',
+  'share-contribution': 'buy shares pay shares share fee upload receipt ಷೇರು',
+  'loan-processing-fee': 'pay fee upload receipt',
+  'loan-emi': 'pay instalment installment repayment upload receipt',
+  'advance-loan-emi': 'pay early instalment upload receipt',
+  'part-loan-payment': 'pay principal upload receipt bulk lump sum',
+  'loan-foreclosure': 'close loan full payment settle',
+  'membership-withdrawal-status': 'resign status track withdrawal',
+  'loan-foreclosure-status': 'close loan status track',
+  'nominee-withdrawal': 'remove nominee cancel nomination',
+  'member-meetings': 'agm agenda minutes notice rules bye-laws vote resolution',
+  // Administrators
+  'admin-confirm-active': 'active members status confirm',
+  'intake-queue': 'email registration profile nominee update provisional final acceptance accept reject edit new email private link details',
+  'admin-reminders': 'emi reminder email overdue due message',
+  'admin-payment-verification': 'verify accept reject payment intimation receipt allocation ask member to edit void duplicate penalty waiver late documents waiver subject to bank check foreclosure share fee due take as share fee paid in cash',
+  'admin-requests': 'grievance complaint enquiry profile nominee request provisional final acceptance something is wrong',
+  'admin-verify-loans': 'loan application list special provision special loan approve duplicate application surety consent',
+  'admin-member-application': 'new member join admission approve',
+  'admin-withdrawal-application': 'resign leave membership close',
+  'admin-update-member': 'edit member correct blanks missing',
+  'admin-import-members': 'import members excel tally',
+  'admin-add-member': 'new member register',
+  'admin-directory': 'member list search find member id mobile phone',
+  'admin-member-portfolio': 'member balance all members register closed member clm shares loan fd passbook',
+  'admin-view-member': 'view as member see member screen',
+  'admin-account-numbers': 'account number ledger festival loan fd share',
+  'admin-bulk-repayment': 'lump sum lumpsum irregular interest to date not monthly',
+  'admin-overview': 'summary totals dashboard',
+  'admin-reports': 'report list download members loans',
+  'admin-withdrawal-report': 'resigned members report',
+  'admin-process-loans': 'sanction letter disburse disbursement payout pay loan running loan plan top-up duplicate application documents checklist processing fee',
+  'admin-legacy-loans': 'old tally loan legacy interest emi details',
+  'admin-loan-funds': 'fund balance pnb kcc available loan fund',
+  'admin-recovery-review': 'recovery notice loan follow-up legal sign code repayment plan salary deduction overdue arrears early missed emi',
+  'admin-share-receipts': 'share contribution received',
+  'admin-share-fees': 'share fee received income',
+  'admin-principal-receipts': 'loan repayment received emi',
+  'admin-interest-receipts': 'loan interest received',
+  'admin-advance-payment': 'loan paid advance payment out',
+  'admin-withdrawal-share-payment': 'share refund resigned member',
+  'admin-other-payments': 'expense expenditure payment out',
+  'admin-cash-bank-book': 'pnb kcc bank statement upload cash in hand balance reconcile reconciliation expense meeting cheque part payment kept share fee due loan payout reset guided restart quick entry split',
+  'admin-member-transactions': 'duplicate twice emi months order part payment count as emi late penalty start date approval waiting clean-up',
+  'admin-interest-statement': 'interest earned received due legacy interest working calculation emi due receipts table member interest statement pdf',
+  'admin-cleanup-audit': 'log approved corrections checked history',
+  'admin-audit-review': 'auditor audit cell verify query reallocate reallocation',
+  'admin-share-management': 'share register allot shares',
+  'admin-loan-transactions': 'loan entries emi principal interest disbursement register',
+  'admin-tally-history': 'tally years 2020 2021 2022 2023 2024 2025 old vouchers archive earlier years',
+  'admin-financial-statements': 'trial balance balance sheet income expenditure receipts payments day book',
+  'admin-governance-finance': 'budget audit meeting finance',
+  'admin-mismatch-review': 'split tally receipt wrongly divided shares loan move loan payment to shares share fee correct transfer difference',
+  'admin-tally-export': 'export xml csv import into tally vouchers send',
+  'admin-meetings': 'agm agenda minutes notice resolution vote rules bye-laws',
+  'admin-settings': 'configuration setting penalty start date sender email',
+  'admin-announcements': 'notice message running strip updates circular',
+  'admin-access': 'login administrator user role auditor audit cell follow-up officer password',
+  // Loan Follow-up Officer
+  'recovery-cases': 'recovery notice loan follow-up overdue arrears reminder prepare'
+};
+
 let epfHelpBox_ = null;
 
+// The person signed in: member, admin, auditor (Audit Cell), recovery (Loan
+// Follow-up Officer) or login (nobody yet).
 function epfHelpRole_() {
   const admin = typeof adminSessionToken !== 'undefined' && adminSessionToken;
   const member = typeof memberSessionToken !== 'undefined' && memberSessionToken;
-  if (admin && (typeof currentPortal === 'undefined' || currentPortal !== 'MEMBER')) return 'admin';
+  const portal = typeof currentPortal === 'undefined' ? '' : currentPortal;
+  if (admin && portal !== 'MEMBER') return typeof adminIsAuditor_ !== 'undefined' && adminIsAuditor_ ? 'auditor' : 'admin';
+  if (portal === 'RECOVERY' && typeof recoverySessionToken !== 'undefined' && recoverySessionToken) return 'recovery';
   if (member) return 'member';
   return 'login';
+}
+
+// An answer is shown only in a sign-in that can use its screen.
+function epfHelpAllowed_(t, role) {
+  if (role === 'login') return t.who === 'all' || t.who === 'login';
+  if (t.action && !epfHelpHasScreen_(t.action)) return false;
+  if (role === 'auditor' && t.who === 'admin') return !!t.action;
+  return t.who === 'all' || t.who === role;
 }
 
 function epfHelpWords_(text) {
@@ -482,10 +591,10 @@ function epfHelpWords_(text) {
 }
 
 function epfHelpFind_(query, role) {
-  const byError = EPF_HELP_TOPICS_.filter(function (t) { return t.err && t.err.test(String(query || '')) && (t.who === 'all' || t.who === role); });
+  const byError = EPF_HELP_TOPICS_.filter(function (t) { return t.err && t.err.test(String(query || '')) && epfHelpAllowed_(t, role); });
   if (byError.length) return byError.slice(0, 2);
   const words = epfHelpWords_(query);
-  const topics = EPF_HELP_TOPICS_.filter(function (t) { return t.who === 'all' || t.who === role || (role === 'login' && t.who === 'login'); });
+  const topics = EPF_HELP_TOPICS_.filter(function (t) { return epfHelpAllowed_(t, role); });
   if (!words.length) return [];
   return topics.map(function (t) {
     const bag = epfHelpWords_(t.q + ' ' + t.k + ' ' + t.path), title = epfHelpWords_(t.q);
@@ -496,6 +605,64 @@ function epfHelpFind_(query, role) {
     });
     return { t: t, score: score };
   }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3).map(function (x) { return x.t; });
+}
+
+// Does every typed word fit one of these words? The word being typed may be
+// unfinished ("pena" finds penalty).
+function epfSearchFits_(words, bag) {
+  return words.every(function (w) {
+    if (w.length >= 4) w = w.replace(/s$/, ''); // fees finds fee
+    return bag.some(function (b) { return b.indexOf(w) === 0 || (w.length >= 3 && b.length >= 4 && w.indexOf(b) === 0); });
+  });
+}
+
+// Screens of the signed-in person's menu that fit the typed words: by name
+// first, then by the other words people use for them.
+function epfSearchScreens_(query, limit) {
+  const words = epfHelpWords_(query), plain = String(query || '').trim().toLowerCase();
+  if (!plain) return [];
+  const seen = {}, list = [];
+  let tiles = [];
+  try { tiles = getCurrentTiles() || []; } catch (ignore) {}
+  tiles.forEach(function (group) {
+    (group.children || []).forEach(function (item) {
+      if (!item || !item.action || seen[item.action]) return;
+      seen[item.action] = true;
+      const title = String(item.title), name = epfHelpWords_(title), extra = epfHelpWords_(EPF_SCREEN_WORDS_[item.action] || '');
+      const rank = title.toLowerCase().indexOf(plain) >= 0 || (words.length && epfSearchFits_(words, name)) ? 3
+        : words.length && epfSearchFits_(words, name.concat(extra)) ? 2
+        : String(group.title).toLowerCase().indexOf(plain) >= 0 ? 1 : 0;
+      if (rank) list.push({ kind: 'screen', action: item.action, title: title, icon: item.icon, group: String(group.title), rank: rank, order: list.length });
+    });
+  });
+  return list.sort(function (a, b) { return b.rank - a.rank || a.order - b.order; }).slice(0, limit || 6);
+}
+
+// Used by the portal's search box: screens first, then the Help answers on
+// features inside those screens (kind 'help'; open with epfHelpShow_).
+function epfSearchPortal_(query) {
+  const screens = epfSearchScreens_(query, 6), role = epfHelpRole_(), words = epfHelpWords_(query);
+  let topics = !words.length ? [] : EPF_HELP_TOPICS_.filter(function (t) {
+    return !t.err && epfHelpAllowed_(t, role) && epfSearchFits_(words, epfHelpWords_(t.q + ' ' + t.k + ' ' + t.path));
+  }).map(function (t) {
+    const title = epfHelpWords_(t.q);
+    return { t: t, score: words.filter(function (w) { return epfSearchFits_([w], title); }).length };
+  }).sort(function (a, b) { return b.score - a.score; }).slice(0, 5).map(function (x) { return x.t; });
+  if (!screens.length && !topics.length) topics = epfHelpFind_(query, role);
+  return screens.concat(topics.map(function (t) {
+    return { kind: 'help', topic: t, title: t.q, icon: '?', group: 'How to · ' + t.path };
+  }));
+}
+
+// Opens the Help box on one answer.
+function epfHelpShow_(t) {
+  if (!epfHelpBox_ || !t) return;
+  epfHelpBox_.querySelector('input').value = t.q;
+  epfHelpToggle_(true);
+  const out = epfHelpBox_.querySelector('.eh-out');
+  out.innerHTML = epfHelpCard_(t);
+  epfHelpWireOpen_(out);
+  out.scrollTop = 0;
 }
 
 function epfHelpHasScreen_(action) {
@@ -519,17 +686,23 @@ function epfHelpRender_(query) {
   const q = String(query || '').trim();
   let html = '';
   if (q) {
-    const hits = epfHelpFind_(q, role);
-    html = (hits.length ? hits.map(epfHelpCard_).join('') :
+    const hits = epfHelpFind_(q, role), screens = role === 'login' ? [] : epfSearchScreens_(q, 4);
+    html = (screens.length ? '<p class="eh-note"><strong>Open a screen</strong></p><div class="eh-chips">' + screens.map(function (x) {
+      return '<button type="button" class="eh-chip" data-eh-screen="' + escapeHtml(x.action) + '" data-eh-title="' + escapeHtml(x.title) + '">' + escapeHtml(x.title) + '</button>'; }).join('') + '</div>' : '') +
+      (hits.length ? hits.map(epfHelpCard_).join('') : screens.length ? '' :
       '<p>No ready answer for that. Try simpler words, for example <em>payment</em>, <em>loan balance</em>, <em>penalty</em>, <em>duplicate</em>, <em>bank statement</em>.</p>' +
       (role === 'member' ? '<p class="eh-note">You can also ask the Society through Enquiry / Grievance.</p>' : '')) + epfHelpRecordsHtml_(q);
   }
-  const common = EPF_HELP_TOPICS_.filter(function (t) { return !t.err && (t.who === role || t.who === 'all'); }).slice(0, role === 'admin' ? 10 : 8);
+  const common = EPF_HELP_TOPICS_.filter(function (t) { return !t.err && epfHelpAllowed_(t, role); }).slice(0, role === 'admin' ? 10 : 8);
   html += '<p class="eh-note" style="margin-top:10px"><strong>Common questions</strong></p><div class="eh-chips">' +
     common.map(function (t) { return '<button type="button" class="eh-chip" data-eh-chip="' + EPF_HELP_TOPICS_.indexOf(t) + '">' + escapeHtml(t.q) + '</button>'; }).join('') + '</div>';
   out.innerHTML = html;
+  out.scrollTop = 0;
   out.querySelectorAll('[data-eh-chip]').forEach(function (b) {
     b.onclick = function () { const t = EPF_HELP_TOPICS_[Number(b.getAttribute('data-eh-chip'))]; epfHelpBox_.querySelector('input').value = t.q; out.innerHTML = epfHelpCard_(t); epfHelpWireOpen_(out); out.scrollTop = 0; };
+  });
+  out.querySelectorAll('[data-eh-screen]').forEach(function (b) {
+    b.onclick = function () { epfHelpToggle_(false); showPage(b.getAttribute('data-eh-screen'), b.getAttribute('data-eh-title')); };
   });
   epfHelpWireOpen_(out);
 }

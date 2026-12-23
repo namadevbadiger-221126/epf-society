@@ -16,6 +16,8 @@
    "(top of file)": "Society app icon settings (APP_TAB_ICON_URL, APP_INSTALL_PAGE_URL)"
   },
   "HelpAssistantUI.html": {
+   "help topic: How do I change the colours: Light, Dark or Crystal?": "Only the personal portal has the three looks",
+   "help topic: How do I make the text larger or smaller on my phone?": "Pinch zoom exists only in the Society edition",
    "help topic: How do I log in?": "Login steps differ between the two apps",
    "help topic: How do I put the Society app icon on my phone or PC?": "Society app icon install page exists only in the Society edition",
    "help topic: How do I pay by QR without typing the amount?": "Menu name: Payments (personal) / Payment Intimations (Society)",
@@ -75,7 +77,6 @@
    "epfNavView_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
    "epfRenderQuickActions_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
    "epfSetNavCurrent_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
-   "epfAllServices_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
    "epfCloseHeaderSearch_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
    "epfOpenHeaderSearchMatch_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",
    "epfRenderHeaderSearch_": "Personal portal home: greeting, header tabs/search, bottom bar (Society edition has SocietyHomeUI.html and its own menus instead)",

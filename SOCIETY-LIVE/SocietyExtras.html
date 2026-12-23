@@ -273,20 +273,9 @@
   new MutationObserver(queue).observe(main, { childList: true, subtree: true, characterData: true });
   queue();
 
-  /* ---- search box for the portal's options ---- */
+  /* ---- search box: the portal's options and the Help answers on features
+     inside them (epfSearchPortal_ in HelpAssistantUI) ---- */
   var matches = [], active = -1;
-  function services() {
-    var seen = {}, list = [];
-    var tiles = typeof getCurrentTiles === 'function' ? (getCurrentTiles() || []) : [];
-    tiles.forEach(function (group) {
-      (group.children || []).forEach(function (item) {
-        if (!item || !item.action || seen[item.action]) return;
-        seen[item.action] = true;
-        list.push({ action: item.action, title: item.title, icon: item.icon || '›', group: group.title });
-      });
-    });
-    return list;
-  }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function close() {
     var box = document.getElementById('sxSearchResults'), input = document.getElementById('sxSearchInput');
@@ -299,21 +288,18 @@
     if (!item) return;
     close();
     if (input) { input.value = ''; input.blur(); }
-    if (typeof showPage === 'function') showPage(item.action, item.title);
+    if (item.kind === 'help') epfHelpShow_(item.topic);
+    else if (typeof showPage === 'function') showPage(item.action, item.title);
   }
   function render() {
     var input = document.getElementById('sxSearchInput'), box = document.getElementById('sxSearchResults');
     if (!input || !box) return;
-    var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) { close(); return; }
-    matches = services().filter(function (item) {
-      var hay = (item.title + ' ' + item.group).toLowerCase();
-      return words.every(function (w) { return hay.indexOf(w) >= 0; });
-    }).slice(0, 10);
+    if (!input.value.trim()) { close(); return; }
+    matches = epfSearchPortal_(input.value);
     active = matches.length ? 0 : -1;
     box.innerHTML = matches.length ? matches.map(function (item, i) {
-      return '<button type="button" class="sx-search-option' + (i === 0 ? ' is-active' : '') + '" role="option" data-index="' + i + '"><span aria-hidden="true">' + esc(item.icon) + '</span><span><b>' + esc(item.title) + '</b><small>' + esc(item.group) + '</small></span></button>';
-    }).join('') : '<p class="sx-search-empty">No option matches “' + esc(input.value.trim()) + '”. Try the ? Help button for questions.</p>';
+      return '<button type="button" class="sx-search-option' + (i === 0 ? ' is-active' : '') + '" role="option" data-index="' + i + '"><span aria-hidden="true">' + esc(item.icon || '›') + '</span><span><b>' + esc(item.title) + '</b><small>' + esc(item.group) + '</small></span></button>';
+    }).join('') : '<p class="sx-search-empty">Nothing matches “' + esc(input.value.trim()) + '”. Try simpler words, or the ? Help button.</p>';
     box.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     box.querySelectorAll('.sx-search-option').forEach(function (b) {

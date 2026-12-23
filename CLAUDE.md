@@ -1772,6 +1772,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (17 checks; all 548 pass in both apps); also tried in a browser with the
   owner's own archive (353 ledgers agree). Code stamp 23-12-2026 00:45. Not
   yet tested in Apps Script; the owner has still to load the file.
+- 23-12-2026 (owner: "Does all this changes can search in search box and ask
+  help?"): **search box and Help find features, not only screen names** (both
+  apps, `HelpAssistantUI.html`). The search box used to match only option
+  titles. `epfSearchPortal_` (used by the header search in `Scripts.html` and
+  by `SocietyExtras.html`) gives screens first (by name, then by
+  `EPF_SCREEN_WORDS_`), then "How to" Help answers, which open in the Help box
+  with the Open button. The Help box also lists matching screens (the personal
+  portal has no search box under 1024 px). Results and answers appear only in a
+  sign-in that has the screen (`epfHelpAllowed_`; roles admin, auditor,
+  recovery, member, login). **A new screen needs its words in
+  `EPF_SCREEN_WORDS_`; a new feature needs a Help topic; nothing else.** Checked
+  in a browser with made-up sign-ins. Code stamp 23-12-2026 23:00. Not yet
+  tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

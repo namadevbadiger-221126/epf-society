@@ -1505,23 +1505,10 @@
   }
 
   /* ---- Header search (wide screens) ----------------------------------
-     Finds a service by name among the signed-in role's services and opens
-     it. Arrow keys move through the matches, Enter opens, Escape closes. */
+     Finds a service among the signed-in role's services, and the Help
+     answers on features inside them (epfSearchPortal_ in HelpAssistantUI). Arrow keys move through the matches, Enter opens, Escape closes. */
   let epfHeaderSearchMatches_ = [];
   let epfHeaderSearchActive_ = -1;
-
-  function epfAllServices_() {
-    const seen = {};
-    const list = [];
-    (getCurrentTiles() || []).forEach(function (group) {
-      (group.children || []).forEach(function (item) {
-        if (!item || !item.action || seen[item.action]) return;
-        seen[item.action] = true;
-        list.push({ action: item.action, title: item.title, icon: item.icon, group: group.title });
-      });
-    });
-    return list;
-  }
 
   function epfCloseHeaderSearch_() {
     const box = document.getElementById('headerSearchResults');
@@ -1538,7 +1525,7 @@
     if (!item) return;
     epfCloseHeaderSearch_();
     if (input) { input.value = ''; input.blur(); }
-    showPage(item.action, item.title);
+    if (item.kind === 'help') epfHelpShow_(item.topic); else showPage(item.action, item.title);
   }
 
   function epfRenderHeaderSearch_() {
@@ -1547,17 +1534,15 @@
     if (!input || !box) return;
     const query = input.value.trim().toLowerCase();
     if (!query) { epfCloseHeaderSearch_(); return; }
-    epfHeaderSearchMatches_ = epfAllServices_().filter(function (item) {
-      return String(item.title).toLowerCase().indexOf(query) >= 0 || String(item.group).toLowerCase().indexOf(query) >= 0;
-    }).slice(0, 8);
+    epfHeaderSearchMatches_ = epfSearchPortal_(query);
     epfHeaderSearchActive_ = epfHeaderSearchMatches_.length ? 0 : -1;
     box.innerHTML = epfHeaderSearchMatches_.length
       ? epfHeaderSearchMatches_.map(function (item, index) {
           return '<button type="button" class="header-search-option' + (index === 0 ? ' is-active' : '') + '" role="option" id="headerSearchOption' + index + '" aria-selected="' + (index === 0) + '" data-index="' + index + '">' +
-            '<span class="header-search-option-icon" aria-hidden="true">' + epfTileIcon_(item.icon) + '</span>' +
+            '<span class="header-search-option-icon" aria-hidden="true">' + (item.kind === 'help' ? '?' : epfTileIcon_(item.icon)) + '</span>' +
             '<span class="header-search-option-text"><span class="header-search-option-title">' + escapeHtml(item.title) + '</span><span class="header-search-option-group">' + escapeHtml(item.group) + '</span></span></button>';
         }).join('')
-      : '<p class="header-search-empty">No service matches “' + escapeHtml(input.value.trim()) + '”.</p>';
+      : '<p class="header-search-empty">Nothing matches “' + escapeHtml(input.value.trim()) + '”. Try simpler words, or the ? Help button.</p>';
     box.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     if (epfHeaderSearchActive_ >= 0) input.setAttribute('aria-activedescendant', 'headerSearchOption0'); else input.removeAttribute('aria-activedescendant');

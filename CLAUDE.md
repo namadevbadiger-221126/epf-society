@@ -2040,6 +2040,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the failed reading was kept). The uploaded picture is shown back everywhere. Dry run
   `epfDryRunOnePaymentScreen` 36 checks. The owner's receipt was read in full by a test
   reader (tesseract), not yet by Google Drive in Apps Script.
+  24-12-2026 (owner's genuine ₹10,000 CRED receipt refused as ₹1.55, from "PAID IN
+  1.55s TO"): the amount is now looked for line by line (`epfReceiptAmounts_`,
+  `epfReceiptAmount_(text, expected)` in SmartPayment.js). Left out: times, cashback
+  and offers, balances, coins, charges, account digits (`EPF_NOT_PAID_`). The chosen
+  amount is looked for first, then the amount alone on its line; two amounts that
+  cannot be told apart are asked, not refused. Before a receipt is refused for its
+  amount it is read once more from the clean copy (`epfReceiptGaps_`). **A new kind of
+  receipt that is misread: add its made-up text to `epfDryRunOnePaymentScreen`** (42
+  checks). Not yet read by Google Drive in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

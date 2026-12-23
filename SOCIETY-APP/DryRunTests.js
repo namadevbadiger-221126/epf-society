@@ -2191,6 +2191,19 @@ function epfDryScOnePaymentScreen_(t) {
   t.check('…₹ taken for a digit, or another amount without its sign: not read, never refused for it', epfParsePaymentReceipt_(cred('7'), 525).amount === null && epfParsePaymentReceipt_(cred('7'), 525).amountSeen === null && epfParsePaymentReceipt_(cred('', '200'), 525).amount === null && epfParsePaymentReceipt_(cred('', '200'), 525).amountSeen === 200);
   t.check('…another amount with its sign is still refused', epfPayRefuseAmount_({ success: true, read: epfParsePaymentReceipt_(cred('₹', '200'), 525), checks: [] }, 525).refused === true);
   t.check('…payer and receiver are read, and it is a payment to the Society', epfReceiptName_(cred('₹'), 'PAYER') === 'DRYRUN ALPHA MADEUP' && /^Employees Provident Fund Sta/.test(epfReceiptName_(cred('₹'), 'PAYEE')) && epfPayeeCheck_(cred('₹')) === 'MATCHED' && epfPayeeCheck_('SOMEBODY paid\nEmployees Provident Fund Organisation\n₹525') === 'NOT_FOUND', epfReceiptName_(cred('₹'), 'PAYEE'));
+  // CRED's green success screen (owner, 24-12-2026; made-up here): "PAID IN 1.55s TO", coins above, a cashback offer below.
+  const green = function (time, amount) { return '12:13\n1,01,804\nPAID IN ' + time + ' TO\nEmployees Provident Fund Staff Co\nOp Credit Society Ltd\n' + amount + '\n24 NOV 2026, 12:11 AM\nTXN ID: 642400000913\nPayment details >\nPAY VIA CRED UPI\nearn ₹30 cashback in\nyour BigBasket wallet'; };
+  const paid = function (text, want) { return epfParsePaymentReceipt_(text, want).amount; };
+  const screens = [['1.55s', '₹10,000'], ['₹ 1.55s', '₹10,000'], ['₹1.55 s', '10,000'], ['+ 1.555', '₹10,000'], ['₹1.55', '₹10,000'], ['1.55', '210,000']].map(function (x) { return epfParsePaymentReceipt_(green(x[0], x[1]), 10000); });
+  t.check('CRED success screen: ₹10,000, never the 1.55 seconds, the coins or the ₹30 cashback', screens.every(function (r) { return r.amount === 10000 && r.date === '2026-11-24' && r.reference === '642400000913' && !r.warning; }), JSON.stringify(screens));
+  t.check('…also when no amount was chosen first', paid(green('₹1.55s', '₹10,000')) === 10000 && paid(green('1.55s', '₹10,000')) === 10000);
+  t.check('…and it is refused when another amount was chosen', epfPayRefuseAmount_({ success: true, read: epfParsePaymentReceipt_(green('₹1.55s', '₹10,000'), 525), checks: [] }, 525).refused === true && paid(green('₹1.55s', '₹10,000'), 525) === 10000);
+  const other3 = [['Paid to\nSOCIETY\n₹3,000\nWallet balance ₹525\nYou won ₹25 cashback', 3000], ['Available balance\n₹52,500.00\nAmount: Rs. 3,000.00', 3000], ['Rs 3000 debited from a/c XX4321 on 24-11-26. Avl Bal Rs 52500', 3000],
+    ['Amount debited from A/C XXXX4321\nINR 3,000.00\nCharges ₹5.90', 3000], ['Total amount 3,000.00', 3000], ['₹3,000 paid successfully', 3000], ['You paid ₹3,000 to the Society', 3000], ['Completed in 2 s\n₹ 3000 /-', 3000]];
+  t.check('other receipts: the money paid, not balance, cashback, charges or account digits; 525 chosen is refused', other3.every(function (x) { return paid(x[0]) === x[1] && paid(x[0], 525) === x[1] && paid(x[0], 3000) === x[1]; }), JSON.stringify(other3.map(function (x) { return [paid(x[0]), paid(x[0], 525), paid(x[0], 3000)]; })));
+  const two = epfParsePaymentReceipt_('Bill ₹700 and part ₹300 paid', 525);
+  t.check('two amounts that cannot be told apart: asked, not refused', two.amount === null && two.amountSeen === 700, JSON.stringify(two));
+  t.check('a different amount is read once more before it is refused', epfReceiptGaps_(cred('₹', '200'), 525) === true && epfReceiptGaps_(cred('₹'), 525) === false);
   const ocr = epfOcrBlobText_, ocrFile = epfOcrProofFileText_;
   let second = 0;
   try {

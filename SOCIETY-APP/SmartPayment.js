@@ -47,21 +47,24 @@ function epfOcrProofFileText_(fileId) {
 
 // All the text that can be read from a receipt. A second reading, of the clean
 // black and white copy made on the member's device (hubCleanCopy_), follows
-// only when something is still missing: coloured patterns behind the letters,
+// only when something is still missing or the amount differs: coloured patterns behind the letters,
 // as on a CRED receipt, hide parts of the first one.
 function epfReadProofText_(fileId, cleanCopy, expected) {
-  const missing = function (text) {
-    const read = epfParsePaymentReceipt_(text, expected);
-    return !read.amount || !read.date || !read.reference || epfPayeeCheck_(text) !== 'MATCHED';
-  };
   let text = epfOcrProofFileText_(fileId);
   if (!text) { Utilities.sleep(700); text = epfOcrProofFileText_(fileId); } // the reader was busy
   const copy = String(cleanCopy || '').match(/^data:(image\/png);base64,(.+)$/);
-  if (copy && copy[2].length < 4000000 && missing(text)) {
+  if (copy && copy[2].length < 4000000 && epfReceiptGaps_(text, expected)) {
     const more = epfOcrBlobText_(function () { return Utilities.newBlob(Utilities.base64Decode(copy[2]), copy[1], 'receipt.png'); });
     if (more) text = (text ? text + '\n' : '') + more;
   }
   return text;
+}
+
+// Something was not read, or another amount than the member chose: read once more
+// before the receipt is refused.
+function epfReceiptGaps_(text, expected) {
+  const read = epfParsePaymentReceipt_(text, expected);
+  return !read.amount || !read.date || !read.reference || epfPayAmountDiffers_(read.amount, expected) || epfPayeeCheck_(text) !== 'MATCHED';
 }
 
 function epfOcrBlobText_(getBlob) {
@@ -111,26 +114,51 @@ function epfReceiptDate_(text) {
   return null;
 }
 
-function epfReceiptAmount_(text) {
-  const toNumber = function (raw) { const n = Number(String(raw).replace(/,/g, '')); return isFinite(n) && n > 0 && n < 10000000 ? n : null; };
-  const symbol = /(?:₹|\b(?:rs\.?|inr|rupees))\s*:?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/gi;
-  let match;
-  while ((match = symbol.exec(text))) { const n = toNumber(match[1]); if (n) return n; }
-  const labelled = /(?:amount|paid|total|debited|credited)[^0-9\n]{0,20}([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+\.[0-9]{2}|[0-9]{2,7})/gi;
-  while ((match = labelled.exec(text))) { const n = toNumber(match[1]); if (n) return n; }
-  return null;
-}
-
-// Amounts that stand alone on a line without a readable ₹ sign. The reader often
-// drops the sign or takes it for another mark, so this is only a hint.
-function epfReceiptBareAmounts_(text) {
-  const list = [];
-  String(text || '').split(/\r?\n/).forEach(function (line) {
-    const m = line.trim().match(/^(?:[A-Za-z]|[^0-9A-Za-z]{1,3})?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]{1,7}(?:\.[0-9]{1,2})?)\s*(?:\/-)?[^0-9A-Za-z]{0,3}$/);
-    const n = m ? Number(m[1].replace(/,/g, '')) : 0;
-    if (n > 0 && list.indexOf(n) < 0) list.push(n);
+// Every amount on the receipt that can be the money paid, line by line. sign: it
+// has a ₹ sign or stands after "Amount" / "Paid"; alone: nothing else is on its
+// line. Left out: a time ("PAID IN 1.55s", CRED), cashback and offers, wallet and
+// account balances, coins, charges, account numbers.
+const EPF_NOT_PAID_ = /cash\s?back|reward|\bearn|\bwon\b|\bwin\b|coins?\b|\bpoints?\b|voucher|coupon|\boffers?\b|discount|\bsaved?\b|\bup\s?to\b|\bflat\b|balance|\bbal\b|wallet|\blimit\b|charges?\b|commission|\bgst\b|\btax\b/i;
+function epfReceiptAmounts_(text) {
+  const list = [], number = '([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)(?![0-9]|[.,][0-9]|\\s*(?:s|secs?|seconds?|ms|mins?|minutes?|hrs?|hours?|days?|x|%|am|pm)\\b|\\s*%)';
+  const lines = String(text || '').split(/\r?\n|[.;|]\s+(?=[A-Za-z])/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  lines.forEach(function (line, i) {
+    const above = lines[i - 1] || '';
+    // A label on its own line above ("Available balance", "Paid in") speaks for the number below it.
+    if (EPF_NOT_PAID_.test(line) || (!/\d/.test(above) && above.split(' ').length <= 4 && EPF_NOT_PAID_.test(above)) || /\bpaid in\W*$/i.test(above)) return;
+    const add = function (raw, at, sign, alone) {
+      const n = Number(raw.replace(/,/g, ''));
+      if (n > 0 && n < 10000000 && !/\bpaid in\W*$/i.test(line.slice(0, at))) list.push({ n: n, raw: raw, sign: sign, alone: alone });
+    };
+    const only = line.match(new RegExp('^(?:([A-Za-z]|[^0-9A-Za-z]{1,3})|(rs\\.?|inr|rupees)\\s?:?)?\\s*' + number + '\\s*(?:\\/-|only)?[^0-9A-Za-z]{0,3}$', 'i'));
+    if (only) { add(only[3], 0, !!only[2] || /₹/.test(only[1] || ''), true); return; }
+    let match, found = false;
+    const symbol = new RegExp('(?:₹|\\b(?:rs\\.?|inr|rupees))\\s*:?\\s*' + number, 'gi');
+    while ((match = symbol.exec(line))) { found = true; add(match[1], match.index, true, false); }
+    if (found) return;
+    const labelled = new RegExp('(?:amount|paid|total|debited|credited)([^0-9]{0,20})' + number, 'gi');
+    while ((match = labelled.exec(line))) {
+      if (!/a\/c|account|\bac\b|x{2,}|\*|ending|upi|\bref|\bon\b|\bat\b|date/i.test(match[1]) && (match[2].length >= 2)) add(match[2], match.index + match[0].length - match[2].length, true, false);
+    }
   });
   return list;
+}
+
+// amount: what the receipt shows as paid; expected (the amount the member chose)
+// is looked for first. seen: an amount that is not certain, for the member to check.
+function epfReceiptAmount_(text, expected) {
+  const list = epfReceiptAmounts_(text), want = Number(expected) || 0;
+  const distinct = function (items) { return items.map(function (x) { return x.n; }).filter(function (n, i, all) { return all.indexOf(n) === i; }); };
+  // The ₹ sign taken for a digit: 210,000 is ₹10,000, as 2,10,000 would be written here; 7525 for ₹525 says nothing.
+  const swallowed = function (x) { return want && x.raw.replace(/[,.]/g, '').slice(1) === String(want).replace('.', ''); };
+  if (want && list.some(function (x) { return (x.sign || x.alone) && Math.abs(x.n - want) < 0.005; })) return { amount: want, seen: null };
+  if (want && list.some(function (x) { return x.alone && /^\d{3},\d{3}(?:\.\d+)?$/.test(x.raw) && swallowed(x); })) return { amount: want, seen: null };
+  const signed = list.filter(function (x) { return x.sign; }), top = distinct(signed.filter(function (x) { return x.alone; })), all = distinct(signed);
+  if (top.length === 1) return { amount: top[0], seen: null };
+  if (!top.length && all.length === 1) return { amount: all[0], seen: null };
+  if (all.length) return { amount: null, seen: top[0] || all[0] };
+  const bare = distinct(list.filter(function (x) { return !swallowed(x); }));
+  return { amount: null, seen: bare.length === 1 ? bare[0] : null };
 }
 
 function epfReceiptReference_(text) {
@@ -157,13 +185,7 @@ function epfParsePaymentReceipt_(rawText, expected) {
   const text = String(rawText || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
   const lower = text.toLowerCase();
   const date = epfReceiptDate_(text);
-  let amount = epfReceiptAmount_(text), amountSeen = null;
-  if (!amount) {
-    const bare = epfReceiptBareAmounts_(text), want = Number(expected) || 0;
-    if (want && bare.some(function (n) { return Math.abs(n - want) < 0.005; })) amount = want;
-    // ₹525 read as 7525 or 2525: the sign was taken for a digit, so it says nothing.
-    else if (bare.length === 1 && !(want && String(bare[0]).slice(1) === String(want))) amountSeen = bare[0];
-  }
+  const money = epfReceiptAmount_(text, expected);
   let mode = '';
   if (/\bneft\b|\bimps\b/.test(lower)) mode = 'NEFT / IMPS';
   else if (/\brtgs\b/.test(lower)) mode = 'Bank transfer';
@@ -172,8 +194,8 @@ function epfParsePaymentReceipt_(rawText, expected) {
   if (/\b(failed|failure|declined|unsuccessful|reversed|refunded)\b/.test(lower)) warning = 'The receipt appears to show a failed or reversed payment.';
   else if (/\b(pending|processing(?!\s*fee)|in progress)\b/.test(lower)) warning = 'The receipt appears to show a pending payment.';
   return {
-    amount: amount,
-    amountSeen: amountSeen,
+    amount: money.amount,
+    amountSeen: money.seen,
     date: date ? Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '',
     reference: epfReceiptReference_(text),
     mode: mode,

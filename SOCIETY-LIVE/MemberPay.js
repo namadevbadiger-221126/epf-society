@@ -97,8 +97,7 @@ function epfPayStoreReceipt_(memberId, fileData, through) {
     if (draft) {
       pi = String(epfReadCell_(draft, 'PI Number')); proofUrl = String(epfReadCell_(draft, 'Proof URL') || ''); text = String(epfReadCell_(draft, 'Read Text') || '');
       // Chosen again because it was not read well: it is read afresh.
-      const old = epfParsePaymentReceipt_(text, expected);
-      if (!old.amount || !old.date || !old.reference || epfPayeeCheck_(text) !== 'MATCHED') text = readFile(proofUrl) || text;
+      if (epfReceiptGaps_(text, expected)) text = readFile(proofUrl) || text;
     } else {
       proofUrl = epfSavePaymentProof_(fileData, memberId);
       text = readFile(proofUrl);

@@ -128,7 +128,7 @@ function epfPaymentLinkResend(key, data) {
     if (EPF_PAYMENT_LINK_PURPOSES_.indexOf(purpose) < 0) throw new Error('Choose what the payment is for.');
     let draft = '', reference = String(d.reference || '').trim(), mode = String(epfReadCell_(x.row, 'Payment Mode') || 'UPI');
     if (d.file) {
-      const r = epfPayStoreReceipt_(x.memberId, d.file, 'PRIVATE LINK');
+      const r = epfPayStoreReceipt_(x.memberId, Object.assign({}, d.file, { expected: Number(d.amount) || 0 }), 'PRIVATE LINK');
       if (!r.success) return { success: false, message: r.duplicate ? 'This same receipt was already sent. Choose the correct receipt, or leave the file out.' : r.message };
       if (r.refused) return { success: false, message: r.title + '. ' + r.text };
       if (r.payer === 'OTHER' && String(d.payerConfirmed) !== 'true') return { success: false, ask: 'payer', message: 'The receipt shows that ' + r.payerName + ' paid. Tick the box if this person paid for you, then send again.' };

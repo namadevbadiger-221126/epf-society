@@ -189,11 +189,14 @@ function epfCbSuggest_(dir, s) {
   if (credit && p.channel === 'INTEREST') return { kind: 'BANK_INTEREST', text: 'Interest credited by the bank', confidence: 'medium', reason: 'narration mentions interest' };
   if (!credit && p.channel === 'CHARGES') return { kind: 'EXPENSE', expenseHead: 'Bank Charges', text: 'Bank charges', confidence: 'high', reason: 'bank charge in the narration' };
   if (!credit && p.channel === 'OWN_ACCOUNT') return { kind: 'OWN_ACCOUNT', account: 'PNB FD Account', text: 'Transfer to another Society account (check: FD?)', confidence: 'low', reason: 'transfer to account ' + (s.narration.match(/\d{8,}/) || [''])[0] };
+  // A Society expense paid to a member is not a loan (MemberExpense.js).
+  const expense = credit ? null : epfMxSuggest_(dir, s);
   const who = epfCbIdentify_(dir, p);
+  if (expense) return who ? Object.assign({ memberId: who.member.id, memberName: who.member.name, how: who.how }, expense) : expense;
   if (!who) return { kind: '', text: credit ? 'Payer not identified' : 'Payee not identified', confidence: 'none', reason: p.channel === 'NEFT' ? 'NEFT from an office account without the member’s name' : 'no member matches the narration', payer: p.name || p.payee || '' };
   const base = { memberId: who.member.id, memberName: who.member.name, how: who.how };
   if (!credit) {
-    return Object.assign(base, { kind: 'LOAN_PAID', text: 'Loan paid to ' + who.member.name, confidence: who.confidence === 'high' ? 'medium' : who.confidence,
+    return Object.assign(base, { kind: 'LOAN_PAID', choose: true, text: 'Paid to ' + who.member.name + ': a loan, or a Society expense? Please choose', confidence: who.confidence === 'high' ? 'medium' : who.confidence,
       reason: 'paid to ' + (p.payee || 'the member') + ' (' + who.how + ')' });
   }
   const split = epfCbSplit_(dir, who.member, s.amount);
@@ -426,7 +429,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   let lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
-      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(),
+      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(), paidTo: x.ledger && !credit ? epfMxPaidTo_(x.paidTo) : '',
       shares: Number(x.shares) || 0, cashDate: String(x.cashDate || '').trim(), cashReceipt: String(x.cashReceipt || '').trim(),
       holdFor: String(x.holdFor || '').trim().toUpperCase(), fullAmount: Number(x.fullAmount) || 0 };
   }).filter(function (x) { return x.memberId || x.ledger || x.amount; });
@@ -608,7 +611,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       try {
         const jl = credit
           ? [{ accountName: 'Bank', debit: ledgerTotal, credit: 0, description: 'Received in PNB' }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
-          : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
+          : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger + (x.paidTo ? ' · ' + x.paidTo : '') }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
         const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : '') + idTag, date: date,
           description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' · PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: jl }, true);
         linked.push(journalId); posted.push(ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' ' + journalId);
@@ -618,7 +621,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
     throw new Error('Stopped part-way: ' + (error && error.message || error) + (posted.length ? ' Already recorded: ' + posted.join('; ') + '. The bank line is still open: void those before trying again.' : ''));
   }
   const summary = (already ? 'Already in the portal ₹' + already.toLocaleString('en-IN') + (opts.alreadyText ? ' (' + opts.alreadyText + ')' : '') + ' + recorded now: ' : '') +
-    groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).concat(ledgerLines.map(function (x) { return x.ledger + ' ₹' + x.amount.toLocaleString('en-IN'); })).join(' + ');
+    groups.map(function (g) { return g.name + ' ₹' + g.total.toLocaleString('en-IN'); }).concat(ledgerLines.map(function (x) { return x.ledger + ' ₹' + x.amount.toLocaleString('en-IN') + (x.paidTo ? ' ' + x.paidTo : ''); })).join(' + ');
   if (already) (opts.alreadyIds || []).slice().reverse().forEach(function (id) { linked.unshift(id); });
   const memberIds = groups.map(function (g) { return g.memberId; }).join(', ');
   epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', linked.join(', '), summary + (note ? ' · ' + note : ''),
@@ -731,8 +734,9 @@ function epfCbBulkPost_(token, admin, req) {
       if (g.kind === 'MEMBER_LEDGER') res = epfCbPostMemberLedger_(admin, { bankRowId: id, memberId: g.memberId, parts: g.parts, note: 'Recorded as suggested: ' + g.reason }, found, { dir: dir });
       else if (g.kind === 'MEMBER_RECEIPT') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: 'MEMBER_RECEIPT', memberId: g.memberId, primary: g.primary, secondary: g.secondary, note: 'Recorded as suggested' });
       else if (g.kind === 'LOAN_CLOSURE_LEGACY') res = epfCbClosureLegacy_(token, admin, { memberId: g.memberId, closure: g.closure }, found);
+      else if (g.kind === 'LOAN_PAID' && req.loanConfirmed !== true) throw new Error('paid to a member: choose whether it was a loan or a Society expense');
       else if (g.kind === 'LOAN_PAID') res = epfCbPostLoanPaid_(admin, { bankRowId: id, memberId: g.memberId, note: 'Recorded as suggested: ' + g.reason }, found);
-      else if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, note: 'Recorded as suggested' });
+      else if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, paidTo: g.kind === 'EXPENSE' ? g.memberId : '', note: 'Recorded as suggested' });
       else throw new Error('no suggestion that can be recorded in bulk; use Record…');
       done.push({ id: id, message: res.message });
     } catch (error) {

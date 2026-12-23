@@ -28,6 +28,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunCashBankNotInBank', title: 'Cash & Bank: entry in the portal but not in the bank – listed, then removed', run: function (t) { epfDryScNotInBank_(t); } },
   { fn: 'epfDryRunShareFeeDue', title: 'Share fee due: shares paid without the fee, fee paid later, over-payment refused', run: function (t) { epfDryScShareFeeDue_(t); } },
   { fn: 'epfDryRunLoanPayoutIntoPlan', title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
+  { fn: 'epfDryRunMemberExpense', title: 'Society expense paid to a member by cheque: loan or expense is asked, never assumed; a payment recorded as a loan is changed to the expense, also with later EMIs', run: function (t) { epfDryScMemberExpense_(t); } },
   { fn: 'epfDryRunPartPaymentToEmi', title: 'Receipts recorded as part payment counted as EMI / advance EMI in date order (ticked ones only; a real part payment and an after-top-up one stay), two administrators, no email', run: function (t) { epfDryScPartToEmi_(t); } },
   { fn: 'epfDryRunInterestCarryForward', title: 'Receipt less than the interest: legacy interest first, then current interest; the unpaid interest is carried forward (no interest on it) and cleared by the next receipt before principal', run: function (t) { epfDryScInterestCarry_(t); } },
   { fn: 'epfDryRunLatePenaltyRule', title: 'Late penalty (owner, 22-12-2026): follows the total overdue, never taken from an EMI, waiver request first, then paid only as a separate penalty payment', run: function (t) { epfDryScLatePenalty_(t); } },
@@ -411,6 +412,82 @@ function epfDryPortalLoan_(memberId, extra) {
     'Opening Balance Date': epfDryDate_(2026, 10, 1), 'Opening Principal': 100000, 'First EMI Date': epfDryDate_(2026, 10, 10)
   }, extra || {}));
   return 'PLAN-' + digits;
+}
+
+function epfDryRunMemberExpense() { return epfDryRunOne_('epfDryRunMemberExpense'); }
+
+function epfDryScMemberExpense_(t) {
+  const B = EPF_DRY_MEMBER_B_, J = EPF_PORTAL_SHEETS.JOURNAL, LN = EPF_PORTAL_SHEETS.LOANS;
+  let plan, l1, l2, l3, l4;
+  const cheque = function (day, amount, ref, words) { return epfDryBankLine_({ date: epfDryDate_(2026, 11, day), amount: amount, dir: 'DEBIT', ref: ref, narration: 'DRYRUN BETA MADEUP' + (words || '') }); };
+  const act = function (input) { return epfAdminCashBankAction(t.token, input); };
+  const loan = function () { return epfGetMemberLoans_(B)[0]; };
+  const num = function (f) { return Number(epfReadCell_(loan(), f)) || 0; };
+  const line = function (id) { return (epfAdminCashBankBook(t.token, '', '').statement || []).find(function (x) { return x.id === id; }) || {}; };
+  epfDrySetup_(t, function () {
+    epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    plan = epfDryPortalLoan_(B);
+    l1 = cheque(5, 4200, '700001'); l2 = cheque(6, 3100, '700002', ' MEETING EXP'); l3 = cheque(10, 2500, '700003'); l4 = cheque(20, 1800, '700004');
+    // Recorded as an expense before the PNB reset, then reversed by it.
+    const old = epfJournalPost_({ sourceType: 'CASHBANK_EXPENSE', sourceId: 'BANKROW-DRYOLDEXP', date: epfDryDate_(2026, 11, 20), description: 'Meeting Expenses', reference: '700004', preparedBy: 'DRYRUN-ADMIN',
+      lines: [{ accountName: 'Meeting Expenses', debit: 1800, credit: 0 }, { accountName: 'Bank', debit: 0, credit: 1800 }] }, true);
+    const jt = epfReadTable_(J, true);
+    jt.records.filter(function (r) { return String(epfReadCell_(r, 'Journal Entry ID')) === old; }).forEach(function (r) { epfSetRecordFields_(jt, r, { 'Reversal Entry ID': 'JRN-DRYREV' }); });
+  });
+  const s1 = line(l1).suggestion || {}, s2 = line(l2).suggestion || {}, s4 = line(l4).suggestion || {};
+  t.check('cheque to a member: the portal asks loan or expense', s1.kind === 'LOAN_PAID' && s1.choose === true && /loan, or a Society expense/.test(s1.text), JSON.stringify(s1).slice(0, 300));
+  t.check('"MEETING" in the narration: Meeting Expenses proposed', s2.kind === 'EXPENSE' && s2.expenseHead === 'Meeting Expenses', JSON.stringify(s2).slice(0, 300));
+  t.check('recorded as Meeting Expenses before the reset: proposed again', s4.kind === 'EXPENSE' && s4.expenseHead === 'Meeting Expenses' && /before/.test(s4.reason), JSON.stringify(s4).slice(0, 300));
+  const bulk = t.step('Record ticked suggestions without choosing', function () { return act({ action: 'BANK_BULK', bankRowIds: [l1] }); });
+  t.check('…refused, nothing posted as a loan', ((bulk.result || {}).failed || []).length === 1 && !t.added(bulk, J).length, JSON.stringify(bulk.result));
+  const exp = t.step('Record it as Meeting Expenses paid to the member', function () { return act({ action: 'BANK_POST', kind: 'EXPENSE', bankRowId: l1, expenseHead: 'Meeting Expenses', paidTo: B }); });
+  t.ok(exp); t.balanced(exp);
+  t.check('…Dr Meeting Expenses, Cr Bank, the member named', t.added(exp, J).some(function (a) { return a.fields['Account Name'] === 'Meeting Expenses' && Number(a.fields['Debit']) === 4200 && /BETA MADEUP/.test(a.fields['Description']); }), JSON.stringify(t.added(exp, J)).slice(0, 400));
+  t.check('…the loan is not touched', !t.changed(exp, LN).length && !t.added(exp, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS).length);
+  const quick = t.step('Quick entry: expense paid to the member', function () { return act({ action: 'BANK_BATCH', items: [{ bankRowId: l2, lines: [{ type: 'LEDGER', ledger: 'Meeting Expenses', paidTo: B, amount: 3100 }] }] }); });
+  t.ok(quick); t.balanced(quick);
+
+  // Recorded as a loan by mistake, nothing after it.
+  const before = { p: num('Outstanding Principal'), i: num('Outstanding Interest'), d: String(epfReadCell_(loan(), 'Outstanding As Of Date')) };
+  t.ok(t.step('A cheque recorded as a loan by mistake', function () { return act({ action: 'BANK_BULK', bankRowIds: [l3], loanConfirmed: true }); }));
+  t.check('…the loan went up', num('Outstanding Principal') === before.p + 2500 && line(l3).loanLine === 'LOAN');
+  const fix = { action: 'PAYOUT_TO_EXPENSE', bankRowId: l3, expenseHead: 'Meeting Expenses', paidTo: B, reason: 'Meeting expenses paid back by cheque (dry run).' };
+  const pv = t.step('Preview the change', function () { return act(Object.assign({ preview: true }, fix)); });
+  t.check('…preview writes nothing', pv.result && pv.result.preview && !pv.changes.some(function (c) { return c.added.length || c.changed.length; }), JSON.stringify(pv.result));
+  t.refused(t.step('Refused without a reason', function () { return act(Object.assign({}, fix, { reason: 'x' })); }), /10 characters/);
+  const done = t.step('Change it to Meeting Expenses', function () { return act(fix); });
+  t.ok(done); t.balanced(done);
+  t.check('…principal, interest and balance date as before', num('Outstanding Principal') === before.p && Math.abs(num('Outstanding Interest') - before.i) < 0.01 && String(epfReadCell_(loan(), 'Outstanding As Of Date')) === before.d, JSON.stringify([before, num('Outstanding Principal'), num('Outstanding Interest'), String(epfReadCell_(loan(), 'Outstanding As Of Date'))]));
+  t.check('…the bank line is on the expense entry', line(l3).linked === done.result.journalId && !line(l3).loanLine, JSON.stringify(line(l3)).slice(0, 300));
+  t.refused(t.step('Refused: change an expense line again', function () { return act(fix); }), /not a loan/);
+
+  // By mistake a loan, with an EMI recorded after it.
+  t.ok(t.step('Another cheque recorded as a loan', function () { return act({ action: 'BANK_BATCH', items: [{ bankRowId: l4, lines: [{ type: 'MEMBER', memberId: B, purpose: 'LOAN_PAID', amount: 1800 }] }] }); }));
+  const emi = t.step('…and a payment after it', function () {
+    const id = epfDryBankLine_({ date: epfDryDate_(2026, 12, 10), amount: 3000, ref: '690000000811', narration: 'UPI/CR/690000000811/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    epfDrySnapshot_();
+    return act({ action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: id, splits: [{ type: 'MEMBER', memberId: B, purpose: 'LOAN', amount: 3000, loanRef: plan }] });
+  });
+  t.ok(emi);
+  const mid = { p: num('Outstanding Principal'), i: num('Outstanding Interest'), d: String(epfReadCell_(loan(), 'Outstanding As Of Date')) };
+  const late = t.step('Change it although an EMI was recorded after it', function () { return act(Object.assign({}, fix, { bankRowId: l4 })); });
+  t.ok(late); t.balanced(late);
+  t.check('…only the principal goes down by ₹1,800; the interest is told, not changed', Math.abs(num('Outstanding Principal') - (mid.p - 1800)) < 0.01 && num('Outstanding Interest') === mid.i && String(epfReadCell_(loan(), 'Outstanding As Of Date')) === mid.d && /Interest of about ₹7\.89.*20 day/.test(late.result.message), late.result && late.result.message);
+  t.check('…the later EMI\'s balance goes down too', t.changed(late, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, 'New Outstanding Principal').some(function (c) { return Math.abs(Number(c.from) - Number(c.to) - 1800) < 0.01; }));
+
+  // The Journal rows were deleted from the sheet, the loan still carries it.
+  const l5 = cheque(25, 900, '700005');
+  t.ok(t.step('A third cheque recorded as a loan', function () { return act({ action: 'BANK_BULK', bankRowIds: [l5], loanConfirmed: true }); }));
+  const gone = line(l5).linked, p5 = num('Outstanding Principal');
+  t.step('Its two Journal lines are deleted from the sheet', function () {
+    const jt = epfReadTable_(J, true);
+    jt.records.filter(function (r) { return String(epfReadCell_(r, 'Journal Entry ID')) === gone; }).map(function (r) { return r._rowNumber; }).sort(function (a, b) { return b - a; }).forEach(function (n) { jt.sheet.deleteRow(n); });
+    return { success: true };
+  });
+  t.check('…the bank line says its entry is missing', line(l5).loanLine === 'MISSING');
+  const re = t.step('Record it as the expense', function () { return act(Object.assign({}, fix, { bankRowId: l5 })); });
+  t.ok(re); t.balanced(re);
+  t.check('…taken off the loan', Math.abs(num('Outstanding Principal') - (p5 - 900)) < 0.01);
 }
 
 function epfDryScLoanPayoutIntoPlan_(t) {

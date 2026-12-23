@@ -88,7 +88,7 @@ function epfLpApply_(admin, memberId, plan, journalId, reference, note) {
 // Cash & Bank → Remove of a payout entry: take it back off the loan.
 function epfLpBeforeRemove_(journalId) {
   const rows = epfLpRowsFor_(journalId);
-  if (!rows.length) return;
+  if (!rows.length || EPF_MX_FIXING_ === journalId) return; // later entries handled by MemberExpense.js
   const all = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records;
   rows.forEach(function (r) {
     const d = epfCbDate_(epfReadCell_(r, 'Transaction Date'));
@@ -102,6 +102,8 @@ function epfLpBeforeRemove_(journalId) {
 
 function epfLpAfterRemove_(journalId, reversalId) {
   epfLpRowsFor_(journalId).forEach(function (r) {
+    const off = EPF_MX_FIXING_ === journalId ? epfMxTakeOff_(r) : null;
+    if (off && off.later.length) { epfMxShiftLater_(String(epfReadCell_(r, 'Transaction ID')), off, reversalId); return; }
     const t = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
     const tx = t.records.find(function (x) { return String(epfReadCell_(x, 'Transaction ID')) === String(epfReadCell_(r, 'Transaction ID')); });
     const undo = epfLpUndoInfo_(r) || {};

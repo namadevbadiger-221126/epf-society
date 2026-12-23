@@ -51,6 +51,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
+| `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
@@ -1331,6 +1332,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   recovery emails already open only their own item; reminders and meeting
   emails open the login first. Dry run `epfDryRunPaymentLink` (25 checks). Code
   stamp 23-12-2026 08:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: a cheque paying a member back for Society meeting
+  expenses "was shown in the loan payment"): **Society expense paid to a
+  member** (both apps, `MemberExpense.js`). Cause: PNB prints only the payee's
+  name for a cheque, and `epfCbSuggest_` proposed every payment out to a named
+  member as a loan, so Accept in the Guided restart put it on PLAN; the
+  earlier Expenditure entry had been reversed by the PNB reset. Now an expense
+  recorded before for the same amount and date, or words like "meeting", is
+  proposed; otherwise the administrator must choose loan or expense
+  (`BANK_BULK` refuses a loan without `loanConfirmed`). "Society expense…" on
+  every money-out line, in Quick entry and in the guide, with "Paid to". A
+  line already recorded as a loan (Reconciled filter): "This was a Society
+  expense, not a loan…" (action `PAYOUT_TO_EXPENSE`, preview, reason): loan
+  entry reversed, loan balance back (also with later EMIs: later balances
+  shifted, interest charged meanwhile only told, the Society decides), same
+  bank line recorded as the expense. A linked entry whose Journal rows are
+  gone is marked "not in the books any more" and recorded again the same way.
+  The PNB reset only marks Journal rows reversed; the one screen that deletes
+  them is Finance → test-data cleanup (sheet `Test Data Cleanup Log`). Dry run
+  `epfDryRunMemberExpense` (32 checks; all 765 pass in both apps). Code stamp
+  23-12-2026 09:00. Not yet tested in Apps Script; the owner's own entry is
+  not corrected.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

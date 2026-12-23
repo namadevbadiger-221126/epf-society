@@ -702,7 +702,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
   stmt.forEach(function (x) {
-    if (x.status !== 'PENDING') return;
+    if (x.status !== 'PENDING') { x.loanLine = epfMxLineState_(x, entries); return; }
     const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
     x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
   });
@@ -835,6 +835,7 @@ function epfAdminCashBankActionInner_(token, input) {
   if (action === 'NEW_ARCHIVE') return epfCbNewArchive_(admin, req);
   if (action === 'BANK_REPEATS') return epfCbSetAsideRepeats_(admin, req);
   if (action === 'RESTORE_PAYOUT') return epfPnbRestorePayout_(admin, req);
+  if (action === 'PAYOUT_TO_EXPENSE') return epfMxChangeToExpense_(token, admin, req);
   if (action === 'LOAN_DATE_FIX') return epfPnbLoanDateFix_(admin, req);
   throw new Error('Choose a valid action.');
 }
@@ -1148,13 +1149,14 @@ function epfCbPostBankRow_(token, admin, req) {
   }
 
   // Bank-only items: one journal entry.
-  let lines, label, sourceType;
+  let lines, label, sourceType, paidTo = '';
   if (kind === 'EXPENSE') {
     if (direction !== 'DEBIT') throw new Error('An expense is money paid out of the bank (debit).');
     const head = epfRequired_(req.expenseHead, 'Expense head');
     if (EPF_CB_EXPENSE_HEADS_.indexOf(head) < 0) throw new Error('Choose an expense head from the list.');
     lines = [{ accountName: head, debit: amount, credit: 0 }, { accountName: 'Bank', debit: 0, credit: amount }];
-    label = head; sourceType = 'CASHBANK_EXPENSE';
+    paidTo = epfMxPaidTo_(req.paidTo);
+    label = head + (paidTo ? ' · ' + paidTo : ''); sourceType = 'CASHBANK_EXPENSE';
   } else if (kind === 'BANK_INTEREST') {
     if (direction !== 'CREDIT') throw new Error('Interest from the bank is money received (credit).');
     lines = [{ accountName: 'Bank', debit: amount, credit: 0 }, { accountName: 'Interest on Bank Deposits', debit: 0, credit: amount }];
@@ -1175,7 +1177,7 @@ function epfCbPostBankRow_(token, admin, req) {
       lines: lines.map(function (l) { return Object.assign({ description: label }, l); }) }, true);
     epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', journalId, label + (note ? ' · ' + note : ''), { 'Receipt / Payment': direction === 'CREDIT' ? 'Receipt' : 'Payment', 'Counterparty Ledger Name': label });
     epfCbWriteLog_(admin.userId, { 'Action': 'BANK_' + kind, 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': label, 'Note': note, 'Result Journal ID': journalId });
-    return { success: true, message: label + ' posted (' + journalId + ').' };
+    return { success: true, message: label + ' posted (' + journalId + ').', journalId: journalId };
   } finally { lock.releaseLock(); }
 }
 
@@ -1240,7 +1242,7 @@ function epfCbCashRemove_(token, admin, req) {
     epfCbWriteLog_(admin.userId, { 'Action': entry.move.CASH ? 'CASH_REMOVE' : 'BOOK_REMOVE', 'Journal Entry ID': journalId, 'Account': accountName, 'Amount': epfCbRound_(entry.move.CASH || entry.move.PNB), 'Note': reason, 'Result Journal ID': r.reversalJournalId || '', 'Result Intimation IDs': piId });
     return { success: true, message: 'Payment ' + piId + ' voided and its entries reversed.' + (r.message ? ' ' + r.message : '') };
   }
-  if (!/^LOAN_FUND_|^CASHBANK_/i.test(entry.sourceType)) throw new Error('This entry comes from ' + entry.sourceType + '. Remove it from its own screen.');
+  if (!/^LOAN_FUND_|^CASHBANK_/i.test(entry.sourceType) && EPF_MX_FIXING_ !== journalId) throw new Error('This entry comes from ' + entry.sourceType + '. Remove it from its own screen.');
   const lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
     const journal = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true);

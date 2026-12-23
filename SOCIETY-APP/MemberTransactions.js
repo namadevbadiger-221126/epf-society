@@ -318,7 +318,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
           g.tone = 'bad'; g.where = 'CASHBANK';
           const sug = dir ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null;
           if (s.direction === 'DEBIT') {
-            g.advice = 'Money paid out of the bank, not in the portal.' + (sug && sug.kind === 'LOAN_PAID' ? ' Suggested: loan paid to ' + (sug.memberName || nameOf(s.memberId)) + ' – record it with "Loan paid to a member…" on this line in Cash & Bank.' : ' Record it in Cash & Bank → PNB Statement.');
+            g.advice = 'Money paid out of the bank, not in the portal.' + (sug && sug.kind === 'LOAN_PAID' ? ' Paid to ' + (sug.memberName || nameOf(s.memberId)) + ': in Cash & Bank choose "Loan paid to a member…" or "Society expense…" on this line.' : sug && sug.kind === 'EXPENSE' ? ' Suggested: ' + sug.text + ' – record it in Cash & Bank.' : ' Record it in Cash & Bank → PNB Statement.');
           } else {
             g.advice = 'Received in the bank, not in the portal yet.' + (sug && sug.text ? ' Suggested: ' + sug.text + (sug.confidence ? ' (' + sug.confidence + ' confidence' + (sug.reason ? ': ' + sug.reason : '') + ')' : '') + '.' : '') +
               ' Record it in Cash & Bank → PNB Statement (Record… or Quick entry).';
@@ -465,7 +465,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
       const o = lineOut(s);
       const sug = dir ? epfSafeCall_(function () { return epfCbSuggest_(dir, s); }, null) : null;
       o.advice = s.direction === 'DEBIT'
-        ? 'Paid out with no member name or mobile in the narration. If this is a loan paid out, open the line in Cash & Bank and use "Loan paid to a member…" to choose the member by hand.'
+        ? 'Paid out with no member name or mobile in the narration. If this is a loan paid out, open the line in Cash & Bank and use "Loan paid to a member…" to choose the member by hand; for a Society expense use "Society expense…".'
         : (sug && sug.kind ? 'Suggested: ' + sug.text + '.' : 'Payer not found. Choose the member by hand in Cash & Bank (Record… → Member payment), or a ledger (interest, cash deposit, suspense).');
       return o;
     }),

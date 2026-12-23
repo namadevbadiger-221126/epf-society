@@ -2184,6 +2184,37 @@ function epfDryScOnePaymentScreen_(t) {
   t.check('both refused, nothing recorded', wrong.result.every(function (r) { return r.success === false && /amount does not match/.test(r.message); }) && !t.added(wrong, PI).length, JSON.stringify(wrong.result));
   const right = t.step('Without login: the amount chosen', function () { return publicSend(1600); });
   t.ok(right);
+  // A CRED receipt (owner, 23-12-2026; made-up here): pale pattern, no readable ₹ sign, "TXN ID", receiver cut short.
+  const cred = function (sign, amount) { return 'DRYRUN ALPHA MADEUP paid\nEmployees Provident Fund Sta...\n9000000099m@pnb\n' + sign + (amount || '525') + '\nSHARE CONTRIBUTION 9000000001\npaid securely by\nCRED\npowered by UPI\n20 NOV 2026, 11:45PM | TXN ID: 642300000912'; };
+  const reads = ['₹', '', '%', 'F ', '₹ '].map(function (s) { return epfParsePaymentReceipt_(cred(s), 525); });
+  t.check('CRED receipt: amount, date and transaction ID are read, with or without the ₹ sign', reads.every(function (r) { return r.amount === 525 && r.date === '2026-11-20' && r.reference === '642300000912' && r.mode === 'UPI' && !r.warning; }), JSON.stringify(reads));
+  t.check('…₹ taken for a digit, or another amount without its sign: not read, never refused for it', epfParsePaymentReceipt_(cred('7'), 525).amount === null && epfParsePaymentReceipt_(cred('7'), 525).amountSeen === null && epfParsePaymentReceipt_(cred('', '200'), 525).amount === null && epfParsePaymentReceipt_(cred('', '200'), 525).amountSeen === 200);
+  t.check('…another amount with its sign is still refused', epfPayRefuseAmount_({ success: true, read: epfParsePaymentReceipt_(cred('₹', '200'), 525), checks: [] }, 525).refused === true);
+  t.check('…payer and receiver are read, and it is a payment to the Society', epfReceiptName_(cred('₹'), 'PAYER') === 'DRYRUN ALPHA MADEUP' && /^Employees Provident Fund Sta/.test(epfReceiptName_(cred('₹'), 'PAYEE')) && epfPayeeCheck_(cred('₹')) === 'MATCHED' && epfPayeeCheck_('SOMEBODY paid\nEmployees Provident Fund Organisation\n₹525') === 'NOT_FOUND', epfReceiptName_(cred('₹'), 'PAYEE'));
+  const ocr = epfOcrBlobText_, ocrFile = epfOcrProofFileText_;
+  let second = 0;
+  try {
+    epfOcrProofFileText_ = function () { return 'DRYRUN ALPHA MADEUP paid\nCRED'; };
+    epfOcrBlobText_ = function () { second++; return cred(''); };
+    const both = epfParsePaymentReceipt_(epfReadProofText_('x', 'data:image/png;base64,AAAA', 525), 525);
+    t.check('a receipt read only in part is read again from its clean copy', second === 1 && both.amount === 525 && both.reference === '642300000912', JSON.stringify(both));
+    epfOcrProofFileText_ = function () { return cred('₹'); };
+    epfReadProofText_('x', 'data:image/png;base64,AAAA', 525);
+    t.check('…one read in full is not', second === 1);
+  } finally { epfOcrBlobText_ = ocr; epfOcrProofFileText_ = ocrFile; }
+  // The same amount a few days apart: another 12-digit UPI reference = another payment; otherwise the tick is offered.
+  const pay525 = function (ref, day, more) {
+    const u = epfDryUpload_(A, 'zzz'), k = 'DRYRUN-' + Utilities.getUuid();
+    CacheService.getScriptCache().put('PAY_UPLOAD_' + k, JSON.stringify({ memberId: A, pi: u.pi, purpose: 'SHARES', expected: 525 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + k);
+    return function (again) { return epfPublicPaymentSubmit(Object.assign({ key: k, consent: 'true', purpose: 'SHARES', amount: 525, paymentDate: day, reference: ref }, again || {})); };
+  };
+  t.ok(t.step('₹525 for shares', function () { return pay525('642200000911', '2026-11-17')(); }));
+  epfCacheDirty_();
+  t.ok(t.step('₹525 again three days later, another UPI reference: taken without a question', function () { return pay525('642300000912', '2026-11-20')(); }));
+  epfCacheDirty_(); epfDrySnapshot_();
+  const third = pay525('T26112100001', '2026-11-21'), asked = t.step('₹525 with a reference that cannot be compared', function () { return third(); });
+  t.check('asked, with the payments to look at and nothing private', asked.result.success === false && asked.result.similar.length === 2 && asked.result.similar.every(function (s) { return s.id && s.amount === 525 && !('purpose' in s) && !('reference' in s); }) && !t.added(asked, PI).length, JSON.stringify(asked.result));
+  t.ok(t.step('…ticked as a separate payment', function () { return third({ separatePayment: 'true' }); }));
   t.check('that receipt is used up', t.changed(doc, EPF_PAYMENT_UPLOADS_SHEET_, 'Status').some(function (c) { return c.to === 'SUBMITTED'; }), JSON.stringify(doc.result));
 }
 
@@ -2294,8 +2325,8 @@ function epfDryScMemberPay_(t) {
   t.ok(c1r);
   t.check('waiting with "share fee payable" for the office', c1r.result.office === true && /could not be placed by itself as share fee payable/.test(JSON.stringify(t.added(c1r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS))) && !/PART/.test(JSON.stringify(c1r.result.plan)), JSON.stringify(c1r.result).slice(0, 400));
   t.check('the member is told by email', new RegExp('Payment recorded – ₹25 – ' + c1.pi).test(mails()), mails().slice(-600));
-  const c2 = epfDryUpload_(B, receipt('25', '16', '631900000808', 'DRYRUN BETA'));
-  const c2r = t.step('The same amount next day: asked whether it is a separate payment', function () { return submit(c2, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
+  const c2 = epfDryUpload_(B, receipt('25', '15', '631900000808', 'DRYRUN BETA'));
+  const c2r = t.step('The same amount on the same day: asked whether it is a separate payment', function () { return submit(c2, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
   t.check('names the earlier payment and records nothing', c2r.result.success === false && c2r.result.message.indexOf(c1.pi) > 0 && !t.added(c2r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).length, JSON.stringify(c2r.result));
   t.ok(t.step('…confirmed as separate', function () { return submit(c2, { memberId: B, separatePayment: 'true', primary: { purpose: 'SHAREFEE', amount: 25 } }); }));
   const piTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Review Round']);

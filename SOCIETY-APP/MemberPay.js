@@ -49,6 +49,9 @@ function epfReceiptName_(text, side) {
     const name = String(v || '').replace(/\(.*$/, '').replace(/\S+@\S+.*/, '').replace(/[^A-Za-z.&' ]+.*$/, '').replace(/\s+/g, ' ').trim();
     return /[A-Za-z]{3,}/.test(name) && !/^(?:account|bank|a\/c|upi|xx|savings|your|the account|banking name|mobile)\b/i.test(name) && !/\bbank$/i.test(name) ? name.slice(0, 60) : '';
   };
+  // CRED: "<payer> paid" on one line, the receiver on the next.
+  const at = lines.findIndex(function (l) { return /^[A-Za-z][A-Za-z.' ]{2,60} paid$/i.test(l) && !/\b(?:amount|total|you|already|successfully|money|fees?|payment|bill|loan|emi|securely|been|was|is|not)\b/i.test(l); });
+  if (at >= 0) { const name = clean(side === 'PAYER' ? lines[at].replace(/\s+paid$/i, '') : lines[at + 1]); if (name) return name; }
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(label);
     if (!m) continue;
@@ -86,36 +89,44 @@ function epfPayStoreReceipt_(memberId, fileData, through) {
     }
     const draft = earlier.find(function (row) { return epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), memberId) && epfNormalize_(epfReadCell_(row, 'Status')) === 'draft'; });
     let pi, proofUrl, text;
+    const expected = Number(fileData.expected) || 0;
+    const readFile = function (url) {
+      const m = String(url).match(/\/d\/([A-Za-z0-9_-]{10,})|[?&]id=([A-Za-z0-9_-]{10,})/);
+      return m ? epfReadProofText_(m[1] || m[2], fileData.clean, expected) : '';
+    };
     if (draft) {
       pi = String(epfReadCell_(draft, 'PI Number')); proofUrl = String(epfReadCell_(draft, 'Proof URL') || ''); text = String(epfReadCell_(draft, 'Read Text') || '');
+      // Chosen again because it was not read well: it is read afresh.
+      const old = epfParsePaymentReceipt_(text, expected);
+      if (!old.amount || !old.date || !old.reference || epfPayeeCheck_(text) !== 'MATCHED') text = readFile(proofUrl) || text;
     } else {
       proofUrl = epfSavePaymentProof_(fileData, memberId);
-      const idMatch = proofUrl.match(/\/d\/([A-Za-z0-9_-]{10,})|[?&]id=([A-Za-z0-9_-]{10,})/);
-      text = idMatch ? epfOcrProofFileText_(idMatch[1] || idMatch[2]) : '';
+      text = readFile(proofUrl);
       lock.waitLock(20000);
       pi = epfNextPiNumber_();
       lock.releaseLock();
     }
-    const read = epfParsePaymentReceipt_(text);
+    const read = epfParsePaymentReceipt_(text, expected);
     const payee = epfPayeeCheck_(text);
     const payerName = epfReceiptName_(text, 'PAYER'), payeeName = epfReceiptName_(text, 'PAYEE');
     const member = epfGetMemberRecord_(memberId);
     const payer = epfPayerCheck_(payerName, member && epfReadCell_(member, 'Full Name'));
-    if (!draft) {
-      epfAppendRecord_(EPF_PAYMENT_UPLOADS_SHEET_, {
-        'PI Number': pi, 'Member ID': memberId, 'Uploaded At': new Date(), 'Proof URL': proofUrl,
-        'File Name': String(fileData.name || '').slice(0, 120), 'File Hash': hash,
-        'Read Amount': read.amount || '', 'Read Date': read.date, 'Read Reference': read.reference, 'Read Mode': read.mode,
-        'Payee Check': payee, 'Receipt Warning': read.warning, 'Read Text': String(text || '').slice(0, 4000), 'Status': 'DRAFT',
-        'Payer Name': payerName, 'Payer Check': payer, 'Payee Name': payeeName, 'Uploaded Through': through || 'LOGIN'
-      });
-    }
+    const facts = {
+      'Read Amount': read.amount || '', 'Read Date': read.date, 'Read Reference': read.reference, 'Read Mode': read.mode,
+      'Payee Check': payee, 'Receipt Warning': read.warning, 'Read Text': String(text || '').slice(0, 4000),
+      'Payer Name': payerName, 'Payer Check': payer, 'Payee Name': payeeName
+    };
+    if (draft) epfSetRecordFields_(table, draft, facts);
+    else epfAppendRecord_(EPF_PAYMENT_UPLOADS_SHEET_, Object.assign({
+      'PI Number': pi, 'Member ID': memberId, 'Uploaded At': new Date(), 'Proof URL': proofUrl,
+      'File Name': String(fileData.name || '').slice(0, 120), 'File Hash': hash, 'Status': 'DRAFT', 'Uploaded Through': through || 'LOGIN'
+    }, facts));
     const out = { success: true, pi: pi, proofUrl: proofUrl, read: read, readOk: !!(read.amount || read.reference || read.date), payee: payee, payeeName: payeeName,
       payer: payer, payerName: payerName };
     const problem = epfPayReceiptProblem_(out);
     if (problem) Object.assign(out, { refused: true }, problem);
     out.referenceUsed = epfPaymentReferenceUsed_(read.reference, pi);
-    out.similar = problem ? [] : epfPaySimilar_(memberId, read.amount, read.date, read.reference, pi);
+    out.similar = problem ? [] : epfPaySimilar_(memberId, read.amount || expected, read.date, read.reference, pi);
     out.checks = epfPayReceiptChecks_(out);
     return out;
   } finally {
@@ -164,7 +175,8 @@ function epfPayReceiptChecks_(x) {
 
 // Payments of this member that look like the same money: the same bank
 // reference, or the same amount within 7 days. Rejected and cancelled ones
-// are left out.
+// are left out, and so are payments of another day with another 12-digit UPI
+// reference: those are two payments (owner's receipt, 23-12-2026).
 function epfPaySimilar_(memberId, amount, date, reference, excludeIds) {
   const tidy = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   const ref = tidy(reference), day = epfParseLoanDate_(date), n = Number(amount) || 0, skip = [].concat(excludeIds || []).map(String);
@@ -172,7 +184,8 @@ function epfPaySimilar_(memberId, amount, date, reference, excludeIds) {
     if (skip.indexOf(String(row.id)) >= 0 || /REJECT|VOID|REVERS|WITHDRAWN/.test(row.status)) return null;
     const on = epfParseLoanDate_(row.date);
     const sameRef = ref.length >= 8 && tidy(row.reference) === ref;
-    const sameMoney = n > 0 && Math.abs((Number(row.amount) || 0) - n) < 0.01 && day && on && Math.abs(on - day) <= 7 * 86400000 + 3600000;
+    const upi = /^\d{12}$/, other = !sameRef && day && on && Math.abs(on - day) >= 43200000 && upi.test(ref) && upi.test(tidy(row.reference));
+    const sameMoney = !other && n > 0 && Math.abs((Number(row.amount) || 0) - n) < 0.01 && day && on && Math.abs(on - day) <= 7 * 86400000 + 3600000;
     if (!sameRef && !sameMoney) return null;
     return { id: row.id, date: epfPayDay_(on), amount: Number(row.amount) || 0, purpose: row.category, reference: row.reference, status: epfPayStatusWords_(row.status), sameReference: sameRef,
       why: sameRef ? 'same bank reference' : 'same amount, ' + (Math.abs(on - day) < 43200000 ? 'same day' : 'within 7 days') };
@@ -514,14 +527,19 @@ function epfPublicPaymentUpload(input) {
     // Every payment has its amount first; the receipt is checked against it (owner, 23-12-2026).
     const expected = Math.round(Number(data.expected) * 100) / 100;
     if (!(expected > 0)) throw new Error('Enter the amount you paid first. The screenshot is checked against it.');
-    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(context.memberId, data.file, 'WITHOUT LOGIN'), expected);
+    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(context.memberId, Object.assign({}, data.file, { expected: expected }), 'WITHOUT LOGIN'), expected);
     if (!r.success) return r;
     if (r.referenceUsed) return { success: false, duplicate: true, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
     const key = Utilities.getUuid() + Utilities.getUuid();
     CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected }), 3600);
     return { success: true, key: key, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date ? epfPayDay_(r.read.date) : '', reference: r.read.reference },
-      payee: r.payee, payeeName: r.payeeName, checks: r.checks, similar: r.similar.map(function (s) { return { id: s.id, date: s.date, amount: s.amount, status: s.status, why: s.why }; }), refused: !!r.refused, reason: r.reason || '', title: r.title || '', text: r.text || '', payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
+      payee: r.payee, payeeName: r.payeeName, checks: r.checks, similar: epfPayPublicSimilar_(r.similar), refused: !!r.refused, reason: r.reason || '', title: r.title || '', text: r.text || '', payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be uploaded.' }; }
+}
+
+// Only what is needed to recognise the payment is shown without login.
+function epfPayPublicSimilar_(list) {
+  return (list || []).map(function (s) { return { id: s.id, date: s.date, amount: s.amount, status: s.status, why: s.why }; });
 }
 
 function epfPublicPaymentSubmit(input) {
@@ -544,7 +562,7 @@ function epfPublicPaymentSubmit(input) {
       paymentDate: Utilities.formatDate(readDate || new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'),
       reference: String(epfReadCell_(draft, 'Read Reference') || data.reference || ''), paymentMode: String(epfReadCell_(draft, 'Read Mode') || 'UPI'), notRead: !readDate };
     const result = epfPaySubmit_({ memberId: up.memberId }, Object.assign(req, epfPayGuessParts_(up.memberId, purpose, amount, req.paymentDate)), purpose);
-    if (!result.success) return result;
+    if (!result.success) return { success: false, message: result.message, similar: epfPayPublicSimilar_(result.similar) };
     CacheService.getScriptCache().remove('PAY_UPLOAD_' + data.key);
     return { success: true, pi: result.pi, office: !!result.office, accepted: !!result.accepted, provisional: !!result.provisional, mailedTo: result.mailedTo, amount: amount, date: readDate ? epfPayDay_(readDate) : '', reference: req.reference };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be sent.' }; }
@@ -580,8 +598,11 @@ function epfPayGuessParts_(memberId, purpose, amount, paymentDate) {
 
 /* ------------------- Submit (with and without login) ------------------- */
 
+// A refusal because the same money may be recorded already returns similar, the
+// payments to look at; the screen then shows them with the "separate payment" tick.
 function epfPaySubmit_(member, data, askedFor) {
   const lock = LockService.getScriptLock();
+  let ask = [];
   try {
     lock.waitLock(30000);
     // Sent again after the office asked for a correction: the payment number stays
@@ -600,7 +621,8 @@ function epfPaySubmit_(member, data, askedFor) {
     const mode = String(data.paymentMode || 'UPI').trim();
     if (epfNormalize_(mode) === 'cash') throw new Error('Cash is paid at the Society office, which records it and gives you a receipt.');
     const used = epfPaymentReferenceUsed_(reference, finalPi);
-    if (used && String(data.separatePayment) !== 'true') throw new Error('Reference ' + reference + ' is already recorded as ' + used.pi + '. If this is a different payment, tick “This is a separate payment”.');
+    if (used && String(data.separatePayment) !== 'true') ask = [{ id: used.pi, date: '', amount: 0, purpose: '', reference: reference, status: '', sameReference: true, why: 'same bank reference' }];
+    if (ask.length) throw new Error('Reference ' + reference + ' is already recorded as ' + used.pi + '. If this is a different payment, tick “This is a separate payment”.');
     if (String(data.consent) !== 'true') throw new Error('Confirm that the details are correct and that the receipt may be stored for verification.');
     const readDate = epfParseLoanDate_(cell('Read Date'));
     const typed = String(cell('Uploaded Through')) === EPF_PAY_TYPED_;
@@ -616,7 +638,8 @@ function epfPaySubmit_(member, data, askedFor) {
     if (!(total > 0)) throw new Error('Enter the amount you paid.');
     if (!sameReceipt && !askOffice && epfPayAmountDiffers_(cell('Read Amount'), total)) throw new Error('The amount does not match: the receipt shows ' + epfPayRupees_(cell('Read Amount')) + ', not ' + epfPayRupees_(total) + '. Upload the correct receipt.');
     const similar = askOffice ? [] : epfPaySimilar_(member.memberId, total, paymentDate, reference, [finalPi, String(data.pi || '')]);
-    if (similar.length && String(data.separatePayment) !== 'true') throw new Error('A payment that looks the same is already recorded: ' + similar[0].id + ', ' + epfPayRupees_(similar[0].amount) + ' on ' + similar[0].date + ' (' + similar[0].status.toLowerCase() + '). If this is a different payment, tick “This is a separate payment”.');
+    if (similar.length && String(data.separatePayment) !== 'true') ask = similar;
+    if (ask.length) throw new Error('A payment that looks the same is already recorded: ' + similar[0].id + ', ' + epfPayRupees_(similar[0].amount) + ' on ' + similar[0].date + ' (' + similar[0].status.toLowerCase() + '). If this is a different payment, tick “This is a separate payment”.');
     const options = epfPayOptions_(member.memberId, paymentDate);
     const plan = epfPayMakePlan_(options, askOffice ? Object.assign({}, data, { primary: { purpose: 'OFFICE' } }) : data);
     const office = !!plan.office;
@@ -630,6 +653,10 @@ function epfPaySubmit_(member, data, askedFor) {
     if (otherPayer) notes.push('Paid by ' + payerName + (String(data.payerConfirmed) === 'true' ? ', who paid for the member (confirmed while uploading)' : ', not the member'));
     if (problem) notes.push('OFFICE CHECK: ' + problem.title);
     else if (cell('Receipt Warning')) notes.push(String(cell('Receipt Warning')));
+    if (!sameReceipt && !typed && !cell('Read Amount')) {
+      const seen = epfParsePaymentReceipt_(cell('Read Text'), total).amountSeen;
+      if (seen) notes.push('OFFICE CHECK: the receipt seems to show ' + epfPayRupees_(seen) + ', the member entered ' + epfPayRupees_(total));
+    }
     if (office && !problem) notes.push('OFFICE CHECK: the money could not be placed by itself' + (askedFor ? ' as ' + EPF_PAY_PURPOSES_[askedFor].toLowerCase() : ''));
     if (!sameReceipt && !typed && !cell('Read Reference') && reference) notes.push('Bank reference filled in by the member: it was not clear on the receipt');
     else if (!sameReceipt && !typed && reference.toUpperCase() !== String(cell('Read Reference') || '').toUpperCase()) notes.push('OFFICE CHECK: the bank reference was typed by the member, not read from the receipt');
@@ -678,7 +705,7 @@ function epfPaySubmit_(member, data, askedFor) {
       message: isAccepted ? 'Payment ' + pi + ' matches the bank and is accepted. Your balance is updated, subject to audit and reconciliation by the Society.'
         : 'Payment ' + pi + (office ? ' is recorded. The Society office will check it and tell you.' : provisional ? ' is received, subject to bank check, and shows in your account now as provisional. The administrator accepts it after checking it with the Society’s bank statement, and the Audit Cell confirms it. The receipt comes to your registered email.' : ' is recorded. It is not counted in your account yet: the Society office is checking it.') };
   } catch (error) {
-    return { success: false, message: error && error.message || 'The payment could not be submitted.' };
+    return { success: false, message: error && error.message || 'The payment could not be submitted.', similar: ask };
   } finally {
     try { lock.releaseLock(); } catch (ignore) {}
   }

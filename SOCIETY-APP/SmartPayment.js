@@ -42,10 +42,32 @@ function epfNextPiNumber_() {
 }
 
 function epfOcrProofFileText_(fileId) {
+  return epfOcrBlobText_(function () { return DriveApp.getFileById(fileId).getBlob(); });
+}
+
+// All the text that can be read from a receipt. A second reading, of the clean
+// black and white copy made on the member's device (hubCleanCopy_), follows
+// only when something is still missing: coloured patterns behind the letters,
+// as on a CRED receipt, hide parts of the first one.
+function epfReadProofText_(fileId, cleanCopy, expected) {
+  const missing = function (text) {
+    const read = epfParsePaymentReceipt_(text, expected);
+    return !read.amount || !read.date || !read.reference || epfPayeeCheck_(text) !== 'MATCHED';
+  };
+  let text = epfOcrProofFileText_(fileId);
+  if (!text) { Utilities.sleep(700); text = epfOcrProofFileText_(fileId); } // the reader was busy
+  const copy = String(cleanCopy || '').match(/^data:(image\/png);base64,(.+)$/);
+  if (copy && copy[2].length < 4000000 && missing(text)) {
+    const more = epfOcrBlobText_(function () { return Utilities.newBlob(Utilities.base64Decode(copy[2]), copy[1], 'receipt.png'); });
+    if (more) text = (text ? text + '\n' : '') + more;
+  }
+  return text;
+}
+
+function epfOcrBlobText_(getBlob) {
   let temporaryDocId = '';
   try {
-    const file = DriveApp.getFileById(fileId);
-    const converted = epfDriveFilesCreate_({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, file.getBlob(), { ocrLanguage: 'en', fields: 'id' });
+    const converted = epfDriveFilesCreate_({ name: 'TEMP_PAYMENT_OCR_' + epfNewId_('OCR'), mimeType: 'application/vnd.google-apps.document' }, getBlob(), { ocrLanguage: 'en', fields: 'id' });
     temporaryDocId = String(converted && converted.id || '');
     if (!temporaryDocId) return '';
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -54,6 +76,7 @@ function epfOcrProofFileText_(fileId) {
     }
     return '';
   } catch (error) {
+    console.warn('Receipt reading failed: ' + (error && error.message || error));
     return '';
   } finally {
     if (temporaryDocId) try { DriveApp.getFileById(temporaryDocId).setTrashed(true); } catch (ignoreCleanupError) {}
@@ -90,12 +113,24 @@ function epfReceiptDate_(text) {
 
 function epfReceiptAmount_(text) {
   const toNumber = function (raw) { const n = Number(String(raw).replace(/,/g, '')); return isFinite(n) && n > 0 && n < 10000000 ? n : null; };
-  const symbol = /(?:₹|rs\.?|inr|rupees)\s*:?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/gi;
+  const symbol = /(?:₹|\b(?:rs\.?|inr|rupees))\s*:?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/gi;
   let match;
   while ((match = symbol.exec(text))) { const n = toNumber(match[1]); if (n) return n; }
   const labelled = /(?:amount|paid|total|debited|credited)[^0-9\n]{0,20}([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+\.[0-9]{2}|[0-9]{2,7})/gi;
   while ((match = labelled.exec(text))) { const n = toNumber(match[1]); if (n) return n; }
   return null;
+}
+
+// Amounts that stand alone on a line without a readable ₹ sign. The reader often
+// drops the sign or takes it for another mark, so this is only a hint.
+function epfReceiptBareAmounts_(text) {
+  const list = [];
+  String(text || '').split(/\r?\n/).forEach(function (line) {
+    const m = line.trim().match(/^(?:[A-Za-z]|[^0-9A-Za-z]{1,3})?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]{1,7}(?:\.[0-9]{1,2})?)\s*(?:\/-)?[^0-9A-Za-z]{0,3}$/);
+    const n = m ? Number(m[1].replace(/,/g, '')) : 0;
+    if (n > 0 && list.indexOf(n) < 0) list.push(n);
+  });
+  return list;
 }
 
 function epfReceiptReference_(text) {
@@ -105,7 +140,7 @@ function epfReceiptReference_(text) {
     /\bupi\s*transaction\s*id\s*[:#\-]?\s*([0-9]{10,16})/i,
     /\b(?:rrn|bank\s*ref(?:erence)?)(?:\s*(?:no|number))?\.?\s*[:#\-]?\s*([A-Z0-9]{10,30})/i,
     /\bref(?:erence)?\s*(?:no|number|id)\.?\s*[:#\-]?\s*([A-Z0-9]{8,30})/i,
-    /\btransaction\s*(?:id|no|number|reference)\.?\s*[:#\-]?\s*([A-Z0-9]{8,35})/i
+    /\b(?:transaction|txn)\s*(?:id|no|number|reference)\.?\s*[:#\-]?\s*([A-Z0-9]{8,35})/i
   ];
   for (let i = 0; i < labels.length; i++) {
     const match = text.match(labels[i]);
@@ -115,19 +150,30 @@ function epfReceiptReference_(text) {
   return twelve ? twelve[1] : '';
 }
 
-function epfParsePaymentReceipt_(rawText) {
+// expected = the amount the member chose to pay, when it is known: an amount
+// without a readable ₹ sign counts as read only when it is that amount. Any
+// other one comes back as amountSeen, for the member to check.
+function epfParsePaymentReceipt_(rawText, expected) {
   const text = String(rawText || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
   const lower = text.toLowerCase();
   const date = epfReceiptDate_(text);
+  let amount = epfReceiptAmount_(text), amountSeen = null;
+  if (!amount) {
+    const bare = epfReceiptBareAmounts_(text), want = Number(expected) || 0;
+    if (want && bare.some(function (n) { return Math.abs(n - want) < 0.005; })) amount = want;
+    // ₹525 read as 7525 or 2525: the sign was taken for a digit, so it says nothing.
+    else if (bare.length === 1 && !(want && String(bare[0]).slice(1) === String(want))) amountSeen = bare[0];
+  }
   let mode = '';
   if (/\bneft\b|\bimps\b/.test(lower)) mode = 'NEFT / IMPS';
   else if (/\brtgs\b/.test(lower)) mode = 'Bank transfer';
-  else if (/\bupi\b|google pay|gpay|phonepe|paytm|bhim/.test(lower)) mode = 'UPI';
+  else if (/\bupi\b|google pay|gpay|phonepe|paytm|bhim|\bcred\b/.test(lower)) mode = 'UPI';
   let warning = '';
   if (/\b(failed|failure|declined|unsuccessful|reversed|refunded)\b/.test(lower)) warning = 'The receipt appears to show a failed or reversed payment.';
   else if (/\b(pending|processing(?!\s*fee)|in progress)\b/.test(lower)) warning = 'The receipt appears to show a pending payment.';
   return {
-    amount: epfReceiptAmount_(text),
+    amount: amount,
+    amountSeen: amountSeen,
     date: date ? Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '',
     reference: epfReceiptReference_(text),
     mode: mode,
@@ -141,6 +187,11 @@ function epfPayeeCheck_(text) {
   const upi = epfSafeCall_(function () { const s = epfSettingRecord_(['PAYMENT_UPI_ID', 'SOCIETY_UPI_ID', 'UPI_ID', 'SOCIETY UPI ID']); return s ? String(s.value || '').trim().toLowerCase() : ''; }, '');
   const payee = epfSafeCall_(function () { const s = epfSettingRecord_(['PAYMENT_PAYEE_NAME', 'SOCIETY_UPI_PAYEE_NAME']); return s ? String(s.value || '').trim().toLowerCase() : ''; }, '');
   if (upi && lower.indexOf(upi) >= 0) return 'MATCHED';
+  // The reader may take the @ of the UPI ID for a letter or leave it out.
+  const id = upi.split('@');
+  if (id.length === 2 && id[0].length >= 6 && lower.replace(/[^a-z0-9]/g, '').search(new RegExp(id[0].replace(/[^a-z0-9]/g, '') + '[a-z0-9]?' + id[1].replace(/[^a-z0-9]/g, ''))) >= 0) return 'MATCHED';
+  // The Society's bank name as UPI apps cut it short ("Employees Provident Fund Sta...").
+  if (/\bemployees\W{0,3}provident\s+fund\s+sta/.test(lower)) return 'MATCHED';
   if (/\bepf\b/.test(lower) && /\bemploye|\bco[\s-]?op|\bcredit soc/.test(lower)) return 'MATCHED'; // bank apps cut the long name short
   // Internet banking receipts may show only the account: in full, or its last four digits after X / *.
   const bank = epfPaySocietyBank_();

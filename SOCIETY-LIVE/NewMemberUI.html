@@ -196,7 +196,7 @@
           if (file.size > 5 * 1024 * 1024) { note('The receipt is larger than 5 MB. Choose a screenshot of it.', true); return; }
           if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(file.type) < 0) { note('Choose a PDF, JPG or PNG receipt.', true); return; }
           const reader = new FileReader();
-          reader.onload = function () { data.proofFile = { name: file.name, mimeType: file.type, dataUrl: reader.result }; send(); };
+          reader.onload = function () { hubCleanCopyOf_(reader.result).then(function (clean) { data.proofFile = { name: file.name, mimeType: file.type, dataUrl: reader.result, clean: clean }; send(); }); };
           reader.onerror = function () { note('The receipt could not be read from your phone. Choose it again.', true); };
           reader.readAsDataURL(file);
         });
@@ -280,10 +280,13 @@
     };
     shares.addEventListener('input', set);
     if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: upload the receipt', paid: function () { window.epfPay.close(); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); } }); });
+    // The picture chosen now, shown back above what was read from it.
+    let shot = '';
+    const shotHtml = function () { return shot ? '<img src="' + shot + '" alt="The receipt you uploaded" style="display:block;max-width:100%;max-height:230px;margin:8px 0;border-radius:10px">' : ''; };
     const showRead = function () {
       const r = app.receipt;
       if (!r) { read.innerHTML = '<details><summary>No receipt? Enter the payment by hand</summary><div class="nm-form">' + typedPayment() + '</div></details>'; return; }
-      if (r.problem) { read.innerHTML = '<div class="nm-read"><p class="inline-message is-error">' + esc(r.title) + '.</p><p>Upload the correct receipt. If you are sure it is right, send the form; the office will check it.</p><details><summary>See or correct the payment details</summary><div class="nm-form">' + typedPayment(r) + '</div></details></div>'; return; }
+      if (r.problem) { read.innerHTML = '<div class="nm-read"><p class="inline-message is-error">' + esc(r.title) + '.</p>' + shotHtml() + '<p>Upload the correct receipt. If you are sure it is right, send the form; the office will check it.</p><details><summary>See or correct the payment details</summary><div class="nm-form">' + typedPayment(r) + '</div></details></div>'; return; }
       // Only what could not be read is asked; the rest is shown and can be corrected.
       const missing = [!r.amount && 'amount', !r.date && 'date', !r.reference && 'reference'].filter(Boolean);
       const boxes = function (keys) {
@@ -291,7 +294,7 @@
           (keys.indexOf('reference') < 0 ? '' : input('reference', 'UPI / bank reference number (UTR)', r.reference || (app.reference === 'Receipt attached' ? '' : app.reference), 'maxlength="120" autocomplete="off"'));
       };
       const draw = function (fix) {
-        read.innerHTML = '<div class="nm-read" data-right="' + (fix ? 'false' : 'true') + '"><strong>Read from your receipt</strong>' +
+        read.innerHTML = '<div class="nm-read" data-right="' + (fix ? 'false' : 'true') + '"><strong>Read from your receipt</strong>' + shotHtml() +
           facts([['Amount', r.amount && money(r.amount)], ['Date', show(r.date)], ['Reference', r.reference], ['Paid by', r.mode], ['Shares', r.shares && r.shares + ' (and membership fee ₹100)']]) +
           (fix ? '<p>Correct what is wrong. The office will look at it.</p><div class="nm-form">' + boxes(['amount', 'date', 'reference']) + '</div>' : missing.length ? '<p>Please fill what could not be read.</p><div class="nm-form">' + boxes(missing) + '</div>' : '<p>Received, subject to bank check. Nothing more is needed for the payment.</p>') +
           (fix ? '' : '<button class="secondary-action-button" type="button" data-wrong>Something is read wrongly</button>') + '</div>';
@@ -312,12 +315,13 @@
       const reader = new FileReader(), fail = function (text) { hold(false); file.value = ''; showRead(); read.insertAdjacentHTML('afterbegin', '<p class="inline-message is-error">' + esc(text) + '</p>'); };
       hold(true); say('Reading your receipt… please wait');
       reader.onerror = function () { fail('The receipt could not be read from your phone. Choose it again.'); };
-      reader.onload = function () {
+      reader.onload = function () { hubCleanCopyOf_(reader.result).then(function (clean) {
+        shot = /^image/.test(f.type) ? reader.result : '';
         google.script.run.withSuccessHandler(function (r) {
           if (!r || !r.success) { fail(r && r.message || 'The receipt could not be saved. Please try again.'); return; }
           hold(false); app.receipt = r.receipt; set(); showRead();
-        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberReadReceipt(formToken(), { name: f.name, mimeType: f.type, dataUrl: reader.result });
-      };
+        }).withFailureHandler(function (e) { fail(e && e.message || 'The Society server did not answer. Please try again.'); }).epfNewMemberReadReceipt(formToken(), { name: f.name, mimeType: f.type, dataUrl: reader.result, clean: clean });
+      }); };
       reader.readAsDataURL(f);
     });
   }

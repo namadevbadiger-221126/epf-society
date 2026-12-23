@@ -2022,6 +2022,24 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   rows waits for the owner. Also fixed: a list where no case needed action came up
   empty (`epfTabulateViewOnlyRows_`). Dry run `epfDryRunPendingCases` (16 checks;
   all 1,410 pass in both apps). Not yet tested in Apps Script.
+- 23-12-2026 (owner's genuine ₹525 CRED receipt: "not reading properly and even the
+  date is different not allowing … uploaded picture be shown … there is no option to
+  type is this is a separate payment"): **receipt reading and the separate payment
+  tick** (both apps, `SmartPayment.js`, `MemberPay.js`, `MemberPayUI.html`,
+  `MemberHubUI.html`, new member form). Proven: without login the tick was shown only
+  when the match was found at the upload; with an amount that could not be read it was
+  found at Send, and then there was no tick. Now a refusal at Send returns `similar`
+  and the tick opens above Send. A payment of **another day with another 12-digit UPI
+  reference** is a separate payment and is not asked about; same day, or a reference
+  that cannot be compared, still is. Reading: an amount alone on a line without a
+  readable ₹ sign counts when it is the amount the member chose (`expected`), else it is
+  only a hint (`amountSeen`); "TXN ID" and "<name> paid" are known; the name cut short
+  "Employees Provident Fund Sta…" is the Society. When something is missing, a clean
+  black and white copy made on the device (`hubCleanCopy_`, never stored) is read as
+  well (`epfReadProofText_`), and the same file chosen again is read afresh (before,
+  the failed reading was kept). The uploaded picture is shown back everywhere. Dry run
+  `epfDryRunOnePaymentScreen` 36 checks. The owner's receipt was read in full by a test
+  reader (tesseract), not yet by Google Drive in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

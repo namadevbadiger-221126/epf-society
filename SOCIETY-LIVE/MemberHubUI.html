@@ -378,6 +378,33 @@ function hubLoadAccountChanges_() {
 /* ================= Upload-first payment ================= */
 let hubPay_ = null;
 
+// A black and white copy of the receipt, larger, without the pale patterns that
+// some apps (CRED) print behind the letters. It is only for the reading; the
+// receipt itself is stored as it is.
+function hubCleanCopy_(img) {
+  try {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, scale = Math.min(2, 2200 / Math.max(w, h));
+    const canvas = document.createElement('canvas'); canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height), px = data.data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) { px[i] = px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; sum += px[i]; }
+    const dark = sum / (px.length / 4) < 110; // light letters on a dark screen
+    for (let i = 0; i < px.length; i += 4) { const v = (dark ? 255 - px[i] : px[i]) < 175 ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; }
+    ctx.putImageData(data, 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch (e) { return ''; }
+}
+function hubCleanCopyOf_(dataUrl) {
+  return new Promise(function (resolve) {
+    if (!/^data:image\//.test(dataUrl)) { resolve(''); return; }
+    const img = new Image();
+    img.onload = function () { resolve(hubCleanCopy_(img)); };
+    img.onerror = function () { resolve(''); };
+    img.src = dataUrl;
+  });
+}
+
 function hubReadFile_(file) {
   return new Promise(function (resolve, reject) {
     if (!file) { reject(new Error('Choose a file.')); return; }
@@ -399,7 +426,7 @@ function hubReadFile_(file) {
       const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-      resolve({ name: String(file.name || 'payment').replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', dataUrl: dataUrl, preview: dataUrl });
+      resolve({ name: String(file.name || 'payment').replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', dataUrl: dataUrl, preview: dataUrl, clean: hubCleanCopy_(img) });
     };
     img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This picture type cannot be opened here. Take a screenshot of the receipt, or save it as a PDF, and try again.')); };
     img.src = url;
@@ -650,7 +677,7 @@ function hubSendReceipt_(file, say, fail) {
       if (r.refused && r.reason !== 'UNCLEAR') renderSmartPaymentRefused_(); else if (r.payer === 'OTHER') renderSmartPaymentPayer_(); else renderSmartPaymentDetails_();
       const top = hubContent_().querySelector('h2'); if (top) top.scrollIntoView({ block: 'start' });
     }).withFailureHandler(function (e) { fail(e && e.message || 'The receipt could not be uploaded. Check your connection and try again.'); })
-      .epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl, expected: hubPay_.expected || 0 });
+      .epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl, clean: data.clean || '', expected: hubPay_.expected || 0 });
   }).catch(function (e) { fail(e.message); });
 }
 
@@ -701,7 +728,7 @@ function hubReceiptForForm_(form, names, amount) {
         form.dataset.receiptPi = r.pi;
         end('✓ Receipt uploaded. ' +
           (read.date && read.reference ? 'Date and bank reference are filled in below.' : 'Please fill in what is empty below.'), false);
-      }).withFailureHandler(function (e) { end(hubEsc_(e && e.message || 'The receipt could not be uploaded.'), true); }).epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl, expected: amount });
+      }).withFailureHandler(function (e) { end(hubEsc_(e && e.message || 'The receipt could not be uploaded.'), true); }).epfSmartPaymentUpload(memberSessionToken, { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl, clean: data.clean || '', expected: amount });
     }).catch(function (e) { end(hubEsc_(e.message), true); });
   };
 }
@@ -951,7 +978,7 @@ function renderSmartPaymentDetails_() {
     '<section class="hub-card"><h3>' + (p.byHand ? 'Type the payment details' : edit ? 'Your payment as saved' : 'Read from your receipt') + '</h3><div class="hub-receipt">' + (p.preview ? '<img src="' + p.preview + '" alt="Your uploaded receipt">' : p.proofUrl ? '<a href="' + hubEsc_(p.proofUrl) + '" target="_blank" rel="noopener">Open uploaded file</a>' : '<span class="hub-dim">No receipt was uploaded</span>') +
     '<div class="hub"><div data-read>' + hubRows_([['Amount', paid ? hubMoney_(paid) : ''], ['Paid on', hubDay_(read.date)], ['Bank reference', read.reference], ['Paid to', p.payee === 'MATCHED' ? 'EPF Society ✓' : p.payeeName]]) + '</div>' +
     '<div class="hub-fields">' +
-    field('amount', paid && !p.byHand && !edit ? 'Amount paid (₹), as on the receipt' : 'Amount paid (₹)', (paid && !p.byHand && !edit ? 'readonly ' : '') + 'type="number" min="1" step="0.01" inputmode="decimal" value="' + hubEsc_(read.amount || '') + '"', !!paid) +
+    field('amount', paid && !p.byHand && !edit ? 'Amount paid (₹), as on the receipt' : 'Amount paid (₹)', (paid && !p.byHand && !edit ? 'readonly ' : '') + 'type="number" min="1" step="0.01" inputmode="decimal" value="' + hubEsc_(read.amount || p.expected || read.amountSeen || '') + '"', !!paid) +
     field('paymentDate', 'Date of payment', 'type="date" max="' + hubEsc_(p.today) + '" value="' + hubEsc_(read.date || '') + '"', !!read.date) +
     field('reference', p.byHand ? 'UTR, UPI or cheque number' : 'UTR / UPI reference', 'autocomplete="off" value="' + hubEsc_(read.reference || '') + '"', !!read.reference) +
     '<label class="hub-field" data-field="paymentMode" hidden><span>Paid by</span><select name="paymentMode">' + ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'].map(function (m) { return '<option' + ((read.mode || 'UPI') === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label></div>' +
@@ -1112,7 +1139,7 @@ function renderSmartPaymentDetails_() {
     status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Submitting…';
     google.script.run.withSuccessHandler(function (r) {
       submit.disabled = false;
-      if (!r || !r.success) { fail(r && r.message || 'The payment could not be submitted.'); return; }
+      if (!r || !r.success) { if (r && r.similar && r.similar.length) { drawSame(r.similar); sameBox.scrollIntoView({ block: 'center' }); } fail(r && r.message || 'The payment could not be submitted.', r && r.similar && r.similar.length ? 'separatePayment' : ''); return; }
       renderSmartPaymentDone_(r);
     }).withFailureHandler(function (err) { submit.disabled = false; fail(err && err.message || 'The payment could not be submitted.'); }).epfSmartPaymentSubmit(memberSessionToken, data);
   };

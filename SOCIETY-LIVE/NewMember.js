@@ -416,8 +416,11 @@ function epfNewMemberSaveStep(token, step, payload) {
 // Stores the receipt and reads it. A receipt that cannot be read is still kept.
 function epfNmReceipt_(file, applicationId, email) {
   const url = epfSavePaymentProof_(file, applicationId, email), match = url.match(/\/d\/([A-Za-z0-9_-]{10,})|[?&]id=([A-Za-z0-9_-]{10,})/);
-  const text = match ? epfSafeCall_(function () { return epfOcrProofFileText_(match[1] || match[2]); }, '') : '';
-  return { url: url, read: epfParsePaymentReceipt_(text), payee: epfPayeeCheck_(text), payer: epfReceiptName_(text, 'PAYER') };
+  const text = match ? epfSafeCall_(function () { return epfReadProofText_(match[1] || match[2], file && file.clean); }, '') : '';
+  const read = epfParsePaymentReceipt_(text), seen = Number(read.amountSeen) || 0;
+  // ₹ sign not read: the amount counts when it is ₹100 + ₹105 a share.
+  if (!read.amount && seen > 100 && Math.abs((seen - 100) % 525) < 0.005) read.amount = seen;
+  return { url: url, read: read, payee: epfPayeeCheck_(text), payer: epfReceiptName_(text, 'PAYER') };
 }
 
 function epfNmSavePayment_(found, input, receipt) {

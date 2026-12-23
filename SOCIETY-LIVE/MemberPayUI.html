@@ -38,6 +38,7 @@
     'dl{margin:0 0 14px}dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
     '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
     '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin-bottom:12px}.id b{user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}.id .b{width:auto;min-height:40px;margin:0;padding:6px 16px;font-size:15px}' +
+    '.b{user-select:none;-webkit-user-select:none}.shot{display:block;width:auto;max-width:100%;margin:0 auto 12px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#FFF;cursor:zoom-in}.shot img{display:block;max-width:100%;max-height:230px}.shot.full{cursor:zoom-out}.shot.full img{max-height:none}.shot:focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
     '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
   // The colours are fixed (gold marker, dark letters), readable on every look.
   const READ_CSS = '.epf-read .w{padding:1px 2px;margin:0 -2px;border-radius:4px;animation:epfRead .85s calc(var(--i)*.27s) both paused}.epf-read.is-on .w{animation-play-state:running}@keyframes epfRead{0%{background:transparent}35%{background:#8E4E32;color:#FFF}100%{background:#F6D98E;color:#302C2A}}@media(prefers-reduced-motion:reduce){.epf-read .w{animation:none;background:#F6D98E;color:#302C2A}}';
@@ -263,6 +264,10 @@
     fail('Enter the amount you paid. The screenshot is checked against it.', 'amount');
     return false;
   }
+  // The receipt that was uploaded, shown back; a press makes it larger.
+  let shot = { src: '', name: '' };
+  const shotHtml = function () { return shot.src ? '<button class="shot" type="button" data-act="shot" aria-label="Your receipt. Press to see it larger"><img src="' + shot.src + '" alt="The receipt you uploaded"></button>' : shot.name ? '<p class="dim">Your file: <b>' + esc(shot.name) + '</b></p>' : ''; };
+  const larger = function (b) { b.classList.toggle('full'); };
   function upload() {
     page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()], ['Amount', money(amountOf())]]) +
       '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it and shown to you before it is sent. If it shows another amount than ' + money(amountOf()) + ', it is not accepted.</p>' +
@@ -274,7 +279,8 @@
       body.querySelector('.err').textContent = '';
       say('Preparing the receipt…');
       hubReadFile_(file).then(function (f) {
-        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
+        shot = { src: f.preview || '', name: file.name };
+        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean || '' } }], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
           if (r.refused && r.reason !== 'UNCLEAR') refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
@@ -284,11 +290,17 @@
   }
   const checksHtml = function (list) { return '<ul class="checks">' + (list || []).map(function (c) { return '<li class="' + (c.ok === true ? 'ck-ok' : c.ok === false ? 'ck-no' : 'ck-see') + '"><b role="img" aria-label="' + (c.ok === true ? 'Correct' : c.ok === false ? 'Wrong' : 'Check') + '">' + (c.ok === true ? '✓' : c.ok === false ? '✗' : '!') + '</b><span>' + esc(c.text) + '</span></li>'; }).join('') + '</ul>'; };
   const readRows = function (r) { return rows([['Amount', Number(r.read.amount) > 0 ? money(r.read.amount) : ''], ['Paid on', r.read.date], ['Bank reference', r.read.reference], ['Paid to', r.payee === 'MATCHED' ? 'EPF Society ✓' : r.payeeName]]); };
-  const amountBox = '<label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label>';
+  const amountBox = function (value) { return '<label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(value || '') + '"></label>'; };
+  // Payments already recorded that look like the same money, with the tick that
+  // says that this is another one. It stands right above the Send button.
+  function sameHtml(list) {
+    return !list.length ? '' : '<div class="n wait"><b>Already recorded? Please check</b>' + list.map(function (x) { return [esc(x.id), x.amount ? money(x.amount) : '', esc(x.date), esc(x.status)].filter(Boolean).join(' · ') + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
+      '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>';
+  }
   function refused(r) {
-    page('Receipt not accepted', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಿಲ್ಲ', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + ' Nothing is recorded.</div><h3>Read from the receipt</h3>' + readRows(r) + '<h3>Why it is not accepted</h3>' + checksHtml(r.checks) +
-      '<div data-ask hidden>' + amountBox + '</div>' + FOOT + btn('again', 'Upload the correct receipt', true) + (r.reason === 'AMOUNT' ? btn('other', 'I paid another amount: change it') : btn('office', 'Ask the office to check it')), {
-      other: choose,
+    page('Receipt not accepted', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಿಲ್ಲ', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + ' Nothing is recorded.</div><h3>Your receipt</h3>' + shotHtml() + '<h3>Read from the receipt</h3>' + readRows(r) + '<h3>Why it is not accepted</h3>' + checksHtml(r.checks) +
+      '<div data-ask hidden>' + amountBox(amountOf()) + '</div>' + FOOT + btn('again', 'Upload the correct receipt', true) + (r.reason === 'AMOUNT' ? btn('other', 'I paid another amount: change it') : btn('office', 'Ask the office to check it')), {
+      other: choose, shot: larger,
       again: upload, office: function () {
         const ask = body.querySelector('[data-ask]'), n = Number(r.read.amount) || number(ask.querySelector('input').value);
         if (!(n > 0)) { ask.hidden = false; fail('Enter the amount paid, then press the button again.', 'amount'); return; }
@@ -299,15 +311,14 @@
   // What was read, why it can be accepted, the same money already recorded, and
   // the purpose. Nothing is sent before the person presses Send.
   function review(r, o) {
-    const same = r.similar || [], known = Number(r.read.amount) > 0;
+    let same = r.similar || [];
+    const known = Number(r.read.amount) > 0;
     const day = new Date(), today = day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
-    const missing = (known ? '' : amountBox) + (r.read.date ? '' : '<label class="f">Date paid<input name="paidOn" type="date" max="' + today + '"></label>') +
+    const missing = (known ? '' : amountBox(amountOf())) + (r.read.date ? '' : '<label class="f">Date paid<input name="paidOn" type="date" max="' + today + '"></label>') +
       (r.read.reference ? '' : '<label class="f">UTR / bank reference number<input name="reference" type="text" autocomplete="off" maxlength="60"></label>');
-    page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Read from the receipt</h3>' + readRows(r) + (missing ? '<div class="n wait"><b>Not clear on the receipt. Please fill in:</b></div>' + missing : '') + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
-      (same.length ? '<div class="n wait"><b>Already recorded? Please check</b>' + same.map(function (x) { return esc(x.id) + ' · ' + money(x.amount) + ' · ' + esc(x.date) + ' · ' + esc(x.status) + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
-        '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>' : '') +
-      purposeList(!!dues) + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt') + (known ? '' : btn('other', 'I paid another amount: change it')), {
-      again: upload, other: choose,
+    page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Your receipt</h3>' + shotHtml() + '<h3>Read from the receipt</h3>' + readRows(r) + (missing ? '<div class="n wait"><b>Not clear on the receipt. Please fill in:</b></div>' + missing : '') + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
+      purposeList(!!dues) + '<div data-same>' + sameHtml(same) + '</div>' + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt') + (known ? '' : btn('other', 'I paid another amount: change it')), {
+      again: upload, other: choose, shot: larger,
       go: function () {
         form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
         const n = known ? Number(r.read.amount) : number(body.querySelector('[name=amount]').value);
@@ -318,16 +329,20 @@
         if (reference && !reference.value.trim()) { fail('Enter the UTR or bank reference number.', 'reference'); return; }
         if (same.length && !body.querySelector('[name=separate]').checked) { fail('Tick the box if this is a separate payment. If it is the same payment, close this window.', 'separate'); return; }
         if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
-        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o));
+        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o), function (list) {
+          same = list;
+          const place = body.querySelector('[data-same]');
+          place.innerHTML = sameHtml(list); readAlong(place.querySelector('[data-say]'));
+        });
       }
     });
     if (same.length) readAlong(body.querySelector('[data-say]'));
   }
   function payer(r) {
-    page('The payer is not the member', '', '<p>The receipt shows that <b>' + esc(r.payerName) + '</b> paid. Did this person pay for the member?</p><fieldset><legend hidden>Who paid</legend>' +
+    page('The payer is not the member', '', shotHtml() + '<p>The receipt shows that <b>' + esc(r.payerName) + '</b> paid. Did this person pay for the member?</p><fieldset><legend hidden>Who paid</legend>' +
       '<label class="c"><input type="radio" name="who" value="yes"><span><b>Yes, family member or friend paid</b><small>The payer’s name is kept with the record.</small></span></label>' +
       '<label class="c"><input type="radio" name="who" value="no"><span><b>No, this receipt is not mine</b><small>Nothing is recorded.</small></span></label></fieldset>' + FOOT + btn('go', 'Continue', true), {
-      go: function () {
+      shot: larger, go: function () {
         const w = body.querySelector('[name=who]:checked');
         if (!w) { fail('Choose one answer.'); return; }
         if (w.value === 'no') { upload(); return; }
@@ -335,9 +350,15 @@
       }
     });
   }
-  function send(r, o) {
+  // same(list): shows the payments the server found that look like this one.
+  function send(r, o, same) {
     server('epfPublicPaymentSubmit', [Object.assign({ key: r.key, consent: 'true' }, o)], function (s) {
-      if (!s.success) { fail(s.message || 'The receipt could not be sent.'); return; }
+      if (!s.success) {
+        const found = same && (s.similar || []).length;
+        if (found) same(s.similar);
+        fail(found ? 'A payment that looks the same is already recorded. If this is a different payment, tick the box above, then press Send again.' : s.message || 'The receipt could not be sent.', found ? 'separate' : '');
+        return;
+      }
       page('Receipt received', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ', rows([['Payment number', s.pi], ['Paid to', o.askOffice ? '' : 'EPF Society ✓'], ['Amount', money(s.amount)], ['Paid on', s.date], ['Bank reference', s.reference]]) +
         '<div class="n good"><b>' + (s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.accepted ? 'The receipt and the balance after this payment are in the email.' : s.office ? 'The Society office will check this receipt and tell the member.' : (s.provisional ? 'It is received, subject to bank check, and shows in the member’s account after login. ' : '') + 'It is accepted when it matches the Society’s bank statement. The receipt and the balance after payment then go to the registered email.') + '</div>' +
         '<div class="n wait"><b>' + (s.mailedTo ? 'An email was sent to ' + esc(s.mailedTo) : 'No email was sent') + '</b>' + (s.mailedTo ? 'Please open it and check the details. If anything is wrong, reply to that email with the payment number ' + esc(s.pi) + '.' : 'No working email address is registered for this member. Keep the payment number, and give your email address to the Society office.') + '</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; dues = null; box.close(); } });

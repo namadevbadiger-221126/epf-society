@@ -64,6 +64,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
+  { fn: 'epfDryRunAuditCorrectsAll', title: 'Audit Cell corrects email, mobile number, admission date, nominee shares and the Member ID (every record, Tally left as it is)', run: function (t) { epfDryScAuditAll_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
@@ -2928,7 +2929,7 @@ function epfDryScFlags_(t) {
   const line = x.lines.find(function (l) { return /address/i.test(l.field) && l.id.charAt(0) === 'M'; }), change = function (v) { const o = {}; o[line.id] = v; return o; };
   t.refused(t.step('A correction without a reason', function () { return decide(aud, x, { decision: 'REVISE', values: change('Right made-up address') }); }), /reason/);
   t.refused(t.step('A correction to an empty value', function () { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: change('') }); }), /empty/);
-  t.refused(t.step('A correction of a detail that is not in this record', function () { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: { 'M|2|Email ID': 'x@example.invalid' } }); }), /cannot be corrected/);
+  t.refused(t.step('A correction of a detail that is not in this record', function () { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: { 'M|2|Membership Status': 'Closed' } }); }), /cannot be corrected/);
   const wasWrite = epfAuditWrite_;
   r = t.step('The register cannot be written during a correction', function () { epfAuditWrite_ = function () { throw new Error('made-up failure'); }; try { return decide(aud, x, { decision: 'REVISE', remark: 'Made-up reason for it', values: change('Right made-up address') }); } finally { epfAuditWrite_ = wasWrite; } });
   t.check('refused and the detail is as it was', !r.result.success && cell('Residential Address') === 'New made-up address', cell('Residential Address'));
@@ -2943,6 +2944,90 @@ function epfDryScFlags_(t) {
   r = t.step('The member changes the address again', function () { return send({ residentialAddress: 'Third made-up address' }); }); t.ok(r);
   t.check('red again for that detail, the nominee stays green', fields().profile[red[0]] === 'PROVISIONAL' && fields().nominees[0] === 'ADMIN2', JSON.stringify(fields()));
   t.check('no date object in the answers', !epfDryDatesIn_(epfAdminAuditDetails(aud), '').length && !epfDryDatesIn_(profile(), '').length);
+}
+
+// Owner, 23-12-2026: "Yes everything can be done by audit cell": email, mobile
+// number, Member ID, admission date and nominee share too.
+function epfDryRunAuditCorrectsAll() { return epfDryRunOne_('epfDryRunAuditCorrectsAll'); }
+function epfDryScAuditAll_(t) {
+  const S = EPF_PORTAL_SHEETS, C = EPF_DRY_MEMBER_C_, B = EPF_DRY_MEMBER_B_, NEW = 'CS9000000077', token = 'dryrun-all-' + Date.now(), old = epfDryDate_(2026, 11, 10);
+  const props = PropertiesService.getScriptProperties(), pass = function (id) { return props.getProperty(epfMemberPasswordPropertyKey_(id)); };
+  let aud;
+  const read = function (name) { epfCacheDirty_(); return epfReadTable_(name, false).records; };
+  const row = function (id) { epfCacheDirty_(); return epfGetMemberRecord_(id); };
+  const item = function () { epfCacheDirty_(); return (epfAdminAuditDetails(aud).rows || []).find(function (x) { return x.key === reqId; }); };
+  const lineOf = function (x, re) { return x.lines.find(function (l) { return re.test(l.field); }); };
+  const fix = function (pairs, more) { const x = item(), v = {}; pairs.forEach(function (p) { v[lineOf(x, p[0]).id] = p[1]; }); return epfAdminAuditDetailsDecide(aud, x.key, Object.assign({ decision: 'REVISE', sig: x.sig, checked: true, remark: 'Made-up reason for this', values: v }, more)); };
+  const nominee = function (id, name, share, owner) { epfDrySeed_(S.NOMINEES, { 'Member ID': owner || C, 'Nominee ID': id, 'Nominee Name': name, 'Gender': 'Female', 'Date of Birth': epfDryDate_(1990, 1, 1), 'Relationship': 'Sister', 'Mobile Number': '9000000092', 'Email ID': id + '@example.invalid', 'Nominee Share Percentage': share, 'Nominee Status': 'ACTIVE' }); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(C, 'DRYRUN MEMBER C MADEUP', { 'Residential Address': 'Old made-up address', 'Date of Admission': old, 'Society Admission Date': old }); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    nominee('NOM-DRY-B', 'DRYRUN OTHER MADEUP', 100, B);
+    epfDrySeed_(S.SHARE_TRANSACTIONS || 'Share Transactions', { 'Transaction ID': 'SHR-DRY-1', 'Member ID': C, 'Transaction Date': old, 'Number of Shares': 5 });
+    epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRY-B', 'Member ID': B, 'Surety Member ID': C, 'Application Date': old, 'Application Status': 'SANCTIONED' });
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
+    aud = epfDryAuditorToken_();
+  });
+  let r = t.step('The member sends a new address', function () { return epfSubmitPortalAction(token, 'MEMBER', 'member-details-update', { detailsUpdateConfirmation: 'true', residentialAddress: 'New made-up address' }); }); t.ok(r);
+  const reqId = r.result.recordId;
+  r = t.step('The administrator accepts it', function () { const v = epfPreviewMemberDetailsAcceptance(t.token, reqId, {}); if (!v.success) return v; return epfCompleteMemberDetailsUpdate(t.token, reqId, v.previewToken, '', true); }); t.ok(r);
+  nominee('NOM-DRY-1', 'DRYRUN ONE MADEUP', 60); nominee('NOM-DRY-2', 'DRYRUN TWO MADEUP', 40);
+  const keptPass = pass(C), keptNew = pass(NEW);
+  try {
+    let x = item();
+    t.check('Member ID, email, mobile, admission date and both shares are offered', [/^Member ID$/, /^Email/, /^Mobile/, /Admission|Membership Date/, /share % – DRYRUN ONE/, /share % – DRYRUN TWO/].every(function (re) { const l = lineOf(x, re); return l && l.edit && l.base; }), JSON.stringify(x.lines));
+    t.refused(t.step('Email of another member', function () { return fix([[/^Email/, epfReadCell_(row(B), 'Email ID')]]); }), /another member/);
+    t.refused(t.step('Mobile number of another member', function () { return fix([[/^Mobile/, B.replace(/\D/g, '')]]); }), /another member/);
+    t.refused(t.step('Mobile number with 9 digits', function () { return fix([[/^Mobile/, '900000000']]); }), /10-digit/);
+    t.refused(t.step('Admission date in the future', function () { return fix([[/Admission|Membership Date/, '2099-01-01']]); }), /future/);
+    t.refused(t.step('Shares that come to 90%', function () { return fix([[/share % – DRYRUN ONE/, '50']]); }), /100%/);
+    props.setProperty(epfMemberPasswordPropertyKey_(C), JSON.stringify({ version: 1, algorithm: 'PBKDF2-HMAC-SHA256', iterations: EPF_MEMBER_PASSWORD_ITERATIONS_, salt: 'A'.repeat(22), verifier: 'B'.repeat(43), updatedAt: new Date().toISOString() }));
+    r = t.step('Mobile, admission date and shares corrected together', function () { return fix([[/^Mobile/, '9000000088'], [/Admission|Membership Date/, '2015-04-01'], [/share % – DRYRUN ONE/, '70'], [/share % – DRYRUN TWO/, '30']]); }); t.ok(r);
+    let m = row(C);
+    t.check('on record, the admission date under both headings', String(epfReadCell_(m, 'Mobile Number')) === '9000000088' && ['Date of Admission', 'Society Admission Date'].every(function (f) { return epfDateInputValue_(epfReadCell_(m, f)) === '2015-04-01'; }) &&
+      read(S.NOMINEES).filter(function (n) { return epfReadCell_(n, 'Member ID') === C; }).map(function (n) { return Number(epfReadCell_(n, 'Nominee Share Percentage')); }).join() === '70,30', JSON.stringify(m));
+    t.check('the member is signed out, the password is kept, the member is to be told', !epfRunPortalAction(token, 'MEMBER', 'profile', {}).success && !!pass(C) && /tell the member/.test(r.result.message), r.result.message);
+    r = t.step('A decided record is corrected again: the email', function () { return fix([[/^Email/, 'Right@Example.invalid']]); }); t.ok(r);
+    t.check('email on record, the old password removed', epfReadCell_(row(C), 'Email ID') === 'right@example.invalid' && !pass(C));
+
+    /* Member ID */
+    t.refused(t.step('Member ID of another member', function () { return fix([[/^Member ID$/, B]]); }), /another member/);
+    t.refused(t.step('Member ID written wrongly', function () { return fix([[/^Member ID$/, 'CS12']]); }), /10-digit/);
+    epfDrySeed_('Journal', { 'Journal ID': 'JRN-DRY-X', 'Member ID': NEW });
+    t.refused(t.step('Records of nobody already carry it', function () { return fix([[/^Member ID$/, NEW]]); }), /already carry/);
+    epfSafeCall_(function () { const j = epfReadTable_('Journal', true); epfSetRecordFields_(j, j.records.find(function (y) { return epfReadCell_(y, 'Journal ID') === 'JRN-DRY-X'; }), { 'Member ID': C }); }, null);
+    const span = epfMemberAccountNumbers_(C).span;
+    props.setProperty(epfMemberPasswordPropertyKey_(C), 'made-up password record');
+    r = t.step('A right one: asked first', function () { return fix([[/^Member ID$/, NEW]]); });
+    t.check('nothing written before the second press; the records are counted', r.result.ask && /Share Transactions 1/.test(r.result.message) && !!row(C) && !row(NEW) && !epfFindSheet_(EPF_MID_SHEET_), r.result.message);
+    const write = epfAuditWrite_;
+    r = t.step('The register cannot be written', function () { epfAuditWrite_ = function () { throw new Error('made-up failure'); }; try { return fix([[/^Member ID$/, NEW]], { confirmed: true }); } finally { epfAuditWrite_ = write; } });
+    t.check('everything is as it was', !r.result.success && !!row(C) && !row(NEW) && !!pass(C) && !epfMidCells_(NEW, NEW).length && read(EPF_MID_SHEET_)[0]['Status'] === 'TAKEN BACK', JSON.stringify(read(EPF_MID_SHEET_)));
+    const tally = function (id) { return epfMidRead_([{ 'Member ID': id }])[0]['Member ID']; };
+    t.check('Tally rows keep the ID while nothing is changed', tally(C) === C);
+    r = t.step('Confirmed', function () { return fix([[/^Member ID$/, NEW]], { confirmed: true }); }); t.ok(r);
+    m = row(NEW);
+    t.check('changed in every record, also as surety on another member’s loan', !!m && !epfMidCells_(C, C).length && epfReadCell_(read('Share Transactions').find(function (y) { return y['Transaction ID'] === 'SHR-DRY-1' || epfReadCell_(y, 'Member ID') === NEW; }), 'Member ID') === NEW &&
+      epfReadCell_(read(S.LOAN_APPLICATIONS).find(function (y) { return epfReadCell_(y, 'Application ID') === 'LA-DRY-B'; }), 'Surety Member ID') === NEW && !!row(B), JSON.stringify(epfMidCells_(C, C).map(function (g) { return g.name; })));
+    t.check('account numbers stay, the password moves', epfMemberAccountNumbers_(NEW).span === span && !pass(C) && pass(NEW) === 'made-up password record', epfMemberAccountNumbers_(NEW).span);
+    t.check('Tally rows of the old ID are read as the new one, other members are not touched', tally(C) === NEW && tally(C.replace('CS', '')) === NEW && tally(B) === B);
+    const log = read(EPF_MID_SHEET_).pop(), audit = read(EPF_AUDIT_SHEET_).pop();
+    t.check('recorded: who, old, new, where and why', log['Status'] === 'DONE' && log['Old ID'] === C && log['New ID'] === NEW && Number(log['Records Changed']) > 3 && !!log['Changed By'] && !!log['Reason'] && String(audit['New Allocation']).indexOf(C + ' → ' + NEW) >= 0, JSON.stringify([log, audit]));
+    t.check('blue on the record, still in the list', item().flag === 'REVISED');
+    epfDryMember_(C, 'DRYRUN LATER MADEUP', { 'SPAN Number': '', 'PLAN Number': '', 'FIXD Number': '', 'FLAN Number': '' }); epfCacheDirty_();
+    t.check('a later member with the old ID gets other account numbers', epfMemberAccountNumbers_(C).span !== span, epfMemberAccountNumbers_(C).span);
+
+    /* stopped part-way by Google */
+    const table = epfReadTable_(EPF_MID_SHEET_, true); epfSetRecordFields_(table, table.records[table.records.length - 1], { 'Status': 'STARTED' });
+    const later = epfReadTable_(S.MEMBERS, true); epfSetRecordFields_(later, later.records.find(function (y) { return epfReadCell_(y, 'Full Name') === 'DRYRUN LATER MADEUP'; }), { 'Member ID': 'CS9000000078', 'Mobile Number': '9000000078' });
+    const shares = epfReadTable_('Share Transactions', true); epfSetRecordFields_(shares, shares.records.find(function (y) { return epfReadCell_(y, 'Member ID') === NEW; }), { 'Member ID': C });
+    r = t.step('The list is opened after a change that was stopped', function () { epfCacheDirty_(); return epfAdminAuditDetails(aud); }); t.ok(r);
+    t.check('the change is completed', !epfMidCells_(C, C).length && !epfMidWaiting_());
+    r = t.step('A wrong correction is put back', function () { return fix([[/^Member ID$/, C]], { confirmed: true }); }); t.ok(r);
+    t.check('the member has the first ID again, and the Tally rows with it', !!row(C) && !row(NEW) && tally(C) === C, tally(C));
+  } finally {
+    [[C, keptPass], [NEW, keptNew]].forEach(function (p) { const key = epfMemberPasswordPropertyKey_(p[0]); if (p[1]) props.setProperty(key, p[1]); else props.deleteProperty(key); });
+    CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + C); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + NEW);
+  }
 }
 
 // Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.

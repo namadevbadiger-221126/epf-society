@@ -209,8 +209,8 @@ function arSend_(btn, out, fnName, args, onOk) {
   out.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const runner = google.script.run.withSuccessHandler(function (res) {
     btn.disabled = false;
-    out.className = 'inline-message ' + (res && res.success && res.ok !== false ? 'is-success' : 'is-error'); out.textContent = res && res.message || '';
-    if (res && res.success && onOk) onOk(res);
+    out.className = 'inline-message ' + (res && res.ask ? '' : res && res.success && res.ok !== false ? 'is-success' : 'is-error'); out.textContent = res && res.message || '';
+    if (res && (res.success || res.ask) && onOk) onOk(res);
   }).withFailureHandler(function (e) { btn.disabled = false; out.className = 'inline-message is-error'; out.textContent = e && e.message || 'Could not be saved.'; });
   runner[fnName].apply(runner, [adminSessionToken].concat(args));
 }
@@ -308,20 +308,28 @@ function arRenderDetails_() {
 }
 function arFillDetail_(node) {
   const x = arDet_.rows.find(function (r) { return r.key === node.dataset.det; }), box = node.querySelector('[data-detbody]'), auditor = arDet_.role === 'AUDITOR';
-  const before = x.lines.some(function (l) { return l.before != null; }), decide = auditor && x.flag === 'ADMIN1';
+  const before = x.lines.some(function (l) { return l.before != null; }), decide = auditor && x.flag === 'ADMIN1', again = auditor && !decide && x.canRevise, edit = decide || again;
+  let part = false;
   box.innerHTML = epfFlagHtml(x.flag) + '<p><small>' + escapeHtml([x.memberId, x.key, x.by ? 'accepted by ' + x.by : ''].filter(Boolean).join(' · ')) + '</small></p>' +
-    '<div class="mt-scroll"><table class="report-table"><thead><tr><th scope="col">Detail</th>' + (before ? '<th scope="col">Before</th>' : '') + '<th scope="col">On record now</th></tr></thead><tbody>' +
+    '<div class="mt-scroll"><table class="report-table" data-dettable><thead><tr><th scope="col">Detail</th>' + (before ? '<th scope="col">Before</th>' : '') + '<th scope="col">On record now</th></tr></thead><tbody>' +
     (x.lines.map(function (l) {
-      return '<tr><th scope="row">' + escapeHtml(l.field) + '</th>' + (before ? '<td>' + escapeHtml(l.before == null ? '' : l.before || 'blank') + '</td>' : '') + '<td><span data-show>' + escapeHtml(l.now || 'blank') + '</span>' +
-        (decide && l.edit ? '<input data-line="' + escapeHtml(l.id) + '" type="' + l.type + '" value="' + escapeHtml(l.value) + '" aria-label="' + escapeHtml(l.field) + '" hidden>' : '') + '</td></tr>';
+      const head = l.base && !part ? '<tr><th scope="colgroup" colspan="' + (before ? 3 : 2) + '">Also on this member’s record</th></tr>' : ''; part = part || !!l.base;
+      return head + '<tr><th scope="row">' + escapeHtml(l.field) + '</th>' + (before && !l.base ? '<td>' + escapeHtml(l.before == null ? '' : l.before || 'blank') + '</td>' : '') + '<td' + (before && l.base ? ' colspan="2"' : '') + '><span data-show>' + escapeHtml(l.now || 'blank') + '</span>' +
+        (edit && l.edit ? '<input data-line="' + escapeHtml(l.id) + '" type="' + l.type + '" value="' + escapeHtml(l.value) + '" aria-label="' + escapeHtml(l.field) + '" hidden>' : '') + '</td></tr>';
     }).join('') || '<tr><td colspan="3">No separate fields to show.</td></tr>') + '</tbody></table></div>' +
     (x.history.length ? '<h4>Audit history</h4>' + x.history.map(function (h) { return '<p><strong>' + escapeHtml(h.what) + '</strong> · ' + escapeHtml(h.at + ' · ' + h.who) + (h.remark ? '<br><span style="white-space:pre-line">' + escapeHtml(h.remark) + '</span>' : '') + '</p>'; }).join('') : '') +
-    (decide ? '<div class="ar-checks"><label><input type="checkbox" data-checked><span>I compared these details with the Society’s records.</span></label></div>' +
+    (again ? '<p class="mt-note">Already decided. If something is still wrong, it can be corrected again.</p>' : '') +
+    (edit ? '<div class="ar-checks"><label><input type="checkbox" data-checked><span>I compared these details with the Society’s records.</span></label></div>' +
       '<label class="portal-field"><span>Remark (needed for a correction or a query)</span><textarea data-remark></textarea></label>' +
-      '<p><button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' + (x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button></p>' : '') +
+      '<p>' + (decide ? '<button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' : '') + (x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + (decide ? '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button>' : '') + '</p>' : '') +
     (!auditor && x.query ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer></textarea></label><button type="button" class="action-button" data-do="ANSWER">Save the answer</button>' : '') +
     (!auditor && x.flag === 'ADMIN1' && !x.query ? '<p class="mt-note">The Audit Cell confirms this from its own sign-in.</p>' : '') + '<p class="inline-message" data-out role="status"></p>';
-  let editing = false;
+  // Fits a phone: name and value must be seen together while correcting.
+  const table = box.querySelector('[data-dettable]');
+  table.style.cssText = 'min-width:0;width:100%';
+  table.querySelectorAll('th,td').forEach(function (c) { c.style.cssText = 'min-width:0;white-space:normal;overflow-wrap:anywhere;padding-left:8px;padding-right:8px'; });
+  table.querySelectorAll('[data-line]').forEach(function (i) { i.style.cssText = 'width:100%;min-width:0;box-sizing:border-box'; });
+  let editing = false, asked = '';
   const out = box.querySelector('[data-out]');
   box.querySelectorAll('[data-do]').forEach(function (b) {
     b.onclick = function () {
@@ -330,13 +338,14 @@ function arFillDetail_(node) {
       if (what === 'REVISE' && !editing) {
         editing = true; b.textContent = 'Save the correction';
         box.querySelectorAll('[data-line]').forEach(function (i) { i.hidden = false; i.parentNode.querySelector('[data-show]').hidden = true; });
-        out.className = 'inline-message'; out.textContent = 'Change only what is wrong, write the reason in the remark, then press Save the correction. Email and mobile number are changed through their own requests.';
+        out.className = 'inline-message'; out.textContent = 'Change only what is wrong, write the reason in the remark, then press Save the correction. Nominee shares must come to 100%. Before a new Member ID is saved you are shown what it changes.';
         const first = box.querySelector('[data-line]'); if (first) first.focus();
         return;
       }
       const values = {};
       if (what === 'REVISE') box.querySelectorAll('[data-line]').forEach(function (i) { const l = x.lines.find(function (y) { return y.id === i.dataset.line; }); if (i.value.trim() !== l.value) values[i.dataset.line] = i.value; });
-      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function () { setTimeout(arShowDetails_, 1200); });
+      const wanted = JSON.stringify(values); // a new Member ID is confirmed once more, for exactly these values
+      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, confirmed: asked === wanted, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function (res) { if (res.ask) { asked = wanted; return; } setTimeout(arShowDetails_, what === 'REVISE' ? 6000 : 1200); });
     };
   });
 }

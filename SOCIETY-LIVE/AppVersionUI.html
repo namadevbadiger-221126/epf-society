@@ -1,0 +1,25 @@
+<!-- Version, date and time of the app (owner, 23-12-2026), at the foot of every
+     page, before and after login. Same file in both apps. The numbers are set by
+     tools/set-version.py, never by hand. The line takes the page's own colour. -->
+<style id="epf-app-version">
+  .epf-version{margin:0;padding:10px 12px 14px;text-align:center;font-size:12px;line-height:1.35;font-weight:500;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  .epf-version span{white-space:nowrap}
+  @media print{.epf-version{display:none}}
+</style>
+<script>
+(function () {
+  'use strict';
+  const APP_VERSION = '2.0.0', APP_UPDATED = '2026-12-23 22:41'; // India time
+  const p = APP_UPDATED.match(/\d+/g).map(Number);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], two = function (n) { return ('0' + n).slice(-2); };
+  const text = '<span>Version ' + APP_VERSION + '</span> · <span>Updated ' + two(p[2]) + ' ' + months[p[1] - 1] + ' ' + p[0] + ', ' + (p[3] % 12 || 12) + ':' + two(p[4]) + ' ' + (p[3] < 12 ? 'AM' : 'PM') + ' IST</span>';
+  // Inside each screen, so that it ends above the bar at the bottom of a phone.
+  document.querySelectorAll('main > .screen').forEach(function (screen) {
+    const line = document.createElement('footer');
+    line.className = 'epf-version';
+    line.innerHTML = text;
+    const nav = screen.querySelector(':scope > .bottom-nav');
+    screen.insertBefore(line, nav);
+  });
+})();
+</script>

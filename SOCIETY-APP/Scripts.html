@@ -6808,11 +6808,15 @@
         // ("will appear here", "Loading…") smaller and still.
         target.style.setProperty('font-size', statusOnly ? '22px' : 'clamp(30px, 8.5vw, 44px)', 'important');
         target.style.setProperty('animation-duration', '4s', 'important');
-        if (!statusOnly) window.requestAnimationFrame(function () {
-          // Same run as the Society app; long messages slow down so they stay readable.
+        // Same run as the Society app; long messages slow down so they stay readable.
+        // The strip opens folded, when it has no width yet, so the speed is worked
+        // out again as soon as it is opened.
+        const pace = function () {
           const half = target.scrollWidth / 2;
-          target.style.setProperty('animation-duration', Math.max(4, Math.round(half / 70)) + 's', 'important');
-        });
+          if (half && !target.classList.contains('is-status-only')) target.style.setProperty('animation-duration', Math.max(4, Math.round(half / 70)) + 's', 'important');
+        };
+        window.requestAnimationFrame(pace);
+        if (window.ResizeObserver && !target.epfPace) { target.epfPace = new ResizeObserver(pace); target.epfPace.observe(target); }
         target.querySelectorAll('.announcement-item, .announcement-item strong, .announcement-item span, .announcement-empty').forEach(function (node) {
           node.style.setProperty('font-size', 'inherit', 'important');
           node.style.setProperty('font-weight', statusOnly ? '500' : '600', 'important');
@@ -6829,14 +6833,19 @@
     }
     const token = currentPortal === 'ADMIN' ? adminSessionToken : (currentPortal === 'RECOVERY' ? recoverySessionToken : memberSessionToken);
     if (!token) return;
-    setAnnouncementContent_('<span class="announcement-empty">Loading Society announcements…</span>');
+    // The last announcements keep running while they are read again and when one
+    // reading fails; a still line looked as if the strip had stopped working.
+    const lastNews = window.epfLastNews_ || '';
+    setAnnouncementContent_(lastNews || '<span class="announcement-empty">Loading Society announcements…</span>');
     google.script.run.withSuccessHandler(function (response) {
       if (!response || !response.success) {
+        if (lastNews) return;
         const reason = response && response.message ? ' ' + escapeHtml(response.message) : '';
         setAnnouncementContent_('<span class="announcement-empty">Society announcements could not be loaded.' + reason + '</span>');
         return;
       }
       if (!Array.isArray(response.rows) || !response.rows.length) {
+        window.epfLastNews_ = '';
         setAnnouncementContent_('<span class="announcement-empty">No current Society announcements.</span>');
         return;
       }
@@ -6845,8 +6854,11 @@
         const message = String(row.Message || '').trim();
         return '<span class="announcement-item"><strong>' + escapeHtml(title) + ':</strong><span>' + escapeHtml(message) + '</span></span>';
       }).join('<span class="announcement-separator" aria-hidden="true">•</span>');
-      setAnnouncementContent_('<span class="announcement-run">' + items + '<span class="announcement-separator" aria-hidden="true">•</span>' + items + '</span>');
+      const news = '<span class="announcement-run">' + items + '<span class="announcement-separator" aria-hidden="true">•</span>' + items + '</span>';
+      window.epfLastNews_ = news;
+      if (news !== lastNews) setAnnouncementContent_(news);
     }).withFailureHandler(function (error) {
+      if (lastNews) return;
       const reason = error && error.message ? ' ' + escapeHtml(error.message) : '';
       setAnnouncementContent_('<span class="announcement-empty">Society announcements could not be loaded.' + reason + '</span>');
     }).epfRunPortalAction(token, currentPortal, 'announcements', {});

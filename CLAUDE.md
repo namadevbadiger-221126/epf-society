@@ -28,6 +28,9 @@ finished, update the relevant section in the same commit.
 - **Both app copies:** before committing a change to `SOCIETY-APP/` or
   `SOCIETY-LIVE/`, run `python3 tools/check-app-copies.py` and fix any NEW
   DRIFT (or list it as on purpose, with the reason).
+- **Version shown in the app:** before every commit that changes an app, run
+  `python3 tools/set-version.py` (`minor` for a new feature, or a number). It
+  sets the version, date and time (IST) in both apps and `EPF_CODE_STAMP_`.
 - **Project size:** Apps Script refuses a project of about **10 MB** ("The
   project is too large to save"; 23-12-2026: 9.9 MB accepted, 10.4 MB refused
   for the Society app). The same check prints both sizes, warns above 8 MB and
@@ -57,6 +60,9 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
+| `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
+| `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
+| `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
@@ -1921,11 +1927,38 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   **Member details**: profile, nominee, email, membership, loan application and
   requests an administrator accepted; Audit Cell only: Confirm (green), Correct
   the details with a reason (blue, written to Members / Nominees), Ask the
-  office. Email, mobile, Member ID, admission date and nomination share cannot
-  be corrected there. Without an Audit Cell login everything stays yellow. Dry
+  office. Without an Audit Cell login everything stays yellow. Dry
   run `epfDryRunStatusFlags` (36 checks; all 1,288 pass in both apps); screens
   checked in a browser with made-up data. Code stamp 24-12-2026 06:00. Not yet
   tested in Apps Script.
+  Same day (owner: "Yes everything can be done by audit cell"): the Audit Cell
+  also corrects **email, mobile, Member ID, admission date and nominee shares**
+  ("Also on this member's record"), and may correct a decided record again.
+  Shares must total 100 %. Every filled heading of the same detail is kept equal
+  (`EPF_FLAG_SAME_`). Email: signed out, password removed. No email is sent; the
+  screen says what to tell the member. **Member ID** (`MemberIdChange.js`):
+  asked twice with a count, then renamed in every "… Member ID" column of the
+  Master Database and bank archive, password moved, sheet **Member ID Changes**
+  (STARTED / DONE / TAKEN BACK; a stopped one is finished on the next opening).
+  Tally sheets are never written: `epfMidRead_` shows their old ID as the
+  present one. SPAN / PLAN / FIXD / FLAN stay. Refused when other records already
+  carry the new ID or a clean-up request waits. Not correctable: membership
+  status, application ID, referral. Dry run `epfDryRunAuditCorrectsAll` (38
+  checks). Not yet tested in Apps Script.
+- 23-12-2026 (owner): **version, date and time in the app** (both apps,
+  `AppVersionUI.html`): "Version 2.0.0 · Updated 23 Dec 2026, … IST" at the
+  bottom of every page, the login page too. The owner can compare it with
+  GitHub after an update. **Audit Cell on the login page** (Log in → No →
+  Audit Cell): the same office sign-in; the role "Auditor" in Users & Access
+  decides what opens. **Announcement line** ("the font style was italic now
+  normal and was moving now stopped", accounts@ app): the app's code for it had
+  not changed since 20-12-2026. Likely causes, not proven: Google's Caveat font
+  did not arrive, and the device had animations switched off (the strip stopped
+  for `prefers-reduced-motion`). In the Society app the letters are now inside
+  the app (Caveat, SIL Open Font License) and the line moves there too; long
+  notices run at a readable speed; in both apps the last notices keep running
+  when a new reading fails. Checked in a browser with made-up notices; not yet
+  in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

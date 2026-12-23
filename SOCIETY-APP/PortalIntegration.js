@@ -376,7 +376,7 @@ function epfReadTableUntimed_(name, required) {
   }).filter(function (record) {
     return headers.some(function (header) { return header && record[header] !== '' && record[header] != null; });
   });
-  return { sheet: sheet, headers: headers, records: records };
+  return { sheet: sheet, headers: headers, records: epfMidIsTally_(name) ? epfMidRead_(records) : records };
 }
 
 function epfColumn_(headers, name) {
@@ -1890,7 +1890,7 @@ function epfTallyBridgeRows_(sheetName) {
   }).filter(function (record) {
     return headers.some(function (header) { return header && record[header] !== '' && record[header] != null; });
   });
-  return { sheet: sheet, headers: headers, records: records, spec: spec };
+  return { sheet: sheet, headers: headers, records: epfMidRead_(records), spec: spec };
 }
 
 function epfTallyBridgeRowsOptional_(sheetName) {
@@ -1910,7 +1910,7 @@ function epfTallyBridgeRowsOptional_(sheetName) {
   }).filter(function (record) {
     return headers.some(function (header) { return header && record[header] !== '' && record[header] != null; });
   });
-  return { sheet: sheet, headers: headers, records: records, missing: false, spec: spec };
+  return { sheet: sheet, headers: headers, records: epfMidRead_(records), missing: false, spec: spec };
 }
 
 function epfTallyHistoryDate_(value) {

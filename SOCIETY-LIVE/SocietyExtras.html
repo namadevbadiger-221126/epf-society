@@ -135,7 +135,10 @@
   @media (max-width:560px){html:has(#login-screen.is-active) body #epfHelpBtn.epf-help-btn{padding:5px!important;top:calc(var(--sx-head,110px) - 42px)!important;right:8px!important}html:has(#login-screen.is-active) body #epfHelpBtn.epf-help-btn span:not(.epf-help-q){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
   html:has(#login-screen.is-active) body #epfHelp.epf-help{top:calc(var(--sx-head,110px) + 6px)!important;bottom:auto!important}
   /* First page fills the screen below the Society header */
-  html:has(.auth-card[data-sx-step="gate"]) #login-screen .login-layout{min-height:calc(100svh - var(--sx-head,110px));display:flex;flex-direction:column;box-sizing:border-box}
+  #portal-screen .epf-version{margin-bottom:84px} /* ends above the bar at the bottom */
+  @media(max-width:760px){#portal-screen .epf-version{position:relative;top:-54px}} /* and above the Help button */
+  html:has(.auth-card[data-sx-step="gate"]) #login-screen .epf-version{height:20px;padding:0 8px;font-size:11px;line-height:18px;box-sizing:border-box}
+  html:has(.auth-card[data-sx-step="gate"]) #login-screen .login-layout{min-height:calc(100svh - var(--sx-head,110px) - 20px);display:flex;flex-direction:column;box-sizing:border-box}
   .auth-card[data-sx-step="gate"]{flex:1 1 auto;display:flex;flex-direction:column}
   .auth-card[data-sx-step="gate"] .sx-step{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;margin-bottom:0}
   /* First page fits on one screen (owner, 20-12-2026): tighter on short screens */
@@ -361,10 +364,10 @@
   panel.id = 'sxStep'; panel.className = 'sx-step'; panel.setAttribute('aria-live', 'polite');
   var plate = card.querySelector('.login-nameplate-wrap');
   (plate ? plate.parentNode : card).insertBefore(panel, plate ? plate.nextSibling : card.firstChild);
-  var step = '', num = '', admission = null;
+  var step = '', num = '', admission = null, auditCell = false;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function role() { return typeof currentPortal === 'undefined' ? 'MEMBER' : currentPortal; }
-  function roleName() { return role() === 'ADMIN' ? 'Administrator' : role() === 'RECOVERY' ? 'Loan Follow-up Officer' : 'Member'; }
+  function roleName() { return role() === 'ADMIN' ? (auditCell ? 'Audit Cell' : 'Administrator') : role() === 'RECOVERY' ? 'Loan Follow-up Officer' : 'Member'; }
   function smsOn() { return typeof memberSmsOtpAvailable !== 'undefined' && memberSmsOtpAvailable; }
   function tenDigits(v) {
     var d = String(v || '').replace(/[\s()+-]/g, '');
@@ -401,7 +404,7 @@
     },
     others: function () {
       return dots(1) + '<h3>Who are you logging in as?</h3><p lang="kn" class="sx-kn">ಯಾರಾಗಿ ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
-        choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('recovery', 'Loan Follow-up Officer', 'ಸಾಲ ಅನುಸರಣಾ ಅಧಿಕಾರಿ');
+        choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('audit', 'Audit Cell', 'ಲೆಕ್ಕ ಪರಿಶೋಧನಾ ವಿಭಾಗ') + choice('recovery', 'Loan Follow-up Officer', 'ಸಾಲ ಅನುಸರಣಾ ಅಧಿಕಾರಿ');
     },
     othersEnd: function () { return btn('who', 'Back', 'sx-back'); },
     whoEnd: function () { return btn('gate', 'Back to the first page', 'sx-back'); },
@@ -484,7 +487,9 @@
     preview: function () { if (typeof openDeveloperPreview === 'function') openDeveloperPreview(); },
     who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
     member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },
-    admin: function () { document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
+    /* Same sign-in as the administrator; the role in Users & Access decides what opens. */
+    audit: function () { DO.admin(); auditCell = true; show('id'); },
+    admin: function () { auditCell = false; document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
     id: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); show('id'); },
     method: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); setMemberAuthMethod('OTP'); show('method'); },
     'continue': function () {

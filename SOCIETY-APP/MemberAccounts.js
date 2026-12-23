@@ -140,8 +140,10 @@ function epfMemberAccountNumbers_(memberId) {
   const current = {};
   EPF_ACCOUNT_KINDS_.forEach(function (k) { current[k[1]] = String(epfReadCell_(member, k[0]) || '').trim(); });
   if (current.span && current.plan && current.fixd && current.flan) return current;
-  const numbers = epfAccountNumbersFor_(epfAccountDigits_(member));
+  let numbers = epfAccountNumbersFor_(epfAccountDigits_(member));
   if (!numbers.plan) return Object.assign(blank, current);
+  // A member whose Member ID was corrected keeps the numbers made from the old one.
+  if (epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.some(function (m) { return m._rowNumber !== member._rowNumber && String(epfReadCell_(m, 'PLAN Number') || '').trim().toUpperCase() === numbers.plan.toUpperCase(); })) numbers = epfAccountNumbersFor_(epfAccountDigits_(member) + '-2');
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, EPF_ACCOUNT_COLUMNS_);
   const fresh = table.records.find(function (row) { return row._rowNumber === member._rowNumber; }) || member;
   const result = {}, updates = { 'Account Numbers Assigned On': epfReadCell_(fresh, 'Account Numbers Assigned On') || new Date() };

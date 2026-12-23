@@ -2710,4 +2710,24 @@ function epfDryScLoanForm_(t) {
   t.ok(sent);
   t.check('one application is recorded and an application number comes back', t.added(sent, EPF_PORTAL_SHEETS.LOAN_APPLICATIONS).length === 1 && /^LA-/.test(String(sent.result && sent.result.applicationId || '')), JSON.stringify(sent.result));
   t.check('the answer to Submit reaches the browser', !epfDryDatesIn_(sent.result, '').length, epfDryDatesIn_(sent.result, '').join(', '));
+  // Special provision: ask for more than the maximum; the share limit still holds at approval (owner, 23-12-2026).
+  const ask = { loanType: 'Salaried Secured Loan', payMatrixLevel: '8', payMatrixCell: '1', repaymentChoice: 'Term (months)', loanPeriod: '60' };
+  const quoteFor = function (amount, special) { return epfGetLoanPolicyPreview(tokenB, Object.assign({}, ask, { loanAmount: String(amount), specialLoanRequest: special ? 'true' : '', specialLoanJustification: special ? 'Made-up medical emergency reason' : '' })); };
+  const plain = quoteFor(1000, false), be = plain.eligibility || {}, rebondB = be.loanRequestType === 'Rebond / Refinance';
+  const shareRoomB = Math.floor((be.shareLimit - (rebondB ? be.existingRegularOutstanding - be.existingSameTypePrincipal : be.existingRegularOutstanding)));
+  const wanted = Math.floor(shareRoomB / 1000) * 1000 + 100000, over = quoteFor(wanted, true);
+  t.check('a special request above the share limit is accepted for the Society to decide', !!over.quote && !over.quote.errors.length && over.quote.reviewReasons.some(function (x) { return /shares support up to/.test(x); }), JSON.stringify(over.quote || over));
+  t.check('…but not above ₹15,00,000 in total', quoteFor(1600000, true).quote.errors.length > 0);
+  const asked = t.step('Submit with a request for special provision', function () {
+    return createLoanApplicationForConsent(tokenB, Object.assign({}, ask, { loanPurpose: 'Medical emergency', loanAmount: String(wanted), specialLoanRequest: 'true', specialLoanJustification: 'Made-up medical emergency reason', salaryMonth: epfPreviousMonthKey_(epfDryIso_(new Date()).slice(0, 7)), caseOrMisappropriation: 'No', otherBankLoans: 'No', suretyMemberId: C, loanDeclaration: 'true' }));
+  });
+  t.ok(asked);
+  const askedId = String(asked.result && asked.result.applicationId || '');
+  const askedRow = function () { return epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.find(function (r) { return String(epfReadCell_(r, 'Application ID')) === askedId; }) || {}; };
+  t.check('the request waits for the administrator with its reason and amount', epfReadCell_(askedRow(), 'Special Loan Status') === 'PENDING_ADMIN_REVIEW' && Number(epfReadCell_(askedRow(), 'Special Loan Requested Amount')) === wanted, JSON.stringify([epfReadCell_(askedRow(), 'Special Loan Status'), epfReadCell_(askedRow(), 'Special Loan Requested Amount')]));
+  epfDrySetup_(t, function () { const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true); epfSetRecordFields_(table, table.records.find(function (r) { return String(epfReadCell_(r, 'Application ID')) === askedId; }), { 'Application Status': 'PENDING_SOCIETY_SCRUTINY' }); });
+  const tooMuch = epfAdminApproveSpecialLoanException(t.token, askedId, wanted, 'Made-up reason for the approval');
+  t.check('approval above what the shares support is refused', !tooMuch.success && /shares support up to/.test(tooMuch.message), JSON.stringify(tooMuch));
+  const within = epfAdminApproveSpecialLoanException(t.token, askedId, shareRoomB, 'Made-up reason for the approval');
+  t.check('approval up to the share limit is recorded', within.success === true && Number(epfReadCell_(askedRow(), 'Special Loan Approved Amount')) === shareRoomB, JSON.stringify(within));
 }

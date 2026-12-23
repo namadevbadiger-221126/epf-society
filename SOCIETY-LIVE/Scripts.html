@@ -3601,8 +3601,8 @@
       { name: 'salaryEligibilityHint', label: 'Salary and pay matrix', type: 'info', initial: 'Select the pay level and current cell shown on your latest salary slip. The amount is calculated from the 7th CPC pay matrix and will be checked by the Society against the uploaded salary slip.' },
       text('salaryMonth', 'Salary month shown on the latest (previous month) salary slip', false, 'month'),
       text('loanAmount', 'Total loan requirement (₹)', false, 'number'),
-      checkbox('specialLoanRequest', 'Request Society review for a Special Loan exception. Administrator approval is required; a request is not a sanction.', false),
-      textarea('specialLoanJustification', 'Justification for Special Loan request', false, 'specialLoanRequest=true'),
+      checkbox('specialLoanRequest', 'I request special provision for this amount, which is above the most I can enter. This is only a request; the Society decides.', false),
+      textarea('specialLoanJustification', 'Reason for the special provision (at least 10 letters)', false, 'specialLoanRequest=true'),
         { name: 'loanProductNotice', label: 'Loan amount rule', type: 'info', initial: 'Enter an amount in ₹1,000 increments. The Society will check the request against verified records and repayment rules. Regular-loan disbursement is limited to ₹5,00,000 per spell; any permitted balance may be considered in the same loan account after 30 complete days. Festival Advance is separate.' },
       { name: 'loanRequestRule', label: 'Request-type rules', type: 'info', initial: 'Fresh loan: the amount entered is the new loan requirement. Rebond / Refinance: the requested amount is the new total and includes the existing regular-loan outstanding. Additional loan: the amount entered is the additional requirement and is available only when the latest regular loan was availed within the previous six months. A request type never overrides the verified eligibility, Society limit, or approval requirements.' },
       select('repaymentChoice', 'Repayment preference', ['Term (months)', 'Monthly EMI amount'], false),
@@ -4772,6 +4772,7 @@
       if (!festivalRequest) {
         rows.push(previewRow('Purpose', inputValue('loanPurpose')));
         rows.push(previewRow('Requested amount', amount ? loanMoney_(amount) : ''));
+        if (specialRequestField && specialRequestField.checked && !specialRequestField.disabled) rows.push(previewRow('Special provision requested', 'Yes: ' + (inputValue('specialLoanJustification') || 'reason not entered')));
         rows.push(previewRow('Repayment preference', inputValue('repaymentChoice')));
         if (inputValue('repaymentChoice') === 'Term (months)') rows.push(previewRow('Repayment term (months)', inputValue('loanPeriod')));
         if (inputValue('repaymentChoice') === 'Monthly EMI amount') rows.push(previewRow('Preferred monthly EMI', requestedEmi ? loanMoney_(requestedEmi) : ''));
@@ -4803,11 +4804,26 @@
     if (!amountGuidance && loanAmountField && loanAmountField.closest('label')) {
       amountGuidance = document.createElement('div');
       amountGuidance.id = 'loan-request-share-guidance';
-      amountGuidance.className = 'loan-machine-alert';
       amountGuidance.setAttribute('role', 'status');
       amountGuidance.hidden = true;
       loanAmountField.closest('label').after(amountGuidance);
     }
+    const amountGuide = loanAmountGuideBox_(form);
+    const festivalChosen = function () { const type = form.querySelector('[name="loanType"]'); return !!type && /festival\s*advance/i.test(String(type.value || '')); };
+    const showAmountGuide = function () {
+      if (!amountGuide) return;
+      amountGuide.hidden = !currentEligibility || festivalChosen();
+      if (!amountGuide.hidden) amountGuide.innerHTML = loanAmountGuideHtml_(currentEligibility);
+    };
+    const amountProblem = function (text) {
+      if (!amountGuidance) return;
+      amountGuidance.innerHTML = '<div class="loan-machine-alert">' + escapeHtml(text) + '</div>';
+      amountGuidance.hidden = false;
+    };
+    const amountMaximum = function () {
+      if (!loanAmountField) return;
+      loanAmountField.max = specialRequestField && specialRequestField.checked ? String(currentEligibility ? loanAmountGuide_(currentEligibility).specialMaximum : 1500000) : '1000000';
+    };
     const refreshButton = document.createElement('button');
     refreshButton.type = 'button';
     refreshButton.className = 'secondary-action-button';
@@ -4887,23 +4903,17 @@
           if (eligibility) currentEligibility = eligibility;
           currentPolicyQuote = quote || null;
           refreshRelaxationApplicability(quote || null);
-          const limit = quote && Number(quote.requestLimit);
-          const exceeds = Number.isFinite(limit) && amount > limit;
+          showAmountGuide();
+          const exceeds = !!(quote && eligibility) && amount > loanAmountGuide_(eligibility).maximum;
           let shareNotice = '';
           if (exceeds && eligibility && typeof loanShareContributionNotice_ === 'function') {
             shareNotice = loanShareContributionNotice_(eligibility, quote, amount, false, false);
           }
-          if (amountGuidance && shareNotice) {
-            amountGuidance.innerHTML = shareNotice;
+          if (amountGuidance && exceeds) {
+            amountGuidance.innerHTML = loanAboveMaximumHtml_(eligibility, amount) + shareNotice;
             amountGuidance.hidden = false;
-          } else if (amountGuidance && exceeds && response && response.success) {
-            amountGuidance.textContent = 'This request exceeds current verified eligibility. A Special Loan exception request can be made below for Society review; approval is not guaranteed.';
-            amountGuidance.hidden = false;
-          } else if (amountGuidance && (!response || !response.success)) {
-            amountGuidance.textContent = 'The requested amount could not be checked against current Society records. Refresh the data or contact the Society before submitting.';
-            amountGuidance.hidden = false;
-          }
-          const showSpecialRequest = !!(exceeds && !shareNotice && response && response.success);
+          } else if (!response || !response.success) amountProblem('The requested amount could not be checked against current Society records. Refresh the data or contact the Society before submitting.');
+          const showSpecialRequest = exceeds;
           if (specialRequestLabel) specialRequestLabel.hidden = !showSpecialRequest;
           if (specialRequestField) {
             const wasChecked = !showSpecialRequest && specialRequestField.checked;
@@ -4913,16 +4923,13 @@
           }
           if (specialJustificationLabel) specialJustificationLabel.hidden = !(showSpecialRequest && specialRequestField && specialRequestField.checked);
           if (specialJustificationField) specialJustificationField.disabled = !(showSpecialRequest && specialRequestField && specialRequestField.checked);
-          if (loanAmountField) loanAmountField.max = showSpecialRequest && specialRequestField && specialRequestField.checked ? '1500000' : '1000000';
+          amountMaximum();
           if (typeof form.refreshPortalConditionalFields === 'function') form.refreshPortalConditionalFields();
         }).withFailureHandler(function () {
           if (!content.isConnected || call !== amountGuidanceSequence) return;
           currentPolicyQuote = null;
           refreshRelaxationApplicability(null);
-          if (amountGuidance) {
-            amountGuidance.textContent = 'The requested amount could not be checked against current Society records. Refresh the data or contact the Society before submitting.';
-            amountGuidance.hidden = false;
-          }
+          amountProblem('The requested amount could not be checked against current Society records. Refresh the data or contact the Society before submitting.');
           if (specialRequestLabel) specialRequestLabel.hidden = true;
           if (specialRequestField) specialRequestField.disabled = true;
           if (specialJustificationLabel) specialJustificationLabel.hidden = true;
@@ -4970,6 +4977,7 @@
         }
         const eligibility = response.eligibility;
         currentEligibility = eligibility;
+        showAmountGuide();
         refreshRelaxationApplicability(null);
         const typeText = eligibility.loanRequestType || 'Society verification required';
         requestTypeInput.value = typeText;
@@ -5030,7 +5038,7 @@
     if (specialRequestField) specialRequestField.addEventListener('change', function () {
       if (specialJustificationLabel) specialJustificationLabel.hidden = !specialRequestField.checked;
       if (specialJustificationField) specialJustificationField.disabled = !specialRequestField.checked;
-      if (loanAmountField) loanAmountField.max = specialRequestField.checked ? '1500000' : '1000000';
+      amountMaximum();
       updateLoanAmountGuidance();
     });
     google.script.run.withSuccessHandler(function (response) {

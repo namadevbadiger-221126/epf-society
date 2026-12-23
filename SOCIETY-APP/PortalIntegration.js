@@ -5343,6 +5343,10 @@ function epfAdminApproveSpecialLoanException(token, applicationId, approvedAmoun
     const requestType = epfDetermineLoanRequestType_(memberId, eligibility).type;
     const exposure = requestType === 'Rebond / Refinance' ? amount : (Number(eligibility.existingRegularOutstanding) || 0) + amount;
     if (exposure > 1500000) throw new Error('The approved consolidated exposure, including existing regular-loan outstanding, cannot exceed ₹15,00,000.');
+    // The share limit is never relaxed: a member may ask for more, but approval waits for the shares.
+    const outstanding = Number(eligibility.existingRegularOutstanding) || 0, sameLoan = eligibility.existingSameTypePrincipal == null ? outstanding : Number(eligibility.existingSameTypePrincipal) || 0;
+    const shareRoom = Math.floor(Math.max(0, (Number(eligibility.shareLimit) || 0) - (requestType === 'Rebond / Refinance' ? Math.max(0, outstanding - sameLoan) : outstanding)));
+    if (amount > shareRoom) throw new Error('The member’s shares support up to ₹' + shareRoom.toLocaleString('en-IN') + '. Approve up to that amount, or wait until the member has added ₹' + (Math.ceil((amount - shareRoom) / 2500) * 500).toLocaleString('en-IN') + ' more share capital. The share limit cannot be relaxed.');
     epfSetRecordFields_(table, row, {'Special Loan Status':'APPROVED','Special Loan Approved Amount':amount,'Special Loan Per Spell Cap':800000,'Special Loan Approval Remarks':reason,'Special Loan Approved By':admin.userId,'Special Loan Approved At':new Date()});
     return {success:true,message:'Special Loan exception recorded. Approval ceiling ₹' + amount.toLocaleString('en-IN') + '; maximum per disbursement spell ₹8,00,000. Standard identity, consent, processing-fee, fund-balance and document checks still apply.'};
   } catch (error) { return {success:false,message:error.message || 'Special Loan exception could not be recorded.'}; }

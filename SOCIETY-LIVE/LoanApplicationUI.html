@@ -40,6 +40,55 @@ function loanEligibilityTable_(e, q) {
   }
   return '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Loan request and proposed repayment</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
 }
+// What stands above the amount box: the loan still outstanding, the limit from
+// the member's shares and the most that can be entered now in full thousands.
+// Mirrors epfLoanPolicyQuote_ (the server checks the amount again).
+function loanAmountGuide_(e) {
+  const n = function (v) { return Math.max(0, Number(v) || 0); };
+  const total = n(e.existingRegularOutstanding), same = e.existingSameTypePrincipal == null ? total : n(e.existingSameTypePrincipal);
+  const rebond = e.loanRequestType === 'Rebond / Refinance', gross = Math.min(1000000, n(e.grossEligibleAmount));
+  const deduction = rebond ? Math.max(0, total - same) : total;
+  const thousands = function (v) { return Math.floor(Math.max(0, v) / 1000) * 1000; };
+  const minimum = rebond ? thousands(same) + 1000 : 1000, maximum = thousands(gross - deduction);
+  return { outstanding: total, rebond: rebond, additional: e.loanRequestType === 'Additional loan', shareCredit: n(e.shareCredit), shareLimit: n(e.shareLimit),
+    otherLimitLower: gross < n(e.shareLimit), minimum: minimum, maximum: maximum >= minimum ? maximum : 0, carried: same,
+    shareRoom: thousands(n(e.shareLimit) - deduction), specialMaximum: thousands(1500000 - deduction) };
+}
+function loanAmountGuideHtml_(e) {
+  const g = loanAmountGuide_(e), money = function (v) { return '<strong>' + escapeHtml(loanMoney_(v)) + '</strong>'; };
+  const how = !g.maximum
+    ? 'No ' + (g.outstanding ? 'further ' : '') + 'amount is available within your eligibility now.'
+    : (g.rebond
+      ? 'Enter the total loan, which includes your existing loan: from ' + money(g.minimum) + ' to ' + money(g.maximum) + '. New money is the total less the existing loan, up to ' + money(g.maximum - g.carried) + '.'
+      : (g.additional ? 'Enter only the new money you need; do not add your existing loan. ' : '') + 'Enter any amount from ' + money(g.minimum) + ' to ' + money(g.maximum) + '.') + ' Use full thousands, for example ' + escapeHtml(String(g.maximum)) + '.';
+  return '<ul><li>Existing loan outstanding: ' + (g.outstanding ? money(g.outstanding) : '<strong>None</strong>') + '</li>' +
+    '<li>Eligibility as per your share contribution: ' + money(g.shareLimit) + ' (shares of ' + escapeHtml(loanMoney_(g.shareCredit)) + ' × 5' + (g.outstanding ? ', before the existing loan' : '') + ')</li>' +
+    '<li>Most you can enter now: ' + money(g.maximum) + (g.maximum ? ' (rounded down to a full thousand)' : '') + '</li></ul>' +
+    '<p>' + how + (g.otherLimitLower ? ' Your salary, retirement date or the Society’s ₹10,00,000 maximum allows less than your shares do.' : '') + '</p>' +
+    '<p>Need more than this? Enter the amount you need, then send it as a request for special provision with your reason. The Society decides.</p>' +
+    (g.maximum ? '<button type="button" class="secondary-action-button" data-loan-amount-max="' + g.maximum + '">Enter ' + escapeHtml(loanMoney_(g.maximum)) + '</button>' : '');
+}
+function loanAboveMaximumHtml_(e, amount) {
+  const g = loanAmountGuide_(e), requested = Number(amount) || 0;
+  if (!(requested > g.maximum)) return '';
+  if (requested > g.specialMaximum) return '<div class="loan-machine-alert" role="status">ABOVE THE SOCIETY CEILING<br>Even a request for special provision cannot go above ' + escapeHtml(loanMoney_(g.specialMaximum)) + (g.outstanding ? ' (₹15,00,000 in total with the existing loan).' : '.') + '</div>';
+  return '<div class="loan-machine-alert" role="status">ABOVE THE MOST YOU CAN ENTER<br>' + escapeHtml(loanMoney_(requested)) + ' is above ' + escapeHtml(loanMoney_(g.maximum)) + '. ' + (g.maximum ? 'Enter ' + escapeHtml(loanMoney_(g.maximum)) + ' or less, or tick' : 'Tick') + ' the special provision request below and give your reason. The Society decides; it is not a sanction.' + (requested > g.shareRoom ? ' More than ' + escapeHtml(loanMoney_(g.shareRoom)) + ' can be sanctioned only after you add shares.' : '') + '</div>';
+}
+// The box above the amount field; its button fills in the maximum.
+function loanAmountGuideBox_(form) {
+  let box = form.querySelector('#loan-amount-guide');
+  const amount = form.querySelector('[name="loanAmount"]');
+  if (box || !amount || !amount.closest('label')) return box;
+  box = document.createElement('div'); box.id = 'loan-amount-guide'; box.className = 'record-check-note'; box.hidden = true;
+  amount.closest('label').before(box);
+  box.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-loan-amount-max]');
+    if (!button) return;
+    amount.value = button.dataset.loanAmountMax;
+    amount.dispatchEvent(new Event('input', { bubbles:true })); amount.dispatchEvent(new Event('change', { bubbles:true })); amount.focus();
+  });
+  return box;
+}
 function loanShareContributionNotice_(eligibility, quote, requestedAmount, specialRequested, isFestival) {
   const e = eligibility || {}, q = quote || {}, amount = Number(requestedAmount) || 0;
   if (isFestival || specialRequested || e.specialLoanRequested || !amount || !q || !Array.isArray(q.errors) || q.errors.length) return '';

@@ -1440,6 +1440,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   name and commitments again (`showSurety`). Dry run
   `epfDryRunLoanApplicationForm` (27 checks, also looks for dates in 13 other
   member screens). Code stamp 23-12-2026 14:00. Not yet tested in Apps Script.
+  Same day (owner: above the amount line show the outstanding, the eligibility
+  as per shares and how to enter the maximum in full thousands; above that,
+  "request for special provision"): **amount guide and special provision**
+  (both apps). `loanAmountGuide_` / `loanAmountGuideHtml_` /
+  `loanAboveMaximumHtml_` in `LoanApplicationUI.html` (mirror
+  `epfLoanPolicyQuote_`; the server checks again). Any amount above the maximum
+  now offers the existing Special Loan request (new wording "special
+  provision") right under the amount, also when more shares would cover it
+  (the share notice still shows). Limits are unchanged: a member may ASK up to
+  ₹15,00,000 in total, but `epfAdminApproveSpecialLoanException` refuses more
+  than the shares support until the shares are added. Dry run now 33 checks.
+  Code stamp 23-12-2026 15:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

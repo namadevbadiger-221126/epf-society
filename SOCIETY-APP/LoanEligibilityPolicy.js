@@ -49,7 +49,9 @@ function epfLoanPolicyQuote_(eligibility, requestedAmount, sanctionedAmount, rep
   // Special Loan approval may exceed ordinary salary/retirement limits, but it
   // cannot relax the Society share-based ceiling or the existing balance.
   const shareCeiling = Math.max(0, Number(e.shareLimit) || 0);
-  const specialRequestLimit = Math.max(0, Math.min(1500000, shareCeiling) - (rebond ? Math.max(0,totalOutstanding-outstanding) : totalOutstanding));
+  const deduction = rebond ? Math.max(0, totalOutstanding - outstanding) : totalOutstanding;
+  const specialRequestLimit = Math.max(0, Math.min(1500000, shareCeiling) - deduction);
+  const specialPending = specialRequested && !specialApproved;
   const limit = specialApproved ? Math.min(approvedSpecialLimit, specialRequestLimit) : (specialRequested ? specialRequestLimit : normalLimit);
   // The administrator's sanction can match the exact rupee eligibility balance;
   // the member's request itself still follows its existing ₹1,000 increment rule.
@@ -58,15 +60,18 @@ function epfLoanPolicyQuote_(eligibility, requestedAmount, sanctionedAmount, rep
   const errors = [];
   let review = (e.ineligibilityReasons || []).filter(function (reason) { return !/only one active Festival Advance/i.test(reason); });
   if (!knownType) review.push(e.loanRequestReason || 'Verify the latest regular-loan availed date.');
-  const requestCeiling = specialRequested ? specialRequestLimit : 1000000;
-  if (requested && (!Number.isInteger(requested) || requested < 1000 || requested > requestCeiling || requested % 1000)) errors.push(specialRequested ? 'A Special Loan request must be in multiples of ₹1,000 and within the ₹15,00,000 total exposure and non-relaxable share ceilings.' : 'Enter a requested amount in multiples of ₹1,000, up to ₹10,00,000.');
+  // The member may ASK for more than the shares support (owner, 23-12-2026);
+  // approval and sanction above the share ceiling still wait for more shares.
+  const requestCeiling = specialRequested ? Math.max(0, 1500000 - deduction) : 1000000;
+  if (requested && (!Number.isInteger(requested) || requested < 1000 || requested > requestCeiling || requested % 1000)) errors.push(specialRequested ? 'A request for special provision must be in multiples of ₹1,000 and within ₹15,00,000 in total with the existing loan.' : 'Enter a requested amount in multiples of ₹1,000, up to ₹10,00,000.');
   if (specialRequested && !String(e.specialLoanJustification || '').trim()) errors.push('Enter a justification for the special-loan request.');
   if (sanctionedAmount != null && (!Number.isInteger(approved) || approved <= 0 || approved > requested || approved > limit || (!specialApproved && approved > normalLimit))) errors.push(specialApproved ? 'The sanctioned amount must be within the special amount approved by the administrator, the member request, and the ₹15,00,000 ceiling.' : 'The administrator’s sanctioned amount must be within the request and verified eligibility. A special request must be explicitly approved before sanction.');
   if (specialRequested && !specialApproved && requested > normalLimit) review.push('Special-loan request exceeds ordinary eligibility and requires explicit administrator approval before sanction.');
+  if (specialPending && requested > specialRequestLimit) review.push('The member’s shares support up to ₹' + Math.floor(specialRequestLimit).toLocaleString('en-IN') + '. More shares are needed before a higher amount can be approved or sanctioned; the share limit cannot be relaxed.');
   if (rebond && requested > 0 && requested <= outstanding) errors.push('The requested Rebond total must exceed the existing regular-loan outstanding.');
-  if (rebond && approved > 0 && approved <= outstanding) errors.push('The sanctioned Rebond total must exceed the existing regular-loan outstanding.');
+  if (rebond && approved > 0 && approved <= outstanding && !(specialPending && sanctionedAmount == null)) errors.push('The sanctioned Rebond total must exceed the existing regular-loan outstanding.');
   const cash = Math.max(0, rebond ? approved - outstanding : approved);
-  const consolidated = requested > 0 && approved > 0 ? (rebond ? approved : outstanding + approved) : outstanding;
+  const consolidated = requested > 0 && approved > 0 ? (rebond ? Math.max(approved, outstanding) : outstanding + approved) : outstanding;
   let monthly = 0, repaymentMonths = null, repaymentConflict = false;
   const feeBasis = rebond ? approved : cash;
   const fee = feeBasis > 0 ? Math.ceil(feeBasis / 100000) * 100 : 0;

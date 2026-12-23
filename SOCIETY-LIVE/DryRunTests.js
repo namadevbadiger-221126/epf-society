@@ -64,6 +64,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
+  { fn: 'epfDryRunAuditApproves', title: 'Audit Cell gives the second approval (prepared changes, special provision loans); a second administrator still can', run: function (t) { epfDryScAuditApproves_(t); } },
   { fn: 'epfDryRunAuditCorrectsAll', title: 'Audit Cell corrects email, mobile number, admission date, nominee shares and the Member ID (every record, Tally left as it is)', run: function (t) { epfDryScAuditAll_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
@@ -2948,6 +2949,75 @@ function epfDryScFlags_(t) {
 
 // Owner, 23-12-2026: "Yes everything can be done by audit cell": email, mobile
 // number, Member ID, admission date and nominee share too.
+// The Audit Cell gives the second approval as well as a second administrator (owner, 23-12-2026).
+function epfDryRunAuditApproves() { return epfDryRunOne_('epfDryRunAuditApproves'); }
+function epfDryScAuditApproves_(t) {
+  const S = EPF_PORTAL_SHEETS, B = EPF_DRY_MEMBER_B_, APP = 'LA-DRYRUN-SPECIAL', why = 'Made-up reason for the dry run';
+  let plan, aud, token2;
+  epfDrySetup_(t, function () {
+    token2 = epfDryAdminToken_('DRYRUN-ADMIN-2'); aud = epfDryAuditorToken_();
+    epfDryMember_(B, 'DRYRUN BETA MADEUP', { 'Opening Share Balance': 1000 });
+    plan = epfDryPortalLoan_(B, { 'Outstanding Penalty': 200 });
+    epfDryJournal_('JRN-DRYRUN-APEN', { date: epfDryDate_(2026, 11, 14), sourceType: 'ADMIN_RECEIPT', sourceId: 'RCP-DRYRUN-APEN', memberId: B, loanAccountId: plan, reference: '690000000951', lines: [['Bank', 3500, 0], ['Loans Receivable', 0, 3000], ['Penalty Income', 0, 500]] });
+    epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-TWICE', 'Member ID': B, 'Payment Date': epfDryDate_(2026, 11, 15), 'Total Amount': 3000, 'Payment Type': 'Loan EMI', 'Verification Status': 'PENDING' });
+    epfDryLoanApplication_(APP, B, 60000);
+    epfEnsureColumns_(S.LOAN_APPLICATIONS, ['Special Loan Requested', 'Special Loan Justification', 'Special Loan Status', 'Special Approvals Needed', 'Special First Approved By', 'Special First Approved At', 'Special First Approved Amount', 'Special First Approval Remarks', 'Special Loan Approved By', 'Special Loan Approved At', 'Special Loan Approved Amount']);
+  });
+  const special = function (values) { epfDrySetup_(t, function () { const table = epfReadTable_(S.LOAN_APPLICATIONS, true); epfSetRecordFields_(table, table.records.find(function (r) { return String(epfReadCell_(r, 'Application ID')) === APP; }), values); }); };
+  const app = function () { return epfReadTable_(S.LOAN_APPLICATIONS, true).records.find(function (r) { return String(epfReadCell_(r, 'Application ID')) === APP; }); };
+  special({ 'Special Loan Requested': 'Yes', 'Special Loan Justification': 'Made-up medical emergency reason', 'Special Loan Status': 'PENDING_ADMIN_REVIEW', 'Special Approvals Needed': 2, 'Requested Loan Amount': 60000, 'Application Status': 'PENDING_SOCIETY_SCRUTINY' });
+  const prepare = function (input) { const p = epfAdminPrepareCleanup(t.token, Object.assign({ memberId: B, loan: '', target: '', reason: why }, input)); if (!p.success) t.fail('Prepare ' + input.action + ': ' + p.message); return p.requestId; };
+
+  t.refused(t.step('Refused: the Audit Cell prepares a change', function () { return epfAdminPrepareCleanup(aud, { action: 'SET_PENALTY_START', date: '2027-04-01', reason: why }); }), /Audit Cell sign-in/);
+  const ids = {};
+  t.step('An administrator prepares four changes', function () {
+    ids.move = prepare({ action: 'MOVE_PENALTY', target: 'JRN-DRYRUN-APEN', amount: 500 });
+    ids.cancel = prepare({ action: 'CANCEL_PENALTY' });
+    ids.start = prepare({ action: 'SET_PENALTY_START', memberId: '', date: '2027-04-01' });
+    ids.reject = prepare({ action: 'REJECT_PAYMENT', target: 'PI-DRYRUN-TWICE' });
+    return { success: true };
+  });
+  const list = t.step('The Audit Cell opens Waiting for approval', function () { return epfAdminAuditApprovals(aud); }); t.ok(list);
+  const l = list.result || {};
+  t.check('the four changes wait; the special request is not shown before its first approval', l.role === 'AUDITOR' && (l.waiting || []).length === 4 && l.specials && !l.specials.waiting.length, JSON.stringify(l).slice(0, 400));
+  t.check('no dates inside the answer; looking changes nothing', !epfDryDatesIn_(l, '').length && !list.changes.some(function (c) { return c.added.length || c.changed.length; }), epfDryDatesIn_(l, '').join(', '));
+  t.check('one request can be opened by its number', epfAdminGetCleanup(aud, ids.move).success === true);
+  t.refused(t.step('Refused: the Audit Cell withdraws it', function () { return epfAdminDecideCleanup(aud, ids.move, 'WITHDRAW', ''); }), /Only the administrator who prepared/);
+  [['move', 'the penalty is moved to the loan'], ['cancel', 'the pending penalty is cancelled'], ['start', 'the penalty start date is set'], ['reject', 'the payment sent twice is rejected']].forEach(function (x) {
+    const go = t.step('The Audit Cell approves: ' + x[1], function () { return epfAdminDecideCleanup(aud, ids[x[0]], 'APPROVE', 'Checked it'); }); t.ok(go);
+    const r = epfAdminGetCleanup(t.token, ids[x[0]]).row || {};
+    t.check('…done, and the record shows the Audit Cell approved it', r.state === 'DONE' && r['Reviewed By'] === 'Audit Cell (DRYRUN-AUDITOR)', JSON.stringify([r.state, r['Reviewed By'], r['Result']]));
+  });
+  t.check('the penalty is moved, cancelled and the payment rejected in the books', epfCbJournalEntries_().some(function (e) { return e.sourceType === 'PENALTY_TO_LOAN'; }) && !Number(epfReadCell_(epfLpTargetLoan_(B).row, 'Outstanding Penalty')) &&
+    epfReadTable_(S.PAYMENT_INTIMATIONS, true).records.some(function (r) { return epfReadCell_(r, 'Intimation ID') === 'PI-DRYRUN-TWICE' && epfReadCell_(r, 'Verification Status') === 'REJECTED'; }));
+  t.refused(t.step('Refused: decided a second time', function () { return epfAdminDecideCleanup(token2, ids.start, 'REJECT', 'Too late'); }), /carried out/);
+  const other = prepare({ action: 'SET_PENALTY_START', memberId: '', date: '' });
+  const byAdmin = t.step('A second administrator can still approve', function () { return epfAdminDecideCleanup(token2, other, 'APPROVE', 'Checked it'); }); t.ok(byAdmin);
+  t.check('…and is named', (epfAdminGetCleanup(aud, other).row || {})['Reviewed By'] === 'DRYRUN-ADMIN-2');
+  const no = prepare({ action: 'SET_PENALTY_START', memberId: '', date: '2027-05-01' });
+  const rej = t.step('The Audit Cell rejects one', function () { return epfAdminDecideCleanup(aud, no, 'REJECT', 'Not decided by the meeting'); }); t.ok(rej);
+  t.check('…nothing of it is carried out', !t.changed(rej, S.SETTINGS || 'Society Settings').length && epfAdminGetCleanup(aud, no).row.state === 'REJECTED');
+
+  t.refused(t.step('Refused: the Audit Cell gives the first approval of a special provision loan', function () { return epfAdminAuditDecideSpecial(aud, APP, 'APPROVE', 20000, why); }), /first approval/);
+  t.check('the ordinary approval screen stays closed to the Audit Cell', /Audit Cell sign-in/.test(epfAdminApproveSpecialLoanException(aud, APP, 20000, why).message));
+  t.ok(t.step('An administrator gives the first approval (₹20,000)', function () { return epfAdminApproveSpecialLoanException(t.token, APP, 20000, why); }));
+  const l2 = epfAdminAuditApprovals(aud).specials.waiting;
+  t.check('now it is in the Audit Cell’s list with the first approval', l2.length === 1 && l2[0].firstAmount === 20000 && l2[0].firstBy === 'DRYRUN-ADMIN' && l2[0].reason, JSON.stringify(l2));
+  t.refused(t.step('Refused: more than the first approval', function () { return epfAdminAuditDecideSpecial(aud, APP, 'APPROVE', 25000, why); }), /approved up to/);
+  t.refused(t.step('Refused: an administrator uses the Audit Cell’s button', function () { return epfAdminAuditDecideSpecial(token2, APP, 'APPROVE', 20000, why); }), /Audit Cell/);
+  const yes = t.step('The Audit Cell approves ₹15,000', function () { return epfAdminAuditDecideSpecial(aud, APP, 'APPROVE', 15000, why); }); t.ok(yes);
+  t.check('approved; both names are on record', epfReadCell_(app(), 'Special Loan Status') === 'APPROVED' && Number(epfReadCell_(app(), 'Special Loan Approved Amount')) === 15000 && epfReadCell_(app(), 'Special Loan Approved By') === 'DRYRUN-ADMIN, Audit Cell (DRYRUN-AUDITOR)', String(epfReadCell_(app(), 'Special Loan Approved By')));
+  t.check('it moves to “decided recently”', epfAdminAuditApprovals(aud).specials.done.length === 1);
+  special({ 'Special Loan Status': 'PENDING_ADMIN_REVIEW', 'Special Loan Approved Amount': '' });
+  const dec = t.step('The Audit Cell declines', function () { return epfAdminAuditDecideSpecial(aud, APP, 'DECLINE', '', why); }); t.ok(dec);
+  t.check('declined by the Audit Cell', epfReadCell_(app(), 'Special Loan Status') === 'DECLINED' && /Audit Cell/.test(epfReadCell_(app(), 'Special Loan Approved By')));
+
+  // One person with two sign-ins is not two people.
+  const own = prepare({ action: 'SET_PENALTY_START', memberId: '', date: '2027-06-01' });
+  epfDrySetup_(t, function () { const table = epfReadTable_(S.USERS, true); epfSetRecordFields_(table, table.records.find(function (r) { return epfReadCell_(r, 'User ID') === 'DRYRUN-AUDITOR'; }), { 'Email ID': 'dryrun.admin@example.invalid' }); });
+  t.refused(t.step('Refused: the Audit Cell sign-in has the email of the one who prepared it', function () { return epfAdminDecideCleanup(aud, own, 'APPROVE', 'Checked it'); }), /same email or mobile/);
+}
+
 function epfDryRunAuditCorrectsAll() { return epfDryRunOne_('epfDryRunAuditCorrectsAll'); }
 function epfDryScAuditAll_(t) {
   const S = EPF_PORTAL_SHEETS, C = EPF_DRY_MEMBER_C_, B = EPF_DRY_MEMBER_B_, NEW = 'CS9000000077', token = 'dryrun-all-' + Date.now(), old = epfDryDate_(2026, 11, 10);

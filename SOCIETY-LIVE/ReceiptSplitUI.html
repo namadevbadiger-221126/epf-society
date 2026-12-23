@@ -24,7 +24,7 @@ function rsRender_(box, rows, memberId) {
   members.sort(function (a, b) { return (open(b) ? 1 : 0) - (open(a) ? 1 : 0); });
   box.innerHTML = '<h3>Tally receipts divided wrongly between shares and loan</h3>' +
     '<p style="text-align:justify">These receipts (01-04-2026 to 30-09-2026) put an amount in the share account that is not whole ₹100 shares. Enter how each receipt should stand, look at the effect, then prepare it. ' +
-    'The difference is posted once on 01-10-2026; Tally itself is not changed. A second administrator then opens this same list and presses “Approve or reject…” on the receipt.</p>' +
+    'The difference is posted once on 01-10-2026; Tally itself is not changed. A second administrator then opens this same list and presses “Approve or reject…” on the receipt, or the Audit Cell approves it.</p>' +
     '<form class="portal-form" data-find><label class="portal-field"><span>Show every receipt of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>' +
     (members.length ? members.map(function (id, i) { return rsMemberHtml_(id, by[id], i); }).join('') : '<p class="success-note">' + (memberId ? 'No share or loan receipt was found for this member.' : 'No receipt with a part share was found.') + '</p>');
   box.querySelector('[data-find]').onsubmit = function (event) { event.preventDefault(); rsLoad_(box, box.querySelector('[data-member]').value.trim()); };

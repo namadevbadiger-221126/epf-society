@@ -856,7 +856,7 @@ function epfMtReqState_(row) {
   const v = function (f) { return String(epfReadCell_(row, f) == null ? '' : epfReadCell_(row, f)).trim(); };
   const status = v('Status'), id = v('Request ID'), action = v('Action'), at = epfReadCell_(row, 'Reviewed At'), when = at instanceof Date ? at : (at ? new Date(at) : null);
   const by = (v('Reviewed By') ? ' by ' + v('Reviewed By') : '') + (when && !isNaN(when.getTime()) ? ' on ' + Utilities.formatDate(when, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy HH:mm') : '');
-  if (status === 'PENDING_APPROVAL') return { state: 'WAITING', canDecide: true, text: 'Waiting for approval by an administrator other than ' + v('Prepared By') + '. Nothing is changed yet.' };
+  if (status === 'PENDING_APPROVAL') return { state: 'WAITING', canDecide: true, text: 'Waiting for approval by the Audit Cell or an administrator other than ' + v('Prepared By') + '. Nothing is changed yet.' };
   if (status === 'DONE') return { state: 'DONE', canDecide: false, text: 'Approved and carried out' + by + '. Nothing more to do.' };
   if (status === 'REJECTED') return { state: 'REJECTED', canDecide: false, text: 'Rejected or withdrawn' + by + '. Nothing was changed.' };
   if (status !== 'APPROVING' && status !== 'FAILED') return { state: status, canDecide: false, text: status };
@@ -884,9 +884,10 @@ function epfMtOpenCorrection_(action, target, receiptKeys) {
 }
 
 // One request with its real status (the MCR number anywhere in the portal).
+// Open to administrators and the Audit Cell.
 function epfAdminGetCleanup(token, requestId) {
   try {
-    const admin = epfRequireAdmin_(token), id = String(requestId || '').trim();
+    const admin = epfAuditRun_(token, 'ANY', function (a) { return a; }), id = String(requestId || '').trim();
     const row = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID')).trim() === id; }) : null;
     if (!row) throw new Error('Request ' + id + ' was not found.');
     return { success: true, me: admin.userId, row: epfMtReqOut_(row) };
@@ -992,13 +993,19 @@ function epfAdminPrepareCleanup(token, input) {
       'Member Name': name, 'Action': action, 'Target': input.target || input.loan || input.memberId, 'Loan Account ID': pv.loan || input.loan || '', 'Amount': pv.amount || 0,
       'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', convert: pv.convert || [], amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', receipts: input.receipts || [], charge: !!input.charge, share: input.share == null ? '' : input.share, fee: input.fee == null ? '' : input.fee, key: pv.key }),
       'What Will Change': pv.text, 'Reason': reason, 'Status': 'PENDING_APPROVAL', 'Audit Status': 'OPEN' });
-    return { success: true, requestId: id, message: 'Prepared as ' + id + '. A second administrator must approve it (Member-wise Transactions → Waiting for approval). Nothing is changed until then.', text: pv.text };
+    return { success: true, requestId: id, message: 'Prepared as ' + id + '. A second administrator (Member-wise Transactions → Waiting for approval) or the Audit Cell must approve it. Nothing is changed until then.', text: pv.text };
   } catch (error) { return { success: false, message: error.message || 'The change could not be prepared.' }; }
 }
 
+// A second administrator or the Audit Cell decides (owner, 23-12-2026).
 function epfAdminDecideCleanup(token, requestId, decision, note) {
+  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfMtDecide_(token, admin, requestId, decision, note); }); }
+  catch (error) { return { success: false, message: error.message || 'The decision could not be saved.' }; }
+}
+
+function epfMtDecide_(token, admin, requestId, decision, note) {
   try {
-    const admin = epfRequireAdmin_(token);
+    const who = epfAuditWho_(admin);
     const table = epfMtReqTable_();
     const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === String(requestId || '').trim(); });
     if (!row) throw new Error('Request ' + requestId + ' was not found.');
@@ -1027,24 +1034,25 @@ function epfAdminDecideCleanup(token, requestId, decision, note) {
       take({ 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': 'Withdrawn by the administrator who prepared it. ' + String(note || ''), 'Result': 'Not carried out.' });
       return { success: true, message: 'Request ' + requestId + ' withdrawn. Nothing was changed.' };
     }
-    if (own) throw new Error('You prepared this change. A different administrator must approve or reject it.');
+    if (own) throw new Error('You prepared this change. A different administrator or the Audit Cell must approve or reject it.');
+    epfAuditOtherPerson_(admin, preparedBy);
     const reviewNote = String(note || '').trim();
     if (reviewNote.length < 5) throw new Error('Enter a short note (at least 5 characters).');
     const d = String(decision || '').toUpperCase();
     if (d === 'REJECT') {
-      take({ 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': reviewNote, 'Result': 'Not carried out.' });
+      take({ 'Status': 'REJECTED', 'Reviewed By': who, 'Reviewed At': new Date(), 'Review Note': reviewNote, 'Result': 'Not carried out.' });
       return { success: true, message: 'Request ' + requestId + ' rejected. Nothing was changed.' };
     }
     if (d !== 'APPROVE') throw new Error('Choose Approve or Reject.');
     const action = String(epfReadCell_(row, 'Action'));
     const details = JSON.parse(String(epfReadCell_(row, 'Details') || '{}'));
-    const reason = String(epfReadCell_(row, 'Reason') || '') + ' · prepared by ' + preparedBy + ', approved by ' + admin.userId + ' (' + requestId + ')';
+    const reason = String(epfReadCell_(row, 'Reason') || '') + ' · prepared by ' + preparedBy + ', approved by ' + who + ' (' + requestId + ')';
     // Check that what was prepared is still what would happen.
     let again;
     try { again = epfMtReqPreview_(token, action, Object.assign({}, details)); }
     catch (error) { throw new Error('Not carried out, nothing was posted: ' + (error.message || error) + ' If this was already put right another way, reject this request.'); }
     if (String(again.key) !== String(details.key)) throw new Error('The records changed since this was prepared, so it was not carried out. Reject it and prepare it again. Now: ' + again.text);
-    take({ 'Status': 'APPROVING', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': reviewNote });
+    take({ 'Status': 'APPROVING', 'Reviewed By': who, 'Reviewed At': new Date(), 'Review Note': reviewNote });
     let result;
     EPF_SUPPRESS_EMAIL_ = true; EPF_MT_APPROVING_ = true;
     try {

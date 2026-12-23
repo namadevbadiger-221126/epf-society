@@ -1959,6 +1959,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   notices run at a readable speed; in both apps the last notices keep running
   when a new reading fails. Checked in a browser with made-up notices; not yet
   in Apps Script.
+- 23-12-2026 (owner: "certain changes were to attend by admin 2 login the same
+  can be performed by the audit cell?", then "decide at your end but it shoud be
+  feasible"; Claude's choice, told to the owner): **the Audit Cell gives the second
+  approval as well as a second administrator** (both apps, `AuditReview.js`,
+  `AuditReviewUI.html`). Audit of Accounted Records → **Waiting for approval**:
+  every Member Cleanup Request (all `EPF_MT_ACTIONS_`, PNB reset too) and special
+  provision loans that have the first approval. `epfAdminDecideCleanup` and
+  `epfAdminGetCleanup` accept both sign-ins; `epfAdminAuditDecideSpecial` is the
+  Audit Cell's only. Whoever comes first decides; Reviewed By / Special Loan
+  Approved By show "Audit Cell (<User ID>)" (`epfAuditWho_`). The Audit Cell never
+  prepares, never gives a first approval, and is refused when its sign-in has the
+  same email or mobile as the one who prepared. **Recovery notices stay with an
+  administrator** (a letter of the Society). **A new two-person approval should go
+  through Member Cleanup Requests, so it appears there by itself.** Dry run
+  `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
+  receipt split and loan to shares were also run once with the Audit Cell
+  approving. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -680,6 +680,73 @@ function epfAuditReallocApply_(token, admin, details, reason, requestId, already
   return { success: true, message: 'Reallocated: ' + rec.key + ' reversed' + (out.undo && out.undo.reversalJournalId ? ' (' + out.undo.reversalJournalId + ')' : '') + ' and recorded again as ' + epfAuditLinesText_(checked.lines) + ' – ' + out.newIds.join(', ') + '.' };
 }
 
+/* ------------------------------------------------------------------ */
+/* Waiting for approval (owner, 23-12-2026: what the second            */
+/* administrator approves "can be performed by the audit cell")        */
+/* ------------------------------------------------------------------ */
+// The Audit Cell gives the second approval as well as a second administrator.
+// It never prepares a change and never gives a first approval. The recovery
+// notice is not here: a letter of the Society, signed by an administrator.
+
+// How the person who decided is written in the records.
+function epfAuditWho_(admin) { return admin.role === 'AUDITOR' ? 'Audit Cell (' + admin.userId + ')' : admin.userId; }
+
+// Two sign-ins of one person (same email or mobile number) are not two people.
+function epfAuditSamePerson_(idA, idB) {
+  const find = function (id) { return epfAdminRows_().records.find(function (r) { return String(epfReadCell_(r, 'User ID') || epfReadCell_(r, 'Email ID')).trim().toUpperCase() === String(id || '').trim().toUpperCase(); }); };
+  const a = find(idA), b = find(idB);
+  if (!a || !b) return false;
+  const mail = function (r) { return String(epfReadCell_(r, 'Email ID') || '').trim().toLowerCase(); };
+  const mobile = function (r) { const d = String(epfReadCell_(r, 'Mobile Number') || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+  return !!(mail(a) && mail(a) === mail(b)) || !!(mobile(a) && mobile(a) === mobile(b));
+}
+function epfAuditOtherPerson_(admin, firstBy) {
+  if (admin.role === 'AUDITOR' && epfAuditSamePerson_(admin.userId, firstBy)) throw new Error('The Audit Cell sign-in and ' + firstBy + ' have the same email or mobile number in Users & Access. The person who prepared or first approved it cannot also give the second approval.');
+}
+
+// Special provision requests that already have the first approval.
+function epfAuditSpecials_() {
+  if (!epfFindSheet_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS)) return { waiting: [], done: [] };
+  const v = function (r, f) { return String(epfReadCell_(r, f) == null ? '' : epfReadCell_(r, f)).trim(); };
+  const all = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, false).records.filter(function (r) { return Number(epfReadCell_(r, 'Special Approvals Needed')) >= 2 && v(r, 'Special First Approved By'); });
+  const out = function (r) {
+    const id = v(r, 'Member ID'), m = epfSafeCall_(function () { return epfGetMemberRecord_(id); }, null);
+    return { id: v(r, 'Application ID'), memberId: id, name: m ? String(epfReadCell_(m, 'Full Name') || '') : '', loanType: v(r, 'Loan Type'), requested: Number(epfReadCell_(r, 'Requested Loan Amount')) || 0,
+      outstanding: Number(epfReadCell_(r, 'Existing Loan Outstanding at Application')) || 0, reason: v(r, 'Special Loan Justification'), firstBy: v(r, 'Special First Approved By'), firstAt: epfAuditFmt_(epfParseLoanDate_(epfReadCell_(r, 'Special First Approved At'))),
+      firstAmount: Number(epfReadCell_(r, 'Special First Approved Amount')) || 0, firstReason: v(r, 'Special First Approval Remarks'), status: v(r, 'Special Loan Status').toUpperCase(),
+      amount: Number(epfReadCell_(r, 'Special Loan Approved Amount')) || 0, by: v(r, 'Special Loan Approved By'), at: epfAuditFmt_(epfParseLoanDate_(epfReadCell_(r, 'Special Loan Approved At'))) };
+  };
+  const decided = function (r) { return ['APPROVED', 'DECLINED'].indexOf(v(r, 'Special Loan Status').toUpperCase()) >= 0; };
+  return { waiting: all.filter(function (r) {
+    return !decided(r) && ['pendingsocietyscrutiny', 'verified', 'processing'].indexOf(epfNormalize_(epfLoanApplicationStatusCanonical_(epfReadCell_(r, 'Application Status')))) >= 0;
+  }).map(out), done: all.filter(decided).slice(-10).map(out).reverse() };
+}
+
+// The list: prepared changes and special provision requests, and who decided the latest ones.
+function epfAdminAuditApprovals(token) {
+  try {
+    return epfAuditRun_(token, 'ANY', function (admin) {
+      const all = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.map(epfMtReqOut_).reverse() : [];
+      return epfClientSafe_({ success: true, me: admin.userId, role: admin.role, waiting: all.filter(function (x) { return x.canDecide; }), done: all.filter(function (x) { return !x.canDecide; }).slice(0, 20), specials: epfAuditSpecials_() });
+    });
+  } catch (error) { return { success: false, message: error.message || 'The list could not be read.' }; }
+}
+
+// Second approval (or refusal) of a special provision request by the Audit Cell.
+function epfAdminAuditDecideSpecial(token, applicationId, decision, amount, remarks) {
+  try {
+    return epfAuditRun_(token, 'AUDITOR', function (admin) {
+      const id = String(applicationId || '').trim(), x = epfAuditSpecials_().waiting.find(function (s) { return s.id === id; });
+      if (!x) throw new Error('This request is not waiting for a second approval. An administrator gives the first approval, or it is already decided.');
+      epfAuditOtherPerson_(admin, x.firstBy);
+      const d = String(decision || '').toUpperCase();
+      if (d === 'APPROVE') return epfAdminApproveSpecialLoanException(token, id, amount, remarks);
+      if (d === 'DECLINE') return epfAdminDeclineSpecialLoanException(token, id, remarks);
+      throw new Error('Choose Approve or Decline.');
+    });
+  } catch (error) { return { success: false, message: error.message || 'The decision could not be recorded.' }; }
+}
+
 // The full register (newest first), for the screen and CSV.
 function epfAdminAuditRegister(token) {
   try {

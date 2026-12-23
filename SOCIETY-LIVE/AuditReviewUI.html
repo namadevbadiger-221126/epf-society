@@ -47,16 +47,19 @@ function loadAuditReview_() {
     '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
     '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then the Audit Cell carries it out. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Permanent Accounts → Corrections).</li>' +
     '<li>Verify, query and reallocate are done from the <strong>Audit Cell sign-in</strong> (Users &amp; Access, User Role “Auditor”). Administrators read the records here and answer the Audit Cell\'s queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' +
-    '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-det" aria-pressed="false">Member details</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
+    '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-app" aria-pressed="false">Waiting for approval</button><button type="button" class="secondary-action-button" id="ar-tab-det" aria-pressed="false">Member details</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
     '<div id="ar-main"></div></div>';
   document.getElementById('ar-tab-list').onclick = function () { arShowList_(); };
   document.getElementById('ar-tab-det').onclick = function () { arShowDetails_(); };
+  document.getElementById('ar-tab-app').onclick = function () { arShowApprovals_(); };
   document.getElementById('ar-tab-reg').onclick = function () { arShowRegister_(); };
   arShowList_();
+  // How many wait, on the tab itself.
+  google.script.run.withSuccessHandler(function (r) { if (r && r.success) arApprovalCount_(r); }).withFailureHandler(function () {}).epfAdminAuditApprovals(adminSessionToken);
 }
 
 function arTabs_(which) {
-  ['list', 'det', 'reg'].forEach(function (k) { const b = document.getElementById('ar-tab-' + k); if (b) b.setAttribute('aria-pressed', k === which ? 'true' : 'false'); });
+  ['list', 'app', 'det', 'reg'].forEach(function (k) { const b = document.getElementById('ar-tab-' + k); if (b) b.setAttribute('aria-pressed', k === which ? 'true' : 'false'); });
 }
 
 function arShowList_() {
@@ -402,6 +405,53 @@ function arTotal_() {
   const t = arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0), want = Number(arRec_.record.amount) || 0;
   const el = document.getElementById('ar-total');
   if (el) el.textContent = 'Total ' + arMoney_(t) + (Math.abs(t - want) > 0.005 ? ' – must be ' + arMoney_(want) : ' ✓');
+}
+
+// Second approvals: changes an administrator prepared, and special provision
+// loans with the first approval. The Audit Cell or a second administrator decides.
+function arApprovalCount_(r) {
+  const b = document.getElementById('ar-tab-app'), n = r.waiting.length + r.specials.waiting.length;
+  if (b) b.textContent = 'Waiting for approval' + (n ? ' (' + n + ')' : '');
+}
+function arSpecialHtml_(x, canDecide) {
+  const word = { APPROVED: 'Approved', DECLINED: 'Declined' }[x.status] || 'Waiting for the second approval';
+  return '<div class="mt-card ' + (x.status === 'APPROVED' ? 'is-ok' : (x.status === 'DECLINED' ? 'is-info' : 'is-warn')) + '" data-special="' + escapeHtml(x.id) + '"><div class="mt-card-head"><strong>' + escapeHtml(x.id) + ' · Special provision loan</strong><span>' + escapeHtml(word) + '</span></div>' +
+    '<p>' + escapeHtml((x.name ? x.name + ' · ' : '') + x.memberId + (x.loanType ? ' · ' + x.loanType : '')) + '</p>' +
+    '<p><strong>Asked for:</strong> ' + arMoney_(x.requested) + ' · <strong>running loan when applied:</strong> ' + arMoney_(x.outstanding) + '</p><p><strong>Member\'s reason:</strong> ' + escapeHtml(x.reason) + '</p>' +
+    '<p><strong>First approval:</strong> up to ' + arMoney_(x.firstAmount) + ' by ' + escapeHtml(x.firstBy) + (x.firstAt ? ' on ' + escapeHtml(x.firstAt) : '') + '. ' + escapeHtml(x.firstReason) + '</p>' +
+    (x.by ? '<p><small>' + escapeHtml(word) + (x.status === 'APPROVED' ? ' for ' + arMoney_(x.amount) : '') + ' by ' + escapeHtml(x.by) + (x.at ? ' on ' + escapeHtml(x.at) : '') + '</small></p>' : '') +
+    (x.status === 'APPROVED' || x.status === 'DECLINED' ? '' : (canDecide ? '<label class="portal-field"><span>Amount approved (₹, not more than the first approval)</span><input type="number" inputmode="numeric" min="1" max="' + x.firstAmount + '" value="' + x.firstAmount + '" data-amount></label>' +
+      '<label class="portal-field"><span>Your reason (at least 10 characters)</span><input data-remarks></label><button type="button" class="action-button" data-sp="APPROVE">Approve</button> <button type="button" class="secondary-action-button" data-sp="DECLINE">Decline</button><p class="inline-message" role="status" data-out></p>'
+      : '<p class="mt-note">An administrator other than ' + escapeHtml(x.firstBy) + ' decides it on Verify / Process Loan Applications, or the Audit Cell here.</p>')) + '</div>';
+}
+function arShowApprovals_() {
+  arTabs_('app');
+  const main = document.getElementById('ar-main');
+  main.innerHTML = '<p class="mt-note">Changes an administrator prepared, and special provision loans with the first approval. The Audit Cell or a second administrator approves or rejects; whoever comes first decides, and the record shows who. Nothing changes before that.</p><p class="inline-message" id="ar-amsg" role="status">Loading… please wait.</p><div id="ar-abody"></div>';
+  google.script.run.withSuccessHandler(function (r) {
+    const msg = document.getElementById('ar-amsg');
+    if (!msg) return;
+    if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = r && r.message || 'The list could not be loaded.'; return; }
+    msg.textContent = ''; arApprovalCount_(r);
+    const auditor = r.role === 'AUDITOR', sp = r.specials, done = r.done.length + sp.done.length;
+    const body = document.getElementById('ar-abody');
+    body.innerHTML = '<section class="ar-sec"><h3>Prepared changes (' + r.waiting.length + ')</h3>' + (r.waiting.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') || '<p>No change is waiting.</p>') + '</section>' +
+      '<section class="ar-sec"><h3>Special provision loans (' + sp.waiting.length + ')</h3>' + (sp.waiting.map(function (x) { return arSpecialHtml_(x, auditor); }).join('') || '<p>No request is waiting for the second approval.</p>') + '</section>' +
+      (done ? '<details class="mt-fold"><summary>Decided recently (' + done + ')</summary>' + r.done.map(function (x) { return mtRequestHtml_(x, r.me); }).join('') + sp.done.map(function (x) { return arSpecialHtml_(x, false); }).join('') + '</details>' : '');
+    mtWireDecide_(body);
+    body.querySelectorAll('[data-sp]').forEach(function (b) {
+      b.onclick = function () {
+        const card = b.closest('[data-special]'), out = card.querySelector('[data-out]'), both = card.querySelectorAll('[data-sp]'), approve = b.dataset.sp === 'APPROVE';
+        const say = function (text, tone) { out.className = 'inline-message' + (tone ? ' ' + tone : ''); out.textContent = text; };
+        const reason = card.querySelector('[data-remarks]').value.trim();
+        if (reason.length < 10) { say('Write your reason (at least 10 characters).', 'is-error'); return; }
+        both.forEach(function (x) { x.disabled = true; }); say('Saving… please wait');
+        const stop = function (text) { say(text || 'Could not save.', 'is-error'); both.forEach(function (x) { x.disabled = false; }); };
+        google.script.run.withSuccessHandler(function (res) { if (res && res.success) say((approve ? 'Approved. ' : 'Declined. ') + res.message, 'is-success'); else stop(res && res.message); })
+          .withFailureHandler(function (e) { stop(e && e.message); }).epfAdminAuditDecideSpecial(adminSessionToken, card.dataset.special, b.dataset.sp, Number(card.querySelector('[data-amount]').value), reason);
+      };
+    });
+  }).withFailureHandler(function (e) { const msg = document.getElementById('ar-amsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = e && e.message || 'The list could not be loaded.'; } }).epfAdminAuditApprovals(adminSessionToken);
 }
 
 function arShowRegister_() {

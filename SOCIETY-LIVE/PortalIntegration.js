@@ -5248,17 +5248,18 @@ function epfAdminApproveSpecialLoanException(token, applicationId, approvedAmoun
     const outstanding = Number(eligibility.existingRegularOutstanding) || 0, sameLoan = eligibility.existingSameTypePrincipal == null ? outstanding : Number(eligibility.existingSameTypePrincipal) || 0;
     const shareRoom = Math.floor(Math.max(0, (Number(eligibility.shareLimit) || 0) - (requestType === 'Rebond / Refinance' ? Math.max(0, outstanding - sameLoan) : outstanding)));
     if (amount > shareRoom) throw new Error('The member’s shares support up to ₹' + shareRoom.toLocaleString('en-IN') + '. Approve up to that amount, or wait until the member has added ₹' + (Math.ceil((amount - shareRoom) / 2500) * 500).toLocaleString('en-IN') + ' more share capital. The share limit cannot be relaxed.');
-    // Owner, 23-12-2026: a special provision request needs two different administrators.
-    let approvedBy = admin.userId, approvalReason = reason;
+    // Owner, 23-12-2026: a special provision request needs two different administrators;
+    // the Audit Cell may give the second approval (epfAdminAuditDecideSpecial).
+    let approvedBy = epfAuditWho_(admin), approvalReason = reason;
     if (Number(epfReadCell_(row, 'Special Approvals Needed')) >= 2) {
       const firstBy = String(epfReadCell_(row, 'Special First Approved By') || '').trim(), firstAmount = Number(epfReadCell_(row, 'Special First Approved Amount')) || 0;
       if (!firstBy) {
         epfSetRecordFields_(table, row, {'Special First Approved By':admin.userId,'Special First Approved At':new Date(),'Special First Approved Amount':amount,'Special First Approval Remarks':reason});
-        return {success:true,message:'First approval recorded, up to ₹' + amount.toLocaleString('en-IN') + '. The request is not approved yet: a different administrator must also approve it.'};
+        return {success:true,message:'First approval recorded, up to ₹' + amount.toLocaleString('en-IN') + '. The request is not approved yet: a different administrator or the Audit Cell must also approve it.'};
       }
       if (epfNormalize_(firstBy) === epfNormalize_(admin.userId)) throw new Error('You have already given the first approval. A different administrator must give the second.');
       if (amount > firstAmount) throw new Error('The first administrator approved up to ₹' + firstAmount.toLocaleString('en-IN') + '. Approve that amount or less, or decline the request.');
-      approvedBy = firstBy + ', ' + admin.userId;
+      approvedBy = firstBy + ', ' + epfAuditWho_(admin);
       approvalReason = String(epfReadCell_(row, 'Special First Approval Remarks') || '') + ' / ' + reason;
     }
     epfSetRecordFields_(table, row, {'Special Loan Status':'APPROVED','Special Loan Approved Amount':amount,'Special Loan Per Spell Cap':800000,'Special Loan Approval Remarks':approvalReason,'Special Loan Approved By':approvedBy,'Special Loan Approved At':new Date()});
@@ -5280,7 +5281,7 @@ function epfAdminDeclineSpecialLoanException(token, applicationId, decisionRemar
     if (['pendingsocietyscrutiny','verified','processing'].indexOf(status) < 0) throw new Error('Special Loan decisions can be recorded during Society review or sanction processing, before sanction terms are saved.');
     const reason = epfLimit_(epfRequired_(decisionRemarks, 'Decision reason'), 1200, 'Decision reason');
     if (reason.trim().length < 10) throw new Error('Record at least 10 characters explaining the decision.');
-    epfSetRecordFields_(table, row, {'Special Loan Status':'DECLINED','Special Loan Approved Amount':0,'Special Loan Per Spell Cap':EPF_REGULAR_DISBURSEMENT_CAP_,'Special Loan Approval Remarks':reason,'Special Loan Approved By':admin.userId,'Special Loan Approved At':new Date()});
+    epfSetRecordFields_(table, row, {'Special Loan Status':'DECLINED','Special Loan Approved Amount':0,'Special Loan Per Spell Cap':EPF_REGULAR_DISBURSEMENT_CAP_,'Special Loan Approval Remarks':reason,'Special Loan Approved By':epfAuditWho_(admin),'Special Loan Approved At':new Date()});
     return {success:true,message:'Special Loan exception declined and recorded with the administrator’s reason. The application may proceed under ordinary limits if it meets normal eligibility.'};
   } catch (error) { return {success:false,message:error.message || 'Special Loan decision could not be recorded.'}; }
 }

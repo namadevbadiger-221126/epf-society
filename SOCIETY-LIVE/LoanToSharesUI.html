@@ -16,7 +16,7 @@ function lsLoad_(box, memberId) {
 function lsRender_(box, rows, memberId) {
   box.innerHTML = '<h3>Loan payments that were for shares</h3>' +
     '<p style="text-align:justify">For payments recorded from 01-10-2026. When a member paid for shares and share fee but the money was recorded on the loan, enter here how much of it was for shares and how much for the fee, look at the effect, then prepare it. ' +
-    'Any administrator can prepare it; a different administrator then opens this same list and presses “Approve or reject…” on the payment. Bank and cash do not change.</p>' +
+    'Any administrator can prepare it; a different administrator then opens this same list and presses “Approve or reject…” on the payment, or the Audit Cell approves it. Bank and cash do not change.</p>' +
     '<form class="portal-form" data-find><label class="portal-field"><span>Show every loan payment of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>' +
     (rows.length ? (memberId ? '' : '<p>These payments may contain shares: the amount, or what is left after the EMI, is a multiple of ₹525. Check each one with the member before you prepare it.</p>') +
       '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">On the loan</th><th scope="col">Correct</th></tr></thead><tbody>' +

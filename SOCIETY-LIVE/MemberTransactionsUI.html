@@ -136,7 +136,7 @@ function mtRenderSummary_() {
     }).join('') + '</tbody></table></div><button type="button" class="secondary-action-button" data-go="CASHBANK">Open Cash &amp; Bank</button></details>' +
     '<button type="button" class="secondary-action-button" id="mt-csv">Download this list (CSV)</button>' +
     '<section class="mt-card is-info"><h3>Late penalty</h3><p>' + (r.penaltyStart ? 'Late penalty is worked out only for EMIs due on or after <strong>' + escapeHtml(r.penaltyStart) + '</strong>.' : '<strong>Late penalty is off</strong>: no penalty is worked out for any EMI (the Society has not introduced it yet).') + '</p>' +
-    '<p class="mt-note">To change this, prepare it below; a second administrator approves it.</p>' +
+    '<p class="mt-note">To change this, prepare it below; a second administrator or the Audit Cell approves it.</p>' +
     '<div class="mt-form"><label class="portal-field"><span>Penalty from (blank = off)</span><input type="date" data-pfield="date" value="' + escapeHtml(r.penaltyStartIso || '') + '"></label></div>' +
     '<button type="button" class="secondary-action-button" data-prep="SET_PENALTY_START">Prepare this setting…</button> ' +
     '<button type="button" class="secondary-action-button" data-prep="CANCEL_PENALTY" data-member="*ALL*">Cancel pending late penalty of ALL members…</button><div class="mt-prep-box"></div></section>' +
@@ -324,7 +324,7 @@ function mtWirePrep_(root) {
       box.innerHTML = '<div class="mt-card is-info"><p><strong>' + escapeHtml(MT_ACTION_TEXT_[action] || action) + '</strong>' + (b.dataset.target ? ' · ' + escapeHtml(b.dataset.target) : '') + (b.dataset.loan ? ' · ' + escapeHtml(b.dataset.loan) : '') + '</p>' +
         '<label class="portal-field"><span>Reason (at least 10 characters)</span><textarea rows="2" data-reason></textarea></label>' +
         '<button type="button" class="action-button" data-go-prep>Prepare for approval</button> <button type="button" class="secondary-action-button" data-cancel>Close</button>' +
-        '<p class="inline-message" role="status" data-out></p><p class="mt-note">Nothing changes now. A second administrator approves it; no email goes to the member.</p></div>';
+        '<p class="inline-message" role="status" data-out></p><p class="mt-note">Nothing changes now. A second administrator or the Audit Cell approves it; no email goes to the member.</p></div>';
       box.querySelector('[data-cancel]').onclick = function () { box.innerHTML = ''; };
       box.querySelector('[data-go-prep]').onclick = function () {
         const out = box.querySelector('[data-out]'), btn = this;
@@ -415,7 +415,7 @@ function mtRequestHtml_(x, me) {
     '<p><strong>What will change:</strong> ' + escapeHtml(x['What Will Change']) + '</p><p><strong>Reason:</strong> ' + escapeHtml(x['Reason']) + '</p>' +
     '<p><small>Prepared by ' + escapeHtml(x['Prepared By']) + ' on ' + escapeHtml(x['Prepared At']) + (x['Reviewed By'] ? ' · reviewed by ' + escapeHtml(x['Reviewed By']) + ' on ' + escapeHtml(x['Reviewed At']) + ': ' + escapeHtml(x['Review Note']) : '') + '</small></p>' +
     (x['Result'] ? '<p><strong>Result:</strong> ' + escapeHtml(x['Result']) + '</p>' : '') +
-    (x.canDecide ? (mine ? '<p class="mt-note">You prepared this. Another administrator must sign in and approve or reject it. If it is wrong, withdraw it.</p><button type="button" class="secondary-action-button" data-decide="WITHDRAW">Withdraw</button><p class="inline-message" role="status" data-out></p>' :
+    (x.canDecide ? (mine ? '<p class="mt-note">You prepared this. Another administrator or the Audit Cell must approve or reject it. If it is wrong, withdraw it.</p><button type="button" class="secondary-action-button" data-decide="WITHDRAW">Withdraw</button><p class="inline-message" role="status" data-out></p>' :
       '<label class="portal-field"><span>Your note (at least 5 characters)</span><input data-note></label><button type="button" class="action-button" data-decide="APPROVE">Approve and carry out</button> <button type="button" class="secondary-action-button" data-decide="REJECT">Reject</button><p class="inline-message" role="status" data-out></p>') : '') +
     '</div>';
 }

@@ -3519,8 +3519,8 @@
   function specialApprovalsNote_(needed, firstBy, firstAmount, firstReason) {
     if (!(Number(needed) >= 2)) return '';
     return '<p><strong>' + (firstBy
-      ? 'First approval: ' + escapeHtml(firstBy) + ', up to ₹' + Number(firstAmount || 0).toLocaleString('en-IN') + '.</strong> ' + escapeHtml(firstReason || '') + ' A different administrator must now approve this amount or less, or decline.'
-      : 'Two different administrators must approve this request.</strong> Nothing is approved until the second one approves. Either can decline it.') + '</p>';
+      ? 'First approval: ' + escapeHtml(firstBy) + ', up to ₹' + Number(firstAmount || 0).toLocaleString('en-IN') + '.</strong> ' + escapeHtml(firstReason || '') + ' A different administrator or the Audit Cell must now approve this amount or less, or decline.'
+      : 'Two people must approve this request: one administrator first, then a different administrator or the Audit Cell.</strong> Nothing is approved until the second approval. Either can decline it.') + '</p>';
   }
 
   function approveSpecialLoanException(button) {

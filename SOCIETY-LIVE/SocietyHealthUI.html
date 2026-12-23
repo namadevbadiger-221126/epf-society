@@ -1,0 +1,218 @@
+<!-- Society health card (owner, 23-12-2026): bank balance, cash balance,
+     interest received against earned and share contributions growing, as four
+     3D tiles on the left of Administrator Home (above the options, two by two
+     on a phone and four in a row on a tablet or small window). The Society logo at the bottom centre of a tile is its
+     button: it turns the tile over to show how the figure was worked out.
+     Administrators only. Read only (server: SocietyHealth.js).
+     Same file in both apps: the colours are the app's own (--cx-… of the three
+     looks in the personal portal, the values after the comma in the Society app). -->
+<style id="societyHealthStyles">
+#shCard{--sh-card:var(--cx-card,linear-gradient(145deg,#fffdf6,#f5e7d3));--sh-ink:var(--cx-ink,#303741);--sh-dim:var(--cx-dim,#5c626c);--sh-head:var(--cx-head,#3d3b43);--sh-line:var(--cx-ball,#d7b96e);--sh-edge:#977022;margin:0 0 18px;color:var(--sh-ink);text-align:center}
+#shCard[hidden]{display:none!important}
+#shCard .sh-title{margin:0;font-size:20px;line-height:1.3;text-align:center}
+#shCard .sh-when{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;margin:2px 0 10px;color:var(--sh-dim);font-size:13px;line-height:1.4}
+#shCard .sh-again{min-height:32px;padding:4px 10px;border:0;background:none;color:var(--sh-head);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+#shCard .sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense;gap:16px 12px;align-items:stretch}
+#shCard .sh-tile{position:relative;min-width:0;perspective:900px}
+#shCard .sh-tile.is-turned{grid-column:1/-1}
+#shCard .sh-body{position:relative;height:100%;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
+#shCard .is-turned .sh-body{transform:rotateX(var(--rx,0deg)) rotateY(calc(180deg + var(--ry,0deg)))}
+#shCard .sh-body.is-leaning{transition-duration:.12s}
+#shCard .sh-face{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;min-height:196px;height:100%;padding:14px 10px 12px;border:1px solid var(--sh-line);border-radius:18px;background:var(--sh-card);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 var(--sh-edge),0 2px 0 var(--sh-edge),0 3px 0 var(--sh-edge),0 4px 0 var(--sh-edge),0 5px 0 var(--sh-edge),0 14px 20px rgba(20,16,10,.32);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+#shCard .sh-back{transform:rotateY(180deg)}
+/* the side turned away keeps no space and cannot be reached */
+#shCard .sh-tile:not(.is-turned) .sh-back,#shCard .is-turned .sh-front{position:absolute;inset:0;overflow:hidden;visibility:hidden;transition:visibility 0s .35s}
+#shCard .sh-name{font-size:14px;font-weight:700;line-height:1.3;color:var(--sh-head);transform:translateZ(14px)}
+#shCard .sh-figure{font-size:clamp(20px,5.8vw,27px);font-weight:800;line-height:1.2;color:var(--sh-ink);font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateZ(26px)}
+#shCard .sh-figure small{font-size:.62em}
+#shCard .sh-small{font-size:13px;line-height:1.4;color:var(--sh-dim);transform:translateZ(10px)}
+#shCard .sh-warn{font-size:12.5px;font-weight:700;line-height:1.35;color:var(--sh-ink)}
+#shCard .sh-bar{width:100%;height:12px;margin:3px 0 1px;border:1px solid var(--sh-line);border-radius:99px;overflow:hidden;background:rgba(128,128,128,.22);transform:translateZ(16px)}
+#shCard .sh-bar i{display:block;height:100%;background:linear-gradient(90deg,#B98228,#FBE3A6)}
+#shCard .sh-graph{display:block;width:100%;height:46px;transform:translateZ(16px)}
+#shCard .sh-graph path{fill:none;stroke:var(--sh-head);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#shCard .sh-graph .sh-under{fill:var(--sh-head);stroke:none;opacity:.16}
+#shCard .sh-press{flex:none;width:48px;height:48px;min-width:48px;min-height:48px;margin:auto auto 0;padding:0;border:2px solid #D9B262;border-radius:50%;background:#FFF var(--sx-logo,var(--epf-logo)) center/112% no-repeat;box-shadow:0 2px 0 #8A5F16,0 4px 9px rgba(0,0,0,.28);cursor:pointer;transform:translateZ(30px)}
+#shCard .sh-press:active{transform:translateZ(18px) translateY(2px)}
+#shCard .sh-press:focus-visible,#shCard .sh-again:focus-visible{outline:3px solid #B98A2C;outline-offset:3px}
+#shCard .sh-press.lp-lit{animation:shLit .55s ease-in-out 3}
+@keyframes shLit{50%{box-shadow:0 0 0 5px rgba(240,199,104,.75),0 0 18px 6px rgba(240,199,104,.6)}}
+#shCard .sh-list{width:100%;margin:4px 0 2px;font-size:13px;line-height:1.35}
+#shCard .sh-list div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.35)}
+#shCard .sh-list dt{margin:0;text-align:left;color:var(--sh-dim);font-weight:500}
+#shCard .sh-list dd{margin:0;text-align:right;white-space:nowrap;color:var(--sh-ink);font-weight:600;font-variant-numeric:tabular-nums}
+#shCard .sh-list .is-sum :is(dt,dd){color:var(--sh-ink);font-weight:800}
+#shCard .sh-list .is-part{padding-top:9px}
+#shCard .sh-list .is-part dt{color:var(--sh-head);font-weight:800}
+#shCard .sh-open{width:auto;margin:6px 0 8px}
+@media(min-width:760px) and (max-width:1279.98px){#shCard .sh-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#shCard .sh-tile.is-turned{grid-column:span 2}#shCard .sh-figure{font-size:clamp(17px,2.2vw,25px)}}
+@media(min-width:1280px){
+ /* the card stands in its own column; nothing in the page beside it moves */
+/* added to the page's own side margin */
+ html:root[data-theme][data-theme][data-theme][data-theme] body #portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen .portal-content.has-health{display:flow-root!important;max-width:1440px!important;padding-left:326px!important}
+ /* the three Dashboard buttons of the Society app stand one below the other in the narrower column */
+ html body .portal-content.has-health .piano-panel-static :is(.piano-actions,.piano-action-list){grid-template-columns:minmax(0,1fr)!important}
+ html body .portal-content.has-health .piano-panel-static .piano-action{display:grid!important;grid-template-columns:56px minmax(0,1fr) 44px!important;align-items:center;height:auto!important;min-height:62px!important;padding:8px 12px!important;text-align:left}
+ html body .portal-content.has-health .piano-panel-static .piano-action .piano-action-arrow{position:static!important;margin:0!important}
+ .portal-content.has-health>#shCard{float:left;width:264px;margin-left:-288px}
+ #shCard .sh-grid{grid-template-columns:minmax(0,1fr);gap:20px}
+ #shCard .sh-tile.is-turned{grid-column:auto}
+ #shCard .sh-figure{font-size:27px}
+}
+@media(prefers-reduced-motion:reduce){#shCard .sh-body,#shCard .sh-face{transition:none!important}#shCard .sh-press.lp-lit{animation:none;outline:4px solid #F0C768}}
+@media print{#shCard{display:none!important}}
+</style>
+<script>
+(function () {
+  const TILES = [
+    { id: 'BANK', part: 'BALANCES', name: 'Bank balance' },
+    { id: 'CASH', part: 'BALANCES', name: 'Cash balance' },
+    { id: 'INTEREST', part: 'INTEREST', name: 'Interest received against earned' },
+    { id: 'SHARES', part: 'SHARES', name: 'Share contributions growing' }
+  ];
+  const PARTS = ['BALANCES', 'INTEREST', 'SHARES'], FRESH_MS = 3 * 60 * 1000;
+  const wide = window.matchMedia('(min-width:1280px)');
+  let token = '', data = {}, turned = {}, asked = 0, waiting = 0, run = 0;
+
+  function money(v, paise) {
+    const n = Number(v) || 0, d = paise ? 2 : 0, shown = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return (n < 0 && /[1-9]/.test(shown) ? '−₹' : '₹') + shown;
+  }
+  const esc = function (v) { return escapeHtml(String(v == null ? '' : v)); };
+  function rows(list) {
+    return '<dl class="sh-list">' + list.map(function (r) {
+      return '<div class="' + (r[2] || '') + '"><dt>' + esc(r[0]) + '</dt><dd>' + (r[1] == null ? '' : esc(r[1])) + '</dd></div>';
+    }).join('') + '</dl>';
+  }
+  function accountRows(a, title) {
+    return (title ? [[title, null, 'is-part']] : []).concat([['Tally, 30-09-2026', money(a.opening, true)], ['Received since', money(a.received, true)], ['Paid since', money(-a.paid, true)], ['Balance now', money(a.closing, true), 'is-sum']]);
+  }
+  function graph(s) {
+    const pts = [s.opening].concat(s.months.map(function (m) { return m.total; }));
+    if (pts.length < 2) return '';
+    const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), w = 200, h = 46;
+    const at = pts.map(function (v, i) { return (i * w / (pts.length - 1)).toFixed(1) + ' ' + (hi === lo ? h / 2 : h - 6 - (v - lo) * (h - 12) / (hi - lo)).toFixed(1); });
+    return '<svg class="sh-graph" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="Share capital at each month end, from ' + esc(money(pts[0])) + ' to ' + esc(money(pts[pts.length - 1])) + '">' +
+      '<path class="sh-under" d="M' + at.join('L') + 'L' + w + ' ' + h + 'L0 ' + h + 'Z"/><path d="M' + at.join('L') + '"/></svg>';
+  }
+
+  // What each tile says: front (figure) and back (working), and its full page.
+  const SAY = {
+    BANK: function (d) {
+      const p = d.accounts.PNB, k = d.accounts.KCC;
+      return { figure: money(d.bankTotal, true), front: '<span class="sh-small">PNB ' + esc(money(p.closing, true)) + '<br>KCC Bank ' + esc(money(k.closing, true)) + '</span>',
+        back: rows(accountRows(p, 'Punjab National Bank').concat(accountRows(k, 'KCC Bank'))) + '<span class="sh-small">As in the portal’s books' + (p.last ? '; last PNB entry <span style="white-space:nowrap">' + esc(p.last) + '</span>' : '') + '.</span>',
+        warn: p.closing < -0.005 || k.closing < -0.005 ? 'A bank balance is below zero: check the entries.' : '',
+        open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
+    },
+    CASH: function (d) {
+      const c = d.accounts.CASH;
+      return { figure: money(c.closing, true), front: '<span class="sh-small">Cash in Hand' + (c.last ? '<br>last entry ' + esc(c.last) : '') + '</span>', back: rows(accountRows(c)),
+        warn: c.closing < -0.005 ? 'Cash is below zero: a receipt may be missing.' : '',
+        open: 'Cash & Bank Book', go: function () { cbTab_ = 'CASH'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
+    },
+    INTEREST: function (d) {
+      const due = d.dueStart + d.earned, pc = due > 0 ? Math.max(0, Math.min(100, d.received * 100 / due)) : 0;
+      return { figure: money(d.received, true), front: '<span class="sh-small">received<br>Earned ' + esc(money(d.earned, true)) + '</span><div class="sh-bar" role="img" aria-label="' + Math.round(pc) + ' per cent of the interest due was received"><i style="width:' + pc.toFixed(1) + '%"></i></div><span class="sh-small">Still to receive ' + esc(money(d.dueEnd, true)) + '</span>',
+        back: rows([['Due on 30-09-2026', money(d.dueStart, true)], ['Earned since 01-10-2026', money(d.earned, true)], ['Received', money(-d.received, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) + '<span class="sh-small">The bar is received out of due + earned: ' + Math.round(pc) + '%. Late penalty is not in it.</span>',
+        warn: d.incomplete ? 'Not complete: ' + d.incomplete + ' member' + (d.incomplete > 1 ? 's’' : '’s') + ' interest could not be worked out.' : d.toCheck ? d.toCheck + ' member' + (d.toCheck > 1 ? 's' : '') + ' with a note to check.' : '',
+        open: 'Interest on Loans', go: function () { ieView_ = 'EARNED'; showPage('admin-interest-statement', 'Interest on Loans'); } };
+    },
+    SHARES: function (d) {
+      const last = d.months[d.months.length - 1] || { added: 0, withdrawn: 0 }, up = d.growth >= 0;
+      return { figure: money(d.total), front: graph(d) + '<span class="sh-small">' + (up ? '▲ ' : '▼ ') + esc(money(Math.abs(d.growth))) + (up ? ' more' : ' less') + ' since 01-04-2026<br>This month ' + esc(money(last.added - last.withdrawn)) + '</span>',
+        back: rows([['On 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, (m.added - m.withdrawn < 0 ? '' : '+') + money(m.added - m.withdrawn)]; }), [['Share capital now', money(d.total), 'is-sum']])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares.</span>',
+        open: 'Member Portfolio', go: function () { showPage('admin-member-portfolio', 'Member Portfolio'); } };
+    }
+  };
+
+  const card = document.createElement('aside');
+  card.id = 'shCard'; card.hidden = true; card.setAttribute('aria-labelledby', 'shTitle');
+  function frame() {
+    card.innerHTML = '<h2 class="sh-title" id="shTitle">Society health card</h2><div class="sh-when"><span id="shWhen" role="status"></span><button type="button" class="sh-again">Refresh</button></div><div class="sh-grid">' +
+      TILES.map(function (t) { return '<section class="sh-tile" data-sh="' + t.id + '" aria-label="' + esc(t.name) + '"><div class="sh-body"><div class="sh-face sh-front"></div><div class="sh-face sh-back"></div></div></section>'; }).join('') + '</div>';
+    card.querySelector('.sh-again').onclick = load;
+    TILES.forEach(function (t) {
+      const tile = card.querySelector('[data-sh="' + t.id + '"]'), body = tile.querySelector('.sh-body');
+      tile.addEventListener('click', function (event) {
+        if (event.target.closest('.sh-open')) { SAY[t.id](data[t.part]).go(); return; }
+        const logo = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
+        if (!logo) return;
+        // As everywhere in the portal: the logo is the button, a press elsewhere points to it.
+        if (!event.target.closest('.sh-press') && !(window.epfLogoPress_ && window.epfLogoPress_(event, logo))) return;
+        turned[t.id] = !turned[t.id]; turn(t);
+        const next = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
+        if (next) next.focus({ preventScroll: true });
+      });
+      // The tile leans towards the pointer.
+      tile.addEventListener('pointermove', function (event) {
+        if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+        const b = tile.getBoundingClientRect();
+        body.classList.add('is-leaning');
+        body.style.setProperty('--ry', ((event.clientX - b.left) / b.width - .5) * 14 + 'deg');
+        body.style.setProperty('--rx', (.5 - (event.clientY - b.top) / b.height) * 10 + 'deg');
+      });
+      tile.addEventListener('pointerleave', function () { body.classList.remove('is-leaning'); body.style.removeProperty('--rx'); body.style.removeProperty('--ry'); });
+    });
+  }
+  function turn(t) {
+    const tile = card.querySelector('[data-sh="' + t.id + '"]');
+    tile.classList.toggle('is-turned', !!turned[t.id]);
+    tile.querySelector('.sh-front').inert = !!turned[t.id];
+    tile.querySelector('.sh-back').inert = !turned[t.id];
+  }
+  function draw() {
+    TILES.forEach(function (t) {
+      const tile = card.querySelector('[data-sh="' + t.id + '"]'), d = data[t.part];
+      const front = tile.querySelector('.sh-front'), back = tile.querySelector('.sh-back'), name = '<span class="sh-name">' + esc(t.name) + '</span>';
+      if (!d || !d.success) {
+        turned[t.id] = false;
+        front.innerHTML = name + (d ? '<span class="sh-warn">Could not be read</span><span class="sh-small">' + esc(d.message || 'Press Refresh to try again.') + '</span>' : '<span class="sh-small">Working it out…</span>');
+        back.innerHTML = '';
+      } else {
+        const s = SAY[t.id](d), warn = s.warn ? '<span class="sh-warn">' + esc(s.warn) + '</span>' : '';
+        front.innerHTML = name + '<strong class="sh-figure">' + esc(s.figure).replace(/(\.\d\d)$/, '<small>$1</small>') + '</strong>' + s.front + warn + '<button type="button" class="sh-press" aria-label="' + esc(t.name) + ': show how it is worked out"></button>';
+        back.innerHTML = name + s.back + warn + '<button type="button" class="secondary-action-button sh-open">Open ' + esc(s.open) + '</button><button type="button" class="sh-press" aria-label="' + esc(t.name) + ': turn back"></button>';
+      }
+      turn(t);
+    });
+    const at = PARTS.map(function (p) { return data[p] && data[p].at; }).filter(Boolean).pop();
+    card.querySelector('#shWhen').textContent = waiting ? 'Reading the books…' : at ? 'As on ' + at : '';
+    card.querySelector('.sh-again').hidden = waiting > 0;
+  }
+  function load() {
+    if (waiting || !token || !window.google || !google.script) return;
+    const mine = ++run, used = token;
+    asked = Date.now(); waiting = PARTS.length;
+    PARTS.forEach(function (part) {
+      const done = function (r) { if (mine !== run || used !== token) return; data[part] = r || { success: false }; waiting--; draw(); };
+      google.script.run.withSuccessHandler(done).withFailureHandler(function (e) { done({ success: false, message: e && e.message }); }).epfAdminSocietyHealth(used, part);
+    });
+    draw();
+  }
+  function forget() { token = ''; data = {}; turned = {}; asked = 0; waiting = 0; run++; card.hidden = true; card.innerHTML = ''; place(); }
+  function place() {
+    const content = document.querySelector('#portal-screen .portal-content');
+    if (!content) return;
+    const beside = !card.hidden && wide.matches;
+    content.classList.toggle('has-health', beside);
+    const before = wide.matches ? content.firstElementChild === card ? card.nextElementSibling : content.firstElementChild : document.getElementById('dashboard-tiles');
+    if (before && card.nextElementSibling !== before) before.parentNode.insertBefore(card, before);
+  }
+  function show() {
+    const on = currentPortal === 'ADMIN' && !isPreviewMode && !adminIsAuditor_ && !!adminSessionToken;
+    if (!on) { if (token || !card.hidden) forget(); return; }
+    if (token !== adminSessionToken) { forget(); token = adminSessionToken; frame(); }
+    card.hidden = typeof portalNavTab !== 'undefined' && portalNavTab !== 'HOME';
+    place();
+    if (!card.hidden && Date.now() - asked > FRESH_MS) load(); else draw();
+  }
+  function after(name, fn) {
+    const base = window[name];
+    if (typeof base === 'function') window[name] = function () { const r = base.apply(this, arguments); try { fn(); } catch (e) { if (window.console) console.warn('Health card:', e); } return r; };
+  }
+  after('renderPortalTiles', show);
+  after('logout', forget);
+  if (wide.addEventListener) wide.addEventListener('change', place);
+})();
+</script>

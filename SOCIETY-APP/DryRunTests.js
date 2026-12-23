@@ -56,6 +56,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunVoidLegacyInterest', title: 'Voiding a payment that paid legacy interest puts it back once; loans an earlier void left too high are listed (read only)', run: function (t) { epfDryScVoidLegacy_(t); } },
   { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
+  { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -2367,4 +2368,50 @@ function epfDryScVoidLegacy_(t) {
   t.ok(t.step('A later receipt of ₹5,000 on 30-11-2026', function () { return pay(D, epfDryDate_(2026, 11, 30), 5000); }));
   const x2 = find(list(), D) || {};
   t.check('…now ₹1,200 of that receipt is shown as taken for interest instead of principal', near(x2.taken, 1200) && near(x2.onLoan, 0), JSON.stringify(x2));
+}
+
+function epfDryRunSocietyHealth() { return epfDryRunOne_('epfDryRunSocietyHealth'); }
+function epfDryScHealth_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, S = EPF_PORTAL_SHEETS, near = function (a, b) { return Math.abs(Number(a) - Number(b)) < 0.02; };
+  let l1, l2, plan, share0, bank0;
+  const read = function (part) { return function () { return epfAdminSocietyHealth(t.token, part); }; };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    share0 = epfShShares_(); bank0 = epfShBalances_();
+    plan = epfDryPortalLoan_(B);
+    epfDryBridgeRow_('Portal Opening Import', { 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Opening Dr': 0, 'Opening Cr': 2000 });
+    epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 6, 12), 'Voucher Type': 'Receipt', 'Invoice Number': 'DRYH1', 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Ledger Amt': 500, 'DrCr': 'CR' });
+    l1 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 4), amount: 1000, ref: '690000001301', narration: 'UPI/CR/690000001301/DRYRUN ALPHA/MADEUPBANK/9000000001@ybl' });
+    l2 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 5), amount: 5000, ref: '690000001302', narration: 'UPI/CR/690000001302/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+  });
+  const rec = t.step('Record 10 shares from ALPHA and a ₹5,000 loan receipt from BETA', function () {
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [
+      { bankRowId: l1, lines: [{ type: 'MEMBER', memberId: A, purpose: 'SHARES_NOFEE', amount: 1000 }] },
+      { bankRowId: l2, lines: [{ type: 'MEMBER', memberId: B, purpose: 'LOAN', amount: 5000, loanRef: plan }] }] });
+  });
+  t.check('recorded', rec.result && (rec.result.done || []).length === 2, JSON.stringify(rec.result).slice(0, 400));
+
+  const b = t.step('Health card: bank and cash', read('BALANCES')); t.ok(b);
+  const book = t.step('Cash & Bank → Balances', function () { return epfAdminCashBankBook(t.token, '', ''); }).result || { accounts: [] };
+  ['PNB', 'KCC', 'CASH'].forEach(function (k) {
+    const h = ((b.result || {}).accounts || {})[k] || {}, c = book.accounts.find(function (x) { return x.key === k; }) || {};
+    t.check('…' + k + ' agrees with Cash & Bank (opening, received, paid, balance)', near(h.opening, c.tallyClosing) && near(h.received, c.receipts) && near(h.paid, c.payments) && near(h.closing, c.closing), JSON.stringify([h, c]));
+  });
+  t.check('…the ₹6,000 received is in PNB', near(b.result.accounts.PNB.closing - bank0.accounts.PNB.closing, 6000));
+
+  const i = t.step('Health card: interest', read('INTEREST')); t.ok(i);
+  const st = t.step('Interest on Loans → Interest earned', function () { return epfAdminInterestStatement(t.token, '', ''); }).result || { totals: {} };
+  t.check('…agrees with the interest earned statement', ['dueStart', 'earned', 'received', 'dueEnd'].every(function (f) { return near(i.result[f], st.totals[f]); }) && i.result.received > 0, JSON.stringify([i.result, st.totals]));
+  t.check('…due + earned − received = still to receive', near(i.result.dueStart + i.result.earned - i.result.received, i.result.dueEnd));
+
+  const s = t.step('Health card: shares', read('SHARES')); t.ok(s);
+  const reg = t.step('Member Portfolio → all-member register', function () { return epfAdminGetAllMemberAccounts(t.token, ''); }).result || { totals: {} };
+  const r = s.result || { months: [] }, month = function (m) { const f = function (x) { return (x.months.find(function (y) { return y.month === m; }) || {}).added || 0; }; return f(r) - f(share0); };
+  t.check('…total agrees with Member Portfolio', near(r.total, reg.totals.share), r.total + ' / ' + reg.totals.share);
+  t.check('…opening ₹2,000 at 01-04-2026, ₹500 in June (Tally), ₹1,000 in November (portal)', near(r.opening - share0.opening, 2000) && near(month('Jun 2026'), 500) && near(month('Nov 2026'), 1000), JSON.stringify(r).slice(0, 600));
+  t.check('…the last month ends at the total', near(r.months[r.months.length - 1].total, r.total) && near(r.opening + r.growth, r.total));
+  t.check('reading the card changes nothing', [b, i, s].every(function (x) { return !x.changes.some(function (c) { return c.added.length || c.changed.length; }); }));
+
+  const bad = t.step('Refused without an administrator sign-in', function () { return epfAdminSocietyHealth('not-a-session', 'BALANCES'); });
+  t.check('…no figure is given', bad.result && bad.result.success === false && !bad.result.accounts, JSON.stringify(bad.result));
 }

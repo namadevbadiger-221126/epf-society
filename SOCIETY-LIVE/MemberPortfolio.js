@@ -415,12 +415,17 @@ function epfAllMemberAccounts_(toValue) {
     if (/festival/i.test(String(ledger || ''))) return 'FESTIVAL';
     return epfPortfolioAccountType_(group, ledger);
   };
+  const shareMonths = Object.create(null); // yyyy-MM -> share money added / withdrawn (Society health card)
   const add = function (k, type, date, dr, cr, info) {
     const r = rows[k];
     if (!r || !date || date > to) return;
     const field = { SHARE: 'share', LOAN: 'loan', FD: 'fd', FESTIVAL: 'festival' }[type];
     if (!field) return;
     r[field] += (type === 'LOAN' || type === 'FESTIVAL') ? dr - cr : cr - dr;
+    if (type === 'SHARE') {
+      const mk = Utilities.formatDate(date, tz, 'yyyy-MM'), sm = shareMonths[mk] = shareMonths[mk] || { added: 0, withdrawn: 0 };
+      sm.added += cr; sm.withdrawn += dr;
+    }
     if (type === 'LOAN') {
       if (info.advance) r.availed += dr;
       if (info.interest) r.interest += dr;
@@ -543,6 +548,6 @@ function epfAllMemberAccounts_(toValue) {
     };
   });
   Object.keys(totals).forEach(function (k) { totals[k] = r2(totals[k]); closedTotals[k] = r2(closedTotals[k]); });
-  return { success: true, to: fmt(to), rows: list, totals: totals, closedTotals: closedTotals,
+  return { success: true, to: fmt(to), rows: list, totals: totals, closedTotals: closedTotals, shareMonths: shareMonths,
     note: 'Tally: opening at 01-04-2026 and every voucher to 30-09-2026. Portal: verified entries from 01-10-2026. Loan and Festival balances are amounts due (a minus means paid in excess).' };
 }

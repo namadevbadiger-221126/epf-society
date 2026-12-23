@@ -369,7 +369,8 @@ function epfAdminGetAllMemberAccounts(token, toValue) {
   } catch (error) { return { success: false, message: error.message || 'The member accounts could not be read.' }; }
 }
 
-function epfAllMemberAccounts_(toValue) {
+// shareEntries: an array that receives every share entry (Society health card).
+function epfAllMemberAccounts_(toValue, shareEntries) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -415,16 +416,14 @@ function epfAllMemberAccounts_(toValue) {
     if (/festival/i.test(String(ledger || ''))) return 'FESTIVAL';
     return epfPortfolioAccountType_(group, ledger);
   };
-  const shareMonths = Object.create(null); // yyyy-MM -> share money added / withdrawn (Society health card)
   const add = function (k, type, date, dr, cr, info) {
     const r = rows[k];
     if (!r || !date || date > to) return;
     const field = { SHARE: 'share', LOAN: 'loan', FD: 'fd', FESTIVAL: 'festival' }[type];
     if (!field) return;
     r[field] += (type === 'LOAN' || type === 'FESTIVAL') ? dr - cr : cr - dr;
-    if (type === 'SHARE') {
-      const mk = Utilities.formatDate(date, tz, 'yyyy-MM'), sm = shareMonths[mk] = shareMonths[mk] || { added: 0, withdrawn: 0 };
-      sm.added += cr; sm.withdrawn += dr;
+    if (type === 'SHARE' && shareEntries) {
+      shareEntries.push({ date: date, id: r.id, name: r.name, amount: cr - dr, particulars: info.particulars, voucher: info.voucher, source: info.source, shares: info.shares || 0, feeApart: !!info.feeApart });
     }
     if (type === 'LOAN') {
       if (info.advance) r.availed += dr;
@@ -461,6 +460,9 @@ function epfAllMemberAccounts_(toValue) {
     const field = { SHARE: 'share', LOAN: 'loan', FD: 'fd', FESTIVAL: 'festival' }[type];
     if (field) row[field] += (type === 'LOAN' || type === 'FESTIVAL') ? dr - cr : cr - dr;
   });
+  // Vouchers in which Tally kept the share fee on its own ledger.
+  const voucherKey = function (r) { return [r['Voucher Type'], r['Date'], r['Invoice Number'] || r['Voucher Number']].join('|'); }, feeApart = Object.create(null);
+  if (shareEntries) vouchers.forEach(function (r) { if (/share\s*fee/i.test(String(r['Ledger Name'] || ''))) feeApart[voucherKey(r)] = true; });
   vouchers.forEach(function (r) {
     const key = epfNormalize_(r['Ledger Name']);
     if (!key || !owner[key] || conflict[key]) return;
@@ -472,7 +474,7 @@ function epfAllMemberAccounts_(toValue) {
     const vt = String(r['Voucher Type'] || '').trim();
     add(owner[key], type, date, isDr ? amount : 0, isDr ? 0 : amount, {
       particulars: epfPortfolioParticulars_(type === 'FESTIVAL' ? 'LOAN' : type, vt, isDr), voucher: vt + ' ' + String(r['Invoice Number'] || r['Voucher Number'] || '').trim(),
-      source: 'Tally', advance: isDr && epfIsPayAdvanceVoucher_(vt), interest: isDr && /interest/i.test(vt) });
+      source: 'Tally', feeApart: !!feeApart[voucherKey(r)], advance: isDr && epfIsPayAdvanceVoucher_(vt), interest: isDr && /interest/i.test(vt) });
   });
 
   // Portal from 01-10-2026: verified share transactions and loan ledger entries.
@@ -487,7 +489,7 @@ function epfAllMemberAccounts_(toValue) {
       if (!amount) return;
       const out = /withdraw|refund|redeem/i.test(String(epfReadCell_(row, 'Transaction Type') || ''));
       add(keyOf(epfReadCell_(row, 'Member ID')), 'SHARE', date, out ? amount : 0, out ? 0 : amount,
-        { particulars: out ? 'Share withdrawn' : 'Share contribution', voucher: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Transaction ID') || '').trim(), source: 'Portal' });
+        { particulars: out ? 'Share withdrawn' : 'Share contribution', voucher: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Transaction ID') || '').trim(), source: 'Portal', shares: qty });
     });
   } catch (ignore) {}
   const festivalIds = Object.create(null);
@@ -548,6 +550,6 @@ function epfAllMemberAccounts_(toValue) {
     };
   });
   Object.keys(totals).forEach(function (k) { totals[k] = r2(totals[k]); closedTotals[k] = r2(closedTotals[k]); });
-  return { success: true, to: fmt(to), rows: list, totals: totals, closedTotals: closedTotals, shareMonths: shareMonths,
+  return { success: true, to: fmt(to), rows: list, totals: totals, closedTotals: closedTotals,
     note: 'Tally: opening at 01-04-2026 and every voucher to 30-09-2026. Portal: verified entries from 01-10-2026. Loan and Festival balances are amounts due (a minus means paid in excess).' };
 }

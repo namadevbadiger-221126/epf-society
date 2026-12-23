@@ -1,7 +1,7 @@
 <!-- Society health card (owner, 23-12-2026): bank balance, cash balance,
-     interest received against earned and share contributions growing, as four
-     3D tiles on the left of Administrator Home (above the options, two by two
-     on a phone and four in a row on a tablet or small window). The Society logo at the bottom centre of a tile is its
+     interest received against earned and share contributions growing, as five
+     3D tiles, one for each bank, on the left of Administrator Home (above the options, two by two
+     on a phone and in two rows on a tablet or small window). The Society logo at the bottom centre of a tile is its
      button: it turns the tile over to show how the figure was worked out.
      Administrators only. Read only (server: SocietyHealth.js).
      Same file in both apps: the colours are the app's own (--cx-… of the three
@@ -14,7 +14,7 @@
 #shCard .sh-again{min-height:32px;padding:4px 10px;border:0;background:none;color:var(--sh-head);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 #shCard .sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense;gap:16px 12px;align-items:stretch}
 #shCard .sh-tile{position:relative;min-width:0;perspective:900px}
-#shCard .sh-tile.is-turned{grid-column:1/-1}
+#shCard .sh-tile.is-turned,#shCard .sh-tile:last-child{grid-column:1/-1}
 #shCard .sh-body{position:relative;height:100%;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
 #shCard .is-turned .sh-body{transform:rotateX(var(--rx,0deg)) rotateY(calc(180deg + var(--ry,0deg)))}
 #shCard .sh-body.is-leaning{transition-duration:.12s}
@@ -25,6 +25,14 @@
 #shCard .sh-name{font-size:14px;font-weight:700;line-height:1.3;color:var(--sh-head);transform:translateZ(14px)}
 #shCard .sh-figure{font-size:clamp(20px,5.8vw,27px);font-weight:800;line-height:1.2;color:var(--sh-ink);font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateZ(26px)}
 #shCard .sh-figure small{font-size:.62em}
+#shCard .sh-bank{display:grid;place-items:center;flex:none;width:48px;height:48px;overflow:hidden;border:1px solid var(--sh-line);border-radius:12px;background:#fff;transform:translateZ(20px)}
+#shCard .sh-bank svg{display:block;width:44px;height:44px}
+.sh-dialog{box-sizing:border-box;width:min(900px,94vw);max-height:88vh;overflow:auto;padding:20px;border:1px solid #d7b96e;border-radius:16px;background:var(--cx-card,#fffdf6);color:var(--cx-ink,#303741)}
+.sh-dialog::backdrop{background:rgba(0,0,0,.55)}
+.sh-dialog .portal-field{max-width:320px;margin:0 0 12px}
+.sh-dialog .sh-scroll{overflow-x:auto;margin:0 0 14px}
+.sh-dialog :is(td:nth-child(4),td:nth-child(5),.is-num){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sh-dialog td:first-child{white-space:nowrap}
 #shCard .sh-small{font-size:13px;line-height:1.4;color:var(--sh-dim);transform:translateZ(10px)}
 #shCard .sh-warn{font-size:12.5px;font-weight:700;line-height:1.35;color:var(--sh-ink)}
 #shCard .sh-bar{width:100%;height:12px;margin:3px 0 1px;border:1px solid var(--sh-line);border-radius:99px;overflow:hidden;background:rgba(128,128,128,.22);transform:translateZ(16px)}
@@ -45,7 +53,7 @@
 #shCard .sh-list .is-part{padding-top:9px}
 #shCard .sh-list .is-part dt{color:var(--sh-head);font-weight:800}
 #shCard .sh-open{width:auto;margin:6px 0 8px}
-@media(min-width:760px) and (max-width:1279.98px){#shCard .sh-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#shCard .sh-tile.is-turned{grid-column:span 2}#shCard .sh-figure{font-size:clamp(17px,2.2vw,25px)}}
+@media(min-width:760px) and (max-width:1279.98px){#shCard .sh-grid{grid-template-columns:repeat(6,minmax(0,1fr))}#shCard .sh-tile{grid-column:span 2}#shCard .sh-tile:nth-child(n+4),#shCard .sh-tile.is-turned{grid-column:span 3}#shCard .sh-figure{font-size:clamp(17px,2.2vw,25px)}}
 @media(min-width:1280px){
  /* the card stands in its own column; nothing in the page beside it moves */
 /* added to the page's own side margin */
@@ -56,7 +64,7 @@
  html body .portal-content.has-health .piano-panel-static .piano-action .piano-action-arrow{position:static!important;margin:0!important}
  .portal-content.has-health>#shCard{float:left;width:264px;margin-left:-288px}
  #shCard .sh-grid{grid-template-columns:minmax(0,1fr);gap:20px}
- #shCard .sh-tile.is-turned{grid-column:auto}
+ #shCard .sh-tile.is-turned,#shCard .sh-tile:last-child{grid-column:auto}
  #shCard .sh-figure{font-size:27px}
 }
 @media(prefers-reduced-motion:reduce){#shCard .sh-body,#shCard .sh-face{transition:none!important}#shCard .sh-press.lp-lit{animation:none;outline:4px solid #F0C768}}
@@ -65,7 +73,8 @@
 <script>
 (function () {
   const TILES = [
-    { id: 'BANK', part: 'BALANCES', name: 'Bank balance' },
+    { id: 'PNB', part: 'BALANCES', name: 'Punjab National Bank' },
+    { id: 'KCC', part: 'BALANCES', name: 'KCC Bank' },
     { id: 'CASH', part: 'BALANCES', name: 'Cash balance' },
     { id: 'INTEREST', part: 'INTEREST', name: 'Interest received against earned' },
     { id: 'SHARES', part: 'SHARES', name: 'Share contributions growing' }
@@ -87,6 +96,21 @@
   function accountRows(a, title) {
     return (title ? [[title, null, 'is-part']] : []).concat([['Tally, 30-09-2026', money(a.opening, true)], ['Received since', money(a.received, true)], ['Paid since', money(-a.paid, true)], ['Balance now', money(a.closing, true), 'is-sum']]);
   }
+  function signed(v) { return (v < 0 ? '' : '+') + money(v, v % 1); }
+  // The bank's logo is the one on the loan fund cards (Loan Funds, disbursement).
+  function bankLogo(account) {
+    const box = document.createElement('div');
+    try { box.innerHTML = loanFundBalanceCardsHtml_([{ account: account }], 0); } catch (e) { return ''; }
+    const icon = box.querySelector('.loan-fund-balance-icon');
+    return icon ? '<span class="sh-bank" aria-hidden="true">' + icon.innerHTML + '</span>' : '';
+  }
+  function bank(d, key, name) {
+    const a = d.accounts[key];
+    return { logo: bankLogo(name), figure: money(a.closing, true), front: '<span class="sh-small">' + (a.last ? 'last entry ' + esc(a.last) : 'no entry since 01-10-2026') + '</span>',
+      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + '<span class="sh-small">As in the portal’s books.</span>',
+      warn: a.closing < -0.005 ? 'The balance is below zero: check the entries.' : '',
+      open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
+  }
   function graph(s) {
     const pts = [s.opening].concat(s.months.map(function (m) { return m.total; }));
     if (pts.length < 2) return '';
@@ -96,15 +120,38 @@
       '<path class="sh-under" d="M' + at.join('L') + 'L' + w + ' ' + h + 'L0 ' + h + 'Z"/><path d="M' + at.join('L') + '"/></svg>';
   }
 
+  // Every share entry of a month, those to check first (read only).
+  function months(months_) {
+    const used = token, box = document.createElement('dialog'), odd = months_.find(function (m) { return Math.abs(m.other) > 0.005; });
+    box.className = 'sh-dialog'; box.setAttribute('aria-labelledby', 'shMonthsTitle');
+    box.innerHTML = '<h2 id="shMonthsTitle">Share contributions, month by month</h2><p>Every entry in the members’ share accounts, to compare with Tally. Nothing is changed here.</p>' +
+      '<label class="portal-field"><span>Month</span><select><option value="CHECK">Only entries to check</option>' + months_.map(function (m) { return '<option value="' + m.key + '">' + esc(m.month) + '</option>'; }).join('') + '</select></label><div data-list role="status">Loading… please wait</div><button type="button" class="secondary-action-button" data-close>Close</button>';
+    document.body.appendChild(box);
+    const pick = box.querySelector('select'), list = box.querySelector('[data-list]');
+    pick.value = odd ? 'CHECK' : months_[months_.length - 1].key;
+    box.querySelector('[data-close]').onclick = function () { box.close(); };
+    box.addEventListener('close', function () { box.remove(); });
+    box.showModal();
+    const failed = function (e) { list.textContent = 'The entries could not be read. ' + (e && e.message || ''); };
+    google.script.run.withFailureHandler(failed).withSuccessHandler(function (d) {
+      if (used !== token) { box.close(); return; }
+      if (!d || !d.success) { failed(d); return; }
+      const show = function () {
+        const some = d.entries.filter(function (e) { return pick.value === 'CHECK' ? e.why : e.month === pick.value; });
+        some.sort(function (a, b) { return (b.why ? 1 : 0) - (a.why ? 1 : 0); });
+        const sum = function (f) { return some.reduce(function (s, e) { return s + e[f]; }, 0); };
+        list.innerHTML = !some.length ? '<p>No entries.</p>' : '<div class="sh-scroll"><table class="report-table"><thead><tr><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Voucher</th><th scope="col">Amount</th><th scope="col">Not share value</th><th scope="col">To check</th></tr></thead><tbody>' +
+          some.map(function (e) { return '<tr' + (e.why ? ' class="is-odd"' : '') + '><td>' + esc(e.date) + '</td><td>' + esc(e.name) + '<br><small>' + esc(e.id) + '</small></td><td>' + esc(e.voucher) + '<br><small>' + esc(e.source + ', ' + e.particulars) + '</small></td><td>' + money(e.amount, e.amount % 1) + '</td><td>' + (e.other ? money(e.other, e.other % 1) : '') + '</td><td>' + esc(e.why) + '</td></tr>'; }).join('') +
+          '<tr><th scope="row" colspan="3">Total, ' + some.length + (some.length > 1 ? ' entries' : ' entry') + '</th><td class="is-num"><strong>' + money(sum('amount'), sum('amount') % 1) + '</strong></td><td class="is-num"><strong>' + (sum('other') ? money(sum('other'), sum('other') % 1) : '') + '</strong></td><td></td></tr></tbody></table></div>';
+      };
+      pick.onchange = show; show();
+    }).epfAdminSocietyHealth(used, 'SHARE_ENTRIES');
+  }
+
   // What each tile says: front (figure) and back (working), and its full page.
   const SAY = {
-    BANK: function (d) {
-      const p = d.accounts.PNB, k = d.accounts.KCC;
-      return { figure: money(d.bankTotal, true), front: '<span class="sh-small">PNB ' + esc(money(p.closing, true)) + '<br>KCC Bank ' + esc(money(k.closing, true)) + '</span>',
-        back: rows(accountRows(p, 'Punjab National Bank').concat(accountRows(k, 'KCC Bank'))) + '<span class="sh-small">As in the portal’s books' + (p.last ? '; last PNB entry <span style="white-space:nowrap">' + esc(p.last) + '</span>' : '') + '.</span>',
-        warn: p.closing < -0.005 || k.closing < -0.005 ? 'A bank balance is below zero: check the entries.' : '',
-        open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
-    },
+    PNB: function (d) { return bank(d, 'PNB', 'Punjab National Bank'); },
+    KCC: function (d) { return bank(d, 'KCC', 'KCC Bank'); },
     CASH: function (d) {
       const c = d.accounts.CASH;
       return { figure: money(c.closing, true), front: '<span class="sh-small">Cash in Hand' + (c.last ? '<br>last entry ' + esc(c.last) : '') + '</span>', back: rows(accountRows(c)),
@@ -112,16 +159,22 @@
         open: 'Cash & Bank Book', go: function () { cbTab_ = 'CASH'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
     },
     INTEREST: function (d) {
-      const due = d.dueStart + d.earned, pc = due > 0 ? Math.max(0, Math.min(100, d.received * 100 / due)) : 0;
-      return { figure: money(d.received, true), front: '<span class="sh-small">received<br>Earned ' + esc(money(d.earned, true)) + '</span><div class="sh-bar" role="img" aria-label="' + Math.round(pc) + ' per cent of the interest due was received"><i style="width:' + pc.toFixed(1) + '%"></i></div><span class="sh-small">Still to receive ' + esc(money(d.dueEnd, true)) + '</span>',
-        back: rows([['Due on 30-09-2026', money(d.dueStart, true)], ['Earned since 01-10-2026', money(d.earned, true)], ['Received', money(-d.received, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) + '<span class="sh-small">The bar is received out of due + earned: ' + Math.round(pc) + '%. Late penalty is not in it.</span>',
+      const pc = d.earned > 0 ? Math.max(0, Math.min(100, d.received * 100 / d.earned)) : 0;
+      return { figure: money(d.received, true), front: '<span class="sh-small">received since 01-04-2026<br>Earned ' + esc(money(d.earned, true)) + '</span><div class="sh-bar" role="img" aria-label="' + Math.round(pc) + ' per cent of the interest earned was received"><i style="width:' + pc.toFixed(1) + '%"></i></div><span class="sh-small">Still to receive ' + esc(money(d.dueEnd, true)) + '</span>',
+        back: rows([['April to September (Tally)', null, 'is-part'], ['Earned, interest vouchers', money(d.tallyEarned, true)], ['Earned after the last voucher', money(d.dueStart, true)], ['Received', money(d.tallyReceived, true)],
+          ['Since 01-10-2026 (portal)', null, 'is-part'], ['Earned', money(d.portalEarned, true)], ['Received', money(d.portalReceived, true)],
+          ['01-04-2026 to today', null, 'is-part'], ['Earned', money(d.earned, true)], ['Received', money(-d.received, true)], ['Left in loan balances', money(-d.inLoans, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) +
+          '<span class="sh-small">Tally does not split its receipts, so there each receipt is taken as interest first. Tally interest not received by 30-09-2026 is part of the loan balance. Late penalty is not included.</span>',
         warn: d.incomplete ? 'Not complete: ' + d.incomplete + ' member' + (d.incomplete > 1 ? 's’' : '’s') + ' interest could not be worked out.' : d.toCheck ? d.toCheck + ' member' + (d.toCheck > 1 ? 's' : '') + ' with a note to check.' : '',
-        open: 'Interest on Loans', go: function () { ieView_ = 'EARNED'; showPage('admin-interest-statement', 'Interest on Loans'); } };
+        open: 'Interest on Loans', go: function () { ieView_ = 'EARNED'; ieFrom_ = '2026-04-01'; showPage('admin-interest-statement', 'Interest on Loans'); } };
     },
     SHARES: function (d) {
-      const last = d.months[d.months.length - 1] || { added: 0, withdrawn: 0 }, up = d.growth >= 0;
-      return { figure: money(d.total), front: graph(d) + '<span class="sh-small">' + (up ? '▲ ' : '▼ ') + esc(money(Math.abs(d.growth))) + (up ? ' more' : ' less') + ' since 01-04-2026<br>This month ' + esc(money(last.added - last.withdrawn)) + '</span>',
-        back: rows([['On 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, (m.added - m.withdrawn < 0 ? '' : '+') + money(m.added - m.withdrawn)]; }), [['Share capital now', money(d.total), 'is-sum']])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares.</span>',
+      const last = d.months[d.months.length - 1] || { added: 0, withdrawn: 0 }, up = d.growth >= 0, odd = Math.abs(d.other) > 0.005;
+      return { figure: money(d.value, d.value % 1), front: graph(d) + '<span class="sh-small">' + (up ? '▲ ' : '▼ ') + esc(money(Math.abs(d.growth))) + (up ? ' more' : ' less') + ' since 01-04-2026<br>This month ' + esc(money(last.added - last.withdrawn)) + '</span>',
+        back: rows([['On 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, signed(m.added - m.withdrawn)]; }), [['Share capital now', money(d.value), 'is-sum']],
+          odd ? [['Not share value', signed(d.other)]].concat(d.months.filter(function (m) { return Math.abs(m.other) > 0.005; }).map(function (m) { return ['· in ' + m.month, signed(m.other)]; }), [['Share accounts', money(d.total), 'is-sum']]) : [])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares.</span>' +
+          '<button type="button" class="secondary-action-button sh-open" data-sh-months>Check the months</button>',
+        warn: d.toCheck ? d.toCheck + (d.toCheck > 1 ? ' entries' : ' entry') + ' to check in the share accounts.' : '',
         open: 'Member Portfolio', go: function () { showPage('admin-member-portfolio', 'Member Portfolio'); } };
     }
   };
@@ -135,6 +188,7 @@
     TILES.forEach(function (t) {
       const tile = card.querySelector('[data-sh="' + t.id + '"]'), body = tile.querySelector('.sh-body');
       tile.addEventListener('click', function (event) {
+        if (event.target.closest('[data-sh-months]')) { months(data.SHARES.months); return; }
         if (event.target.closest('.sh-open')) { SAY[t.id](data[t.part]).go(); return; }
         const logo = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
         if (!logo) return;
@@ -171,8 +225,8 @@
         back.innerHTML = '';
       } else {
         const s = SAY[t.id](d), warn = s.warn ? '<span class="sh-warn">' + esc(s.warn) + '</span>' : '';
-        front.innerHTML = name + '<strong class="sh-figure">' + esc(s.figure).replace(/(\.\d\d)$/, '<small>$1</small>') + '</strong>' + s.front + warn + '<button type="button" class="sh-press" aria-label="' + esc(t.name) + ': show how it is worked out"></button>';
-        back.innerHTML = name + s.back + warn + '<button type="button" class="secondary-action-button sh-open">Open ' + esc(s.open) + '</button><button type="button" class="sh-press" aria-label="' + esc(t.name) + ': turn back"></button>';
+        front.innerHTML = (s.logo || '') + name + '<strong class="sh-figure">' + esc(s.figure).replace(/(\.\d\d)$/, '<small>$1</small>') + '</strong>' + s.front + warn + '<button type="button" class="sh-press" aria-label="' + esc(t.name) + ': show how it is worked out"></button>';
+        back.innerHTML = (s.logo || '') + name + s.back + warn + '<button type="button" class="secondary-action-button sh-open">Open ' + esc(s.open) + '</button><button type="button" class="sh-press" aria-label="' + esc(t.name) + ': turn back"></button>';
       }
       turn(t);
     });

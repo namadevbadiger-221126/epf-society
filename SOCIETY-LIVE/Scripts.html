@@ -8634,7 +8634,17 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       }
     }
   }
-  const bankStatementFormObserver_ = new MutationObserver(function () { enhanceInlineBankStatementForm_(); });
+  // Bank statements are uploaded up to yesterday (the server checks it too).
+  function limitBankStatementDates_(form) {
+    if (!form || form.dataset.datesLimited === '1' || !form.querySelector('[name="toDate"]')) return;
+    form.dataset.datesLimited = '1';
+    const d = new Date(Date.now() + 19800000 - 86400000).toISOString().slice(0, 10);
+    ['fromDate', 'toDate'].forEach(function (name) { const box = form.querySelector('[name="' + name + '"]'); if (box) box.max = d; });
+    const note = document.createElement('p'); note.className = 'record-check-note';
+    note.textContent = 'From: the day after the last uploaded date. To: yesterday at the latest (' + d.split('-').reverse().join('-') + '); today is not over yet.';
+    form.querySelector('[name="toDate"]').closest('label').after(note);
+  }
+  const bankStatementFormObserver_ = new MutationObserver(function () { enhanceInlineBankStatementForm_(); limitBankStatementDates_(document.getElementById('bank-statement-bridge-form')); });
   bankStatementFormObserver_.observe(document.body, {childList:true,subtree:true});
   setTimeout(enhanceInlineBankStatementForm_, 0);
 

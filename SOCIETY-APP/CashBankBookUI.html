@@ -1287,18 +1287,19 @@ function cbUploadHtml_(r, rows) {
       '<p class="inline-message is-error cb-wide">Statements can be uploaded only after the PNB reset is carried out. Use the Guided restart card or "Start again" below; once a second administrator approves the reset, upload opens here from October 2026.</p>' +
       '<ul class="cb-note cb-wide cb-months">' + chips + '</ul><p class="inline-message cb-upload-note"></p></form></details>';
   }
-  const allowed = m.months.filter(function (x, k) { return m.months.slice(0, k).every(function (y) { return y.state === 'DONE'; }); });
-  const ask = next ? '<p class="cb-wide"><strong>Please upload the PNB statement for ' + escapeHtml(next.label) + '</strong>' + (next.current ? ' (this month so far, up to today)' : ' (1st to last day of the month)') + '.</p>'
-    : '<p class="cb-wide cb-note">Every month up to today is uploaded. At the end of this month, upload it again for the remaining days.</p>';
+  const allowed = m.months.filter(function (x, k) { return x.state !== 'DONE' && x.state !== 'TO_DATE' && m.months.slice(0, k).every(function (y) { return y.state === 'DONE'; }); });
+  const ask = next ? '<p class="cb-wide"><strong>Please upload the PNB statement for ' + escapeHtml(next.label) + '</strong>' + (next.current ? ' (' + escapeHtml(cbMonthRange_(next, m)) + ')' : ' (1st to last day of the month)') + '.</p>'
+    : '<p class="cb-wide cb-note">Every day up to yesterday is uploaded (saved up to ' + escapeHtml(m.coveredTo) + '). Today\'s statement can be uploaded from tomorrow, when the day is over.</p>';
+  if (!next) return '<details open><summary>Upload the statement month by month</summary><form class="cb-form" id="cb-upload">' + ask + '<ul class="cb-note cb-wide cb-months">' + chips + '</ul><p class="inline-message cb-upload-note"></p></form></details>';
   return '<details open><summary>Upload the statement month by month' + (next ? ' · next: ' + escapeHtml(next.label) : '') + '</summary><form class="cb-form" id="cb-upload">' + ask + cbPnbLoginHtml_(r, next) +
     '<ul class="cb-note cb-wide cb-months">' + chips + '</ul>' +
     '<div class="cb-wide"><label><input type="radio" name="how" value="MONTH" checked> By month</label> &nbsp; <label><input type="radio" name="how" value="DATES"> By dates</label></div>' +
-    '<label class="portal-field cb-by-dates" hidden><span>From date (saved up to ' + escapeHtml(m.coveredTo || 'nothing yet') + ')</span><input type="date" name="from" value="' + escapeHtml(m.nextFrom || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
-    '<label class="portal-field cb-by-dates" hidden><span>To date</span><input type="date" name="to" value="' + escapeHtml(m.today || '') + '" min="2026-10-01" max="' + escapeHtml(m.today || '') + '"></label>' +
-    '<p class="cb-note cb-wide cb-by-dates" hidden>By dates: the From date must be the day after the last saved date (' + escapeHtml(m.nextFrom ? m.nextFrom.split('-').reverse().join('-') : '01-10-2026') + '). A later From date is refused and the missing dates are named; the file\'s opening balance must also follow the saved closing balance.</p>' +
+    '<label class="portal-field cb-by-dates" hidden><span>From date (saved up to ' + escapeHtml(m.coveredTo || 'nothing yet') + ')</span><input type="date" name="from" value="' + escapeHtml(m.nextFrom || '') + '" min="' + escapeHtml(m.earliestFrom || '2026-10-01') + '" max="' + escapeHtml(m.nextFrom || '') + '"></label>' +
+    '<label class="portal-field cb-by-dates" hidden><span>To date</span><input type="date" name="to" value="' + escapeHtml(m.lastDay || '') + '" min="' + escapeHtml(m.nextFrom || '2026-10-01') + '" max="' + escapeHtml(m.lastDay || '') + '"></label>' +
+    '<p class="cb-note cb-wide cb-by-dates" hidden>By dates: the From date must be the day after the last saved date (' + escapeHtml(m.nextFrom ? m.nextFrom.split('-').reverse().join('-') : '01-10-2026') + '), and the To date can be yesterday at the latest (' + escapeHtml(m.lastDay ? m.lastDay.split('-').reverse().join('-') : '') + '). Today is not taken because the day is not over. A later From date is refused and the missing dates are named; the file\'s opening balance must also follow the saved closing balance.</p>' +
     '<label class="portal-field cb-by-month"><span>Month of this statement</span><select name="month">' + allowed.map(function (x) { return '<option value="' + x.key + '"' + (x.key === (m.next || allowed[allowed.length - 1].key) ? ' selected' : '') + '>' + escapeHtml(x.label) + '</option>'; }).join('') + '</select></label>' +
     fileBoxes + '<button class="action-button" type="submit">Upload the statement</button><p class="inline-message cb-upload-note"></p>' +
-    '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the lines dated in the chosen month are taken from the file; lines already uploaded are skipped' +
+    '<p class="cb-note cb-wide">Months go in order from October 2026: a month can be uploaded only when every month before it is uploaded in full. Only the days not uploaded yet, up to yesterday, are taken from the file; lines already uploaded are skipped' +
     (m.resetAt ? '. Statements uploaded before the PNB reset of ' + escapeHtml(m.resetAt) + ' do not count' : '') + '. The original file is kept in the bank statement archive' + (r.archiveUrl ? ' (<a href="' + escapeHtml(r.archiveUrl) + '" target="_blank" rel="noopener">open archive</a>)' : '') + '.</p></form></details>';
 }
 
@@ -1319,18 +1320,17 @@ function cbWireAcceptMembers_() {
 }
 
 // Open PNB corporate internet banking, then come back to the upload (owner, 21-12-2026).
-function cbMonthRange_(m) {
+function cbMonthRange_(m, info) {
   if (!m || !m.key) return '';
-  const p = m.key.split('-'), y = +p[0], mo = +p[1], last = new Date(y, mo, 0).getDate();
-  const end = m.current ? new Date() : new Date(y, mo - 1, last);
-  const dd = function (d) { return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear(); };
-  return '01-' + p[1] + '-' + y + ' to ' + dd(end);
+  // From the day after the last uploaded date, up to yesterday at the latest.
+  const from = info && info.nextFrom > m.from ? info.nextFrom : m.from, dd = function (iso) { return String(iso || '').split('-').reverse().join('-'); };
+  return dd(from) + ' to ' + dd(m.to);
 }
 function cbPnbLoginHtml_(r, next) {
   const url = r.pnbLoginUrl || 'https://ibanking.pnb.bank.in/';
   return '<div class="cb-wide" id="cb-pnb-login"><p><button type="button" class="secondary-action-button" id="cb-pnb-open" data-url="' + escapeHtml(url) + '" data-month="' + escapeHtml(next ? next.label : '') + '">Open PNB corporate login</button></p>' +
     '<ol class="cb-note"><li>Log in to PNB corporate internet banking (it opens in a new tab).</li>' +
-    '<li>Download the account statement' + (next ? ' for <strong>' + escapeHtml(cbMonthRange_(next)) + '</strong>' : '') + (r.months && r.months.nextFrom && r.months.coveredTo ? ' (or, by dates, from <strong>' + escapeHtml(r.months.nextFrom.split('-').reverse().join('-')) + '</strong>, the day after the last saved date)' : '') + ' as Excel (.xls / .xlsx) or CSV.</li>' +
+    '<li>Download the account statement' + (next ? ' for <strong>' + escapeHtml(cbMonthRange_(next, r.months)) + '</strong>' : '') + (r.months && r.months.nextFrom && r.months.coveredTo ? ' (or, by dates, from <strong>' + escapeHtml(r.months.nextFrom.split('-').reverse().join('-')) + '</strong>, the day after the last saved date)' : '') + ' as Excel (.xls / .xlsx) or CSV.</li>' +
     '<li>Log out and close the PNB tab. This page then asks you for the downloaded file below.</li></ol></div>';
 }
 function cbWirePnbLogin_(body) {

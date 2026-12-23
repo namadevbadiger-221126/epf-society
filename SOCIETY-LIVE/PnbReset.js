@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '23-12-2026 23:30';
+const EPF_CODE_STAMP_ = '23-12-2026 23:31';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -777,6 +777,8 @@ function epfPnbMonthKey_(d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'yy
 function epfPnbStatementMonths_(tables) {
   const resetAt = epfPnbResetAt_();
   const today = new Date(); today.setHours(0, 0, 0, 0);
+  // A day is uploaded only when it is over (owner, 23-12-2026): up to yesterday.
+  const lastDay = epfPnbLastDay_();
   const ranges = [];
   if (tables && tables.archive && tables.archive.spreadsheet) {
     const log = epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log'));
@@ -786,13 +788,14 @@ function epfPnbStatementMonths_(tables) {
       if (resetAt && (!atD || isNaN(atD.getTime()) || atD < resetAt)) return;
       if (!(Number(epfReadCell_(r, 'Staged Rows')) >= 0)) return;
       const f = epfCbDate_(epfReadCell_(r, 'From Date')), t = epfCbDate_(epfReadCell_(r, 'To Date'));
-      if (f && t) ranges.push({ from: f, to: t });
+      if (f && t) ranges.push({ from: f, to: t, at: atD && !isNaN(atD.getTime()) ? atD : null });
     });
   }
+  epfBankOpenDayOut_(ranges);
   const months = [];
-  for (let d = new Date(2026, 9, 1); d <= today; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+  for (let d = new Date(2026, 9, 1); d <= lastDay; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
     const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    const need = end > today ? today : end;
+    const need = end > lastDay ? lastDay : end;
     // Covered up to: walk the ranges from the 1st.
     let upto = new Date(d.getTime() - 86400000), moved = true;
     while (moved) {
@@ -804,7 +807,7 @@ function epfPnbStatementMonths_(tables) {
     const coveredTo = upto >= d ? (upto > end ? end : upto) : null;
     const state = coveredTo && coveredTo >= end ? 'DONE' : coveredTo && coveredTo >= need ? 'TO_DATE' : coveredTo ? 'PART' : 'MISSING';
     months.push({ key: epfPnbMonthKey_(d), label: Utilities.formatDate(d, 'Asia/Kolkata', 'MMMM yyyy'), from: Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'),
-      to: Utilities.formatDate(need, 'Asia/Kolkata', 'yyyy-MM-dd'), monthEnd: Utilities.formatDate(end, 'Asia/Kolkata', 'yyyy-MM-dd'), current: end > today,
+      to: Utilities.formatDate(need, 'Asia/Kolkata', 'yyyy-MM-dd'), monthEnd: Utilities.formatDate(end, 'Asia/Kolkata', 'yyyy-MM-dd'), current: end > lastDay,
       state: state, coveredTo: coveredTo ? epfPrDay_(coveredTo) : '' });
   }
   const next = months.find(function (m) { return m.state !== 'DONE' && m.state !== 'TO_DATE'; }) || null;
@@ -813,9 +816,79 @@ function epfPnbStatementMonths_(tables) {
   while (grew) { grew = false; ranges.forEach(function (r) { if (r.from <= new Date(all.getTime() + 86400000) && r.to > all) { all = r.to; grew = true; } }); }
   const coveredAll = all >= EPF_PR_FROM_ ? all : null;
   const nextFrom = new Date((coveredAll || new Date(EPF_PR_FROM_.getTime() - 86400000)).getTime() + 86400000);
-  return { months: months, next: next ? next.key : '', resetAt: resetAt ? epfPrDay_(resetAt) : '', ready: !!resetAt,
+  // A file that ended before its To date leaves days with no bank line at the
+  // end of what is saved: a statement may start again from there.
+  let earliest = nextFrom;
+  if (coveredAll) {
+    const lines = epfCbStatementRows_(tables).filter(function (s) { return s.date && s.date >= EPF_PR_FROM_ && s.date <= coveredAll; });
+    const lastLine = lines.reduce(function (m, s) { return s.date > m ? s.date : m; }, new Date(EPF_PR_FROM_.getTime() - 86400000));
+    earliest = new Date(Math.min(nextFrom.getTime(), lastLine.getTime() + 86400000));
+  }
+  const iso = function (d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); };
+  return { months: months, earliestFrom: iso(earliest), lastDay: iso(lastDay), next: next ? next.key : '', resetAt: resetAt ? epfPrDay_(resetAt) : '', ready: !!resetAt,
     coveredTo: coveredAll ? epfPrDay_(coveredAll) : '', coveredToIso: coveredAll ? Utilities.formatDate(coveredAll, 'Asia/Kolkata', 'yyyy-MM-dd') : '',
     nextFrom: Utilities.formatDate(nextFrom, 'Asia/Kolkata', 'yyyy-MM-dd'), today: Utilities.formatDate(today, 'Asia/Kolkata', 'yyyy-MM-dd') };
+}
+
+// The last day a bank statement may be uploaded for: yesterday. Today is not
+// over, so its later bank lines would be left out (owner, 23-12-2026).
+function epfPnbLastDay_() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+}
+
+// Uploads made before this rule could include the day they were made on. When
+// nothing was uploaded after it, that day is not complete: it is asked again
+// (its lines already saved are skipped).
+function epfBankOpenDayOut_(ranges) {
+  const last = ranges.reduce(function (m, r) { return Math.max(m, r.to.getTime()); }, 0);
+  ranges.forEach(function (r) {
+    if (r.to.getTime() !== last || !r.at) return;
+    const day = new Date(r.at.getFullYear(), r.at.getMonth(), r.at.getDate());
+    if (r.to >= day) r.to = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1);
+  });
+  return ranges;
+}
+
+// The dates of a statement upload, for every upload screen: from the day after
+// the last uploaded date up to yesterday. Returns the closing balance the file
+// must follow, and whether a file with nothing new still completes its days.
+function epfBankCheckUploadDates_(tables, ledger, from, to) {
+  const lastDay = epfPnbLastDay_(), day = 86400000;
+  if (to > lastDay) throw new Error('A bank statement can be uploaded only up to yesterday (' + epfPrDay_(lastDay) + '). Today is not over, so its later bank lines would be left out. Choose a To date up to ' + epfPrDay_(lastDay) + '. Nothing was saved.');
+  if (from > to) throw new Error('The From date cannot be after the To date.');
+  const pnb = epfCbAccountFor_(ledger) === 'PNB';
+  if (pnb && !epfPnbResetAt_()) return { prevClosing: null, completes: false };
+  let expected, earliest, covered, saved = '';
+  if (pnb) {
+    if (from < EPF_PR_FROM_) throw new Error('Statements are uploaded from 01-10-2026. Choose a From date on or after 01-10-2026.');
+    const info = epfPnbStatementMonths_(tables);
+    expected = epfCbDate_(info.nextFrom); earliest = epfCbDate_(info.earliestFrom);
+    covered = info.coveredToIso ? epfCbDate_(info.coveredToIso) : null; saved = info.coveredTo;
+  } else {
+    const ranges = [];
+    epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log')).records.forEach(function (r) {
+      if (epfNormalize_(epfReadCell_(r, 'Bank Ledger Name')) !== epfNormalize_(ledger)) return;
+      const at = epfReadCell_(r, 'Uploaded At'), atD = at instanceof Date ? at : (at ? new Date(at) : null);
+      const t = epfCbDate_(epfReadCell_(r, 'To Date'));
+      if (t) ranges.push({ to: t, at: atD && !isNaN(atD.getTime()) ? atD : null });
+    });
+    if (!ranges.length) return { prevClosing: null, completes: false };
+    covered = epfBankOpenDayOut_(ranges).reduce(function (m, r) { return r.to > m ? r.to : m; }, ranges[0].to);
+    expected = earliest = new Date(covered.getTime() + day); saved = epfPrDay_(covered);
+  }
+  if (from > expected) {
+    const lastMissing = new Date(from.getTime() - day);
+    throw new Error('Dates missing: ' + epfPrDay_(expected) + (lastMissing > expected ? ' to ' + epfPrDay_(lastMissing) : '') + ' are not uploaded. ' +
+      (saved ? 'The statement saved so far goes up to ' + saved + '. ' : 'Nothing is uploaded yet after the reset. ') +
+      'Upload a statement that starts on ' + epfPrDay_(expected) + ' (From ' + epfPrDay_(expected) + '), so no bank line is left out.');
+  }
+  if (covered && (from < earliest || to <= covered)) {
+    throw new Error('These dates are already uploaded (saved up to ' + saved + '). ' + (expected > lastDay
+      ? 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(expected) + ' can be uploaded from the next day.'
+      : 'Choose From ' + epfPrDay_(expected) + ' and a To date from ' + epfPrDay_(expected) + ' up to yesterday (' + epfPrDay_(lastDay) + ').'));
+  }
+  return { prevClosing: pnb && covered ? epfPnbClosingBefore_(tables, Utilities.formatDate(covered, 'Asia/Kolkata', 'yyyy-MM-dd')) : null, completes: true };
 }
 
 // Upload one month's statement. A month can be uploaded only when every
@@ -828,11 +901,14 @@ function epfCbUploadMonth(token, encoded, fileName, sheetName, monthKey) {
   const tables = epfFinanceBankQueueTables_(admin.userId, true);
   const info = epfPnbStatementMonths_(tables);
   const month = info.months.find(function (m) { return m.key === key; });
-  if (!month) throw new Error('Statements are uploaded from October 2026 up to this month. Choose one of those months.');
+  if (!month) throw new Error('Statements are uploaded from October 2026 up to yesterday. Choose one of those months.');
   const missing = info.months.filter(function (m) { return m.key < key && m.state !== 'DONE'; });
   if (missing.length) throw new Error('Upload ' + missing[0].label + ' first' + (missing[0].coveredTo ? ' (uploaded only up to ' + missing[0].coveredTo + ')' : '') + '. Statements go month by month from October 2026, so every line is reconciled in date order.');
-  const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', { fromDate: month.from, toDate: month.to });
-  if (res && res.success) res.message = month.label + ': ' + res.message + (month.current ? ' This month is still running: upload it again at month end for the remaining days (lines already uploaded are skipped).' : '');
+  if (month.state === 'DONE' || month.state === 'TO_DATE') throw new Error('These dates are already uploaded (' + month.label + ' is saved up to ' + month.coveredTo + '). ' + (info.next ? 'Upload from ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' next.' : 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' can be uploaded from the next day.'));
+  // Only the days not uploaded yet are taken from the file.
+  const from = info.earliestFrom > month.from ? info.earliestFrom : month.from;
+  const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', { fromDate: from, toDate: month.to });
+  if (res && res.success) res.message = month.label + ': ' + res.message + (month.current ? ' This month is still running: next time upload from ' + epfPrDay_(new Date(epfCbDate_(month.to).getTime() + 86400000)) + ', up to the day before you upload.' : '');
   return epfPayAfterUpload_(token, res);
 }
 
@@ -872,22 +948,9 @@ function epfCbUploadRange(token, encoded, fileName, sheetName, fromIso, toIso) {
   if (!from || !to) throw new Error('Choose both the From date and the To date of the statement.');
   if (from > to) throw new Error('The From date cannot be after the To date.');
   if (from < EPF_PR_FROM_) throw new Error('Statements are uploaded from 01-10-2026. Choose a From date on or after 01-10-2026.');
-  const today = new Date(); today.setHours(23, 59, 59, 0);
-  if (to > today) throw new Error('The To date cannot be after today.');
-  const tables = epfFinanceBankQueueTables_(admin.userId, true);
-  const info = epfPnbStatementMonths_(tables);
-  const expected = epfCbDate_(info.nextFrom);
-  if (from > expected) {
-    const lastMissing = new Date(from.getTime() - 86400000);
-    throw new Error('Dates missing: ' + epfPrDay_(expected) + (lastMissing > expected ? ' to ' + epfPrDay_(lastMissing) : '') + ' are not uploaded. ' +
-      (info.coveredTo ? 'The statement saved so far goes up to ' + info.coveredTo + '. ' : 'Nothing is uploaded yet after the reset. ') +
-      'Upload a statement that starts on ' + epfPrDay_(expected) + ' (From ' + epfPrDay_(expected) + '), so no bank line is left out.');
-  }
-  if (to <= epfCbDate_(info.coveredToIso || '1900-01-01')) throw new Error('These dates are already uploaded (saved up to ' + info.coveredTo + '). Choose a To date after ' + info.coveredTo + '.');
+  // Checked before the file is read; the import checks the same dates again.
+  epfBankCheckUploadDates_(epfFinanceBankQueueTables_(admin.userId, true), 'Bank', from, to);
   const opts = { fromDate: Utilities.formatDate(from, 'Asia/Kolkata', 'yyyy-MM-dd'), toDate: Utilities.formatDate(to, 'Asia/Kolkata', 'yyyy-MM-dd') };
-  // No overlap with what is saved: the file's first day must open at the
-  // balance the saved statement closed with.
-  if (from.getTime() === expected.getTime()) opts.prevClosing = epfPnbClosingBefore_(tables, info.coveredToIso);
   const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', opts);
   if (res && res.success) res.message = epfPrDay_(from) + ' to ' + epfPrDay_(to) + ': ' + res.message;
   return epfPayAfterUpload_(token, res);

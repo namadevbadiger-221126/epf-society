@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '23-12-2026 20:00';
+const EPF_CODE_STAMP_ = '23-12-2026 21:00';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -576,7 +576,7 @@ function epfPnbLegacyInterest_(loanRow) {
   const stored = epfPrRound_(Math.max(0, num('Opening Interest') || 0, num('Legacy Interest Balance at Opening') || 0, addition != null ? (base || 0) + addition : 0));
   const out = { amount: stored, stored: stored, through: through, closing: closing, computed: null, error: '' };
   if (addition != null || !through || !closing || through.getTime() >= closing.getTime()) return out;
-  const rate = num('Annual Interest Rate'), principal = num('Opening Principal');
+  const rate = num('Annual Interest Rate'), principal = num('Opening Principal') == null ? null : epfPrRound_(num('Opening Principal') - (num('Opening Correction Amount') || 0)); // legacy interest: on Tally's own balance
   if (!(rate > 0) || principal == null) { out.error = 'the loan has no interest rate or opening principal'; return out; }
   try {
     const calc = epfLegacyLoanTallyInterestCalculation_({ memberId: String(epfReadCell_(loanRow, 'Member ID') || '').trim(), loanType: String(epfReadCell_(loanRow, 'Loan Type') || '').trim(),

@@ -157,7 +157,7 @@ function epfTallyAccountSetupPlan_() {
     if (!member) { action = 'NOT_IN_MEMBERS'; note = 'This Tally member ID is not in the Members tab.'; }
     else if (!plan) { action = 'NO_ACCOUNT_NUMBER'; note = 'No 10-digit mobile, so no PLAN number can be made.'; }
     else if (open.length) {
-      const portal = open.reduce(function (s, r) { return s + epfTallySetupNumber_(epfReadCell_(r, 'Opening Principal') || epfReadCell_(r, 'Outstanding Principal')); }, 0);
+      const portal = open.reduce(function (s, r) { return s + epfTallySetupNumber_(epfReadCell_(r, 'Opening Principal') || epfReadCell_(r, 'Outstanding Principal')) - epfTallySetupNumber_(epfReadCell_(r, 'Opening Correction Amount')); }, 0);
       action = 'LINK';
       note = 'Already has ' + open.length + ' open loan row(s): ' + open.map(function (r) { return epfReadCell_(r, 'Loan Account ID'); }).join(', ') + '. Kept as is (no duplicate).' +
         (Math.abs(portal - balance) > 1 ? ' Portal opening ₹' + portal.toFixed(2) + ' differs from Tally ₹' + balance.toFixed(2) + ': check in Mismatch & Duplicate Review.' : '');

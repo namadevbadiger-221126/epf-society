@@ -181,7 +181,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
     const type = String(epfReadCell_(row, 'Transaction Type') || '').trim();
     const out = /withdraw|refund|redeem/i.test(type);
     entries.SHARE.push({ date: date, source: 'Portal', voucherType: type || 'Share', voucherNo: String(epfReadCell_(row, 'Transaction ID') || '').trim(),
-      particulars: out ? 'Share withdrawn' : 'Share contribution', reference: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
+      particulars: /correction/i.test(type) ? 'Correction of a Tally receipt' : out ? 'Share withdrawn' : 'Share contribution', reference: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Bank/UPI Reference') || '').trim(),
       debit: out ? amount : 0, credit: out ? 0 : amount });
   });
 
@@ -203,6 +203,9 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       // A loan moved in from Tally is already in the Tally balance.
       if (/transfer/i.test(ref + ' ' + String(epfReadCell_(row, 'Remarks') || ''))) { transfersSkipped++; return; }
       entries.LOAN.push({ date: date, source: 'Portal', voucherType: 'Disbursement', voucherNo: loanId, particulars: 'Loan disbursed', reference: ref, debit: amount, credit: 0, isAdvance: true });
+    } else if (kind === 'CORRECTION') {
+      entries.LOAN.push({ date: date, source: 'Portal', voucherType: 'Correction', voucherNo: loanId, particulars: 'Correction of a Tally receipt', reference: ref,
+        debit: epfPortfolioNumber_(epfReadCell_(row, 'Principal Disbursed')), credit: epfPortfolioNumber_(epfReadCell_(row, 'Principal Repaid')), isCorrection: true });
     } else if (kind === 'REPAYMENT' || kind === 'FORECLOSURE' || kind === 'PART PAYMENT') {
       const principal = epfPortfolioNumber_(epfReadCell_(row, 'Principal Repaid'));
       const interest = epfPortfolioNumber_(epfReadCell_(row, 'Interest Paid'));
@@ -266,7 +269,7 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
   })).sort(function (a, b) { return a.date - b.date; });
   loan.loansAvailed = advances.map(function (a) { return { date: fmt(a.date), amount: a.amount, voucherNo: a.voucherNo, source: a.source }; });
   loan.totalAvailed = advances.reduce(function (s, a) { return s + a.amount; }, 0);
-  loan.totalRepaid = loan._all.reduce(function (s, e) { return s + e.credit; }, 0);
+  loan.totalRepaid = loan._all.reduce(function (s, e) { return s + e.credit - (e.isCorrection ? e.debit : 0); }, 0);
   loan.totalInterest = loan._all.filter(function (e) { return e.isInterest; }).reduce(function (s, e) { return s + e.debit; }, 0);
   loan.overpaid = loan.closing < -0.005;
   loan.portalLoans = [];
@@ -428,7 +431,7 @@ function epfAllMemberAccounts_(toValue, shareEntries) {
     if (type === 'LOAN') {
       if (info.advance) r.availed += dr;
       if (info.interest) r.interest += dr;
-      r.repaid += cr;
+      r.repaid += info.correction ? cr - dr : cr;
     }
     if (!r.lastDate || date > r.lastDate) r.lastDate = date;
     r.entries.push({ date: date, account: { SHARE: r.span, LOAN: r.plan, FD: r.fixd, FESTIVAL: r.flan }[type] || type, kind: type,
@@ -489,7 +492,7 @@ function epfAllMemberAccounts_(toValue, shareEntries) {
       if (!amount) return;
       const out = /withdraw|refund|redeem/i.test(String(epfReadCell_(row, 'Transaction Type') || ''));
       add(keyOf(epfReadCell_(row, 'Member ID')), 'SHARE', date, out ? amount : 0, out ? 0 : amount,
-        { particulars: out ? 'Share withdrawn' : 'Share contribution', voucher: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Transaction ID') || '').trim(), source: 'Portal', shares: qty });
+        { particulars: /correction/i.test(String(epfReadCell_(row, 'Transaction Type') || '')) ? 'Correction of a Tally receipt' : out ? 'Share withdrawn' : 'Share contribution', voucher: String(epfReadCell_(row, 'Receipt Number') || epfReadCell_(row, 'Transaction ID') || '').trim(), source: 'Portal', shares: qty });
     });
   } catch (ignore) {}
   const festivalIds = Object.create(null);
@@ -516,6 +519,9 @@ function epfAllMemberAccounts_(toValue, shareEntries) {
         const amount = epfPortfolioNumber_(epfReadCell_(row, 'Principal Disbursed'));
         if (!amount || /transfer/i.test(ref + ' ' + String(epfReadCell_(row, 'Remarks') || ''))) return;
         add(k, type, date, amount, 0, { particulars: 'Loan paid out', voucher: loanId, source: 'Portal', advance: true });
+      } else if (kind === 'CORRECTION') {
+        add(k, type, date, epfPortfolioNumber_(epfReadCell_(row, 'Principal Disbursed')), epfPortfolioNumber_(epfReadCell_(row, 'Principal Repaid')),
+          { particulars: 'Correction of a Tally receipt', voucher: ref || loanId, source: 'Portal', correction: true });
       } else if (kind === 'REPAYMENT' || kind === 'FORECLOSURE' || kind === 'PART PAYMENT') {
         const principal = epfPortfolioNumber_(epfReadCell_(row, 'Principal Repaid'));
         const interest = epfPortfolioNumber_(epfReadCell_(row, 'Interest Paid'));

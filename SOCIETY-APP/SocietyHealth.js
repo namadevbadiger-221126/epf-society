@@ -83,7 +83,7 @@ function epfShNotShare_(e) {
 
 // withEntries: every share entry too, for the "Check the months" list.
 function epfShShares_(withEntries) {
-  const entries = [], reg = epfAllMemberAccounts_('', entries), r2 = epfCbRound_, tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const raw = [], reg = epfAllMemberAccounts_('', raw), entries = epfRsFoldShares_(raw), r2 = epfCbRound_, tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const moves = Object.create(null), list = [], total = r2(reg.totals.share);
   let net = 0, other = 0, toCheck = 0;
   entries.sort(function (a, b) { return a.date - b.date; }).forEach(function (e) {

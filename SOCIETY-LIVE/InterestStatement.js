@@ -645,7 +645,7 @@ function epfIsLegacyRow_(loan, names, txs, loans, today) {
     row.carried = r2(addition != null ? base : onLoan);
     try {
       const calc = epfLegacyLoanTallyInterestCalculation_({ memberId: memberId, loanType: String(epfReadCell_(loan, 'Loan Type') || '').trim(), legacyInterestThroughDate: through, outstandingAsOfDate: closing,
-        outstandingPrincipal: num('Opening Principal'), annualInterestRate: row.rate, legacyInterestBaseAmount: row.carried });
+        outstandingPrincipal: r2(num('Opening Principal') - (Number(epfReadCell_(loan, 'Opening Correction Amount')) || 0)), annualInterestRate: row.rate, legacyInterestBaseAmount: row.carried });
       row.worked = r2(calc.total);
       row.parts = (calc.parts || []).map(function (p) { return { from: fmt(p.from), to: fmt(p.to), days: p.days, principal: r2(p.principal), counted: p.counted, interest: p.counted ? r2(p.principal * row.rate / 100 * p.days / 365) : 0 }; });
     } catch (error) { row.notes.push('It could not be worked out from the Tally entries: ' + (error && error.message || error)); }

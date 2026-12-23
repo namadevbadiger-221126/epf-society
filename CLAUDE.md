@@ -61,6 +61,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
+| `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
@@ -1519,6 +1520,31 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   texts changed to match. Not the late EMI penalty, which stays off. Dry run
   `epfDryRunDocumentPenalty` (31 checks; all 965 pass in both apps). Code
   stamp 23-12-2026 20:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: Tally receipts of one member divided ₹275 shares +
+  ₹9,750 loan; "has to be recorded as 9500 for loan and 525 for share"):
+  **Tally receipt split correction** (both apps, `ReceiptSplit.js`). Mismatch
+  Review's Transfer could not do it (it moves a difference OUT of the share
+  account and changes neither shares nor loan). End of Mismatch & Duplicate
+  Review: every Tally receipt (01-04 to 30-09-2026) whose share amount is not
+  whole ₹100 shares, with a suggestion (₹500 + ₹25 fee, rest to the loan), or
+  all receipts of one member; Show the effect, then Prepare (Member Cleanup
+  Requests, action `TALLY_SPLIT`), approved by a second administrator, no email,
+  member sees it under Corrections. **Tally is not changed**: one Journal
+  `TALLY_SPLIT_CORRECTION` dated 01-10-2026 (Dr Loans Receivable, Cr Share
+  Capital + Share Fee Income; no bank or cash), one Share Transactions row, a
+  `CORRECTION` row in Loan Account Ledger, and the loan's Opening Principal,
+  Outstanding Principal and later "balance after" figures (Loans columns
+  `Opening Correction Amount` / `Note`). **No Loan Transactions row on purpose**:
+  it would block older receipts (date order). Legacy interest stays on Tally's
+  balance. Interest on the difference from the receipt dates to the loan's
+  balance date is shown and added only when ticked (Claude's choice; told to the
+  owner). Sheet **Tally Split Corrections**; correcting a receipt again posts
+  only the new difference, so a mistake can be put back. The health card puts
+  the correction on the receipt's own month (`epfRsFoldShares_`). ₹525 = ₹500
+  shares + ₹25 fee fits the member's share account (it then comes to whole
+  shares) but the owner has not said it in words. Dry run `epfDryRunTallySplit`
+  (41 checks; all 1,006 pass in both apps). Code stamp 23-12-2026 21:00. Not yet
+  tested in Apps Script; the owner's own receipts are for the owner to correct.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

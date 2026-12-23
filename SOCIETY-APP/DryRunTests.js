@@ -62,6 +62,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
+  { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -2864,4 +2865,87 @@ function epfDryScLoanForm_(t) {
   setRequest({ 'Special Approvals Needed': '', 'Special First Approved By': '', 'Special First Approved Amount': '' });
   const older = epfAdminApproveSpecialLoanException(t.token, askedId, 1000, 'Made-up reason for the approval');
   t.check('a request made before this rule still needs one approval', older.success === true && epfReadCell_(askedRow(), 'Special Loan Status') === 'APPROVED', JSON.stringify(older));
+}
+
+/* ---------- Tally receipt divided wrongly between shares and loan ---------- */
+function epfDryRunTallySplit() { return epfDryRunOne_('epfDryRunTallySplit'); }
+function epfDryScTallySplit_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, S = EPF_PORTAL_SHEETS, near = function (a, b) { return Math.abs(Number(a) - Number(b)) < 0.011; };
+  let token2, plan, share0;
+  const receipt = function (no, m, d, id, name, share, loan) {
+    [['S ' + name, 'Members Share Capital', share], ['L ' + name, 'Loans & Advances (Asset)', loan]].forEach(function (x) {
+      if (x[2]) epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, m, d), 'Voucher Type': 'Receipt', 'Invoice Number': no, 'Ledger Name': x[0], _group: x[1], 'Member ID': id, 'Ledger Amt': x[2], 'DrCr': 'CR' });
+    });
+  };
+  epfDrySetup_(t, function () {
+    token2 = epfDryAdminToken_('DRYRUN-ADMIN-2');
+    share0 = epfShShares_();
+    // Share account ₹10,550 at 30-09-2026; Members has 106 whole shares, as the balance was rounded.
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP', { 'Opening Share Balance': 106 }); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    epfDryBridgeRow_('Portal Opening Import', { 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Opening Dr': 0, 'Opening Cr': 10000 });
+    epfDryBridgeRow_('Portal Opening Import', { 'Ledger Name': 'L DRYRUN ALPHA', _group: 'Loans & Advances (Asset)', 'Member ID': A, 'Opening Dr': 115500, 'Opening Cr': 0 });
+    receipt('DRYS1', 8, 31, A, 'DRYRUN ALPHA', 275, 7750); receipt('DRYS2', 9, 25, A, 'DRYRUN ALPHA', 275, 7750);
+    receipt('DRYS3', 9, 26, B, 'DRYRUN BETA', 500, 3000); receipt('DRYS4', 9, 27, B, 'DRYRUN BETA', 275, 3000);
+    plan = epfDryPortalLoan_(A, { 'Outstanding Principal': 97000, 'Outstanding As Of Date': epfDryDate_(2026, 10, 31) });
+    epfDrySeed_(S.LOAN_TRANSACTIONS, { 'Transaction ID': 'LTX-DRY-S1', 'Loan Account ID': plan, 'Member ID': A, 'Transaction Date': epfDryDate_(2026, 10, 31), 'Transaction Type': 'EMI Payment', 'Principal Amount': 3000, 'Interest Amount': 0, 'Penalty Amount': 0, 'Total Amount': 3000, 'New Outstanding Principal': 97000, 'Verification Status': 'VERIFIED' });
+    epfDrySeed_(S.LOAN_ACCOUNT_LEDGER, { 'Ledger Entry ID': 'LTX-DRY-S1', 'Loan Account ID': plan, 'Member ID': A, 'Entry Type': 'REPAYMENT', 'Transaction Date': epfDryDate_(2026, 10, 31), 'Principal Repaid': 3000, 'Interest Paid': 0, 'Verification Status': 'VERIFIED' });
+  });
+  const legacy0 = epfPnbLegacyInterest_(epfLpTargetLoan_(A).row).amount;
+  const list = t.step('List the receipts with a part share', function () { return epfAdminTallySplitList(t.token, ''); }); t.ok(list);
+  const rows = list.result.rows || [], mine = rows.filter(function (x) { return x.memberId === A; });
+  t.check('the two receipts of ALPHA and one of BETA are listed, the ₹500 one is not', mine.length === 2 && rows.filter(function (x) { return x.memberId === B; }).length === 1, JSON.stringify(rows));
+  t.check('suggested: ₹500 shares, ₹25 fee, ₹7,500 loan', mine.every(function (x) { return x.suggest.share === 500 && x.suggest.fee === 25 && x.suggest.loan === 7500; }), JSON.stringify(mine));
+  t.check('a member’s own list shows every receipt', epfAdminTallySplitList(t.token, B).rows.length === 2);
+  const input = { action: 'TALLY_SPLIT', memberId: A, target: 'Receipt DRYS1, Receipt DRYS2', reason: 'Made-up reason for the correction', receipts: mine.map(function (x) { return Object.assign({ key: x.key }, x.suggest); }) };
+  const wrong = function (v) { return Object.assign({}, input, { receipts: [Object.assign({}, input.receipts[0], v)] }); };
+  t.refused(t.step('Refused: does not add up to the receipt', function () { return epfAdminTallySplitPreview(t.token, wrong({ loan: 7000 })); }), /add up/);
+  t.refused(t.step('Refused: part of a share', function () { return epfAdminTallySplitPreview(t.token, wrong({ share: 525, fee: 0 })); }), /multiple of ₹100/);
+  t.refused(t.step('Refused: receipt of another member', function () { return epfAdminTallySplitPreview(t.token, Object.assign({}, input, { memberId: B })); }), /not in the Tally records/);
+  const interest = epfCbRound_(250 * 0.08 * 61 / 365 + 250 * 0.08 * 36 / 365);
+  const pv = t.step('Show the effect', function () { return epfAdminTallySplitPreview(t.token, input); }); t.ok(pv);
+  t.check('interest to 31-10-2026 is shown (₹' + interest + ') and not charged', near(pv.result.interest, interest) && !pv.result.charge, JSON.stringify(pv.result));
+  t.check('looking changes nothing', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const pre = t.step('Prepare', function () { return epfAdminPrepareCleanup(t.token, input); }); t.ok(pre);
+  t.check('nothing is posted yet', !t.added(pre, S.JOURNAL).length && !t.changed(pre, S.LOANS).length);
+  t.refused(t.step('Refused: approved by the same administrator', function () { return epfAdminDecideCleanup(t.token, pre.result.requestId, 'APPROVE', 'Checked it'); }), /different administrator/i);
+  const go = t.step('A second administrator approves', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); }); t.ok(go);
+  const j = t.journal(go); t.balanced(go);
+  t.check('Journal: loan ₹500 Dr, shares ₹450 Cr, share fee ₹50 Cr; no bank or cash', near((j['Loans Receivable'] || {}).dr, 500) && near((j['Share Capital'] || {}).cr, 450) && near((j['Share Fee Income'] || {}).cr, 50) && Object.keys(j).length === 3, JSON.stringify(j));
+  t.check('no email to the member', !(EPF_DRY_RUN_.emails || []).length);
+  t.check('shares 106 → 110', epfShareBalance_(A).shares === 110, JSON.stringify(epfShareBalance_(A)));
+  const loan = epfLpTargetLoan_(A).row, cell = function (r, f) { return Number(epfReadCell_(r, f)); };
+  t.check('loan: principal ₹97,500, opening ₹1,00,500, interest not changed', near(cell(loan, 'Outstanding Principal'), 97500) && near(cell(loan, 'Opening Principal'), 100500) && near(cell(loan, 'Outstanding Interest'), 0));
+  const tx = epfReadTable_(S.LOAN_TRANSACTIONS, false).records;
+  t.check('the later payment keeps its place, its balance is ₹97,500, and no loan transaction is added', tx.length === 1 && near(cell(tx[0], 'New Outstanding Principal'), 97500));
+  t.check('legacy interest stays on Tally’s own balance', near(epfPnbLegacyInterest_(loan).amount, legacy0));
+  const pf = epfMemberPortfolio_(A, '', '', true), reg = epfAdminGetAllMemberAccounts(t.token, '').rows.find(function (r) { return r.id === A; });
+  t.check('Member Portfolio: shares ₹11,000; loan ledger and loan record agree', near(pf.share.closing, 11000) && near(pf.loan.closing, 97500) && near(reg.share, 11000) && near(reg.loan, 97500) && !reg.loanDiff, JSON.stringify([pf.share.closing, pf.loan.closing, reg]));
+  const card = t.step('Health card: shares', function () { return epfAdminSocietyHealth(t.token, 'SHARE_ENTRIES'); }).result, month = function (k) { return card.months.find(function (m) { return m.key === k; }) || {}; }, month0 = function (k) { return share0.months.find(function (m) { return m.key === k; }) || {}; };
+  t.check('August shows ₹500 whole shares for ALPHA and nothing to check; October nothing', near(month('2026-08').added - month0('2026-08').added, 500) && near(month('2026-08').other, month0('2026-08').other) && near(month('2026-10').added, month0('2026-10').added), JSON.stringify(card.months));
+  t.check('only BETA’s ₹275 is still “not share value”', card.entries.filter(function (e) { return e.other && (e.id === A || e.id === B); }).length === 1 && near(card.other - share0.other, 275), JSON.stringify(card.entries));
+  const xml = epfTallyExportBuild_('2026-10-01', '2026-10-01', {});
+  t.check('Tally Download: one Journal voucher of ₹500 on 01-10-2026', xml.vouchers.length === 1 && xml.vouchers[0].type === 'Journal' && near(xml.vouchers[0].lines.reduce(function (s, l) { return s + l.dr; }, 0), 500), JSON.stringify(xml.vouchers));
+  t.check('the receipts are not offered again', epfAdminTallySplitList(t.token, '').rows.filter(function (x) { return x.memberId === A && x.suggest; }).length === 0);
+  t.refused(t.step('Refused: the same correction once more', function () { return epfAdminPrepareCleanup(t.token, input); }), /already stands like this/);
+  // Put one receipt back as in Tally, this time with the interest box ticked.
+  const back = t.step('Put one receipt back, interest ticked', function () {
+    const p = epfAdminPrepareCleanup(t.token, { action: 'TALLY_SPLIT', memberId: A, target: 'Receipt DRYS1', charge: true, reason: 'Made-up reason to put it back', receipts: [{ key: mine[0].key, share: 275, fee: 0, loan: 7750 }] });
+    return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p;
+  });
+  t.refused(back, /less than the interest/, 'interest cannot be taken off when none is due');
+  const back2 = t.step('…without the interest', function () {
+    const p = epfAdminPrepareCleanup(t.token, { action: 'TALLY_SPLIT', memberId: A, target: 'Receipt DRYS1', reason: 'Made-up reason to put it back', receipts: [{ key: mine[0].key, share: 275, fee: 0, loan: 7750 }] });
+    return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p;
+  });
+  t.ok(back2); t.balanced(back2);
+  t.check('only the new difference is posted: shares ₹10,775, loan ₹97,250', near(epfMemberPortfolio_(A, '', '', true).share.closing, 10775) && near(epfReadCell_(epfLpTargetLoan_(A).row, 'Outstanding Principal'), 97250) && near(epfShareBalance_(A).shares, 107.75), JSON.stringify(epfShareBalance_(A)));
+  const charged = t.step('Corrected again with the interest added', function () {
+    const p = epfAdminPrepareCleanup(t.token, { action: 'TALLY_SPLIT', memberId: A, target: 'Receipt DRYS1', charge: true, reason: 'Made-up reason, interest charged', receipts: [{ key: mine[0].key, share: 500, fee: 25, loan: 7500 }] });
+    return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p;
+  });
+  t.ok(charged);
+  t.check('interest on ₹250 for 61 days is on the loan', near(epfReadCell_(epfLpTargetLoan_(A).row, 'Outstanding Interest'), 250 * 0.08 * 61 / 365));
+  t.check('shares are 110 again', near(epfShareBalance_(A).shares, 110));
+  const signed = 'dryrun-member-' + Date.now(); CacheService.getScriptCache().put('MEMBER_SESSION_' + signed, A, 900); epfPuSessionStart_(signed);
+  t.check('the member sees the corrections in My Loan Account', epfGetMyAccountChanges(signed).changes.filter(function (c) { return /divided correctly/.test(c.title); }).length === 3);
 }

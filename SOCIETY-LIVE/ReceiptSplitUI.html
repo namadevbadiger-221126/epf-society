@@ -1,0 +1,91 @@
+<style>
+.rs-scroll { overflow-x: auto; }
+.rs-table input[type="number"] { width: 8em; max-width: 100%; box-sizing: border-box; }
+.rs-table td, .rs-table th { vertical-align: top; }
+.rs-was { display: block; font-size: .85em; }
+.rs-effect { min-width: 0 !important; margin-top: 10px; }
+</style>
+<script>
+// Tally receipts divided wrongly between shares and the loan (server: ReceiptSplit.js).
+// Shown on Mismatch & Duplicate Review. Nothing changes until a second administrator approves.
+function rsLoad_(box, memberId) {
+  box.innerHTML = '<h3>Tally receipts divided wrongly between shares and loan</h3><p>Reading the Tally receipts…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { box.innerHTML = '<h3>Tally receipts divided wrongly between shares and loan</h3><p class="inline-message is-error">' + escapeHtml(r && r.message || 'The Tally receipts could not be read.') + '</p>'; return; }
+    rsRender_(box, r.rows, memberId || '');
+  }).withFailureHandler(function (e) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(e && e.message || 'The Tally receipts could not be read.') + '</p>'; })
+    .epfAdminTallySplitList(adminSessionToken, memberId || '');
+}
+
+function rsRender_(box, rows, memberId) {
+  const members = [], by = {};
+  rows.forEach(function (x) { if (!by[x.memberId]) { by[x.memberId] = []; members.push(x.memberId); } by[x.memberId].push(x); });
+  const open = function (id) { return by[id].some(function (x) { return x.suggest; }); };
+  members.sort(function (a, b) { return (open(b) ? 1 : 0) - (open(a) ? 1 : 0); });
+  box.innerHTML = '<h3>Tally receipts divided wrongly between shares and loan</h3>' +
+    '<p style="text-align:justify">These receipts (01-04-2026 to 30-09-2026) put an amount in the share account that is not whole ₹100 shares. Enter how each receipt should stand, look at the effect, then prepare it. ' +
+    'The difference is posted once on 01-10-2026; Tally itself is not changed. A second administrator approves it in Member-wise Transactions → Waiting for approval.</p>' +
+    '<form class="portal-form" data-find><label class="portal-field"><span>Show every receipt of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>' +
+    (members.length ? members.map(function (id, i) { return rsMemberHtml_(id, by[id], i); }).join('') : '<p class="success-note">' + (memberId ? 'No share or loan receipt was found for this member.' : 'No receipt with a part share was found.') + '</p>');
+  box.querySelector('[data-find]').onsubmit = function (event) { event.preventDefault(); rsLoad_(box, box.querySelector('[data-member]').value.trim()); };
+  members.forEach(function (id, i) { rsWire_(id, by[id], box.querySelector('[data-rs="' + i + '"]')); });
+}
+
+function rsMemberHtml_(id, rows, i) {
+  const field = function (x, k, f, label) {
+    const v = (x.suggest || x.now)[f];
+    return '<td><input type="number" min="0" step="0.01" data-i="' + k + '" data-f="' + f + '" value="' + escapeHtml(String(v)) + '" aria-label="' + escapeHtml(label + ', ' + x.voucher) + '"><span class="rs-was">now ' + mismatchMoney_(x.now[f]) + '</span></td>';
+  };
+  const waiting = rows.some(function (x) { return x.suggest; });
+  return '<section class="data-record" data-rs="' + i + '"><h3>' + escapeHtml(rows[0].name || '') + ' (' + escapeHtml(id) + ')</h3>' +
+    (waiting ? '<p>The amounts filled in are a suggestion: five shares at a time (₹500) with the ₹25 share fee, the rest to the loan. Check them with the member’s receipt.</p>' : '') +
+    '<div class="rs-scroll"><table class="report-table rs-table"><thead><tr><th scope="col">Correct</th><th scope="col">Receipt</th><th scope="col">Total</th><th scope="col">Shares</th><th scope="col">Share fee</th><th scope="col">Loan</th></tr></thead><tbody>' +
+    rows.map(function (x, k) {
+      return '<tr><td><input type="checkbox" data-tick="' + k + '"' + (x.suggest ? ' checked' : '') + ' aria-label="Correct ' + escapeHtml(x.voucher) + '"></td><td>' + escapeHtml(x.voucher) + '<span class="rs-was">' + escapeHtml(x.date) + '</span>' +
+        (x.corrected.length ? '<span class="rs-was">Corrected: ' + escapeHtml(x.corrected.join(', ')) + '; in Tally ' + mismatchMoney_(x.tally.share) + ' shares, ' + mismatchMoney_(x.tally.loan) + ' loan</span>' : '') + '</td><td>' + mismatchMoney_(x.total) + '</td>' +
+        field(x, k, 'share', 'Shares') + field(x, k, 'fee', 'Share fee') + field(x, k, 'loan', 'Loan') + '</tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<button type="button" class="secondary-action-button" data-preview>Show the effect</button> <span class="inline-message" data-msg role="status"></span><div data-effect></div></section>';
+}
+
+function rsWire_(id, rows, box) {
+  const msg = box.querySelector('[data-msg]'), effect = box.querySelector('[data-effect]');
+  const input = function (charge) {
+    const ticked = rows.filter(function (x, k) { return box.querySelector('[data-tick="' + k + '"]').checked; });
+    return { memberId: id, charge: !!charge, target: ticked.map(function (x) { return x.voucher; }).join(', '), receipts: ticked.map(function (x) {
+      const k = rows.indexOf(x), v = function (f) { return box.querySelector('[data-i="' + k + '"][data-f="' + f + '"]').value; };
+      return { key: x.key, share: v('share'), fee: v('fee'), loan: v('loan') };
+    }) };
+  };
+  const say = function (text, bad) { msg.className = 'inline-message' + (bad ? ' is-error' : ''); msg.textContent = text; };
+  const preview = function (charge) {
+    say('Working it out… please wait'); effect.innerHTML = '';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { say(r && r.message || 'It could not be worked out.', true); return; }
+      say('');
+      effect.innerHTML = '<div class="rs-scroll"><table class="report-table rs-effect"><thead><tr><th scope="col">Effect</th><th scope="col">Now</th><th scope="col">After</th></tr></thead><tbody>' +
+        r.rows.map(function (x) { return '<tr><td>' + escapeHtml(x[0]) + '</td><td>' + escapeHtml(x[1]) + '</td><td>' + escapeHtml(x[2]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        (r.hasLoan && r.interest ? '<p>Interest on the difference at ' + escapeHtml(String(r.rate)) + ' %, from the receipt dates to ' + escapeHtml(r.asOf) + ': <strong>' + mismatchMoney_(Math.abs(r.interest)) + '</strong>. From then on interest is worked out on the corrected principal.</p>' +
+          '<label><input type="checkbox" data-charge' + (r.charge ? ' checked' : '') + '> ' + (r.interest > 0 ? 'Also add this interest to the interest due' : 'Also take this interest off the interest due') + '</label>' : '') +
+        r.notes.map(function (n) { return '<p>' + escapeHtml(n) + '</p>'; }).join('') +
+        '<form class="portal-form"><label class="portal-field"><span>Reason (at least 10 characters)</span><textarea rows="2" maxlength="500" data-reason required></textarea></label><button type="submit" class="action-button">Prepare for approval</button> <span class="inline-message" data-out role="status"></span></form>';
+      const tick = effect.querySelector('[data-charge]'), form = effect.querySelector('form'), out = effect.querySelector('[data-out]');
+      if (tick) tick.onchange = function () { charge = tick.checked; };
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        const button = form.querySelector('button'), req = input(charge);
+        req.action = 'TALLY_SPLIT'; req.reason = effect.querySelector('[data-reason]').value.trim();
+        button.disabled = true; out.className = 'inline-message'; out.textContent = 'Saving… please wait';
+        const failed = function (text) { button.disabled = false; out.className = 'inline-message is-error'; out.textContent = text || 'Not saved.'; };
+        google.script.run.withSuccessHandler(function (res) {
+          if (!res || !res.success) { failed(res && res.message); return; }
+          effect.innerHTML = '<p class="success-note">' + escapeHtml(res.message) + '</p><p>' + escapeHtml(res.text || '') + '</p>';
+        }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminPrepareCleanup(adminSessionToken, req);
+      };
+    }).withFailureHandler(function (e) { say(e && e.message || 'It could not be worked out.', true); }).epfAdminTallySplitPreview(adminSessionToken, input(charge));
+  };
+  box.querySelector('[data-preview]').onclick = function () { preview(false); };
+  // An effect shown for other amounts must not be prepared.
+  box.querySelector('table').addEventListener('input', function () { effect.innerHTML = ''; say(''); });
+}
+</script>

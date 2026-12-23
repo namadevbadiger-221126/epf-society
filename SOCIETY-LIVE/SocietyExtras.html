@@ -60,7 +60,7 @@
   .sx-search-option.is-active,.sx-search-option:hover{background:linear-gradient(105deg,#f8ecd1,#f5e4df 60%,#f3f2ef)}
   .sx-search-option b{display:block;font-weight:800}
   .sx-search-option small{display:block;color:#5c626c}
-  .sx-search-option span[aria-hidden]{font-size:20px;width:28px;text-align:center}
+  .sx-search-option span[aria-hidden]{font-size:20px;flex:0 0 28px;width:28px;text-align:center}
   .sx-search-empty{margin:6px 8px;color:#5c626c}
 
   /* My Loan Account / Upload a Payment / Member Accounts: Society colours */
@@ -301,6 +301,9 @@
       return '<button type="button" class="sx-search-option' + (i === 0 ? ' is-active' : '') + '" role="option" data-index="' + i + '"><span aria-hidden="true">' + esc(item.icon || '›') + '</span><span><b>' + esc(item.title) + '</b><small>' + esc(item.group) + '</small></span></button>';
     }).join('') : '<p class="sx-search-empty">Nothing matches “' + esc(input.value.trim()) + '”. Try simpler words, or the ? Help button.</p>';
     box.hidden = false;
+    // Ends above the bottom bar, so the last results can be reached.
+    var nav = document.querySelector('.bottom-nav'), end = nav && nav.offsetHeight ? Math.min(innerHeight, nav.getBoundingClientRect().top) : innerHeight;
+    box.style.maxHeight = Math.max(180, end - input.getBoundingClientRect().bottom - 14) + 'px';
     input.setAttribute('aria-expanded', 'true');
     box.querySelectorAll('.sx-search-option').forEach(function (b) {
       b.addEventListener('mousedown', function (e) { e.preventDefault(); });

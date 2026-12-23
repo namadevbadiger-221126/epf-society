@@ -59,6 +59,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
+| `SOCIETY-APP/ProvisionalUpdates.js` | A member's email registration, profile and nominee update: in use at once, final acceptance by the administrator, earlier values kept to take it back (both apps). |
 | `SOCIETY-APP/ProvisionalPayments.js` | Payments a member submits, shown at once as "Received, subject to bank check"; worked out only, never posted (both apps). |
 | `SOCIETY-APP/PaymentLink.js`, `PaymentLinkPage.html` | Private link in the payment emails: opens that one payment without login (both apps). |
 | `SOCIETY-APP/RecoveryDigital.js`, `RecoveryDigitalUI.html`, `RecoverySignPage.html` | Loan recovery without paper: notice approved and signed by one-time code, secure link for the member / surety / employer (both apps). |
@@ -1389,6 +1390,32 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Refresh. In the Society app the three Dashboard buttons stand one below the
   other while the card is beside them. Dry run `epfDryRunSocietyHealth`
   (15 checks). Code stamp 23-12-2026 10:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: email registration, profile and nominee updates of
+  existing members "be now automatic approval … provisionally it should be
+  accepted", the administrator gives the final acceptance): **member updates
+  accepted provisionally** (both apps, `ProvisionalUpdates.js`). Update My
+  Details and the private-link form are written to Members / Nominees on
+  submission; the request stays pending and keeps before / after of every field
+  (Member Requests columns `Provisional Status`, `Provisional Accepted At`,
+  `Provisional Changes`; `provisional` in the Details of Member Detail Intake).
+  Final acceptance records nothing twice. Reject / correction / "Do not accept
+  this email" puts the earlier values back (a field changed again later is left
+  and named; an added nominee row becomes INACTIVE, never deleted) and emails
+  the member. A submission that breaks a rule, or a changed mobile number or
+  Employee ID already on record, waits as before. **New email: one detail is
+  asked** (owner): date of birth when recorded, else the EPF Employee ID (17
+  characters, two letters + 15 digits, characters 3 to 8 = DDMMYY of birth; a
+  wrong format can be corrected). On record and not matching = waits, one try
+  only. **Neither recorded = accepted at once on the ID entered** (owner's
+  decision), ID and date of birth saved, marked NOT COMPARED and first in the
+  administrator's list. A refused email ends its sign-ins, removes a password
+  made with it and takes back details sent from it. Loan application lists show
+  "Member Details Check". The 17 is counted from one example; IDs on record are
+  compared as they are. Also fixed: "Decision recorded." shown as an error;
+  the audit's empty "before". New nominees of NEW members and nomination
+  splits are unchanged. Dry run `epfDryRunMemberUpdates` (36 checks; all 857
+  pass in both apps). Code stamp 23-12-2026 12:00. Not yet tested in Apps
+  Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -393,7 +393,7 @@ function epfGetAdminPendingActionSummary(token) {
     const memberRequests=count(EPF_PORTAL_SHEETS.MEMBER_REQUESTS,'Request Status',['pending']);
     const intake=epfReadTable_('Member Detail Intake',false).records.filter(function(r){
       const stage=String(epfReadCell_(r,'Stage')||'');
-      return ['pendingreview','approvalinprogress','approvalemailpending','awaitingemailconfirmation','emailverificationrequested','emailverificationlinkpending','mobilequery','correctionrequested'].indexOf(epfNormalize_(stage))>=0 || intakeLegacySubmittedStage_(stage);
+      return ['pendingreview','approvalinprogress','approvalemailpending','awaitingemailconfirmation','emailverificationrequested','emailverificationlinkpending','emailacceptedprovisionally','mobilequery','correctionrequested'].indexOf(epfNormalize_(stage))>=0 || intakeLegacySubmittedStage_(stage);
     }).length;
     const loanRows=epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS,false).records;
     const loanStatus=function(r){return epfLoanApplicationStatusCanonical_(epfReadCell_(r,'Application Status'));};

@@ -433,11 +433,16 @@
     passEnd: function () { return VIEW.codeEnd(); },
     noemail: function () {
       return '<h3>Add your email address</h3><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' +
-        '<input type="email" class="sx-input" id="sxEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address"><p class="sx-err" id="sxErr" hidden></p>' +
+        '<input type="email" class="sx-input" id="sxEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address">' +
+        (VIEW.ask === 'birth' ? '<label for="sxExtra">Your date of birth</label><input type="date" class="sx-input" id="sxExtra">' : '<label for="sxExtra">Your EPF Employee ID</label><input type="text" class="sx-input" id="sxExtra" autocapitalize="characters" autocomplete="off" maxlength="40">') +
+        '<p class="sx-err" id="sxErr" hidden></p>' +
         btn('sendemail', 'Send to the Society') + btn('id', 'Change mobile number', 'sx-back');
     },
+    emailok: function () {
+      return '<h3>Your email is accepted</h3><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + btn('method', 'Continue to log in') + btn('who', 'Back to the first step', 'sx-back');
+    },
     emailsent: function () {
-      return '<h3>Your email is with the Society</h3><p>For your safety, the Society checks that this email is yours before login opens.</p>' +
+      return '<h3>Your email is with the Society</h3><p>The details could not be matched by the portal, so the Society checks that this email is yours before login opens.</p>' +
         '<ol class="sx-todo"><li class="ok">Email address sent ✓</li><li>Society checks it – you will get an email when it is approved</li><li>Set up your login – email OTP, and a password if you like</li></ol>' + btn('who', 'Back to the first step');
     },
     newask: function () {
@@ -510,7 +515,7 @@
         var status = reply && reply.status;
         if (status === 'ready' || !status) show('method');
         else if (status === 'invalid') { show('id'); setLoginMessage(reply.message || 'Enter your 10-digit mobile number.', true); }
-        else if (status === 'noemail') show('noemail');
+        else if (status === 'noemail') { VIEW.ask = reply.ask; show('noemail'); }
         else if (status === 'unknown') show('newask');
         else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; show('notice'); }
       });
@@ -522,7 +527,9 @@
       var email = (panel.querySelector('#sxEmail') || {}).value || '';
       email = email.trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a full email address, like name@example.com.');
-      server('intakeSubmitEmailRequest', [num, email], function () { show('emailsent'); }, 'Sending… please wait');
+      var extra = ((panel.querySelector('#sxExtra') || {}).value || '').trim();
+      if (!extra) return err(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.');
+      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); }, 'Checking… please wait');
     },
     unknown: function () { show('unknown'); },
     newstart: function () { server('epfGatewayStartNewMember', [num], function () { show('newcode'); }, 'Sending a code… please wait'); },
@@ -545,7 +552,7 @@
     if (event.key !== 'Enter') return;
     var id = event.target && event.target.id;
     if (id === 'loginId' && step === 'id') { event.preventDefault(); DO['continue'](); }
-    else if (id === 'sxEmail') { event.preventDefault(); DO.sendemail(); }
+    else if (id === 'sxEmail' || id === 'sxExtra') { event.preventDefault(); DO.sendemail(); }
     else if (id === 'sxCode') { event.preventDefault(); DO.newverify(); }
   });
   /* The nameplate still turns between Member and Administrator: go to the matching step 2. */

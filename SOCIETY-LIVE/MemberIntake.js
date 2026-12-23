@@ -150,8 +150,9 @@ function intakeMarkLookupSubmitted_(token) {
   CacheService.getScriptCache().remove('lookup:'+hash);
 }
 function intakeView_(r) {
+  const raw=JSON.parse(r[9]||'{}'),provisional=epfPuIntakeRecord_(raw);
   const legacyPending = intakeLegacySubmittedStage_(r[4]);
-  return {id:r[0],member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],details:r[4].startsWith('Email verification')||r[4].startsWith('Mobile number')?JSON.parse(r[9]):intakeDetails_(JSON.parse(r[9]))};
+  return {id:r[0],member:r[1],email:r[2],stage:legacyPending?'Pending review':r[4],reason:legacyPending?'Member confirmation was recorded. Society review is pending; no further confirmation is required.':r[5],reported:epfToClientValue_(r[6]),updated:epfToClientValue_(r[7]),revision:r[8],details:r[4].startsWith('Email ')||r[4].startsWith('Mobile number')?{...raw,provisional:undefined}:intakeDetails_(raw),provisional:provisional?{at:raw.provisional.at,lines:epfPuLines_(epfPuIntakeMember_(r),provisional)}:null};
 }
 function intakeLegacySubmittedStage_(stage) {
   const value=String(stage||'').toLowerCase();
@@ -185,6 +186,8 @@ function intakeDecisionNotices_(r,d,decision,note,privateUrl,requestId) {
   }
   return failures;
 }
+// A request that is finished, or an email already in use, does not stop the next one.
+function intakeStillOpen_(stage) { return !['Approved',EPF_PU_EMAIL_STAGE_,EPF_PU_EMAIL_REFUSED_,'Mobile number accepted','Mobile number rejected'].includes(String(stage)); }
 function intakeRows_(sheet) { return sheet.getDataRange().getValues().slice(1); }
 function intakeSubmit(d) {
   const member=intakeMobileId_(d.mobile), email=intakeEmail_(d.email), details=intakeDetails_(d);
@@ -204,7 +207,7 @@ function intakeSubmit(d) {
     }
     const sh=intakeRegister_();
     const history=intakeRows_(sh).filter(r=>intakeDigits_(r[1])===details.mobile);
-    if(history.some(r=>r[4]!=='Approved'))throw Error('A request is already open. Use your private submission email to view or edit it.');
+    if(history.some(r=>intakeStillOpen_(r[4])))throw Error('A request is already open. Use your private submission email to view or edit it.');
     if(!details.verifiedOriginalEmail)throw Error('Verify your email with the Society and open your private link before submitting changes.');
     const registered=intakeMatches_(epfReadTable_('Members',false).records,member);
     intakeRequireMatch_(registered);
@@ -242,11 +245,13 @@ function intakePrivate(key, action, d, version) {
       const unchanged=Object.keys(edited).every(k=>edited[k]===(previous[k]||''));
       if(action!=='draft' && r[4]==='Pending review' && unchanged)return intakeView_(r);
       if(previous.verifiedOriginalEmail)edited.verifiedOriginalEmail=previous.verifiedOriginalEmail;
+      if(previous.provisional)edited.provisional=previous.provisional;
       if(action==='draft'){
         r[4]='Member draft';r[5]='Draft saved. Review the saved details and submit them for Society approval when ready.';
       }else{
         r[4]='Pending review';r[5]='Member confirmed email and submitted details for Society verification.';
         newlySubmitted = true;
+        r[5]=epfPuAcceptIntake_(r,edited,epfPuIntakeRecord_(previous),registered[0]);
       }
       r[7]=new Date();r[8]++;r[9]=JSON.stringify(edited);
       sh.getRange(i+2,5,1,6).setValues([r.slice(4,10)]);
@@ -259,7 +264,7 @@ function intakePrivate(key, action, d, version) {
       memberId:result.member,
       reference:result.id,
       dedupeKey:result.id + ':revision:' + result.revision,
-      status:'Pending review',
+      status:result.provisional?'Accepted provisionally – final acceptance pending':'Pending review',
       submitted:result.details,
       queue:'Member details awaiting approval'
     });
@@ -270,8 +275,8 @@ function intakeQueue(token,waiting) {
   epfRequireAdmin_(token);
   return intakeLock_(()=>({url:ScriptApp.getService().getUrl()+'?intake=1',date:epfToClientValue_(new Date()),rows:intakeRows_(intakeRegister_()).filter(r=>{
     if(waiting===true)return ['Correction requested','Awaiting email confirmation','Member draft'].includes(r[4]);
-    return ['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation','Email verification requested','Email verification link pending','Mobile number query','Correction requested'].includes(r[4]) || intakeLegacySubmittedStage_(r[4]);
-  }).map(intakeView_)}));
+    return ['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation','Email verification requested','Email verification link pending',EPF_PU_EMAIL_STAGE_,'Mobile number query','Correction requested'].includes(r[4]) || intakeLegacySubmittedStage_(r[4]);
+  }).map(intakeView_).sort((a,b)=>b.reason.includes(EPF_PU_NOT_COMPARED_)-a.reason.includes(EPF_PU_NOT_COMPARED_))}));
 }
 function intakeResendCorrectionLink(token,id,version,correctionNote) {
   const officer=epfRequireAdmin_(token).userId;
@@ -367,6 +372,76 @@ function intakeReviewMobileQuery(token,id,version,decision,remarks) {
     }
   });
 }
+// Puts the submitted details into the Members and Nominees registers: after the
+// officer's check, or provisionally as soon as the member submits them
+// (ProvisionalUpdates.js). A provisional update never changes a mobile number or
+// Employee ID already on record.
+function intakeRecordDetails_(r,d,id,options) {
+  const provisional=options.provisional===true, officer=options.officer||'';
+  intakeCheckNominee_(d);
+  const members=intakeTable_(EPF_PORTAL_SHEETS.MEMBERS,['Member ID','Full Name','Mobile Number','Email ID','Employee ID','Membership Status']);
+  const match=intakeMatches_(members.records,String(r[1]));
+  intakeRequireMatch_(match);
+  const emailOf=m=>m===match[0]?intakeRegisteredEmail_(m):String(epfReadCell_(m||{},'Email ID')||'').trim().toLowerCase();
+  if((emailOf(match[0])&&emailOf(match[0])!==r[2] && emailOf(match[0])!==d.verifiedOriginalEmail)||members.records.some(m=>m!==match[0]&&emailOf(m)===r[2])) throw Error('Registered email conflict. Verify the member with Society records.');
+  const contact={'Email ID':r[2]}, nomineeFields={};
+  for(const [k,[label,type]] of Object.entries(INTAKE_PROFILE_FIELDS_)){
+    if(!d[k])continue;
+    const target=k.startsWith('nom')?nomineeFields:contact;
+    target[label]=type==='number'?Number(d[k]):type==='date'?Utilities.parseDate(d[k],'Asia/Kolkata','yyyy-MM-dd'):d[k];
+  }
+  epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS,Object.keys(contact));
+  members.headers=epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS,true).headers;
+  for(const [key,value] of [['Employee ID',d.employee],['Mobile Number',d.mobile]]){
+    if(!value)continue;
+    if(epfColumn_(members.headers,key)<0)throw Error('Missing column in Members: '+key);
+    const current=String(epfReadCell_(match[0]||{},key)||'').trim();
+    if(current && current!==value && (provisional||!d.verifiedOriginalEmail) && !(key==='Mobile Number' && intakeDigits_(current)===intakeDigits_(value)))throw Error(key+' differs from the register. Request a correction or verify through Update Missing Member Details.');
+    if(key==='Employee ID' && members.records.some(m=>m!==match[0]&&String(epfReadCell_(m,key)).trim()===value))throw Error('Employee ID already assigned.');
+    contact[key]=value;
+  }
+  nomineeFields['Nominee Name']=d.nominee;
+  nomineeFields['Relationship']=d.relationship;
+  nomineeFields['Nominee Share Percentage']=d.nomShare?Number(d.nomShare):100;
+  nomineeFields['Nominee Terms Accepted']='TRUE';
+  nomineeFields['Nomination Accepted Date']=new Date();
+  const nominees=intakeTable_(EPF_PORTAL_SHEETS.NOMINEES,['Member ID','Nominee ID','Nominee Name','Relationship','Nominee Status','Remarks','Nominee Terms Accepted','Nomination Accepted Date','Nominee Change Reason','Nominee Change Reference',...Object.keys(nomineeFields)]);
+  const officialId=String(epfReadCell_(match[0]||{},'Member ID')||r[1]).trim();
+  if(match.length&&!epfReadCell_(match[0],'Member ID'))contact['Member ID']=r[1];
+  const existing=nominees.records.filter(n=>epfMemberIdMatches_(epfReadCell_(n,'Member ID'),officialId)&&(!epfNormalize_(epfReadCell_(n,'Nominee Status'))||epfNormalize_(epfReadCell_(n,'Nominee Status'))==='active'));
+  if(existing.length>1)throw Error('Multiple active nominees. Review the nominations individually before updating this record.');
+  epfValidateNomineeEmailAgainstMembers_(officialId,d.nominee,d.relationship,d.nomEmail);
+  if(existing.length===1){
+    const current=epfNomineeDisplay_(existing[0]);
+    const fillMissing={},changedExistingFields=[];
+    Object.keys(nomineeFields).forEach(function(field){
+      if(['Nominee Terms Accepted','Nomination Accepted Date'].indexOf(field)>=0)return;
+      const requested=nomineeFields[field];
+      if(requested===''||requested==null)return;
+      const stored=current[field];
+      const same=field==='Date of Birth'
+        ? epfDateInputValue_(stored)===epfDateInputValue_(requested)
+        : epfNormalize_(stored)===epfNormalize_(requested);
+      if(same)return;
+      if(!String(stored==null?'':stored).trim())fillMissing[field]=requested;
+      else if(options.overwrite){fillMissing[field]=requested;changedExistingFields.push(field);}
+      else throw Error('The submitted '+field+' conflicts with a populated nominee field already on file. No existing value was overwritten. Request a correction or reconcile the Nominees row before approval.');
+    });
+    const auditNote=provisional?EPF_PU_NOTE_+' Request '+id+'.':'Society-verified nominee review by '+officer+' for request '+id+(changedExistingFields.length?'; updated fields: '+changedExistingFields.join(', '):'; no populated nominee fields overwritten.');
+    Object.assign(fillMissing,{
+      'Nominee Terms Accepted':'TRUE','Nomination Accepted Date':new Date(),
+      'Remarks':String(epfReadCell_(existing[0],'Remarks')||'').trim()+' | '+auditNote,
+      'Nominee Change Reason':provisional?'Member’s update, accepted provisionally':changedExistingFields.length?'Administrator-verified correction of existing nominee details':'Society verification of nominee details',
+      'Nominee Change Reference':id
+    });
+    epfSetRecordFields_(nominees,existing[0],fillMissing);
+  }
+  if(existing.length>1)throw Error('Multiple active nominees. Review the nominations individually before updating this record.');
+  if(options.beforeWriting)options.beforeWriting();
+  if(!existing.length)epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.NOMINEES,{...nomineeFields,'Member ID':officialId,'Nominee ID':'N-'+id,'Nominee Name':d.nominee,'Relationship':d.relationship,'Nominee Status':'Active','Nominee Terms Accepted':'TRUE','Nomination Accepted Date':new Date(),'Remarks':provisional?EPF_PU_NOTE_:'Verified against Society and department office records by '+officer+'.'});
+  contact['Full Name']=d.name;
+  epfSetRecordFields_(members,match[0],contact);
+}
 function intakeReview(token,id,version,action,reason,officeRecordsVerified,adminEdits) {
   const officer=epfRequireAdmin_(token).userId;
   const adminEditing=String(action||'').trim()==='approve-edited';
@@ -374,7 +449,7 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
   return intakeLock_(function(){
     const sh=intakeRegister_(),rows=intakeRows_(sh),i=rows.findIndex(r=>r[0]===id);
     if(i<0) throw Error('Request missing.');
-    const r=rows[i],d=JSON.parse(r[9]);
+    const r=rows[i],d=JSON.parse(r[9]),provisionalRecord=epfPuIntakeRecord_(d);
     if(adminEditing){
       if(!['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation','Correction requested'].includes(r[4]))throw Error('This request is not at an administrator-editable member/nominee review stage.');
       if(officeRecordsVerified!==true)throw Error('Confirm that the edited details were checked against Society and department office records.');
@@ -415,9 +490,23 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       SpreadsheetApp.flush();
     }
     const adminAcceptingSubmittedRequest=action==='approve'&&['Correction requested','Awaiting email confirmation'].includes(r[4]);
-    if(Number(r[8])!==Number(version)||(!adminAcceptingSubmittedRequest&&!['Pending review','Approval in progress','Approval email pending','Email verification requested','Email verification link pending'].includes(r[4]))) throw Error('Refresh the queue. This revision has changed.');
+    if(Number(r[8])!==Number(version)||(!adminAcceptingSubmittedRequest&&!['Pending review','Approval in progress','Approval email pending','Email verification requested','Email verification link pending',EPF_PU_EMAIL_STAGE_].includes(r[4]))) throw Error('Refresh the queue. This revision has changed.');
     function stage(s,n){r[4]=s;r[5]=n;r[7]=new Date();r[8]++;r[10]=officer;sh.getRange(i+2,5,1,7).setValues([r.slice(4,11)]);SpreadsheetApp.flush();}
     if(action==='approve' && officeRecordsVerified!==true)throw Error('Confirm that member and nominee details were checked against Society and department office records.');
+    if(action==='refuse-email'){
+      if(!['Email verification requested',EPF_PU_EMAIL_STAGE_].includes(r[4]))throw Error('This request is not an email waiting for a decision.');
+      return intakeRefuseEmail_(sh,r,d,provisionalRecord,intakeText_(reason,500),stage);
+    }
+    if(r[4]===EPF_PU_EMAIL_STAGE_){
+      if(action!=='approve')throw Error('Choose final acceptance, or do not accept this email.');
+      const match=intakeMatches_(epfReadTable_('Members',true).records,r[1]);intakeRequireMatch_(match);
+      if(intakeRegisteredEmail_(match[0])!==r[2])throw Error('The registered email changed. Verify the record.');
+      d.provisional.state='FINAL';r[9]=JSON.stringify(d);
+      stage('Approved','Society gave the final acceptance for the email.');
+      try { epfSendSocietyEmail_(r[2],'Your email registration is finally accepted','Dear Member,\n\nThe Society has checked your email registration for membership '+r[1]+' and given the final acceptance. You need not do anything.'); }
+      catch(error) { return {success:true,message:'Final acceptance recorded. The email to the member could not be sent: '+(error&&error.message||error)}; }
+      return {success:true,message:'Final acceptance recorded and the member was told by email.'};
+    }
     if(r[4].startsWith('Email verification')){
       if(action!=='approve')throw Error('Choose Verify email.');
       const members=intakeTable_('Members',['Member ID','Mobile Number','Email ID']);
@@ -430,85 +519,33 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       SpreadsheetApp.flush();
       intakeSendLookup_(intakeDigits_(r[1]),r[2]);
       stage('Approved','Society approved the email and sent a private link.');
-      return;
+      return {success:true,message:'The email is verified and recorded, and the private link was sent to the member.'};
     }
     if(action==='return' && ['Pending review','Approval in progress','Approval email pending','Awaiting email confirmation'].includes(r[4])){
-      const note=intakeText_(reason,500),freshKey=Utilities.getUuid()+Utilities.getUuid(),privateUrl=intakePrivateUrl_(freshKey);
+      const note=intakeText_(reason,500);
+      let kept='';
+      if(provisionalRecord){
+        kept=epfPuTakeBackIntake_(r,provisionalRecord,note);
+        d.provisional.state='TAKEN_BACK';r[9]=JSON.stringify(d);
+      }
+      const freshKey=Utilities.getUuid()+Utilities.getUuid(),privateUrl=intakePrivateUrl_(freshKey);
       r[3]=epfHash_(freshKey);
       sh.getRange(i+2,4).setValue(r[3]);
       stage('Correction requested',note+' A fresh private link was issued to the member.');
-      const failures=intakeDecisionNotices_(r,d,'correction',note,privateUrl,id);
+      const failures=intakeDecisionNotices_(r,d,'correction',note+(provisionalRecord?' Until you send the corrected details, the details recorded before your update are in use again.':''),privateUrl,id);
       if(failures.length){
         const emailNote=note+' Email delivery failed for '+failures.join(' and ')+'.';
         r[5]=emailNote;r[7]=new Date();r[8]++;r[10]=officer;sh.getRange(i+2,5,1,7).setValues([r.slice(4,11)]);SpreadsheetApp.flush();
       }
-      return;
+      return {success:true,message:'The member was asked to correct the details'+(failures.length?', but the email could not be sent to: '+failures.join(' and ')+'.':' with a fresh private link.')+(provisionalRecord?' The provisional update was taken back until then.':'')+kept};
     }
     if(action!=='approve')throw Error('Choose a valid action.');
     if(r[4]!=='Approval email pending'){
-      intakeCheckNominee_(d);
-      const members=intakeTable_(EPF_PORTAL_SHEETS.MEMBERS,['Member ID','Full Name','Mobile Number','Email ID','Employee ID','Membership Status']);
-      const match=intakeMatches_(members.records,String(r[1]));
-      intakeRequireMatch_(match);
-      const emailOf=m=>m===match[0]?intakeRegisteredEmail_(m):String(epfReadCell_(m||{},'Email ID')||'').trim().toLowerCase();
-      if((emailOf(match[0])&&emailOf(match[0])!==r[2] && emailOf(match[0])!==d.verifiedOriginalEmail)||members.records.some(m=>m!==match[0]&&emailOf(m)===r[2])) throw Error('Registered email conflict. Verify the member with Society records.');
-      const contact={'Email ID':r[2]}, nomineeFields={};
-      for(const [k,[label,type]] of Object.entries(INTAKE_PROFILE_FIELDS_)){
-        if(!d[k])continue;
-        const target=k.startsWith('nom')?nomineeFields:contact;
-        target[label]=type==='number'?Number(d[k]):type==='date'?Utilities.parseDate(d[k],'Asia/Kolkata','yyyy-MM-dd'):d[k];
-      }
-      epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS,Object.keys(contact));
-      members.headers=epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS,true).headers;
-      for(const [key,value] of [['Employee ID',d.employee],['Mobile Number',d.mobile]]){
-        if(!value)continue;
-        if(epfColumn_(members.headers,key)<0)throw Error('Missing column in Members: '+key);
-        const current=String(epfReadCell_(match[0]||{},key)||'').trim();
-        if(current && current!==value && !d.verifiedOriginalEmail && !(key==='Mobile Number' && intakeDigits_(current)===intakeDigits_(value)))throw Error(key+' differs from the register. Request a correction or verify through Update Missing Member Details.');
-        if(key==='Employee ID' && members.records.some(m=>m!==match[0]&&String(epfReadCell_(m,key)).trim()===value))throw Error('Employee ID already assigned.');
-        contact[key]=value;
-      }
-      nomineeFields['Nominee Name']=d.nominee;
-      nomineeFields['Relationship']=d.relationship;
-      nomineeFields['Nominee Share Percentage']=d.nomShare?Number(d.nomShare):100;
-      nomineeFields['Nominee Terms Accepted']='TRUE';
-      nomineeFields['Nomination Accepted Date']=new Date();
-      const nominees=intakeTable_(EPF_PORTAL_SHEETS.NOMINEES,['Member ID','Nominee ID','Nominee Name','Relationship','Nominee Status','Remarks','Nominee Terms Accepted','Nomination Accepted Date','Nominee Change Reason','Nominee Change Reference',...Object.keys(nomineeFields)]);
-      const officialId=String(epfReadCell_(match[0]||{},'Member ID')||r[1]).trim();
-      if(match.length&&!epfReadCell_(match[0],'Member ID'))contact['Member ID']=r[1];
-      const existing=nominees.records.filter(n=>epfMemberIdMatches_(epfReadCell_(n,'Member ID'),officialId)&&(!epfNormalize_(epfReadCell_(n,'Nominee Status'))||epfNormalize_(epfReadCell_(n,'Nominee Status'))==='active'));
-      if(existing.length>1)throw Error('Multiple active nominees. Review the nominations individually before updating this record.');
-      if(existing.length===1){
-        const current=epfNomineeDisplay_(existing[0]);
-        const fillMissing={},changedExistingFields=[];
-        Object.keys(nomineeFields).forEach(function(field){
-          if(['Nominee Terms Accepted','Nomination Accepted Date'].indexOf(field)>=0)return;
-          const requested=nomineeFields[field];
-          if(requested===''||requested==null)return;
-          const stored=current[field];
-          const same=field==='Date of Birth'
-            ? epfDateInputValue_(stored)===epfDateInputValue_(requested)
-            : epfNormalize_(stored)===epfNormalize_(requested);
-          if(same)return;
-          if(!String(stored==null?'':stored).trim())fillMissing[field]=requested;
-          else if(adminAcceptingSubmittedRequest||adminEditing){fillMissing[field]=requested;changedExistingFields.push(field);}
-          else throw Error('The submitted '+field+' conflicts with a populated nominee field already on file. No existing value was overwritten. Request a correction or reconcile the Nominees row before approval.');
-        });
-        const auditNote='Society-verified nominee review by '+officer+' for request '+id+(changedExistingFields.length?'; updated fields: '+changedExistingFields.join(', '):'; no populated nominee fields overwritten.');
-        Object.assign(fillMissing,{
-          'Nominee Terms Accepted':'TRUE','Nomination Accepted Date':new Date(),
-          'Remarks':String(epfReadCell_(existing[0],'Remarks')||'').trim()+' | '+auditNote,
-          'Nominee Change Reason':changedExistingFields.length?'Administrator-verified correction of existing nominee details':'Society verification of nominee details',
-          'Nominee Change Reference':id
-        });
-        epfSetRecordFields_(nominees,existing[0],fillMissing);
-      }
-      if(existing.length>1)throw Error('Multiple active nominees. Review the nominations individually before updating this record.');
-      epfValidateNomineeEmailAgainstMembers_(officialId,d.nominee,d.relationship,d.nomEmail);
-      stage('Approval in progress','Officer verified the submission against Society and department office records.');
-      if(!existing.length)epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.NOMINEES,{...nomineeFields,'Member ID':officialId,'Nominee ID':'N-'+id,'Nominee Name':d.nominee,'Relationship':d.relationship,'Nominee Status':'Active','Nominee Terms Accepted':'TRUE','Nomination Accepted Date':new Date(),'Remarks':'Verified against Society and department office records by '+officer+'.'});
-      contact['Full Name']=d.name;
-      epfSetRecordFields_(members,match[0],contact);
+      if(provisionalRecord&&!adminEditing){
+        // Already in the registers since the member submitted it.
+        epfPuNomineeNote_(epfPuIntakeMember_(r),provisionalRecord,'Submitted by the member; finally accepted against Society records by '+officer+'.');
+      }else intakeRecordDetails_(r,d,id,{officer:officer,overwrite:adminAcceptingSubmittedRequest||adminEditing,beforeWriting:()=>stage('Approval in progress','Officer verified the submission against Society and department office records.')});
+      if(provisionalRecord){d.provisional.state='FINAL';r[9]=JSON.stringify(d);}
       stage('Approval in progress','Details registered after Society and department record verification.');
     }
     stage('Approved',(adminEditing?'Administrator edited and ': '')+'Society verified and registered the member and nominee details. Decision notices were sent to the member and nominee.');
@@ -595,12 +632,12 @@ function intakeStart(mobile){
   if(matches.length!==1)return {notFound:true,message:matches.length?'This mobile number matches multiple Society records. No registration has been started. Please raise a verification query below.':'No Society member record was found for this mobile number. New member registration is not available in this form. Existing members may raise a verification query below.'};
   const previous=epfReadTable_('Member Detail Intake',false).records.map(row=>INTAKE_FIELDS_.map(field=>epfReadCell_(row,field))).filter(r=>intakeDigits_(r[1])===mobile);
   if(previous.some(r=>String(r[4]).startsWith('Email verification')))return {message:'Your email verification request is awaiting Society action. You will receive a private link after approval.'};
-  if(previous.some(r=>r[4]!=='Approved'))return {message:'Your submission is already on file. Use the private link in your original Society email to view its status or edit pending details.'};
+  if(previous.some(r=>intakeStillOpen_(r[4])))return {message:'Your submission is already on file. Use the private link in your original Society email to view its status or edit pending details.'};
   if(intakeRegisteredEmail_(matches[0])){
     return {registeredEmail:true,message:'Registered email found. Click Submit to receive the private link to your saved details.'};
   }
-  if(previous.length)return {message:'An approved submission exists. Contact the Society to confirm your registered email.'};
-  return {first:true,name:String(epfReadCell_(matches[0],'Full Name')||'').trim()};
+  if(previous.some(r=>r[4]==='Approved'))return {message:'An approved submission exists. Contact the Society to confirm your registered email.'};
+  return {first:true,ask:epfPuEmailAsk_(matches[0]),name:String(epfReadCell_(matches[0],'Full Name')||'').trim()};
 }
 
 function intakeSubmitMobileQuery(mobile,payload){
@@ -647,21 +684,37 @@ function intakeSubmitMobileQuery(mobile,payload){
 
 function rowEmployeeId_(row){return String(epfReadCell_(row,'Employee ID')||'').trim();}
 
-function intakeSubmitEmailRequest(mobile, proposedEmail){
+// proof = { birth: 'yyyy-mm-dd', employee: 'EPF Employee ID' }: one recorded detail must match.
+function intakeSubmitEmailRequest(mobile, proposedEmail, proof){
   const email=intakeEmail_(proposedEmail), id=intakeMobileId_(mobile);
   const requestId=Utilities.getUuid();
-  let newlySubmitted=false;
+  let newlySubmitted=false, status='Email verification requested', checked='';
   const result=intakeLock_(()=>{
     const matches=intakeMatches_(epfReadTable_('Members',true).records,id);
     intakeRequireMatch_(matches);
     if(intakeRegisteredEmail_(matches[0]))throw Error('An email is already registered. Open the shared form again.');
-    const sh=intakeRegister_();
-    if(intakeRows_(sh).some(r=>intakeDigits_(r[1])===mobile && r[4]!=='Approved'))return 'A request is already awaiting Society review.';
-    const now=new Date(),name=String(epfReadCell_(matches[0],'Full Name')||'');
-    sh.appendRow([requestId,id,email,'','Email verification requested','Verify the proposed email against Society records.',now,now,1,JSON.stringify({name,mobile}),'']);
+    const sh=intakeRegister_(), history=intakeRows_(sh).filter(r=>intakeDigits_(r[1])===intakeDigits_(mobile));
+    if(history.some(r=>intakeStillOpen_(r[4])))return 'A request is already awaiting Society review.';
+    const now=new Date(),details={name:String(epfReadCell_(matches[0],'Full Name')||''),mobile:intakeDigits_(mobile)};
+    const attempt=epfPuTryEmail_(matches[0],details.mobile,email,proof,history.some(r=>r[4]===EPF_PU_EMAIL_REFUSED_));
+    details.check=checked=attempt.text;
+    if(attempt.ok){
+      try { intakeSendLookup_(details.mobile,email); }
+      catch(error) {
+        // An address that cannot be reached is not registered; the Society decides.
+        epfPuUndo_(String(epfReadCell_(matches[0],'Member ID')||'').trim(),attempt.record,'');
+        attempt.ok=false;details.check=checked=attempt.text+' But the email to this address could not be sent.';
+      }
+    }
+    if(attempt.ok){
+      status=EPF_PU_EMAIL_STAGE_;
+      details.provisional={state:'ACCEPTED',at:now.toISOString(),record:attempt.record};
+    }
+    sh.appendRow([requestId,id,email,'',status,attempt.ok?'Accepted provisionally: the member can already log in with this email. '+attempt.text+' Final acceptance by the Society is pending.':'Verify the proposed email against Society records. '+details.check,now,now,1,JSON.stringify(details),'']);
     newlySubmitted=true;
+    if(attempt.ok)return 'Your email is accepted provisionally. You can log in now with an Email OTP. A private link to your member details has also been sent to your email. The Society will check it and give the final acceptance.';
     return 'Email submitted for Society verification. After approval, check your inbox for the private link.';
   });
-  if(newlySubmitted)epfAdmin1SubmissionAlert_({category:'Member email registration request',memberId:id,reference:requestId,status:'Email verification requested',submitted:{proposedEmail:email},queue:'Member details awaiting approval'});
+  if(newlySubmitted)epfAdmin1SubmissionAlert_({category:'Member email registration request',memberId:id,reference:requestId,status:status===EPF_PU_EMAIL_STAGE_?'Accepted provisionally – final acceptance pending':status,submitted:{proposedEmail:email,check:checked},queue:'Member details awaiting approval'});
   return result;
 }

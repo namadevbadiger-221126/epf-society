@@ -58,6 +58,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
   { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
+  { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -89,6 +90,7 @@ function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
 function epfDryRunTallyEarlierYears() { return epfDryRunOne_('epfDryRunTallyEarlierYears'); }
+function epfDryRunMemberUpdates() { return epfDryRunOne_('epfDryRunMemberUpdates'); }
 function epfDryRunReadOnlyScreens() { return epfDryRunOne_('epfDryRunReadOnlyScreens'); }
 function epfDryRunPaymentReviewRounds() { return epfDryRunOne_('epfDryRunPaymentReviewRounds'); }
 
@@ -2520,4 +2522,109 @@ function epfDryScHealth_(t) {
 
   const bad = t.step('Refused without an administrator sign-in', function () { return epfAdminSocietyHealth('not-a-session', 'BALANCES'); });
   t.check('…no figure is given', bad.result && bad.result.success === false && !bad.result.accounts, JSON.stringify(bad.result));
+}
+
+function epfDryScMemberUpdates_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, D = 'CS9000000004', E = 'CS9000000005';
+  const ID = 'ZZ150888000000001'; // made-up Employee ID: characters 3 to 8 = 15-08-88
+  const row = function (id) { return epfGetMemberRecord_(id); };
+  const cell = function (id, f) { return String(epfReadCell_(row(id), f) || ''); };
+  const iso = function (id, f) { return epfDateInputValue_(epfReadCell_(row(id), f)); };
+  const active = function (id) { return epfMemberNomineeRows_(id, true); };
+  const nominee = function (id) { const n = active(id); return n.length === 1 ? String(epfReadCell_(n[0], 'Nominee Name')) : n.length + ' active'; };
+  const intake = function (id, stage) { return intakeRows_(intakeRegister_()).filter(function (r) { return intakeDigits_(r[1]) === intakeDigits_(id) && (!stage || r[4] === stage); }).pop(); };
+  const requests = function (id) { return epfReadTable_(S.MEMBER_REQUESTS, false).records.filter(function (r) { return epfReadCell_(r, 'Member ID') === id; }); };
+  const mails = function () { return (EPF_DRY_RUN_.emails || []).length; };
+  const token = 'dryrun-member-' + Date.now(), other = token + '-c';
+  const signIn = function (tk, id) { CacheService.getScriptCache().put('MEMBER_SESSION_' + tk, id, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + id); epfPuSessionStart_(tk); };
+  const update = function (tk, data) { return epfSubmitPortalAction(tk, 'MEMBER', 'member-details-update', Object.assign({ detailsUpdateConfirmation: 'true' }, data)); };
+  const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeGender: 'Male', nomineeDob: '1955-02-03', nomineeRelationship: 'Father', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeShare: '100', nomineeTermsAccepted: 'true' };
+  const mother = Object.assign({}, father, { nomineeName: 'DRYRUN MOTHER MADEUP', nomineeGender: 'Female', nomineeRelationship: 'Mother', nomineeEmail: 'mother@example.invalid', nomineeUpdateReason: 'Correction to Society record' });
+
+  epfDrySetup_(t, function () {
+    intakeRegister_();
+    epfDryMember_(A, 'DRYRUN MEMBER A MADEUP', { 'Email ID': '', 'Date of Birth': epfDryDate_(1988, 8, 15), 'Marital Status': 'Single' });
+    epfDryMember_(B, 'DRYRUN MEMBER B MADEUP', { 'Email ID': '', 'Employee ID': ID, 'Date of Birth': '' });
+    epfDryMember_(C, 'DRYRUN MEMBER C MADEUP', { 'Marital Status': 'Single', 'Residential Address': 'Old made-up address' });
+    epfDryMember_(D, 'DRYRUN MEMBER D MADEUP', { 'Email ID': '', 'Date of Birth': epfDryDate_(1990, 1, 2) });
+    epfDryMember_(E, 'DRYRUN MEMBER E MADEUP', { 'Email ID': '', 'Date of Birth': '', 'Employee ID': '' });
+    epfDrySeed_(S.NOMINEES, { 'Member ID': C, 'Nominee ID': 'NOM-DRY-1', 'Nominee Name': father.nomineeName, 'Gender': 'Male', 'Date of Birth': epfDryDate_(1955, 2, 3), 'Relationship': 'Father', 'Mobile Number': '9000000091', 'Email ID': father.nomineeEmail, 'Nominee Share Percentage': 100, 'Nominee Status': 'ACTIVE', 'Remarks': 'Made-up earlier nominee' });
+    signIn(token, C);
+  });
+
+  /* email registration */
+  t.check('The login page asks for the date of birth when it is recorded, else the Employee ID', epfGatewayCheckMobile('9000000001').ask === 'birth' && epfGatewayCheckMobile('9000000002').ask === 'employee', '');
+  let r = t.step('Member A registers an email with the right date of birth', function () { return intakeSubmitEmailRequest('9000000001', 'a.new@example.invalid', { birth: '1988-08-15' }); });
+  t.ok(r);
+  t.check('accepted provisionally: the email is on the member record and login is open', /accepted provisionally/i.test(r.result) && cell(A, 'Email ID') === 'a.new@example.invalid' && epfGatewayCheckMobile('9000000001').status === 'ready', String(r.result));
+  t.check('the administrator’s list shows it with the earlier value', intakeQueue(t.token, false).rows.some(function (x) { return x.stage === EPF_PU_EMAIL_STAGE_ && x.provisional && /Email ID: blank → a\.new@example\.invalid/.test(x.provisional.lines.join('|')); }), '');
+  r = t.step('Member B: no date of birth on record, the right Employee ID is entered', function () { return intakeSubmitEmailRequest('9000000002', 'b.new@example.invalid', { employee: ' zz150888000000001 ' }); });
+  t.check('accepted, and the date of birth is taken from characters 3 to 8 of the Society’s Employee ID', cell(B, 'Email ID') === 'b.new@example.invalid' && iso(B, 'Date of Birth') === '1988-08-15', cell(B, 'Email ID') + ' ' + iso(B, 'Date of Birth'));
+  r = t.step('Member D enters a wrong date of birth', function () { return intakeSubmitEmailRequest('9000000004', 'd.new@example.invalid', { birth: '1990-01-03' }); });
+  t.check('it waits for the Society, nothing on the member record, the entered date is not kept', !/provisionally/i.test(r.result) && !cell(D, 'Email ID') && !!intake(D, 'Email verification requested') && intake(D)[9].indexOf('1990') < 0, String(r.result));
+  r = t.step('Member D tries again with the right date', function () { return intakeSubmitEmailRequest('9000000004', 'd.new@example.invalid', { birth: '1990-01-02' }); });
+  t.check('only one try: still waiting', /already awaiting/i.test(r.result) && !cell(D, 'Email ID'), String(r.result));
+  r = t.step('Member E types an Employee ID that is one digit short, then one without a real date', function () {
+    return ['ZZ02019000000000', 'ZZ320190000000002', 'Z1020190000000002'].map(function (id) { try { return intakeSubmitEmailRequest('9000000005', 'e.new@example.invalid', { employee: id }); } catch (error) { return error.message; } });
+  });
+  t.check('each is refused with the reason, nothing is saved and the member can try again', r.result.every(function (x) { return /17 characters/.test(x); }) && !intake(E) && !cell(E, 'Email ID'), r.result.join(' | '));
+  r = t.step('Member E: neither detail on record, an Employee ID is typed', function () { return intakeSubmitEmailRequest('9000000005', 'e.new@example.invalid', { employee: 'ZZ020190000000002' }); });
+  t.check('accepted at once; the ID and its date of birth are saved', /accepted provisionally/i.test(r.result) && cell(E, 'Email ID') === 'e.new@example.invalid' && cell(E, 'Employee ID') === 'ZZ020190000000002' && iso(E, 'Date of Birth') === '1990-01-02', String(r.result));
+  t.check('marked NOT COMPARED and first in the administrator’s list', /NOT COMPARED/.test(intakeQueue(t.token, false).rows[0].reason) && intakeQueue(t.token, false).rows[0].member === E, '');
+  r = t.step('The administrator verifies member D’s email as before', function () { const x = intake(D); return intakeReview(t.token, x[0], x[8], 'approve', '', true); });
+  t.ok(r); t.check('the result is a success message (it was shown as an error)', r.result && r.result.success === true && cell(D, 'Email ID') === 'd.new@example.invalid', '');
+  r = t.step('Final acceptance of member B’s email', function () { const x = intake(B); return intakeReview(t.token, x[0], x[8], 'approve', '', true); });
+  t.ok(r); t.check('stage Approved, email stays', intake(B)[4] === 'Approved' && cell(B, 'Email ID') === 'b.new@example.invalid', intake(B)[4]);
+
+  /* member and nominee details by the private link */
+  r = t.step('Member A opens the private link and submits member and nominee details', function () {
+    const link = 'a'.repeat(36) + 'b'.repeat(36), key = 'c'.repeat(36) + 'd'.repeat(36);
+    epfDrySeed_(INTAKE_ACCESS_LINK_SHEET_, { 'Link ID': 'DRY-L', 'Member ID': A, 'Mobile Number': '9000000001', 'Email': 'a.new@example.invalid', 'Token Hash': epfHash_(link), 'Issued At': new Date(), 'Status': 'ACTIVE' });
+    epfCacheDirty_();
+    const d = { lookupToken: link, mobile: '9000000001', email: 'a.new@example.invalid', name: 'DRYRUN MEMBER A MADEUP', employee: '', marital: 'Single', address: 'Made-up lane 5', nominee: father.nomineeName, relationship: 'Father', nomGender: 'Male', nomBirth: '1955-02-03', nomPhone: '9000000091', nomEmail: 'father@example.invalid', nomineeTermsAccepted: 'true' };
+    intakeSubmit(d);
+    const x = intake(A, 'Awaiting email confirmation');
+    intakeRegister_().getRange(intakeRows_(intakeRegister_()).findIndex(function (y) { return y[0] === x[0]; }) + 2, 4).setValue(epfHash_(key));
+    return intakePrivate(key, 'submit', d, x[8]);
+  });
+  t.ok(r);
+  t.check('in use at once, marked provisional', r.result && r.result.provisional && nominee(A) === father.nomineeName && cell(A, 'Residential Address') === 'Made-up lane 5', r.result && r.result.reason);
+  r = t.step('The email of member A turns out to be wrong: not accepted', function () { const x = intake(A, EPF_PU_EMAIL_STAGE_); signIn(other, A); const y = intakeReview(t.token, x[0], x[8], 'refuse-email', 'Made-up reason: not the member', false); return y; });
+  t.ok(r);
+  t.check('the email and the details sent from it are taken back, the sign-in ended', !cell(A, 'Email ID') && nominee(A) === '0 active' && !cell(A, 'Residential Address') && !validateMemberSession(other).success, cell(A, 'Email ID') + ' ' + nominee(A));
+  t.check('the added nominee row is kept as history', epfMemberNomineeRows_(A, false).length === 1, '');
+  r = t.step('The same member sends an email again with the right date', function () { return intakeSubmitEmailRequest('9000000001', 'a.two@example.invalid', { birth: '1988-08-15' }); });
+  t.check('after a refusal the Society decides', !cell(A, 'Email ID') && /submitted for society verification/i.test(r.result), String(r.result));
+
+  /* profile and nominee update when logged in */
+  r = t.step('Member C changes address and nominee in Update My Details', function () { return update(token, Object.assign({ residentialAddress: 'New made-up address' }, mother)); });
+  t.ok(r);
+  t.check('in use at once, the member is told to continue', r.result.provisional && /can continue/i.test(r.result.message) && cell(C, 'Residential Address') === 'New made-up address' && nominee(C) === mother.nomineeName, r.result.message);
+  t.check('still pending for the administrator, with old and new values', requests(C).length === 1 && String(epfReadCell_(requests(C)[0], 'Request Status')) === 'PENDING' && /Old made-up address → New made-up address/.test(epfRunPortalAction(t.token, 'ADMIN', 'admin-requests', {}).rows.map(function (x) { return x['Already In Use']; }).join('|')), '');
+  t.check('the member’s home shows it as provisional', epfRunPortalAction(token, 'MEMBER', 'member-intake-status', {}).rows.some(function (x) { return x.provisional; }), '');
+  t.check('a loan application of this member shows the note', /final acceptance pending/i.test(epfPuOpenText_(epfPuOpenByMember_(), C)), '');
+  r = t.step('Member C sends a second update of the salary', function () { return update(token, { basicSalary: '45000' }); });
+  t.ok(r); t.check('same request, salary in use', requests(C).length === 1 && Number(cell(C, 'Basic Salary')) === 45000, cell(C, 'Basic Salary'));
+  const review = epfGetMemberDetailsReview(t.token, String(epfReadCell_(requests(C)[0], 'Request ID')));
+  t.check('the review names the earlier record', review.success && review.provisional && review.fields.some(function (f) { return f.key === 'nomineeName' && f.beforeValue === father.nomineeName; }) && review.fields.some(function (f) { return f.key === 'basicSalary' && f.beforeValue === '40000'; }), review.message);
+  r = t.step('Somebody corrects the salary by hand, then the administrator rejects the update', function () {
+    epfSetRecordFields_(epfReadTable_(S.MEMBERS, true), row(C), { 'Basic Salary': 47000 });
+    return epfReviewMemberDetailsUpdate(t.token, review.id, 'REJECT', 'Made-up reason: documents missing', false);
+  });
+  t.ok(r);
+  t.check('earlier address and nominee are back, the hand-made change is left and named', cell(C, 'Residential Address') === 'Old made-up address' && nominee(C) === father.nomineeName && Number(cell(C, 'Basic Salary')) === 47000 && /Basic Salary/.test(r.result.message), r.result.message);
+  t.check('the earlier nominee has its own remark and no end date again', String(epfReadCell_(active(C)[0], 'Remarks')) === 'Made-up earlier nominee' && !epfReadCell_(active(C)[0], 'Nominee End Date'), '');
+
+  r = t.step('Member C sends the update again; the administrator accepts it', function () {
+    const sent = update(token, Object.assign({ residentialAddress: 'New made-up address' }, mother));
+    const preview = epfPreviewMemberDetailsAcceptance(t.token, sent.recordId, {});
+    if (!preview.success) return preview;
+    return epfCompleteMemberDetailsUpdate(t.token, sent.recordId, preview.previewToken, '', true);
+  });
+  t.ok(r);
+  t.check('final: one active nominee, nothing recorded twice', nominee(C) === mother.nomineeName && epfMemberNomineeRows_(C, false).length === 3 && String(epfReadCell_(requests(C)[1], 'Provisional Status')) === 'FINAL' && /finally accepted/i.test(String(epfReadCell_(active(C)[0], 'Remarks'))), String(epfReadCell_(active(C)[0], 'Remarks')));
+  t.check('the audit names the value before the update', /Old made-up address/.test(String(epfReadCell_(requests(C)[1], 'Admin Change Audit'))), '');
+  r = t.step('An update that breaks a rule (guardian missing for a minor nominee)', function () { return update(token, Object.assign({}, father, { nomineeName: 'DRYRUN MINOR MADEUP', nomineeDob: '2020-01-01', nomineeUpdateReason: 'Correction to Society record' })); });
+  t.check('saved for the Society, not in use', r.result && !r.result.provisional && nominee(C) === mother.nomineeName, r.result && r.result.message);
+  t.check('emails went only to the made-up addresses', mails() > 0, '');
 }

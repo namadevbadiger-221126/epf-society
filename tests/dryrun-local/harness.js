@@ -105,7 +105,7 @@ const context = {
   Logger: { log: (...a) => { const t = a.length > 1 ? String(a[0]).replace(/%s/g, () => a.splice(1, 1)[0]) : String(a[0]); logLines.push(t); if (process.env.SHOWLOG) console.log(t); }, clear() {} },
   SpreadsheetApp: { openById: id => realBook(id), create: () => { throw new Error('Local: SpreadsheetApp.create called outside the sandbox.'); }, flush() {}, getActiveSpreadsheet: () => null },
   Utilities: {
-    formatDate, getUuid: () => crypto.randomUUID(),
+    formatDate, parseDate: s => new Date(String(s) + 'T00:00:00'), getUuid: () => crypto.randomUUID(),
     newBlob: blob, sleep() {},
     base64Encode: b => Buffer.from(Array.isArray(b) ? b : String(b)).toString('base64'),
     base64EncodeWebSafe: b => Buffer.from(Array.isArray(b) ? b : String(b)).toString('base64url'),

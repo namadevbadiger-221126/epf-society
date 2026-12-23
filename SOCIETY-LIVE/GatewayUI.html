@@ -173,10 +173,13 @@
     },
     newform: function () { return '<slot name="newmember"></slot>' + back('gate', 'Back to the first page'); },
     noemail: function () {
-      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com" data-enter="sendemail"') + go_('sendemail', 'Send to the Society') + back('mobile', 'Change mobile number');
+      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com"').replace('</label>', '</label>' + (VIEW.ask === 'birth' ? '<label>Your date of birth<input id="x" type="date"></label>' : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + back('mobile', 'Change mobile number');
+    },
+    emailok: function () {
+      return '<h2>Your email is accepted</h2><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + go_('method', 'Continue to log in') + back('gate', 'Back to the first page');
     },
     emailsent: function () {
-      return '<h2>Your email is with the Society</h2><p>For your safety, the Society checks that this email is yours before login opens.</p><ul class="todo"><li class="ok"><i>✓</i><span><b>Email address sent</b></span></li><li><i>2</i><span><b>Society checks it</b><small>You will get an email when it is approved</small></span></li><li><i>3</i><span><b>Set up your login</b><small>Use email OTP, and set a password if you like</small></span></li></ul>' + go_('gate', 'Back to the first page');
+      return '<h2>Your email is with the Society</h2><p>The details could not be matched by the portal, so the Society checks that this email is yours before login opens.</p><ul class="todo"><li class="ok"><i>✓</i><span><b>Email address sent</b></span></li><li><i>2</i><span><b>Society checks it</b><small>You will get an email when it is approved</small></span></li><li><i>3</i><span><b>Set up your login</b><small>Use email OTP, and set a password if you like</small></span></li></ul>' + go_('gate', 'Back to the first page');
     },
     notice: function () { return '<h2>' + esc(VIEW.title) + '</h2><p>' + esc(VIEW.text) + '</p>' + go_('mobile', 'Try another number') + back('gate', 'Back to the first page'); },
     unknown: function () {
@@ -255,7 +258,7 @@
       server('epfGatewayCheckMobile', [num], function (reply) {
         const status = reply && reply.status;
         if (status === 'ready') show('method');
-        else if (status === 'noemail') show('noemail');
+        else if (status === 'noemail') { VIEW.ask = reply.ask; show('noemail'); }
         else if (status === 'unknown') show('newask');
         else if (status === 'waiting' || status === 'contact') {
           VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society';
@@ -286,7 +289,9 @@
     sendemail: function () {
       const email = value();
       if (!/^\S+@\S+\.\S+$/.test(email)) { problem('Enter a full email address, like name@example.com.'); return; }
-      server('intakeSubmitEmailRequest', [num, email], function () { show('emailsent'); });
+      const extra = (ui.getElementById('x') || { value: '' }).value.trim();
+      if (!extra) { problem(VIEW.ask === 'birth' ? 'Enter your date of birth.' : 'Enter your EPF Employee ID.'); return; }
+      server('intakeSubmitEmailRequest', [num, email, VIEW.ask === 'birth' ? { birth: extra } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); });
     }
   };
   ui.addEventListener('click', function (event) {

@@ -136,8 +136,8 @@ function statusView(r){
   form.elements.mobile.readOnly=true;
   submit.hidden=true;submit.disabled=true;document.getElementById('cancelEdit').hidden=true;
   edit.hidden=!['Correction requested','Member draft'].includes(r.stage);
-  const statusMessage=legacyPending?'Your member confirmation was recorded. Society review is pending; no further confirmation is required.':(r.stage==='Pending review'?'Your details have been submitted. No further action is required unless the Society requests a correction.':r.reason);
-  tell((legacyPending?'Pending review':r.stage)+' · '+r.updated+' · '+statusMessage,r.stage==='Correction requested');
+  const statusMessage=legacyPending?'Your member confirmation was recorded. Society review is pending; no further confirmation is required.':(r.stage==='Pending review'&&!r.provisional?'Your details have been submitted. No further action is required unless the Society requests a correction. '+(/could not be accepted at once/i.test(r.reason)?r.reason:''):r.reason);
+  tell((legacyPending?'Pending review':r.stage==='Pending review'&&r.provisional?'Accepted provisionally':r.stage)+' · '+r.updated+' · '+statusMessage,r.stage==='Correction requested');
   if(memberActionNeeded)showIntakeStep(0,true);
   else{document.getElementById('intake-step-controls').hidden=true;document.getElementById('intake-stepper').hidden=true;document.getElementById('intake-preview').hidden=true;}
   if(r.stage==='Awaiting email confirmation'){editing=true;fields.disabled=false;form.elements.email.readOnly=true;submit.disabled=false;submit.textContent='Confirm email and submit';showIntakeStep(0,false);}
@@ -148,7 +148,7 @@ edit.onclick=()=>{
   document.getElementById('cancelEdit').hidden=false;
   form.elements.nomineeTermsAccepted.checked=false;form.elements.nomineeLegalBindingAccepted.checked=false;
   editing=true;fields.disabled=false;form.elements.email.readOnly=true;
-  edit.hidden=true;submit.hidden=true;submit.disabled=true;submit.textContent=record.stage==='Awaiting email confirmation'?'Confirm email and submit':'Submit changes for Society review';showIntakeStep(0,true);
+  edit.hidden=true;submit.hidden=true;submit.disabled=true;submit.textContent=record.stage==='Awaiting email confirmation'?'Confirm email and submit':'Submit changes';showIntakeStep(0,true);
   tell('Edit the details that need correction, then save.');
 };
 saveDraft.onclick=()=>{
@@ -169,16 +169,17 @@ lookup.onclick=()=>{
     choices(false);
     const email=form.elements.email;
     if(result.first){
-      const label=document.createElement('label');label.textContent='Your email for Society verification';const input=document.createElement('input');input.type='email';input.required=true;label.append(input);lookup.before(label);input.id='proposed-email';
-      tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email for approval to view all saved details.');
+      const label=document.createElement('label');label.textContent='Your email address';const input=document.createElement('input');input.type='email';input.required=true;label.append(input);lookup.before(label);input.id='proposed-email';
+      const proof=document.createElement('label'),detail=document.createElement('input');proof.textContent=result.ask==='birth'?'Your date of birth':'Your EPF Employee ID';detail.type=result.ask==='birth'?'date':'text';detail.maxLength=40;detail.required=true;detail.id='proposed-proof';proof.append(detail);lookup.before(proof);
+      tell((result.name?'On record: '+result.name+'. ':'')+'Submit your email. When the other detail matches the Society record, the email is accepted provisionally at once; otherwise the Society checks it first.');
     }else tell(result.message);
-    lookup.hidden=false;lookup.textContent=result.first?'Submit email for Society verification':'Submit and send my private link';
+    lookup.hidden=false;lookup.textContent=result.first?'Submit email':'Submit and send my private link';
     lookup.onclick=()=>{
-      const proposed=document.getElementById('proposed-email');
-      if(proposed&&!proposed.reportValidity())return;
+      const proposed=document.getElementById('proposed-email'),proof=document.getElementById('proposed-proof');
+      if(proposed&&(!proposed.reportValidity()||!proof.reportValidity()))return;
       lookup.disabled=true;
       const run=google.script.run.withFailureHandler(fail).withSuccessHandler(message=>{form.hidden=true;tell(message)});
-      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value);else run.intakeRequestPrefill(mobile.value);
+      if(proposed)run.intakeSubmitEmailRequest(mobile.value,proposed.value,result.ask==='birth'?{birth:proof.value}:{employee:proof.value});else run.intakeRequestPrefill(mobile.value);
     };
   }).withFailureHandler(e=>{mobile.readOnly=false;fail(e)}).intakeStart(mobile.value);
 };
@@ -198,7 +199,7 @@ google.script.url.getLocation(loc=>{
         form.elements.nomineeTermsAccepted.checked=false;form.elements.nomineeLegalBindingAccepted.checked=false;
         fields.disabled=false;edit.hidden=true;submit.hidden=true;submit.disabled=true;showIntakeStep(0,true);
         fields.oninput=()=>{submit.disabled=!intakeHasChangesOrConsent(saved)};
-        tell('Enter corrections or missing details, then submit for Society approval.');
+        tell('Enter corrections or missing details, then submit. They are accepted provisionally; the Society gives the final acceptance later.');
       };
       tell('Your registered details are shown below. Choose Edit details to request a change.');
     }).withFailureHandler(failRecord).intakeLoadPrefill(lookupToken);
@@ -218,6 +219,6 @@ form.onsubmit=e=>{
   const d=Object.fromEntries(new FormData(form));
   for(const [f,v] of Object.entries(saved))if(!String(d[f]||'').trim())d[f]=v;
   if(key)google.script.run.withSuccessHandler(statusView).withFailureHandler(fail).intakePrivate(key,'submit',d,record.revision);
-  else{if(lookupToken)d.lookupToken=lookupToken;google.script.run.withSuccessHandler(s=>{form.hidden=true;document.getElementById('intake-step-controls').hidden=true;document.getElementById('intake-stepper').hidden=true;document.getElementById('intake-preview').hidden=true;tell('Your details have been submitted. The Society will review them and email you when action is completed. '+(typeof s==='string'?s:''))}).withFailureHandler(fail).intakeSubmit(d)}
+  else{if(lookupToken)d.lookupToken=lookupToken;google.script.run.withSuccessHandler(s=>{form.hidden=true;document.getElementById('intake-step-controls').hidden=true;document.getElementById('intake-stepper').hidden=true;document.getElementById('intake-preview').hidden=true;tell('One more step: open the link in your email to confirm. Your details are then accepted provisionally and the Society gives the final acceptance later. '+(typeof s==='string'?s:''))}).withFailureHandler(fail).intakeSubmit(d)}
 };
 </script></body></html>

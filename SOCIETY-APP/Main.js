@@ -733,6 +733,7 @@ function createMemberLoginSession(memberId, enteredOTP, otpMethod) {
     String(memberId).trim(),
     21600
   );
+  epfPuSessionStart_(token);
   epfRememberMemberSessionRow_(token, login.member);
 
   return {
@@ -861,6 +862,7 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
   cache.remove(failureKey);
   const token = Utilities.getUuid();
   cache.put('MEMBER_SESSION_' + token, String(memberId).trim(), 21600);
+  epfPuSessionStart_(token);
   epfRememberMemberSessionRow_(token, login.member);
   return { success: true, token: token, memberId: String(memberId).trim(), displayName: epfMemberDisplayName_(login.member), message: 'Member authenticated successfully.' };
 }
@@ -938,6 +940,11 @@ function validateMemberSession(token) {
       success: false,
       message: 'Your session has expired. Please log in again.'
     };
+  }
+
+  // Signed in with an email the Society did not accept (ProvisionalUpdates.js).
+  if (epfPuSessionStopped_(token, memberId)) {
+    return { success: false, message: 'Your session has expired. Please log in again.' };
   }
 
   if (!epfMemberSessionRecordActive_(token, memberId)) {

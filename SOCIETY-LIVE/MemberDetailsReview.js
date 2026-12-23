@@ -121,7 +121,7 @@ function epfMemberReviewRequest_(adminToken, requestId) {
     fields:fields.map(function (field) { return [field.key, field.currentValue]; }),
     activeNomineeCount:activeNominees.length
   });
-  return {
+  return epfPuReviewOverlay_(row, {
     id:id, memberId:memberId,
     memberName:String(epfMemberFieldValue_(member, ['Full Name','Member Name','Name']) || ''),
     memberEmail:String(epfMemberFieldValue_(member, ['Email ID','Email','Email Address','Registered Email','Registered Email ID']) || '').trim(),
@@ -135,7 +135,7 @@ function epfMemberReviewRequest_(adminToken, requestId) {
     submissionRevisionCount:submissions.revisionCount,
     activeNomineeCount:activeNominees.length,
     fields:fields, fingerprint:fingerprint
-  };
+  });
 }
 
 function epfGetMemberDetailsReview(adminToken, requestId) {
@@ -206,7 +206,7 @@ function epfPreviewMemberDetailsClarification(adminToken, requestId, selectedKey
     const lines = selected.map(function (field) {
       return '• ' + field.label + '\n  Society record: ' + (field.currentValue || 'Blank') + '\n  Member submission: ' + (field.submittedValue || 'Not supplied') + '\n  Please confirm or complete this field.';
     });
-    const body = 'Dear ' + (snapshot.memberName || 'Member') + ',\n\nThe Society reviewed your member/nominee details request (' + snapshot.id + '). Please sign in to the Society Portal and update or clarify only the fields listed below. You do not need to re-enter the other details.\n\n' + lines.join('\n\n') + '\n\nThe Society will verify your response before changing official records. This email does not itself update your records.';
+    const body = 'Dear ' + (snapshot.memberName || 'Member') + ',\n\nThe Society reviewed your member/nominee details request (' + snapshot.id + '). Please sign in to the Society Portal and update or clarify only the fields listed below. You do not need to re-enter the other details.\n\n' + lines.join('\n\n') + '\n\nThe Society will check your response. This email does not itself update your records.';
     const email = epfMemberReviewPreviewBody_(snapshot.memberEmail, 'Please update selected Society record fields – ' + snapshot.memberId, body);
     const previewToken = epfMemberReviewCachePreview_('CLARIFICATION', snapshot.id, snapshot, {selectedKeys:selected.map(function (field) { return field.key; }), email:email});
     return {success:true, previewToken:previewToken, email:email, emailHtmlPreview:epfMemberReviewEmailHtmlPreview_(email)};
@@ -562,8 +562,9 @@ function epfMemberReviewApply_(snapshot, finalValues, admin, adminNote) {
     return guardianRequired || ['nomineeGuardianName','nomineeGuardianRelationship'].indexOf(field.key) < 0;
   }).map(function (field) {
     const submitted = field.group === 'Member' ? memberSubmitted[field.key] : nomineeSubmitted[field.key];
-    const original = field.currentValue || '';
-    const finalValue = finalValues[field.key] || original;
+    const recorded = snapshot.fields.find(function (item) { return item.key === field.key; }) || {};
+    const original = recorded.beforeValue == null ? recorded.currentValue || '' : recorded.beforeValue;
+    const finalValue = finalValues[field.key] || recorded.currentValue || '';
     const changedByAdmin = epfMemberReviewNormalize_(submitted || '', field.type) !== epfMemberReviewNormalize_(finalValue || '', field.type);
     if (!submitted && !finalValue) return null;
     return {field:field.label, memberSubmitted:String(submitted || ''), before:original, final:String(finalValue || ''), updatedByAdministrator:changedByAdmin};
@@ -589,6 +590,7 @@ function epfCompleteMemberDetailsUpdate(adminToken, requestId, previewToken, rem
     const admin = epfRequireAdmin_(adminToken);
     const adminNote = epfLimit_(remarks, 1000, 'Review remarks');
     const requestWrite = epfMemberReviewApply_(prepared.snapshot, prepared.preview.finalValues, admin, adminNote);
+    epfPuFinalDetails_(requestId, prepared.snapshot.memberId, admin.userId);
     try {
       epfSendSocietyEmail_({to:prepared.preview.email.to, subject:prepared.preview.email.subject, body:epfMemberReviewEmailBodyForSend_(prepared.preview.email.body)});
       epfSetRecordFields_(requestWrite.requestTable, requestWrite.request, {'Accepted Email Status':'SENT','Accepted Email Sent At':new Date(),'Accepted Email Error':''});

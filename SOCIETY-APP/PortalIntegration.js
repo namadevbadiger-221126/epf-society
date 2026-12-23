@@ -2821,11 +2821,12 @@ function epfMemberAction_(member, action, payload) {
         'Request Date':epfToClientValue_(epfReadCell_(row, 'Reported')),
         'Updated':epfToClientValue_(epfReadCell_(row, 'Updated')),
         'Status':epfReadCell_(row, 'Stage'),
-        'Society remarks':epfReadCell_(row, 'Reason')
+        'Society remarks':epfReadCell_(row, 'Reason'),
+        provisional:!!epfPuIntakeRecord_(epfReadCell_(row, 'Details'))
       };
     }).filter(function (row) {
-      return ['pendingreview','approvalinprogress','approvalemailpending','awaitingemailconfirmation','correctionrequested','memberdraft','emailverificationrequested','emailverificationlinkpending','mobilenumberquery'].indexOf(epfNormalize_(row.Status)) >= 0;
-    }).sort(function (a,b) { return epfDateNumber_(b.Updated || b['Request Date']) - epfDateNumber_(a.Updated || a['Request Date']); });
+      return ['pendingreview','approvalinprogress','approvalemailpending','awaitingemailconfirmation','correctionrequested','memberdraft','emailverificationrequested','emailverificationlinkpending','emailacceptedprovisionally','mobilenumberquery'].indexOf(epfNormalize_(row.Status)) >= 0;
+    }).concat(epfPuMemberRows_(memberId).filter(function (row) { return !requestFilter || String(row['Request ID']) === requestFilter; })).sort(function (a,b) { return epfDateNumber_(b.Updated || b['Request Date']) - epfDateNumber_(a.Updated || a['Request Date']); });
     intakeRows.forEach(function (row) { row.requestId=row['Request ID']; row.stage=row.Status; row.reason=row['Society remarks']; });
     return {success:true,columns:['Request ID','Request Date','Updated','Status','Society remarks'],rows:intakeRows,message:intakeRows.length?'':'No member-detail requests are awaiting action.'};
   }
@@ -3251,6 +3252,7 @@ function epfAdminAction_(admin, action, payload) {
     epfFormatLoanApplicationColumnTypes_(loanApplications);
     const allLoanConsents = epfReadTable_(APP_CONFIG.SHEETS.LOAN_CONSENTS, false).records;
     const allSanctionDispatches = epfReadTable_('Sanction Dispatch Register', false).records;
+    const provisionalByMember = epfPuOpenByMember_();
     const rows = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.map(function (row) {
       const reply = typeof epfLoanReplyAdmin_ === 'function' ? epfLoanReplyAdmin_(String(epfReadCell_(row, 'Application ID') || '').trim()) : null;
       row['Member Reply Status'] = reply && reply.status || 'NOT SUBMITTED';
@@ -3269,6 +3271,7 @@ function epfAdminAction_(admin, action, payload) {
         row[label + ' Consent Email Dispatch Error'] = consentRow ? String(epfReadCell_(consentRow, 'Consent Link Dispatch Error') || '').trim() : '';
       });
       row['Application Status'] = epfLoanApplicationStatusCanonical_(epfReadCell_(row, 'Application Status'));
+      row['Member Details Check'] = epfPuOpenText_(provisionalByMember, epfReadCell_(row, 'Member ID'));
       return row;
     });
     const search = epfNormalize_(payload && payload.applicationSearch || '');
@@ -3283,7 +3286,7 @@ function epfAdminAction_(admin, action, payload) {
       if (!search) return true;
       return epfNormalize_(epfReadCell_(row, 'Application ID')).indexOf(search) >= 0 || epfNormalize_(epfReadCell_(row, 'Member ID')).indexOf(search) >= 0;
     });
-      const result = epfRowsResult_(visibleRows, ['Application ID', 'Member ID', 'Loan Type', 'Loan Purpose', 'Application Date', 'Requested Loan Amount', 'Application Status', 'Sanction Letter Dispatch Status', 'Member Email Consent', 'Nominee Email Consent', 'Surety Email Consent', 'Member Consent Email Dispatch Status', 'Member Consent Email Dispatch Error', 'Nominee Consent Email Dispatch Status', 'Nominee Consent Email Dispatch Error', 'Surety Consent Email Dispatch Status', 'Surety Consent Email Dispatch Error', 'Incomplete Details', 'Application PDF URL', 'Verification Remarks', 'Processing Remarks', 'Admin Correction History', 'Record Integrity Status', 'Duplicate Resolution ID', 'Duplicate Of Loan Account ID', 'Duplicate Of Application ID', 'Duplicate Resolution Reason', 'Duplicate Resolved By', 'Duplicate Resolved At', 'Rejection Reason', 'Eligibility Amount', 'Basic Salary at Application', 'Share Credit at Application', 'Existing Open Loans', 'Salary Slip URL', 'Pending Department Cases', 'Combined Case or Misappropriation Declaration', 'Financial Misappropriation Declaration', 'Other Bank Loans and Purpose', 'Surety Member ID', 'Surety Name', 'Nominee Updated During Application', 'Repayment Product Terms', 'Sanctioned Amount', 'Processing Fee Due', 'Processing Fee Status', 'Member Reply Status', 'Member Reply Date', 'Signed Undertaking URL', 'Sanction Number', 'Loan Account ID', 'Disbursement Status', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount','Special Loan Approved Amount','Special Loan Per Spell Cap','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At','Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History', 'Post-Disbursement Documents URL', 'Post-Disbursement Documents Status', 'Post-Disbursement Documents Submitted Date', 'Post-Disbursement Documents Remarks', 'Post-Disbursement Delay Days', 'Post-Disbursement Delay Penalty Due', 'Post-Disbursement Penalty Status', 'Post-Disbursement Penalty Receipt Number', 'Utilisation Certificate URL', 'Utilisation Certificate Status', 'Utilisation Certificate Submitted Date', 'Utilisation Certificate Remarks'].concat(epfLoanPostDisbursementColumns_()), search ? 'No matching loan application was found.' : 'No applications currently need this action. Use the search controls to look up an application or rejected record.');
+      const result = epfRowsResult_(visibleRows, ['Application ID', 'Member ID', 'Member Details Check', 'Loan Type', 'Loan Purpose', 'Application Date', 'Requested Loan Amount', 'Application Status', 'Sanction Letter Dispatch Status', 'Member Email Consent', 'Nominee Email Consent', 'Surety Email Consent', 'Member Consent Email Dispatch Status', 'Member Consent Email Dispatch Error', 'Nominee Consent Email Dispatch Status', 'Nominee Consent Email Dispatch Error', 'Surety Consent Email Dispatch Status', 'Surety Consent Email Dispatch Error', 'Incomplete Details', 'Application PDF URL', 'Verification Remarks', 'Processing Remarks', 'Admin Correction History', 'Record Integrity Status', 'Duplicate Resolution ID', 'Duplicate Of Loan Account ID', 'Duplicate Of Application ID', 'Duplicate Resolution Reason', 'Duplicate Resolved By', 'Duplicate Resolved At', 'Rejection Reason', 'Eligibility Amount', 'Basic Salary at Application', 'Share Credit at Application', 'Existing Open Loans', 'Salary Slip URL', 'Pending Department Cases', 'Combined Case or Misappropriation Declaration', 'Financial Misappropriation Declaration', 'Other Bank Loans and Purpose', 'Surety Member ID', 'Surety Name', 'Nominee Updated During Application', 'Repayment Product Terms', 'Sanctioned Amount', 'Processing Fee Due', 'Processing Fee Status', 'Member Reply Status', 'Member Reply Date', 'Signed Undertaking URL', 'Sanction Number', 'Loan Account ID', 'Disbursement Status', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount','Special Loan Approved Amount','Special Loan Per Spell Cap','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At','Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History', 'Post-Disbursement Documents URL', 'Post-Disbursement Documents Status', 'Post-Disbursement Documents Submitted Date', 'Post-Disbursement Documents Remarks', 'Post-Disbursement Delay Days', 'Post-Disbursement Delay Penalty Due', 'Post-Disbursement Penalty Status', 'Post-Disbursement Penalty Receipt Number', 'Utilisation Certificate URL', 'Utilisation Certificate Status', 'Utilisation Certificate Submitted Date', 'Utilisation Certificate Remarks'].concat(epfLoanPostDisbursementColumns_()), search ? 'No matching loan application was found.' : 'No applications currently need this action. Use the search controls to look up an application or rejected record.');
     result.search = payload && payload.applicationSearch || '';
     result.selectedStatus = epfLoanApplicationStatusCanonical_(payload && payload.applicationStatus || '');
     return result;
@@ -3369,7 +3372,11 @@ function epfAdminAction_(admin, action, payload) {
     return epfRowsResult_(rows, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Principal Amount', 'Interest Amount', 'Total Amount', 'Receipt Number', 'Current Loan Principal', 'Current Loan Total Due', 'Verification Status']);
   }
   if (action === 'admin-requests') {
-    return epfRowsResult_(epfRequestRecords_(''), ['Request ID', 'Member ID', 'Request Type', 'Request Date', 'Request Details', 'Eligibility Status', 'Request Status', 'Decision Date', 'Decision By', 'Remarks']);
+    return epfRowsResult_(epfRequestRecords_('').map(function (row) {
+      const record = epfPuRequestRecord_(row);
+      row['Already In Use'] = record ? epfPuLines_(epfReadCell_(row, 'Member ID'), record).join('\n') || 'Yes' : '';
+      return row;
+    }), ['Request ID', 'Member ID', 'Request Type', 'Request Date', 'Request Details', 'Already In Use', 'Eligibility Status', 'Request Status', 'Decision Date', 'Decision By', 'Remarks']);
   }
   if (action === 'admin-settings') {
     return epfRowsResult_(epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, true).records, ['Setting ID', 'Setting Name', 'Setting Value', 'Description', 'Effective From', 'Effective To', 'Status', 'Last Updated By', 'Last Updated Date']);
@@ -4737,7 +4744,8 @@ function epfReviewMemberDetailsUpdate(adminToken, requestId, decision, remarks, 
       'Eligibility Status': action === 'APPROVE' ? 'VERIFIED' : 'REJECTED',
       'Decision Date': new Date(), 'Decision By': admin.userId, 'Remarks': note || 'Verified and updated in the Society register.'
     });
-    return { success: true, message: action === 'APPROVE' ? 'Verified details have been updated in the Society registers.' : 'The update request was rejected with remarks.' };
+    const takenBack = action === 'REJECT' ? epfPuRejectDetails_(id, note) : '';
+    return { success: true, message: action === 'APPROVE' ? 'Verified details have been updated in the Society registers.' : 'The update request was rejected with remarks.' + takenBack };
   } catch (error) { return { success: false, message: error.message || 'The member details request could not be reviewed.' }; }
 }
 
@@ -9398,8 +9406,8 @@ function epfSubmitPortalAction(token, role, action, payload) {
       return epfAdmin1AlertAfterSuccess_(result, { category:'Nominee withdrawal request', memberId:member.memberId, submitted:request, queue:'Member Requests' });
     }
     if (action === 'member-details-update') {
-      const result = epfSubmitMemberDetailsUpdate_(member, data);
-      return epfAdmin1AlertAfterSuccess_(result, { category:'Member details / nominee update', memberId:member.memberId, submitted:data, queue:'Member details awaiting approval' });
+      const result = epfPuAcceptDetails_(member, epfSubmitMemberDetailsUpdate_(member, data));
+      return epfAdmin1AlertAfterSuccess_(result, { status:result && result.provisional ? 'Accepted provisionally – final acceptance pending' : '', category:'Member details / nominee update', memberId:member.memberId, submitted:data, queue:'Member details awaiting approval' });
     }
     if (action === 'apply') {
       if (typeof createLoanApplicationForConsent !== 'function') throw new Error('The loan application function is missing from Main.gs.');

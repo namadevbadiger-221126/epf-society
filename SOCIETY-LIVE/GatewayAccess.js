@@ -20,7 +20,7 @@ function epfGatewayCheckMobile(mobile) {
   if (email) return { status: 'ready' };
   // No email yet: a request may already be waiting with the Society.
   const started = intakeStart(digits);
-  if (started && started.first) return { status: 'noemail' };
+  if (started && started.first) return { status: 'noemail', ask: epfPuEmailAsk_(matches[0]) };
   return { status: 'waiting', message: started && started.message || EPF_GATEWAY_CONTACT_ };
 }
 

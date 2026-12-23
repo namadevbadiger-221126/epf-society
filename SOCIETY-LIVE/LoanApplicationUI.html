@@ -141,22 +141,14 @@ function loanExistingDuesHtml_(loans) {
     const due = loan.duePreview || {};
     const isFestival = String(loan.loanType || '').toLowerCase() === 'festival advance';
     const account = String(loan.loanAccountId || '');
-    const buttons = '<div class="record-actions compact-actions"><button type="button" class="secondary-action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'ALREADY_PAID\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">I already paid — report it</button><button type="button" class="action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'PAY_NOW\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">I want to pay now</button></div>';
+    const buttons = '<div class="record-actions compact-actions"><button type="button" class="secondary-action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'ALREADY_PAID\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">Paid: upload the receipt</button><button type="button" class="action-button" onclick="openLoanPaymentFromApplication(\'' + escapeHtml(account) + '\',\'PAY_NOW\',\'' + (isFestival ? 'advance-loan-emi' : 'loan-emi') + '\')">To be paid: scan the QR</button></div>';
     return '<tr><td><strong>' + escapeHtml(account) + '</strong><br>' + escapeHtml(loan.loanType || '') + (isFestival ? '<br><small>Festival Advance is separate from regular-loan eligibility.</small>' : '') + '</td><td>' + loanMoney_(due.principal == null ? loan.outstanding : due.principal) + '</td><td>' + loanMoney_(due.interest == null ? loan.outstandingInterest : due.interest) + '</td><td>' + loanMoney_(due.penalty == null ? loan.outstandingPenalty : due.penalty) + '</td><td><strong>' + loanMoney_(due.totalDue == null ? Number(loan.outstanding || 0) + Number(loan.outstandingInterest || 0) + Number(loan.outstandingPenalty || 0) : due.totalDue) + '</strong></td><td>' + loanMoney_(loan.emi) + '</td><td>' + escapeHtml(due.lastEmiPaidDate || 'Not recorded') + (due.lastEmiPaidAmount ? '<br>' + loanMoney_(due.lastEmiPaidAmount) : '') + '</td><td>' + buttons + '</td></tr>';
   }).join('');
   return '<section class="data-record"><h3>Existing loan balances and dues (as recorded today)</h3><p>Existing principal, interest, penalty, EMI and last verified EMI are displayed for payment follow-up. These dues do not block a new application or Society sanction. Final payment amount is subject to Society verification. For a Tally opening snapshot with no portal vouchers, the register balance is shown with a reconciliation note.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Loan account</th><th>Principal</th><th>Interest</th><th>Penalty</th><th>Total due</th><th>EMI</th><th>Last EMI paid</th><th>Payment</th></tr></thead><tbody>' + body + '</tbody></table></div>' + rows.map(function (loan) { return loan.duePreview && loan.duePreview.note ? '<p class="record-check-note"><strong>' + escapeHtml(loan.loanAccountId || 'Loan account') + ':</strong> ' + escapeHtml(loan.duePreview.note) + '</p>' : ''; }).join('') + '</section>';
 }
 function openLoanPaymentFromApplication(accountId, intent, action) {
-  const paymentAction = action || 'loan-emi';
-  showPage(paymentAction, paymentAction === 'advance-loan-emi' ? 'Advance EMI' : 'Loan EMI');
-  const form = document.getElementById('portal-action-form');
-  if (!form) return;
-  const account = form.querySelector('[name="loanAccountId"]');
-  if (account) { account.value = String(accountId || ''); account.dispatchEvent(new Event('change', {bubbles:true})); }
-  const intentOption = Array.from(form.querySelectorAll('[name="paymentIntent"]')).find(function (input) { return intent === 'PAY_NOW' ? input.value === 'I want to pay now' : input.value.indexOf('Already paid') === 0; });
-  if (intentOption) { intentOption.checked = true; intentOption.dispatchEvent(new Event('change', {bubbles:true})); }
-  const asOf = form.querySelector('[name="dueAsOfDate"]');
-  if (asOf && !asOf.value) { const d = new Date(); asOf.value = [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); asOf.dispatchEvent(new Event('change', {bubbles:true})); }
+  const festival = action === 'advance-loan-emi';
+  openPaymentFor_(action || 'loan-emi', festival ? 'Festival Advance payment' : 'Loan EMI', { hint: festival ? 'FESTIVAL' : 'LOAN', loanRef: String(accountId || ''), payNow: intent === 'PAY_NOW' });
 }
 function loanWorkedExamplesHtml_(eligibility) {
   const e = eligibility || {};

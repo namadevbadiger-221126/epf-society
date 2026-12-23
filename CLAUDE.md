@@ -1879,6 +1879,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Dry run `epfDryRunProvisionalMember` (62 checks; all 1,228 pass in both apps);
   screens checked in a browser with made-up data. Code stamp 24-12-2026 04:00.
   Not yet tested in Apps Script.
+- 23-12-2026 (owner: "the payment details upload be simplified in all side of
+  the portal"; "want to pay option be removed paid or tobe paid option be shown";
+  QR "with the due amount only on the basis of payment case", internet banking and
+  IMPS also; a receipt whose amount does not match "should be rejected that level
+  itself"): **one payment screen everywhere** (both apps). Loan EMI, Advance EMI,
+  Part Payment, Foreclosure, Share Contribution, Processing Fee (menus), reminders,
+  email links, pending actions, loan pages and corrected payments all open
+  `openPaymentFor_` → `openSmartPayment_` (MemberHubUI) with purpose, loan or
+  application chosen (`HUB_PAY_ENTRY_`). **Any new payment button must use it.**
+  "To be paid" = dues and the amount QR on the page (`epfPay.amountQr`), then
+  internet banking / NEFT / IMPS; "Paid" = upload. Society account and IFSC come
+  from Settings `PAYMENT_BANK_ACCOUNT_NUMBER`, `PAYMENT_BANK_IFSC` (optional
+  `PAYMENT_BANK_NAME`), after login only; until entered, members are told to ask
+  the office. **Amount rule**: when the member chose an amount to pay, a receipt
+  for another amount is refused at upload (`epfPayRefuseAmount_`), and a changed
+  amount is refused on submit; "I paid another amount" starts again without it. An
+  unread amount, date or reference is asked for, never a reason to refuse. No
+  receipt: "Type the details" (`epfSmartPaymentTyped`, Uploaded Through TYPED).
+  Dues for a later day (`epfGetMemberPayScreen(token, day)`). The older typed form
+  is kept as "Detailed form" (EMI months, legacy interest only). The late documents
+  charge form reads its receipt too. Dry run `epfDryRunOnePaymentScreen` (23
+  checks; all 1,251 pass in both apps). Code stamp 24-12-2026 05:00. Not yet
+  tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

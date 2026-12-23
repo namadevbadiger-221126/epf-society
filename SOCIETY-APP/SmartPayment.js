@@ -13,6 +13,7 @@
  */
 
 const EPF_PAYMENT_UPLOADS_SHEET_ = 'Payment Uploads';
+const EPF_PAY_TYPED_ = 'TYPED';      // Uploaded Through: details typed, no receipt
 const EPF_PAYMENT_UPLOAD_COLUMNS_ = ['PI Number', 'Member ID', 'Uploaded At', 'Proof URL', 'File Name', 'File Hash',
   'Read Amount', 'Read Date', 'Read Reference', 'Read Mode', 'Payee Check', 'Receipt Warning', 'Read Text',
   'Status', 'Submitted At', 'Purposes', 'Intimation ID', 'Payer Name', 'Payer Check', 'Payer Confirmed', 'Payee Name', 'Uploaded Through'];
@@ -141,6 +142,9 @@ function epfPayeeCheck_(text) {
   const payee = epfSafeCall_(function () { const s = epfSettingRecord_(['PAYMENT_PAYEE_NAME', 'SOCIETY_UPI_PAYEE_NAME']); return s ? String(s.value || '').trim().toLowerCase() : ''; }, '');
   if (upi && lower.indexOf(upi) >= 0) return 'MATCHED';
   if (/\bepf\b/.test(lower) && /\bemploye|\bco[\s-]?op|\bcredit soc/.test(lower)) return 'MATCHED'; // bank apps cut the long name short
+  // Internet banking receipts may show only the account: in full, or its last four digits after X / *.
+  const bank = epfPaySocietyBank_();
+  if (bank && (lower.replace(/[\s-]/g, '').indexOf(bank.account) >= 0 || new RegExp('[x*•]{2,}[\\s-]*' + bank.account.slice(-4) + '(?!\\d)').test(lower))) return 'MATCHED';
   const words = (payee || 'epf employees co-operative credit society').split(/[^a-z]+/).filter(function (w) { return w.length >= 4; });
   const hits = words.filter(function (w) { return lower.indexOf(w) >= 0; }).length;
   if (words.length && hits >= Math.min(2, words.length)) return 'MATCHED';
@@ -372,7 +376,7 @@ function epfSmartPaymentUpload(token, fileData) {
     const member = epfRequireMember_(token);
     // Stored and read in MemberPay.js; a receipt that is not a successful payment
     // to the Society comes back with refused = true and the reason.
-    const r = epfPayStoreReceipt_(member.memberId, fileData, 'LOGIN');
+    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(member.memberId, fileData, 'LOGIN'), fileData.expected);
     if (!r.success) return r;
     if (!r.refused) {
       r.options = epfPayOptions_(member.memberId, r.read.date || new Date());
@@ -381,6 +385,31 @@ function epfSmartPaymentUpload(token, fileData) {
     return r;
   } catch (error) {
     return { success: false, message: error && error.message || 'The payment receipt could not be uploaded.' };
+  }
+}
+
+// No receipt picture: a payment number for details typed by the member. The
+// same steps follow; nothing was read, so the note of the payment says so.
+function epfSmartPaymentTyped(token) {
+  const lock = LockService.getScriptLock();
+  try {
+    const member = epfRequireMember_(token);
+    const open = epfPaymentUploadsTable_().records.find(function (r) {
+      return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), member.memberId) && String(epfReadCell_(r, 'Uploaded Through')) === EPF_PAY_TYPED_ && epfNormalize_(epfReadCell_(r, 'Status')) === 'draft';
+    });
+    let pi = open ? String(epfReadCell_(open, 'PI Number')).trim() : '';
+    if (!pi) {
+      lock.waitLock(20000);
+      pi = epfNextPiNumber_();
+      epfAppendRecord_(EPF_PAYMENT_UPLOADS_SHEET_, { 'PI Number': pi, 'Member ID': member.memberId, 'Uploaded At': new Date(), 'Status': 'DRAFT', 'Uploaded Through': EPF_PAY_TYPED_ });
+      lock.releaseLock();
+    }
+    return { success: true, pi: pi, proofUrl: '', read: {}, payee: '', payeeName: '', payer: '', payerName: '', checks: [], similar: [], options: epfPayOptions_(member.memberId, new Date()),
+      today: Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') };
+  } catch (error) {
+    return { success: false, message: error && error.message || 'The payment could not be opened.' };
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
   }
 }
 

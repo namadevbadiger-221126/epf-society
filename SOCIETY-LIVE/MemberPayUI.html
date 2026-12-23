@@ -169,7 +169,7 @@
   function start() {
     page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ',
       '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' + FOOT +
-      btn('dues', 'Show what is to be paid', true) + btn('upload', 'Already paid? Upload the receipt'), {
+      btn('dues', 'To be paid: show the amount and QR', true) + btn('upload', 'Paid: upload the screenshot'), {
         dues: function () { if (readMobile()) server('epfPublicPaymentDues', [{ mobile: form.digits }], function (r) { if (!r.success) { fail(r.message || 'The dues could not be loaded.', 'mobile'); return; } dues = r; choose(); }, 'Working out what is to be paid…'); },
         upload: function () { if (readMobile()) upload(); }
       });
@@ -195,7 +195,7 @@
     if (!form.purpose) { const top = PURPOSES.map(function (p) { return p[0]; }).find(function (k) { return dueOf(k).due > 0; }); if (top) { form.purpose = top; form.amount = String(dueOf(top).fill); } }
     page('Pay the Society', 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.total > 0 ? money(dues.total) : 'Nothing due']]) + purposeList(true) +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' + FOOT +
-      btn('qr', 'Show QR', true) + btn('upload', 'Already paid? Upload the receipt') + btn('back', 'Another mobile number') +
+      btn('qr', 'Show QR', true) + btn('upload', 'Paid: upload the screenshot') + btn('back', 'Another mobile number') +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
         qr: function () {
           keep();
@@ -224,10 +224,10 @@
       body.querySelector('.err').textContent = '';
       say('Preparing the receipt…');
       hubReadFile_(file).then(function (f) {
-        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
+        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: dues ? number(form.amount) : 0, file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl } }], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
-          if (r.refused) refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
+          if (r.refused && r.reason !== 'UNCLEAR') refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
         }, 'Reading the receipt. This can take up to 20 seconds…');
       }).catch(function (e) { input.value = ''; fail(e.message); });
     });
@@ -237,7 +237,8 @@
   const amountBox = '<label class="f">Amount paid (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label>';
   function refused(r) {
     page('Receipt not accepted', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಿಲ್ಲ', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + ' Nothing is recorded.</div><h3>Read from the receipt</h3>' + readRows(r) + '<h3>Why it is not accepted</h3>' + checksHtml(r.checks) +
-      '<div data-ask hidden>' + amountBox + '</div>' + FOOT + btn('again', 'Upload the correct receipt', true) + btn('office', 'Ask the office to check it'), {
+      '<div data-ask hidden>' + amountBox + '</div>' + FOOT + btn('again', 'Upload the correct receipt', true) + (r.reason === 'AMOUNT' ? btn('other', 'I paid another amount: change it') : btn('office', 'Ask the office to check it')), {
+      other: choose,
       again: upload, office: function () {
         const ask = body.querySelector('[data-ask]'), n = Number(r.read.amount) || number(ask.querySelector('input').value);
         if (!(n > 0)) { ask.hidden = false; fail('Enter the amount paid, then press the button again.', 'amount'); return; }
@@ -249,7 +250,10 @@
   // the purpose. Nothing is sent before the person presses Send.
   function review(r, o) {
     const same = r.similar || [], known = Number(r.read.amount) > 0;
-    page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Read from the receipt</h3>' + readRows(r) + (known ? '' : amountBox) + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
+    const day = new Date(), today = day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
+    const missing = (known ? '' : amountBox) + (r.read.date ? '' : '<label class="f">Date paid<input name="paidOn" type="date" max="' + today + '"></label>') +
+      (r.read.reference ? '' : '<label class="f">UTR / bank reference number<input name="reference" type="text" autocomplete="off" maxlength="60"></label>');
+    page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Read from the receipt</h3>' + readRows(r) + (missing ? '<div class="n wait"><b>Not clear on the receipt. Please fill in:</b></div>' + missing : '') + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
       (same.length ? '<div class="n wait"><b>Already recorded? Please check</b>' + same.map(function (x) { return esc(x.id) + ' · ' + money(x.amount) + ' · ' + esc(x.date) + ' · ' + esc(x.status) + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
         '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>' : '') +
       purposeList(!!dues) + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt'), {
@@ -258,9 +262,12 @@
         form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
         const n = known ? Number(r.read.amount) : number(body.querySelector('[name=amount]').value);
         if (!(n > 0)) { fail('Enter the amount paid.', 'amount'); return; }
+        const paidOn = body.querySelector('[name=paidOn]'), reference = body.querySelector('[name=reference]');
+        if (paidOn && !paidOn.value) { fail('Choose the date paid.', 'paidOn'); return; }
+        if (reference && !reference.value.trim()) { fail('Enter the UTR or bank reference number.', 'reference'); return; }
         if (same.length && !body.querySelector('[name=separate]').checked) { fail('Tick the box if this is a separate payment. If it is the same payment, close this window.', 'separate'); return; }
         if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
-        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '' }, o));
+        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o));
       }
     });
     if (same.length) readAlong(body.querySelector('[data-say]'));
@@ -302,6 +309,14 @@
   }
   window.epfReadAlong_ = readAlong;
 
-  window.epfPay = { open: start, showQr: showQr, firstPageQr: firstPageQr, close: function () { box.close(); } };
+  // The amount QR drawn straight in the member's page. place = an empty element.
+  function amountQr(place, amount, note) {
+    getDetails(function (r) {
+      const svg = r.success ? qrSvg(upiUri(r, amount, note), 'QR code to pay the Society ' + money(amount)) : '';
+      if (svg) place.innerHTML = svg; else place.hidden = true;
+    });
+  }
+
+  window.epfPay = { open: start, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, close: function () { box.close(); } };
 })();
 </script>

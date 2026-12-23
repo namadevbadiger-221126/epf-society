@@ -186,20 +186,17 @@ function openMemberPendingAction_(button){
   if(action==='member-legacy-loans'){showPage(action,title,{caseId:context.reference});return}
   if(action==='member-loan-refresh-notice'){showPage(action,title,{refreshId:context.reference});return}
   if(action==='tracking'){showPage(action,title,{applicationId:context.reference});return}
+  const payFor={PROCESSING_FEE:'loan-processing-fee',EMI:'loan-emi',FESTIVAL_ADVANCE_DUE:'advance-loan-emi',SHARE_CONTRIBUTION:'share-contribution'}[context.category];
+  if(payFor){
+    openPaymentFor_(payFor,{PROCESSING_FEE:'Loan Processing Fee',EMI:'Loan EMI',FESTIVAL_ADVANCE_DUE:'Festival Advance payment',SHARE_CONTRIBUTION:'Share Contribution'}[context.category],
+      context.category==='PROCESSING_FEE'?{applicationId:context.reference}:context.category==='SHARE_CONTRIBUTION'?{shares:Number(context.amount)>0?Math.round(Number(context.amount)/105):0}:{loanRef:context.reference,hint:context.category==='EMI'?'LOAN':'FESTIVAL'});
+    return;
+  }
   showPage(action,title);
   window.setTimeout(function(){
     const form=document.getElementById('portal-action-form');
     if(!form)return;
     if(action==='member-details-update')showMemberPendingContextNotice_(context);
-    if(action==='loan-processing-fee'){
-      memberPendingSetField_(form,'loanApplicationId',context.reference,true);
-      memberPendingSetField_(form,'amount',context.amount,false);
-    }else if(action==='loan-emi'||action==='advance-loan-emi'){
-      memberPendingSetField_(form,'loanAccountId',context.reference,true);
-    }else if(action==='share-contribution'){
-      const shares=Number(context.amount)>0?Math.round(Number(context.amount)/105):0;
-      memberPendingSetField_(form,'numberOfShares',shares,false);
-    }
   },0);
 }
 
@@ -242,19 +239,12 @@ function openCorrectedPaymentIntimation_(button){
     category.indexOf('part payment')>=0?['part-loan-payment','Part Payment of Loan']:
     category.indexOf('emi')>=0||category.indexOf('loan')>=0?['loan-emi','Loan EMI']:null;
   if(!route){const note=document.getElementById('payment-correction-route-note');if(note){note.textContent='This payment category does not have a matching member payment form. Contact the Society and quote intimation '+String(button.dataset.intimation||'')+'.';note.classList.add('is-error')}return}
-  const d=button.dataset,context={reference:d.intimation||'',summary:'Correct the returned '+(d.category||'payment')+' intimation. Society remarks are shown in the previous screen.'};
-  showPage(route[0],route[1]);
-  window.setTimeout(function(){
-    const form=document.getElementById('portal-action-form');if(!form)return;
-    const set=function(name,value,readOnly){memberPendingSetField_(form,name,value,readOnly)};
-    if(route[0]==='share-contribution')set('numberOfShares',d.shares||Math.round(Number(d.amount||0)/105),false);
-    else set('amount',d.amount||'',false);
-    if(route[0]==='loan-processing-fee')set('loanApplicationId',d.loanApplication||'',true);
-    else if(route[0]!=='share-contribution')set('loanAccountId',d.loanAccount||'',true);
-    set('paymentDate',memberPendingDateInput_(d.paymentDate),false);set('paymentMode',d.paymentMode||'',false);set('reference',d.reference||'',false);set('proofUrl',d.proofUrl||'',false);
-    const intent=form.querySelectorAll('[name="paymentIntent"]');intent.forEach(function(choice){if(d.intent&&choice.value.toLowerCase().indexOf(String(d.intent).toLowerCase())>=0){choice.checked=true;choice.dispatchEvent(new Event('change',{bubbles:true}))}});
-    showMemberPendingContextNotice_(context);
-  },0);
+  const d=button.dataset,iso=memberPendingDateInput_(d.paymentDate);
+  // Sent back by the office to correct: the same payment opens for editing.
+  if(/correction/i.test(d.status||'')){hubEditPayment_(d.intimation,button,document.getElementById('payment-correction-route-note'));return}
+  openPaymentFor_(route[0],route[1],{payNow:false,hint:route[0]==='advance-loan-emi'?'FESTIVAL':HUB_PAY_ENTRY_[route[0]].hint,loanRef:d.loanAccount||'',applicationId:d.loanApplication||'',shares:Number(d.shares)||0,
+    typed:{amount:Number(d.amount)||'',date:iso,reference:d.reference||'',mode:d.paymentMode||'UPI'},
+    notice:'Payment '+(d.intimation||'')+' was not accepted.'+(d.remarks?' Society’s remark: '+d.remarks:'')+' Upload the correct receipt, or type the details; what you sent before is filled in.'});
 }
 
 

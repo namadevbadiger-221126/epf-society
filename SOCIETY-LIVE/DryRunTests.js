@@ -42,6 +42,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
   { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
   { fn: 'epfDryRunMemberPayments', title: 'Member payments: wrong receipt refused, shares without the fee, part payment, other payer, accepted on the bank match', run: function (t) { epfDryScMemberPay_(t); } },
+  { fn: 'epfDryRunOnePaymentScreen', title: 'One payment screen: details typed without a receipt, dues on another day, internet banking receipt, receipt used for the late documents charge', run: function (t) { epfDryScOnePaymentScreen_(t); } },
   { fn: 'epfDryRunProvisionalPayments', title: 'Payment sent by a member: shown at once as received, subject to bank check; nothing in the books; final after the bank match, taken out when not in the bank or rejected', run: function (t) { epfDryScProvisional_(t); } },
   { fn: 'epfDryRunPaymentLink', title: 'Private link in the payment email: opens that payment only, edit and send again, report a problem, ends in time or when the email changes', run: function (t) { epfDryScPaymentLink_(t); } },
   { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
@@ -75,6 +76,7 @@ function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
 function epfDryRunMemberPayments() { return epfDryRunOne_('epfDryRunMemberPayments'); }
+function epfDryRunOnePaymentScreen() { return epfDryRunOne_('epfDryRunOnePaymentScreen'); }
 function epfDryRunProvisionalPayments() { return epfDryRunOne_('epfDryRunProvisionalPayments'); }
 function epfDryRunPaymentLink() { return epfDryRunOne_('epfDryRunPaymentLink'); }
 function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
@@ -2061,6 +2063,73 @@ function epfDryUpload_(memberId, text, through) {
     'Read Text': text, 'Status': 'DRAFT', 'Payer Name': payer, 'Payer Check': epfPayerCheck_(payer, epfReadCell_(member, 'Full Name')), 'Payee Name': epfReceiptName_(text, 'PAYEE'), 'Uploaded Through': through || 'LOGIN' });
   return { pi: pi, read: read };
 }
+// One payment screen behind every menu, reminder and email link (23-12-2026).
+function epfDryScOnePaymentScreen_(t) {
+  const A = 'CS9000000001', APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, PI = EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, token = 'DRYRUN-PAY-' + Utilities.getUuid(), now = new Date();
+  let plan;
+  const setting = function (name, value) { epfDrySeed_(EPF_PORTAL_SHEETS.SETTINGS, { 'Setting Name': name, 'Setting Value': value, 'Status': 'Active' }); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP');
+    plan = epfDryPortalLoan_(A);
+    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + token);
+  });
+
+  const o1 = t.step('No receipt: open the typed details', function () { return epfSmartPaymentTyped(token); });
+  t.ok(o1);
+  const pi = o1.result.pi;
+  t.check('a payment number, the same choices as after an upload, nothing read', /^PI-/.test(pi) && o1.result.options.loans.some(function (l) { return l.ref === plan; }) && JSON.stringify(o1.result.read) === '{}', JSON.stringify(o1.result).slice(0, 300));
+  epfCacheDirty_();
+  t.check('opening it again gives the same number', epfSmartPaymentTyped(token).pi === pi);
+  const typed = { pi: pi, amount: 2000, paymentDate: '2026-11-12', reference: '641600000905', paymentMode: 'NEFT / IMPS', consent: 'true', primary: { purpose: 'LOAN', amount: 2000, loanRef: plan } };
+  const noRef = t.step('Typed without a date', function () { return epfSmartPaymentSubmit(token, Object.assign({}, typed, { paymentDate: '' })); });
+  t.check('refused, nothing recorded', noRef.result.success === false && !t.added(noRef, PI).length, JSON.stringify(noRef.result));
+  const sent = t.step('Typed payment submitted', function () { return epfSmartPaymentSubmit(token, typed); });
+  t.ok(sent);
+  const row = (t.added(sent, PI)[0] || { fields: {} }).fields;
+  t.check('waiting, NEFT / IMPS, and the note says that no receipt was uploaded', row['Verification Status'] === 'PENDING' && row['Payment Mode'] === 'NEFT / IMPS' && /typed by the member; no receipt was uploaded/.test(JSON.stringify(row)) && !/OFFICE CHECK/.test(JSON.stringify(row)), JSON.stringify(row).slice(0, 700));
+  t.check('nothing in the books yet', !t.added(sent, EPF_PORTAL_SHEETS.JOURNAL).length);
+  epfCacheDirty_();
+  const next = epfSmartPaymentTyped(token);
+  t.check('the next typed payment gets its own number', next.success && next.pi !== pi, JSON.stringify(next).slice(0, 200));
+
+  const d0 = epfGetMemberPayScreen(token), day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 10), d1 = epfGetMemberPayScreen(token, epfDryIso_(day));
+  const pay = function (r) { return r.options.loans.find(function (l) { return l.ref === plan; }).payoff; };
+  t.check('dues on a later day carry the interest to that day', d1.options.later === true && d1.options.day === epfDryIso_(day) && pay(d1) > pay(d0) && !d0.options.later, pay(d0) + ' ' + pay(d1));
+  t.check('a past day gives today', epfGetMemberPayScreen(token, '2026-01-01').options.later === false);
+
+  t.check('no bank account is shown until the Society has entered it', d0.bank === null);
+  const imps = 'IMPS transfer successful\nAmount ₹2,000\nTo account XXXXXX4321\nBeneficiary: SOCIETY LOAN\nDate 13 Nov 2026\nReference number 641700000906';
+  t.check('an IMPS receipt with only an account number is not known yet', epfPayeeCheck_(imps) === 'NOT_FOUND');
+  setting('PAYMENT_BANK_ACCOUNT_NUMBER', '000000004321'); setting('PAYMENT_BANK_IFSC', 'made0000001'); epfCacheDirty_();
+  const bank = epfGetMemberPayScreen(token).bank;
+  t.check('…entered: shown after login', bank && bank.account === '000000004321' && bank.ifsc === 'MADE0000001', JSON.stringify(bank));
+  t.check('…and the IMPS receipt counts as paid to the Society; another account does not', epfPayeeCheck_(imps) === 'MATCHED' && epfPayeeCheck_(imps.replace('4321', '4329')) === 'NOT_FOUND');
+  t.check('…never without login', !/000000004321/.test(JSON.stringify(epfGetPublicPaymentQr()) + JSON.stringify(epfPublicPaymentDues({ mobile: '9000000001' }))));
+
+  epfDrySeed_(APPS, Object.assign({ 'Application ID': 'LA-DRYRUN-DOC-9', 'Member ID': A, 'Loan Type': 'Regular Loan', 'Application Status': 'DISBURSED', 'Disbursement Date': new Date(now.getFullYear(), now.getMonth(), now.getDate() - 40) },
+    epfDocPenaltySubmitFields_('https://drive.google.com/made-up', now, 5, 500, 'Made-up: was in hospital')));
+  epfCacheDirty_();
+  epfAdminDecideDocumentPenaltyWaiver(t.token, 'LA-DRYRUN-DOC-9', 200, 'Made-up: reduced by the committee'); epfCacheDirty_(); epfDrySnapshot_();
+  const up = epfDryUpload_(A, 'Payment successful\n₹200\nTo: EPF EMPLOYEES CO OP CREDIT SOCIETY\nFrom: DRYRUN ALPHA\n14 Nov 2026, 10:15 am\nUPI transaction ID\n641800000907\nGoogle Pay');
+  const doc = t.step('Late documents charge paid with an uploaded receipt', function () { return epfSubmitPostDisbursementPenaltyPayment(token, 'LA-DRYRUN-DOC-9', { amount: 200, paymentDate: epfDryIso_(now), paymentMode: 'UPI', reference: up.read.reference, proofUrl: 'https://drive.google.com/made-up-receipt', receiptPi: up.pi }); });
+  t.ok(doc);
+  const far = epfPayRefuseAmount_({ success: true, read: { amount: 200 }, checks: [] }, 5000);
+  t.check('upload: a receipt for another amount is refused, with both amounts', far.refused && far.reason === 'AMOUNT' && /₹200/.test(far.text) && /₹5,000/.test(far.text), JSON.stringify(far));
+  t.check('…an unread amount or no chosen amount is not refused', !epfPayRefuseAmount_({ success: true, read: { amount: 0 }, checks: [] }, 5000).refused && !epfPayRefuseAmount_({ success: true, read: { amount: 200 }, checks: [] }, 0).refused);
+  const half = epfDryUpload_(A, 'Payment successful\n₹2,500\nTo: EPF EMPLOYEES CO OP CREDIT SOCIETY\nFrom: DRYRUN ALPHA\n15 Nov 2026');
+  const send = function (amount) { return epfSmartPaymentSubmit(token, { pi: half.pi, amount: amount, paymentDate: '2026-11-15', reference: '641900000908', paymentMode: 'UPI', consent: 'true', primary: { purpose: 'LOAN', amount: amount, loanRef: plan } }); };
+  const other = t.step('Submitted with another amount than on the receipt', function () { return send(3000); });
+  t.check('refused, nothing recorded', other.result.success === false && /amount does not match/.test(other.result.message) && !t.added(other, PI).length, JSON.stringify(other.result));
+  const same = t.step('Same amount; only the bank reference was not clear and is filled in', function () { return send(2500); });
+  t.ok(same);
+  t.check('counted as paid, provisionally', same.result.provisional === true && /filled in by the member/.test(JSON.stringify(t.added(same, PI))) && !/OFFICE CHECK/.test(JSON.stringify(t.added(same, PI))), JSON.stringify(same.result).slice(0, 300));
+  const blank = epfDryUpload_(A, 'zzz');
+  const filled = t.step('A picture that cannot be read: the member fills in the details', function () { return epfSmartPaymentSubmit(token, { pi: blank.pi, amount: 1700, paymentDate: '2026-11-18', reference: '642000000909', paymentMode: 'UPI', consent: 'true', primary: { purpose: 'LOAN', amount: 1700, loanRef: plan } }); });
+  t.ok(filled);
+  t.check('that receipt is used up', t.changed(doc, EPF_PAYMENT_UPLOADS_SHEET_, 'Status').some(function (c) { return c.to === 'SUBMITTED'; }), JSON.stringify(doc.result));
+}
+
 function epfDryScMemberPay_(t) {
   const A = 'CS9000000001', B = 'CS9000000002';
   let plan;

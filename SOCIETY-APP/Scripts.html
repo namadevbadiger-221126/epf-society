@@ -1041,30 +1041,14 @@
     else if (params.get('loanRefresh')) { action = 'member-loan-refresh-notice'; title = 'Updated Loan Account Notice'; }
     else if (params.get('festivalApply') === '1') { action = 'apply'; title = 'Apply for New Loan'; }
     if (!action) return;
-    const routePayload=action==='member-loan-refresh-notice'?{refreshId:params.get('loanRefresh')}:action==='upload-payment'?{hint:params.get('shareContribution')==='1'?'SHARES':'LOAN'}:undefined;
+    const payFor = params.get('loanEmi') === '1' ? { hint: params.get('paymentAction') === 'advance-loan-emi' ? 'FESTIVAL' : 'LOAN', loanRef: params.get('loanAccountId') || '', form: params.get('paymentAction') === 'advance-loan-emi' ? 'advance-loan-emi' : 'loan-emi' } :
+      params.get('shareContribution') === '1' ? { hint: 'SHARES', shares: Number(params.get('shares')) || 0, form: 'share-contribution' } : undefined;
+    const routePayload = action === 'member-loan-refresh-notice' ? { refreshId: params.get('loanRefresh') } : payFor;
     showPage(action, title, routePayload);
     const form = document.getElementById('portal-action-form');
     if (form) {
-      if (action === 'loan-emi' || action === 'advance-loan-emi') {
-        const account = form.querySelector('[name="loanAccountId"]');
-        const amount = form.querySelector('[name="amount"]');
-        const linkedAccountId = params.get('loanAccountId') || '';
-        if (account && linkedAccountId) {
-          if (typeof memberPendingSetField_ === 'function') memberPendingSetField_(form,'loanAccountId',linkedAccountId,true);
-          else { account.value = linkedAccountId; account.dataset.linkedLoanAccountId = linkedAccountId; }
-          const accountField = account.closest('.portal-field');
-          if (accountField) { accountField.hidden = true; accountField.setAttribute('aria-hidden', 'true'); }
-          account.dispatchEvent(new Event('input', { bubbles:true }));
-          account.dispatchEvent(new Event('change', { bubbles:true }));
-        }
-        if (amount) amount.value = params.get('amount') || '';
-      } else if (action === 'share-contribution') {
-        const shares = form.querySelector('[name="numberOfShares"]');
-        if (shares) { shares.value = params.get('shares') || ''; shares.dispatchEvent(new Event('input', { bubbles:true })); }
-      } else {
-        const loanType = form.querySelector('[name="loanType"]');
-        if (loanType) { loanType.value = 'Festival Advance'; loanType.dispatchEvent(new Event('change', { bubbles:true })); }
-      }
+      const loanType = form.querySelector('[name="loanType"]');
+      if (loanType) { loanType.value = 'Festival Advance'; loanType.dispatchEvent(new Event('change', { bubbles:true })); }
     }
     // Preserve the route only until a successful member sign-in; avoid rerunning
     // the same action if the member refreshes later.
@@ -1761,6 +1745,7 @@
     else if (action === 'my-loan') openLoanHub_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
+    else if (currentPortal === 'MEMBER' && HUB_PAY_ENTRY_[action]) openPaymentFor_(action, title, payload);
     else if (['membership', 'referral', 'withdrawal', 'apply', 'share-contribution', 'loan-processing-fee', 'loan-emi', 'advance-loan-emi', 'part-loan-payment', 'loan-foreclosure', 'nominee-withdrawal', 'member-details-update'].indexOf(action) >= 0) renderPortalForm(action, title, 'entry');
     else if (action === 'admin-reports' || action === 'admin-withdrawal-report') renderPortalForm(action, title, 'filter');
     else loadPortalAction(action, title, payload || {});
@@ -3157,7 +3142,7 @@
       ];
       const awaiting=['pending','pendingverification','submitted','underreview','verified'].includes(String(p.status||'').toLowerCase().replace(/[^a-z]/g,''));
       html += '<p>'+(awaiting?'This payment is already submitted. Please do not submit it again while the Society reviews or records it.':'The original record stays in the audit history. A corrected submission creates a new intimation linked to the same account or application where applicable.')+'</p><div class="report-table-wrap"><table class="report-table"><tbody>' + particulars.map(function (item) { return '<tr><th scope="row">' + escapeHtml(item[0]) + '</th><td>' + escapeHtml(item[1] == null || item[1] === '' ? '—' : item[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-      const correctionAction = '<button type="button" class="action-button" id="prepare-corrected-payment" data-category="' + escapeHtml(p.category || '') + '" data-intent="' + escapeHtml(p.intent || '') + '" data-payment-date="' + escapeHtml(p.paymentDate || '') + '" data-amount="' + escapeHtml(p.amount || '') + '" data-payment-mode="' + escapeHtml(p.paymentMode || '') + '" data-reference="' + escapeHtml(p.reference || '') + '" data-proof-url="' + escapeHtml(p.proofUrl || '') + '" data-loan-account="' + escapeHtml(p.loanAccountId || '') + '" data-loan-application="' + escapeHtml(p.loanApplicationId || '') + '" data-shares="' + escapeHtml(p.numberOfShares || '') + '" data-intimation="' + escapeHtml(p.intimationId || '') + '">Prepare corrected submission</button>';
+      const correctionAction = '<button type="button" class="action-button" id="prepare-corrected-payment" data-category="' + escapeHtml(p.category || '') + '" data-intent="' + escapeHtml(p.intent || '') + '" data-payment-date="' + escapeHtml(p.paymentDate || '') + '" data-amount="' + escapeHtml(p.amount || '') + '" data-payment-mode="' + escapeHtml(p.paymentMode || '') + '" data-reference="' + escapeHtml(p.reference || '') + '" data-proof-url="' + escapeHtml(p.proofUrl || '') + '" data-loan-account="' + escapeHtml(p.loanAccountId || '') + '" data-loan-application="' + escapeHtml(p.loanApplicationId || '') + '" data-shares="' + escapeHtml(p.numberOfShares || '') + '" data-status="' + escapeHtml(p.status || '') + '" data-remarks="' + escapeHtml(p.remarks || '') + '" data-intimation="' + escapeHtml(p.intimationId || '') + '">Prepare corrected submission</button>';
       if(!awaiting)html += correctionAction + ' <button type="button" class="secondary-action-button" id="close-payment-correction">Remove this notice — corrected details submitted separately</button><p class="inline-message" id="payment-correction-route-note" role="status"></p>';
       content.innerHTML = html;
       const prepareButton = document.getElementById('prepare-corrected-payment');
@@ -3751,7 +3736,7 @@
       checkbox('loanDeclaration', 'I confirm that the information in this loan application is true and complete.', false)
     ];
     if (['share-contribution', 'loan-processing-fee', 'loan-emi', 'advance-loan-emi', 'part-loan-payment', 'loan-foreclosure'].indexOf(action) >= 0) {
-      const fields = [radio('paymentIntent', 'What are you doing?', ['Already paid — submit payment details', 'I want to pay now'], true), file('proofFile', 'Already paid by UPI or bank? Upload the receipt first (PDF, JPG or PNG; up to 5 MB). The details are read from it.', false), text('paymentDate', 'Actual payment date', true, 'date')];
+      const fields = [radio('paymentIntent', 'Paid or to be paid?', ['Already paid — submit payment details', 'I want to pay now'], true), file('proofFile', 'Already paid by UPI or bank? Upload the receipt first (PDF, JPG or PNG; up to 5 MB). The details are read from it.', false), text('paymentDate', 'Actual payment date', true, 'date')];
       if (action === 'share-contribution' || action === 'loan-processing-fee') fields.push({name:'noDelayPenaltyNotice',label:'Penalty rule',type:'info',initial:action === 'share-contribution' ? 'No late-payment penalty is charged for share contribution.' : 'No late-payment penalty is charged for loan processing-fee payment.'});
       if (['loan-emi','advance-loan-emi','part-loan-payment','loan-foreclosure'].indexOf(action) >= 0) fields.push(text('dueAsOfDate', 'Calculate dues as of / expected payment date', false, 'date'));
       if (action === 'share-contribution') {
@@ -3761,7 +3746,7 @@
         fields.push(text('amount', 'Amount paid or to be paid (₹)', true, 'number'));
       }
       fields.push(select('paymentMode', 'Payment mode', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque', 'Other'], true), text('reference', 'UPI / bank reference number (if available)'), text('proofUrl', 'Payment proof link (optional)'));
-      fields.push({ name: 'paymentProofHelp', label: 'Payment proof guidance', type: 'info', condition: 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer', initial: 'After payment, come back to this screen and upload the receipt above. “Already paid” is then chosen by itself, and the amount, date and bank reference are read from the receipt. On iPhone, save the receipt or screenshot to Photos or Files; on Android, use the screenshot. The Society checks every payment against the bank.' });
+      fields.push({ name: 'paymentProofHelp', label: 'Payment proof guidance', type: 'info', condition: 'paymentMode=UPI|paymentMode=NEFT / IMPS|paymentMode=Bank transfer', initial: 'After payment, come back to this screen and upload the receipt above. “Paid” is then chosen by itself, and the amount, date and bank reference are read from the receipt. On iPhone, save the receipt or screenshot to Photos or Files; on Android, use the screenshot. The Society checks every payment against the bank.' });
       if (action === 'loan-processing-fee') fields.push(text('loanApplicationId', 'Loan application ID', true));
       else if (action !== 'share-contribution') fields.push(select('loanAccountId', 'Loan account', [], true));
       return fields;
@@ -3841,7 +3826,7 @@
     const isFilter = mode === 'filter';
     const isPayment = ['share-contribution', 'loan-processing-fee', 'loan-emi', 'advance-loan-emi', 'part-loan-payment', 'loan-foreclosure'].indexOf(action) >= 0;
     const submitText = isFilter ? 'Show report' : (isPayment ? 'Submit payment intimation' : (action === 'apply' ? 'Submit loan application' : 'Save to spreadsheet'));
-    const upiPanel = isPayment ? '<section class="upi-payment-panel" id="upi-payment-panel" hidden><h3>Pay now by UPI</h3><p>Choose a UPI app or show a QR with the amount prefilled. After the payment completes, return to the form, choose “Already paid — submit payment details,” enter the actual payment date and reference, then submit for Society verification.</p><div id="upi-payment-details"><p>Loading Society UPI details…</p></div></section><section class="data-record" id="bank-transfer-panel" hidden><h3>Pay now by NEFT / IMPS or bank transfer</h3><p>Use the Society bank account details provided through an official Society communication. Select your bank to open its official banking site in a separate tab; complete the transfer there, then return here, choose “Already paid — submit payment details,” and enter the UTR. This Society Portal never asks for your bank password, PIN, or OTP.</p><label class="portal-field"><span>Select your bank</span><select id="society-bank-transfer-choice"><option value="">Select a bank…</option><option value="sbi">State Bank of India</option><option value="pnb">Punjab National Bank</option><option value="hdfc">HDFC Bank</option><option value="icici">ICICI Bank</option><option value="axis">Axis Bank</option><option value="idbi">IDBI Bank</option><option value="canara">Canara Bank</option></select></label><button class="secondary-action-button" id="open-society-bank-portal" type="button" onclick="openSocietyOfficialBankPortal()">Open official bank site in a new tab</button><p id="society-bank-portal-message" class="upi-payment-note" role="status" aria-live="polite">The bank transfer is completed outside this portal; return here and submit its actual reference for verification.</p></section>' : '';
+    const upiPanel = isPayment ? '<section class="upi-payment-panel" id="upi-payment-panel" hidden><h3>Pay now by UPI</h3><p>Choose a UPI app or show a QR with the amount prefilled. After the payment completes, return to the form, choose “Paid”, enter the actual payment date and reference, then submit for Society verification.</p><div id="upi-payment-details"><p>Loading Society UPI details…</p></div></section><section class="data-record" id="bank-transfer-panel" hidden><h3>Pay now by NEFT / IMPS or bank transfer</h3><p>Use the Society bank account details provided through an official Society communication. Select your bank to open its official banking site in a separate tab; complete the transfer there, then return here, choose “Paid”, and enter the UTR. This Society Portal never asks for your bank password, PIN, or OTP.</p><label class="portal-field"><span>Select your bank</span><select id="society-bank-transfer-choice"><option value="">Select a bank…</option><option value="sbi">State Bank of India</option><option value="pnb">Punjab National Bank</option><option value="hdfc">HDFC Bank</option><option value="icici">ICICI Bank</option><option value="axis">Axis Bank</option><option value="idbi">IDBI Bank</option><option value="canara">Canara Bank</option></select></label><button class="secondary-action-button" id="open-society-bank-portal" type="button" onclick="openSocietyOfficialBankPortal()">Open official bank site in a new tab</button><p id="society-bank-portal-message" class="upi-payment-note" role="status" aria-live="polite">The bank transfer is completed outside this portal; return here and submit its actual reference for verification.</p></section>' : '';
     const paymentSupplement = isPayment ? '<section class="data-record payment-match-panel" id="payment-match-panel"><h3>Check recent payment records before submitting</h3><p id="payment-match-status" role="status" aria-live="polite">Checking your recent receipts and payment submissions…</p><div id="payment-match-list"></div><label class="declaration-checkbox" id="payment-match-ack-wrap" hidden><input type="checkbox" name="duplicateMatchAcknowledged" value="true"><span>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date, or mode.</span></label><div id="payment-recent-history"></div><label class="declaration-checkbox" id="payment-proof-consent-wrap" hidden><input type="checkbox" name="proofConsent" value="true"><span>I consent to upload the selected receipt/screenshot or proof link to the Society for payment verification. I understand the portal cannot automatically capture another app’s screen.</span></label></section>' : '';
     const form = '<form id="portal-action-form" class="portal-form" data-action="' + escapeHtml(action) + '" data-mode="' + escapeHtml(mode || '') + '">' +
       fields.map(function (field) {
@@ -3851,7 +3836,7 @@
         if (field.type === 'info') return '<div class="portal-field"><span>' + escapeHtml(field.label) + '</span><strong class="' + (field.name === 'loanProductNotice' ? 'loan-amount-rule' : (field.name === 'loanRequestRule' ? 'loan-request-rule' : '')) + '" id="' + escapeHtml(field.name) + '">' + escapeHtml(field.initial || '') + '</strong></div>';
         if (field.type === 'link') return '<div class="portal-field"><span>' + escapeHtml(field.label) + '</span><a class="epfo-salary-link" href="' + escapeHtml(field.href) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(field.linkText) + '</a><small>' + escapeHtml(field.help || '') + '</small></div>';
         const condition = field.condition ? ' data-condition="' + escapeHtml(field.condition) + '"' : '';
-        if (field.type === 'radio') return '<fieldset class="portal-field radio-field"' + condition + '><legend>' + escapeHtml(field.label) + '</legend><div class="radio-options">' + field.options.map(function (option) { return '<label><input type="radio" name="' + escapeHtml(field.name) + '" value="' + escapeHtml(option) + '"' + required + '> ' + escapeHtml(option) + '</label>'; }).join('') + '</div></fieldset>';
+        if (field.type === 'radio') return '<fieldset class="portal-field radio-field"' + condition + '><legend>' + escapeHtml(field.label) + '</legend><div class="radio-options">' + field.options.map(function (option) { return '<label><input type="radio" name="' + escapeHtml(field.name) + '" value="' + escapeHtml(option) + '"' + required + '> ' + escapeHtml({ 'Already paid — submit payment details': 'Paid', 'I want to pay now': 'To be paid' }[option] || option) + '</label>'; }).join('') + '</div></fieldset>';
         if (field.type === 'checkbox') return '<label class="declaration-checkbox"' + condition + '><input type="checkbox" name="' + escapeHtml(field.name) + '" value="true"' + required + '><span>' + escapeHtml(field.label) + '</span></label>';
       if (field.type === 'file') return '<label class="portal-field"' + condition + '><span>' + escapeHtml(field.label) + '</span><input type="file" name="' + escapeHtml(field.name) + '" accept="' + escapeHtml(field.accept) + '"' + required + '><small>Maximum file size: 5 MB. On iPhone or Android, choose the saved screenshot or receipt from Photos, Files, or your device’s file picker.</small></label>';
         const savedValue = field.showCurrentValue ? '<small class="saved-member-value is-loading" data-saved-value-for="' + escapeHtml(field.name) + '" role="status">Loading saved value…</small>' : '';
@@ -4220,7 +4205,7 @@
       if (isPayment && payload.paymentIntent === 'I want to pay now') {
         const message = document.getElementById('portal-form-message');
         if (message) {
-          message.textContent = 'Use the UPI QR/app or bank-transfer option above to make the payment. After it succeeds, return here, select “Already paid — submit payment details”, enter the actual date and UPI/bank reference, and submit for Society verification.';
+          message.textContent = 'Use the UPI QR/app or bank-transfer option above to make the payment. After it succeeds, return here, select “Paid”, enter the actual date and UPI/bank reference, and submit for Society verification.';
           message.classList.remove('is-error');
           message.scrollIntoView({behavior:'smooth', block:'nearest'});
         }
@@ -6525,18 +6510,7 @@
   }
 
   function openLoanProcessingFeePayment(applicationId, amount) {
-    renderPortalForm('loan-processing-fee', 'Loan Processing Fee', 'entry');
-    const form = document.getElementById('portal-action-form');
-    if (!form) return;
-    const appIdInput = form.querySelector('[name="loanApplicationId"]');
-    const amountInput = form.querySelector('[name="amount"]');
-    const dateInput = form.querySelector('[name="paymentDate"]');
-    if (appIdInput) appIdInput.value = applicationId || '';
-    if (amountInput) amountInput.value = Number(amount) || '';
-    if (dateInput) {
-      const today = new Date();
-      dateInput.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    }
+    openPaymentFor_('loan-processing-fee', 'Loan Processing Fee', { applicationId: applicationId || '' });
   }
 
   function openMemberLoanReply(applicationId) {
@@ -6598,9 +6572,10 @@
           return;
         }
         content.innerHTML = '<h2>Pay the late documents charge</h2><p>' + (state === 'REJECTED' ? 'The Society could not accept the earlier payment details. Enter the correct ones.' : 'The Society decided your waiver request.') + ' Amount to pay: <strong>' + rs(info.penaltyDue) + '</strong>, as a separate payment, not with your EMI.' + (info.decisionRemarks ? '<br>Society’s remark: ' + escapeHtml(info.decisionRemarks) : '') + '</p><form id="document-penalty-form" class="portal-form"><label class="portal-field"><span>Payment date</span><input type="date" name="penaltyPaymentDate" required></label><label class="portal-field"><span>Payment mode</span><select name="penaltyPaymentMode" required><option value="">Select…</option><option>UPI</option><option>Bank transfer</option><option>Cheque</option></select></label><label class="portal-field"><span>UPI / bank reference number</span><input name="penaltyReference" maxlength="120" required></label><label class="portal-field"><span>Payment proof link (optional)</span><input name="penaltyProofUrl" maxlength="500"></label><button class="action-button" type="submit">Submit payment details</button><p class="inline-message" role="status"></p></form>';
+        hubReceiptForForm_(document.getElementById('document-penalty-form'), { date: 'penaltyPaymentDate', mode: 'penaltyPaymentMode', reference: 'penaltyReference', proof: 'penaltyProofUrl' }, Number(info.penaltyDue));
         wire('document-penalty-form', 'Submitting payment details…', function (form, ok, bad) {
           const f = form.elements;
-          google.script.run.withSuccessHandler(ok).withFailureHandler(bad).epfSubmitPostDisbursementPenaltyPayment(memberSessionToken, applicationId, { amount: Number(info.penaltyDue), paymentDate: f.penaltyPaymentDate.value, paymentMode: f.penaltyPaymentMode.value, reference: f.penaltyReference.value, proofUrl: f.penaltyProofUrl.value });
+          google.script.run.withSuccessHandler(ok).withFailureHandler(bad).epfSubmitPostDisbursementPenaltyPayment(memberSessionToken, applicationId, { amount: Number(info.penaltyDue), paymentDate: f.penaltyPaymentDate.value, paymentMode: f.penaltyPaymentMode.value, reference: f.penaltyReference.value, proofUrl: f.penaltyProofUrl.value, receiptPi: form.dataset.receiptPi || '' });
         });
         return;
       }

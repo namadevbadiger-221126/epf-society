@@ -8477,6 +8477,8 @@ function epfSubmitPostDisbursementPenaltyPayment(token, applicationId, paymentDe
     }, 'Post-Disbursement Document Delay Penalty');
     if (!result || !result.success) throw new Error(result && result.message || 'Penalty payment intimation could not be resubmitted.');
     epfSetRecordFields_(table, application, { 'Post-Disbursement Penalty Payment Intimation ID': result.recordId || '', 'Post-Disbursement Penalty Status': 'PENDING_PAYMENT_VERIFICATION' });
+    // The receipt read for this form is used now, so it cannot be sent again.
+    if (paymentDetails.receiptPi) epfSafeCall_(function () { const d = epfSmartPaymentLoadDraft_(member.memberId, paymentDetails.receiptPi); epfSetRecordFields_(d.table, d.row, { 'Status': 'SUBMITTED', 'Submitted At': new Date(), 'Intimation ID': result.recordId || '', 'Purposes': 'Late documents charge ₹' + amount }); }, null);
     return { success: true, message: 'Payment details for the late documents charge were sent to the Society for verification.' };
   } catch (error) { return { success: false, message: error.message || 'Penalty payment could not be resubmitted.' }; }
 }

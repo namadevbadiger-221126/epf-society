@@ -2729,5 +2729,18 @@ function epfDryScLoanForm_(t) {
   const tooMuch = epfAdminApproveSpecialLoanException(t.token, askedId, wanted, 'Made-up reason for the approval');
   t.check('approval above what the shares support is refused', !tooMuch.success && /shares support up to/.test(tooMuch.message), JSON.stringify(tooMuch));
   const within = epfAdminApproveSpecialLoanException(t.token, askedId, shareRoomB, 'Made-up reason for the approval');
-  t.check('approval up to the share limit is recorded', within.success === true && Number(epfReadCell_(askedRow(), 'Special Loan Approved Amount')) === shareRoomB, JSON.stringify(within));
+  t.check('the first approval does not approve the request yet', within.success === true && /different administrator/.test(within.message) && epfReadCell_(askedRow(), 'Special Loan Status') === 'PENDING_ADMIN_REVIEW' && !Number(epfReadCell_(askedRow(), 'Special Loan Approved Amount')), JSON.stringify(within));
+  const same = epfAdminApproveSpecialLoanException(t.token, askedId, shareRoomB, 'Made-up reason for the approval');
+  t.check('the same administrator cannot give the second approval', !same.success && /different administrator/.test(same.message), JSON.stringify(same));
+  let token2; epfDrySetup_(t, function () { token2 = epfDryAdminToken_('DRYRUN-ADMIN-2'); });
+  const lowered = shareRoomB - 1000;
+  const second = epfAdminApproveSpecialLoanException(token2, askedId, lowered, 'Made-up second reason');
+  t.check('a second administrator approves the same amount or less', second.success === true && epfReadCell_(askedRow(), 'Special Loan Status') === 'APPROVED' && Number(epfReadCell_(askedRow(), 'Special Loan Approved Amount')) === lowered && /, /.test(epfReadCell_(askedRow(), 'Special Loan Approved By')), JSON.stringify(second));
+  const setRequest = function (values) { epfDrySetup_(t, function () { const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true); epfSetRecordFields_(table, table.records.find(function (r) { return String(epfReadCell_(r, 'Application ID')) === askedId; }), values); }); };
+  setRequest({ 'Special Loan Status': 'PENDING_ADMIN_REVIEW', 'Special Loan Approved Amount': '', 'Special First Approved Amount': 1000 });
+  const more = epfAdminApproveSpecialLoanException(token2, askedId, 2000, 'Made-up second reason');
+  t.check('the second approval cannot be above the first', !more.success && /approved up to/.test(more.message), JSON.stringify(more));
+  setRequest({ 'Special Approvals Needed': '', 'Special First Approved By': '', 'Special First Approved Amount': '' });
+  const older = epfAdminApproveSpecialLoanException(t.token, askedId, 1000, 'Made-up reason for the approval');
+  t.check('a request made before this rule still needs one approval', older.success === true && epfReadCell_(askedRow(), 'Special Loan Status') === 'APPROVED', JSON.stringify(older));
 }

@@ -1450,8 +1450,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   provision") right under the amount, also when more shares would cover it
   (the share notice still shows). Limits are unchanged: a member may ASK up to
   ₹15,00,000 in total, but `epfAdminApproveSpecialLoanException` refuses more
-  than the shares support until the shares are added. Dry run now 33 checks.
-  Code stamp 23-12-2026 15:00. Not yet tested in Apps Script.
+  than the shares support until the shares are added (owner confirmed
+  23-12-2026: the share limit stays). **Two different administrators** must
+  approve a special request (owner, same day): columns `Special Approvals
+  Needed` (2 on requests sent from this version; blank = older request, one
+  approval) and `Special First Approved By / At / Amount`, `Special First
+  Approval Remarks`; the status stays PENDING_ADMIN_REVIEW until the second,
+  who may approve the same amount or less; either can decline. The new request
+  and the old "Special Loan" request are the same record. Dry run now 37
+  checks. Code stamp 23-12-2026 16:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

@@ -2379,7 +2379,7 @@ function createLoanApplicationForConsent(token, form) {
       'Application Status','Verification Remarks','Review Notes','Salary Slip URL','Pending Department Cases','Combined Case or Misappropriation Declaration',
       'Other Bank Loans and Purpose','Eligibility Amount','Gross Eligibility at Application','Net Eligibility at Application','Existing Loan Outstanding at Application','Latest Loan Availed at Application','Additional Loan Window Status','Basic Salary at Application','Share Credit at Application','Existing Open Loans','7th CPC Pay Level at Application','7th CPC Pay Cell at Application','Basic Salary Selection Source',
       'Surety Member ID','Surety Name','Nominee Updated During Application','Repayment Product Terms','Incomplete Details','Application PDF URL','Salary Month at Application',
-      'Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount','Special Loan Approved Amount','Special Loan Per Spell Cap','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At',
+      'Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount','Special Loan Approved Amount','Special Loan Per Spell Cap','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At','Special Approvals Needed','Special First Approved By','Special First Approved At','Special First Approved Amount','Special First Approval Remarks',
       'Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History'
     ].concat(loanQuote ? Object.keys(epfLoanPolicyFields_(loanQuote)) : []));
     if (!table || !table.sheet) return { success:false, message:'Loan Applications sheet not found.' };
@@ -2429,6 +2429,8 @@ function createLoanApplicationForConsent(token, form) {
        'Eligibility Relaxation Decision Remarks':'', 'Eligibility Relaxation Decided By':'', 'Eligibility Relaxation Decided At':'', 'Eligibility Relaxation Decision History':'',
       'Special Loan Requested Amount':specialLoanRequested ? requestedAmount : '',
       'Special Loan Approved Amount':'', 'Special Loan Per Spell Cap':'', 'Special Loan Approval Remarks':'', 'Special Loan Approved By':'', 'Special Loan Approved At':'',
+      // Requests made from 23-12-2026 need two administrators; older rows (blank) need one.
+      'Special Approvals Needed':specialLoanRequested ? 2 : '', 'Special First Approved By':'', 'Special First Approved At':'', 'Special First Approved Amount':'', 'Special First Approval Remarks':'',
       'Loan Purpose':loanPurpose, 'Application Date':new Date(), 'Requested Loan Amount':requestedAmount,
       'Repayment Period (Months)':repaymentMonths, 'Application Status':missing.length ? 'INCOMPLETE_DETAILS' : 'PENDING_CONSENT',
       'Repayment Calculation Mode':repaymentChoice, 'Requested EMI Amount':requestedEmiAmount,
@@ -2568,7 +2570,7 @@ function epfMemberCompleteIncompleteLoanApplication(token, applicationId, salary
     'Basic Salary at Application','Requested Loan Amount','Repayment Calculation Mode','Repayment Period (Months)','Requested EMI Amount',
     'Surety Member ID','Surety Name','Pending Department Cases','Combined Case or Misappropriation Declaration','Financial Misappropriation Declaration',
     'Other Bank Loans and Purpose','Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount',
-    'Special Loan Approved Amount','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At',
+    'Special Loan Approved Amount','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At','Special Approvals Needed','Special First Approved By','Special First Approved At','Special First Approved Amount','Special First Approval Remarks',
     'Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status',
     'Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Member Correction History',
     'Incomplete Details','Review Notes','Verification Remarks','Eligibility Amount','Gross Eligibility at Application','Net Eligibility at Application',
@@ -2690,6 +2692,7 @@ function epfMemberCompleteIncompleteLoanApplication(token, applicationId, salary
       edits['Special Loan Status'] = specialRequested ? 'PENDING_ADMIN_REVIEW' : 'NOT_REQUESTED';
       edits['Special Loan Requested Amount'] = specialRequested ? requestedAmount : '';
       edits['Special Loan Approved Amount'] = ''; edits['Special Loan Approval Remarks'] = ''; edits['Special Loan Approved By'] = ''; edits['Special Loan Approved At'] = '';
+      edits['Special Approvals Needed'] = specialRequested ? 2 : ''; edits['Special First Approved By'] = ''; edits['Special First Approved At'] = ''; edits['Special First Approved Amount'] = ''; edits['Special First Approval Remarks'] = '';
     }
     const relaxationChanged = changedFields.some(function (field) { return /^Eligibility Relaxation/.test(field); });
     if (relaxationChanged) {

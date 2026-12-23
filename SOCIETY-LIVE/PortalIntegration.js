@@ -3336,6 +3336,7 @@ function epfAdminAction_(admin, action, payload) {
       return epfNormalize_(epfReadCell_(row, 'Application ID')).indexOf(search) >= 0 || epfNormalize_(epfReadCell_(row, 'Member ID')).indexOf(search) >= 0;
     });
       const result = epfRowsResult_(visibleRows, ['Application ID', 'Member ID', 'Member Details Check', 'Loan Type', 'Loan Purpose', 'Application Date', 'Requested Loan Amount', 'Application Status', 'Sanction Letter Dispatch Status', 'Member Email Consent', 'Nominee Email Consent', 'Surety Email Consent', 'Member Consent Email Dispatch Status', 'Member Consent Email Dispatch Error', 'Nominee Consent Email Dispatch Status', 'Nominee Consent Email Dispatch Error', 'Surety Consent Email Dispatch Status', 'Surety Consent Email Dispatch Error', 'Incomplete Details', 'Application PDF URL', 'Verification Remarks', 'Processing Remarks', 'Admin Correction History', 'Record Integrity Status', 'Duplicate Resolution ID', 'Duplicate Of Loan Account ID', 'Duplicate Of Application ID', 'Duplicate Resolution Reason', 'Duplicate Resolved By', 'Duplicate Resolved At', 'Rejection Reason', 'Eligibility Amount', 'Basic Salary at Application', 'Share Credit at Application', 'Existing Open Loans', 'Salary Slip URL', 'Pending Department Cases', 'Combined Case or Misappropriation Declaration', 'Financial Misappropriation Declaration', 'Other Bank Loans and Purpose', 'Surety Member ID', 'Surety Name', 'Nominee Updated During Application', 'Repayment Product Terms', 'Sanctioned Amount', 'Processing Fee Due', 'Processing Fee Status', 'Member Reply Status', 'Member Reply Date', 'Signed Undertaking URL', 'Sanction Number', 'Loan Account ID', 'Disbursement Status', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Special Loan Requested','Special Loan Justification','Special Loan Status','Special Loan Requested Amount','Special Loan Approved Amount','Special Loan Per Spell Cap','Special Loan Approval Remarks','Special Loan Approved By','Special Loan Approved At','Special Approvals Needed','Special First Approved By','Special First Approved Amount','Special First Approval Remarks','Eligibility Relaxation Requested','Eligibility Relaxation Categories','Eligibility Relaxation Reason','Eligibility Relaxation Status','Eligibility Relaxation Decision Remarks','Eligibility Relaxation Decided By','Eligibility Relaxation Decided At','Eligibility Relaxation Decision History', 'Post-Disbursement Documents URL', 'Post-Disbursement Documents Status', 'Post-Disbursement Documents Submitted Date', 'Post-Disbursement Documents Remarks', 'Post-Disbursement Delay Days', 'Post-Disbursement Delay Penalty Due', 'Post-Disbursement Penalty Status', 'Post-Disbursement Penalty Receipt Number', 'Utilisation Certificate URL', 'Utilisation Certificate Status', 'Utilisation Certificate Submitted Date', 'Utilisation Certificate Remarks'].concat(epfLoanPostDisbursementColumns_()), search ? 'No matching loan application was found.' : 'No applications currently need this action. Use the search controls to look up an application or rejected record.');
+    epfLoanQueueExtras_(result, visibleRows, rows);
     result.search = payload && payload.applicationSearch || '';
     result.selectedStatus = epfLoanApplicationStatusCanonical_(payload && payload.applicationStatus || '');
     return result;
@@ -8450,7 +8451,7 @@ function epfPostDisbursementLateDays_(deadline, submittedAt) {
   return Math.max(0, Math.floor((submittedDay.getTime() - dueDay.getTime()) / 86400000));
 }
 
-function epfGetLoanDisbursementBankDetails(token, applicationId) {
+function epfGetLoanDisbursementBankDetails(token, applicationId, disbursementDate) {
   try {
     epfRequireAdmin_(token);
     const state = epfLoanDisbursementState_(applicationId);
@@ -8467,14 +8468,16 @@ function epfGetLoanDisbursementBankDetails(token, applicationId) {
     const amount = state.festival ? 23456 : Math.min(state.spellCap, state.remaining || state.sanctioned);
     const today = epfParseLoanDate_(new Date());
     const secondSpellEligible = !state.secondSpell || (state.eligibleDate && today && today.getTime() >= state.eligibleDate.getTime());
-    const consolidation = !state.loan && !state.festival && epfLoanPolicyRecord_(application) ? epfLoanConsolidationPlan_(memberId, String(applicationId)) : null;
+    // disbursementDate: the balance carried in is shown as on the payout date.
+    const consolidation = !state.loan && !state.festival ? epfLoanConsolidationPlan_(memberId, String(applicationId), disbursementDate || new Date()) : null;
+    const consolidationProblem = epfLoanConsolidationProblem_(consolidation, application, state.cashSanction);
     const currentAccountBalance = state.loan ? {
       principal:Number(epfReadCell_(state.loan, 'Outstanding Principal')) || Number(epfReadCell_(state.loan, 'Principal Outstanding')) || 0,
       interest:Number(epfReadCell_(state.loan, 'Outstanding Interest')) || 0,
       penalty:Number(epfReadCell_(state.loan, 'Outstanding Penalty')) || 0
     } : null;
     if (currentAccountBalance) currentAccountBalance.total = currentAccountBalance.principal + currentAccountBalance.interest + currentAccountBalance.penalty;
-    return { success:true, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
+    return { success:true, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
   } catch (error) { return { success:false, message:error.message || 'Registered bank details could not be loaded.' }; }
 }
 
@@ -8694,14 +8697,10 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       const cashSanction = epfLoanCashSanction_(application);
       if (!existingLoan && !festivalAdvance) {
         consolidationPlan = epfLoanConsolidationPlan_(memberId, String(applicationId), details.disbursementDate || new Date());
-        if (consolidationPlan.sources.length && details.confirmConsolidationBalances !== true) throw new Error('Verify the separate principal, interest and penalty balances before consolidating.');
+        if (consolidationPlan.sources.length && details.confirmConsolidationBalances !== true) throw new Error('Verify the separate principal, interest and penalty balances before consolidating. Tick the box under "The member already has a running loan" on the disbursement page.');
         if (consolidationPlan.sources.length && String(details.consolidationSignature || '') !== consolidationPlan.signature) throw new Error('Review the existing balances in the disbursement preview before confirming consolidation.');
-        if (epfLoanPolicyRecord_(application)) {
-          const sanctionedTotal = Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0;
-          if (Math.abs(consolidationPlan.principal + cashSanction - sanctionedTotal) > 0.01) throw new Error('The existing PLAN loan principal or sanction changed. Update the sanction and repayment preview before disbursement.');
-        } else if (consolidationPlan.total > 0) {
-          throw new Error('This older sanction has no verified consolidated repayment terms. Review and update its sanction before disbursement.');
-        }
+        const planProblem = epfLoanConsolidationProblem_(consolidationPlan, application, cashSanction);
+        if (planProblem) throw new Error(planProblem);
       }
       const alreadyDisbursed = existingLoan ? (Number(epfReadCell_(existingLoan, 'Loan Amount Disbursed')) || 0) : 0;
       const remainingBeforeSpell = Math.max(0, cashSanction - alreadyDisbursed);

@@ -66,7 +66,7 @@ function epfRegularLoanBalanceSources_(memberId, excludeApplicationId, asOfInput
     const transactions=epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,false).records||[];
     sources.forEach(function(source){
       if(!source.balanceDate)return;
-      if(source.balanceDate.getTime()>asOf.getTime()){unresolved='A loan balance is dated after the selected date. Reconcile the earlier balance first.';return;}
+      if(source.balanceDate.getTime()>asOf.getTime()){unresolved='Loan '+source.accountId+' already has entries up to '+Utilities.formatDate(source.balanceDate,Session.getScriptTimeZone()||'Asia/Kolkata','dd-MM-yyyy')+'. Choose a date on or after that day.';return;}
       const events=transactions.filter(function(row){
         return String(epfReadCell_(row,'Loan Account ID')||'').trim()===source.accountId&&
           epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId)&&
@@ -76,6 +76,7 @@ function epfRegularLoanBalanceSources_(memberId, excludeApplicationId, asOfInput
         .sort(function(a,b){return a.date-b.date;});
       events.forEach(function(event){
         const row=event.row,type=epfNormalize_(epfReadCell_(row,'Transaction Type'));
+        source.movedTo=event.date;
         const principal=Math.max(0,Number(epfReadCell_(row,'Principal Amount'))||0);
         const interest=Math.max(0,Number(epfReadCell_(row,'Interest Amount'))||0);
         const penalty=Math.abs(Number(epfReadCell_(row,'Penalty Amount'))||0);
@@ -104,7 +105,15 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
   if(balances.sources.some(function(row){return epfLoanJoinsPlan_(key,row.loanType)&&!row.balanceDated&&!row.memberSnapshotUsed&&row.principal+row.interest+row.penalty===0;}))
     throw new Error('An open regular loan account has no dated balance. Verify its balance before consolidation.');
   const sources=balances.sources.filter(function(row){return epfLoanJoinsPlan_(key,row.loanType);}).map(function(row){
-    return {accountId:row.accountId,loanType:row.loanType,principal:row.principal,interest:row.interest,penalty:row.penalty,memberSnapshotUsed:row.memberSnapshotUsed};
+    // Interest on the old principal from its last balance date to the payout
+    // date is carried in too; after the payout the loan starts from that date.
+    const from=row.movedTo||row.balanceDate,to=epfParseLoanDate_(asOfInput||new Date());
+    const rate=Math.max(0,Number(epfReadCell_(row.row,'Annual Interest Rate'))||0);
+    const days=from&&to?Math.max(0,Math.round((to.getTime()-from.getTime())/86400000)):0;
+    const added=Math.round(row.principal*rate/100/365*days*100)/100;
+    const day=function(d){return d?Utilities.formatDate(d,Session.getScriptTimeZone()||'Asia/Kolkata','dd-MM-yyyy'):'';};
+    return {accountId:row.accountId,loanType:row.loanType,principal:row.principal,interest:Math.round((row.interest+added)*100)/100,penalty:row.penalty,memberSnapshotUsed:row.memberSnapshotUsed,
+      interestRecorded:row.interest,interestAdded:added,interestDays:days,interestRate:rate,interestFrom:day(from),interestTo:day(to)};
   });
   if(sources.some(function(row){return !row.accountId;}))throw new Error('An existing regular loan has no account ID. Map it before consolidation.');
   const principal=sources.reduce(function(sum,row){return sum+row.principal;},0);
@@ -114,6 +123,18 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
     memberSnapshotUsed:sources.some(function(row){return row.memberSnapshotUsed;}),snapshotAmount:balances.snapshotAmount,
     principal:principal,interest:interest,penalty:penalty,total:principal+interest+penalty,
     signature:JSON.stringify([key,balances.snapshotAmount,sources.slice().sort(function(a,b){return a.accountId.localeCompare(b.accountId);})])};
+}
+
+// Why an approved loan cannot be paid out on top of the member's running loan
+// ('' = it can). The new money stays as sanctioned. EMIs paid since the
+// sanction only make the total smaller, so they do not stop the payout.
+function epfLoanConsolidationProblem_(plan, application, cashSanction) {
+  if (!plan) return '';
+  const rupees = function (v) { return '₹' + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-IN'); };
+  if (!epfLoanPolicyRecord_(application)) return plan.total > 0 ? 'This older sanction has no verified consolidated repayment terms. Review and update its sanction before disbursement.' : '';
+  const atSanction = (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - cashSanction;
+  if (plan.principal - atSanction > 0.01) return 'The existing PLAN loan principal or sanction changed: it was ' + rupees(atSanction) + ' when this loan was sanctioned and is ' + rupees(plan.principal) + ' on the payout date. A payout added later, or a payment taken off, raised it. Check the loan in Member Portfolio before disbursement.';
+  return '';
 }
 
 function epfTransferLoanBalances_(plan, targetId, adminId, transferDate) {

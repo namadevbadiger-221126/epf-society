@@ -157,8 +157,14 @@ function epfLoanPolicyFields_(quote) {
   return {'Loan Policy Version':quote.version, 'Loan Request Type':quote.requestType, 'Sanction Treatment':quote.effectiveRequestType, 'Rebond Approved at Sanction':quote.rebondApprovedAtSanction, 'Existing Balance Applied to Rebond':quote.rebondAmountApplied, 'Existing Regular-Loan Principal at Sanction':quote.existingPrincipalOutstanding, 'Principal Balance As Of Date':quote.principalAsOfDate, 'Consolidated Loan Amount':quote.consolidatedAmount, 'Approved New Money':quote.approvedNewMoney, 'Calculated Monthly EMI':quote.monthlyEmi, 'Processing Fee Basis Amount':quote.processingFeeBasis, 'Proposed First Spell Amount':quote.firstSpell, 'Proposed Second Spell Amount':quote.remainingAmount, 'Special Loan Requested':quote.specialLoanRequested ? 'Yes' : 'No', 'Special Loan Per Spell Cap':quote.perSpellCap, 'Repayment Policy Review':quote.repaymentConflict ? 'REQUIRED' : 'CLEAR', 'Repayment Policy Remarks':quote.reviewReasons.join('\n')};
 }
 
+// The version looks like a date, so Google Sheets stores it as a real date and
+// it comes back as a Date (or dd-MMM-yyyy text), not as the text written.
 function epfLoanPolicyRecord_(record) {
-  return String(epfReadCell_(record, 'Loan Policy Version') || '') === EPF_LOAN_POLICY_VERSION_;
+  const value = epfReadCell_(record, 'Loan Policy Version');
+  if (!value) return false;
+  if (String(value).trim() === EPF_LOAN_POLICY_VERSION_) return true;
+  const date = value instanceof Date ? value : epfParseLoanDate_(value);
+  return !!date && !isNaN(date.getTime()) && Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') === EPF_LOAN_POLICY_VERSION_;
 }
 
 function epfLoanCashSanction_(application) {

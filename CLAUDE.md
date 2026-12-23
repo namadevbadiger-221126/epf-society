@@ -1459,6 +1459,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   who may approve the same amount or less; either can decline. The new request
   and the old "Special Loan" request are the same record. Dry run now 37
   checks. Code stamp 23-12-2026 16:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner's screenshot: a payout refused with "Verify the separate
+  principal, interest and penalty balances", "above details is of another loan
+  account"; choose which case to process; remove a duplicate application):
+  **loan payout on a running loan, case list, duplicate removal** (both apps).
+  Two causes: (1) `Loan Policy Version` ("2026-12-10") is turned into a DATE by
+  Google Sheets, so `epfLoanPolicyRecord_` was false for every application and
+  the page hid the running loan and its tick box; it now accepts the date (this
+  also makes a rebond pay only its new money). (2) `Scripts.html` did not send
+  the tick and signature to `epfDisburseLoan`. **Any text that looks like a date
+  comes back from a sheet as a Date.** The page now shows "This loan: what is
+  paid now" apart from "The member already has a running loan"
+  (`loanPayoutSummaryHtml_`), worked out to the payout date, again when the date
+  changes. Interest on the old principal up to the payout date is now carried in
+  (it would have been lost). EMIs paid since the sanction do not stop the payout
+  (new money and EMI unchanged); a principal that went UP does
+  (`epfLoanConsolidationProblem_`, shown before pressing). Verify / Process Loan
+  Applications: one list with the next step, Open shows one case
+  (`epfChooseLoanCase_`); a member with two applications waiting is marked and
+  the case has "Remove this duplicate application" (`epfLoanDuplicateBox_`,
+  `epfAdminResolveLoanDuplicate`: DUPLICATE_VOID, row kept, no email, any
+  purpose; refused when money such as the processing fee is on it). Dry run
+  `epfDryRunLoanOnRunningLoan` (22 checks; all 927 pass in both apps). Code
+  stamp 23-12-2026 18:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted
   Records** (`SOCIETY-APP/AuditReview.js`, `AuditReviewUI.html`; Finance and

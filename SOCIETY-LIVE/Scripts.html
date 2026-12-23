@@ -2760,6 +2760,104 @@
   }
 
 
+  /* ---- Verify / Process Loan Applications: choose one case (owner, 23-12-2026) ----
+     All cases are listed in one table; only the chosen case is opened. A member
+     with two applications is marked, and the duplicate is removed on its case. */
+  function epfLoanCaseNext_(row) {
+    const status = String(row['Application Status'] || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (row['Duplicate Resolution ID'] || status === 'DUPLICATE_VOID') return 'Closed as a duplicate';
+    const festival = /^festival advance$/i.test(String(row['Loan Type'] || '').replace(/\s+/g, ' ').trim());
+    if (festival && ['PENDING_SOCIETY_SCRUTINY', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED'].indexOf(status) >= 0) return 'Pay out or reject';
+    if (status === 'DISBURSED') return Number(row['Remaining Sanctioned Amount']) > 0 ? 'Pay the second part' : 'Paid out';
+    return ({ PENDING_CONSENT: 'Waiting for email consent', PENDING_THREE_PARTY_CONSENT: 'Waiting for nominee / surety consent', PENDING_SOCIETY_SCRUTINY: 'Verify',
+      INCOMPLETE_DETAILS: 'Waiting for the member’s details', VERIFIED: 'Start the sanction', PROCESSING: 'Prepare the sanction letter',
+      SANCTIONED_PENDING_PROCESSING_FEE: 'Waiting for the processing fee', PROCESSING_FEE_RECEIVED: 'Ready to pay out',
+      DISBURSEMENT_IN_PROGRESS: 'Payout started, not finished – check', REJECTED: 'Rejected' })[status] || status;
+  }
+
+  function epfChooseLoanCase_(content, rows) {
+    const cards = Array.prototype.slice.call(content.querySelectorAll('[data-row-card]'));
+    if (!cards.length || cards.length !== rows.length) return;
+    const section = document.createElement('section');
+    section.className = 'data-record epf-case-table';
+    section.innerHTML = '<h3>Choose the application to process (' + cards.length + ')</h3><p>Press <strong>Open</strong> on one application. Only that one is shown; the others stay in this list.</p>' +
+      (cards.length > 5 ? '<label class="portal-field"><span>Search this list</span><input type="search" data-loan-case-filter placeholder="Name, member ID, application ID, stage"></label>' : '') +
+      '<div class="report-table-wrap"><table class="report-table"><thead><tr><th scope="col">Open</th><th scope="col">Member</th><th scope="col">Next step</th><th scope="col">Application</th><th scope="col">Amount asked</th></tr></thead><tbody></tbody></table></div>';
+    const body = section.querySelector('tbody');
+    const show = function (index) {
+      section.style.display = index < 0 ? '' : 'none';
+      cards.forEach(function (card, i) { card.style.display = i === index ? '' : 'none'; });
+      const target = index < 0 ? section : cards[index];
+      if (target.scrollIntoView) target.scrollIntoView({ block: 'start' });
+      const heading = target.querySelector('h3');
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+    };
+    rows.forEach(function (row, i) {
+      const active = (row._others || []).filter(function (o) { return o.active; });
+      const amount = Number(row['Requested Loan Amount']) || 0;
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td><button type="button" class="secondary-action-button epf-case-view">Open</button></td><th scope="row">' + escapeHtml(row._memberName || row['Member ID'] || 'Member') + '<br><small>' + escapeHtml(row['Member ID'] || '') + '</small></th>' +
+        '<td>' + escapeHtml(epfLoanCaseNext_(row)) + (active.length ? '<br><strong>⚠ This member has ' + (active.length + 1) + ' applications waiting. Check for a duplicate.</strong>' : '') + '</td>' +
+        '<td>' + escapeHtml(row['Application ID'] || '') + '<br><small>' + escapeHtml([row['Loan Type'], row['Application Date']].filter(Boolean).join(' · ')) + '</small></td>' +
+        '<td>' + (amount ? '₹' + amount.toLocaleString('en-IN') : '—') + '</td>';
+      tr.querySelector('button').addEventListener('click', function () { show(i); });
+      body.appendChild(tr);
+      const card = cards[i];
+      const back = document.createElement('button');
+      back.type = 'button'; back.className = 'secondary-action-button'; back.textContent = 'Back to the list of applications';
+      back.addEventListener('click', function () { show(-1); });
+      const heading = card.querySelector('h3');
+      if (heading) heading.textContent = (row._memberName ? row._memberName + ' · ' : '') + heading.textContent;
+      const duplicate = epfLoanDuplicateBox_(row);
+      if (duplicate) card.insertBefore(duplicate, heading ? heading.nextSibling : card.firstChild);
+      card.insertBefore(back, card.firstChild);
+      card.style.display = 'none';
+    });
+    cards[0].parentNode.insertBefore(section, cards[0]);
+    const filter = section.querySelector('[data-loan-case-filter]');
+    if (filter) filter.addEventListener('input', function () {
+      const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      Array.prototype.forEach.call(body.children, function (tr) {
+        const text = tr.textContent.toLowerCase();
+        tr.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
+      });
+    });
+  }
+
+  function epfLoanDuplicateBox_(row) {
+    const others = row._others || [];
+    if (!others.length) return null;
+    const active = others.filter(function (o) { return o.active; }).length;
+    const box = document.createElement('details');
+    box.className = 'data-record';
+    box.open = active > 0;
+    box.innerHTML = '<summary>' + (active ? '⚠ This member has another application waiting. Is this one a duplicate?' : 'Is this a duplicate of a loan already paid?') + '</summary>' +
+      '<p>If this application (' + escapeHtml(row['Application ID'] || '') + ') was sent twice, choose the one to keep and remove this one. It leaves this list and the member’s loan count. The row stays in the sheet with your reason, and no email is sent. An application with money recorded on it, such as the processing fee, cannot be removed; remove the other one.</p>' +
+      '<div class="portal-form"><label class="portal-field"><span>Application to keep</span><select data-dup-keep>' + others.map(function (o, i) {
+        return '<option value="' + i + '">' + escapeHtml([o.applicationId, o.loanType, o.purpose, '₹' + Number(o.amount || 0).toLocaleString('en-IN'), o.date, epfLoanCaseNext_({ 'Application Status': o.status, 'Loan Type': o.loanType })].filter(Boolean).join(' · ')) + '</option>';
+      }).join('') + '</select></label><label class="portal-field"><span>Reason (at least 12 letters)</span><textarea data-dup-reason maxlength="1000" placeholder="For example: the member sent the same request twice"></textarea></label>' +
+      '<button type="button" class="secondary-action-button" data-dup-remove>Remove this duplicate application</button><p class="inline-message" data-dup-note role="status" aria-live="polite"></p></div>';
+    const button = box.querySelector('[data-dup-remove]'), note = box.querySelector('[data-dup-note]');
+    const say = function (text, bad) { note.textContent = text; note.classList.toggle('is-error', !!bad); };
+    button.addEventListener('click', function () {
+      const keep = others[Number(box.querySelector('[data-dup-keep]').value)];
+      const reason = String(box.querySelector('[data-dup-reason]').value || '').trim();
+      if (reason.length < 12) { say('Enter the reason in at least 12 letters.', true); return; }
+      if (!window.confirm('Remove application ' + (row['Application ID'] || '') + ' as a duplicate and keep ' + keep.applicationId + '?')) return;
+      button.disabled = true; button.textContent = 'Removing… please wait'; say('', false);
+      const failed = function (text) { button.disabled = false; button.textContent = 'Remove this duplicate application'; say(text || 'The application was not removed.', true); };
+      google.script.run.withSuccessHandler(function (response) {
+        if (!response || !response.success) { failed(response && response.message); return; }
+        button.textContent = 'Removed';
+        say('Application ' + (row['Application ID'] || '') + ' is removed as a duplicate. ' + keep.applicationId + ' is kept. The list is loading again…', false);
+        window.setTimeout(function () { loadPortalAction('admin-process-loans', 'Process Loan Applications', {}); }, 1800);
+      }).withFailureHandler(function (error) { failed(error && error.message); }).epfAdminResolveLoanDuplicate(adminSessionToken, {
+        sourceType: 'LOAN_APPLICATIONS', memberId: String(row['Member ID'] || ''), keepRowNumber: keep.row, keepLoanAccountId: keep.loanAccountId, keepApplicationId: keep.applicationId,
+        voidRowNumber: row._row, voidLoanAccountId: row['Loan Account ID'] || '', voidApplicationId: row['Application ID'] || '', reason: reason });
+    });
+    return box;
+  }
+
   /* ---- Cases: complete form for action-pending cases, a table for the rest ----
      (owner, 20-12-2026). In administrator lists, a case whose card has
      something to do (a button, a box to fill, a choice, or a "Needs Society
@@ -3176,7 +3274,8 @@
     }
     if (response.message && response.rows && response.rows.length) html += '<p class="success-note">' + escapeHtml(response.message) + '</p>';
     content.innerHTML = html;
-    if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
+    if (action === 'admin-verify-loans' || action === 'admin-process-loans') epfChooseLoanCase_(content, response.rows || []);
+    else if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
     if (action === 'admin-payment-verification') {
       content.querySelectorAll('[data-loan-waiver-action]').forEach(function (button) {
         button.addEventListener('click', function () {
@@ -6158,6 +6257,29 @@
     }).epfReissueLoanDisbursementDocuments(adminSessionToken, applicationId);
   }
 
+  // What is paid now, and the member's running loan it joins, kept apart.
+  function loanPayoutSummaryHtml_(b, amount, festivalAdvance) {
+    if (festivalAdvance) return '';
+    const plan = b.consolidation, now = b.currentAccountBalance, sources = plan && plan.sources || [];
+    const existing = Number((plan || now || {}).total) || 0;
+    const line = function (label, value) { return '<br>' + label + ': <strong>' + value + '</strong>'; };
+    let html = '<div class="data-record"><h3>This loan: what is paid now</h3><p>New money approved: <strong>' + loanMoney_(b.newMoneySanctioned || b.sanctionedAmount) + '</strong>' +
+      (Number(b.previouslyDisbursed) ? line('Already paid', loanMoney_(b.previouslyDisbursed)) : '') +
+      line('Paid to the member now', loanMoney_(amount)) +
+      (Number(b.remainingAmount) - amount > 0.005 ? line('Left to pay (after 30 days)', loanMoney_(Number(b.remainingAmount) - amount)) : '') + '</p></div>';
+    if (sources.length || now) {
+      html += '<div class="data-record"><h3>The member already has a running loan</h3><p>These figures are of the older loan. Nothing of it is paid out again. The new money is added to it, so the member keeps one loan account and one EMI.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th scope="col">Loan account</th><th scope="col">Principal</th><th scope="col">Interest due</th><th scope="col">Penalty</th></tr></thead><tbody>' +
+        (sources.length ? sources : [{ accountId: 'This loan account', principal: now.principal, interest: now.interest, penalty: now.penalty }]).map(function (s) {
+          return '<tr><th scope="row">' + escapeHtml(s.accountId) + (s.loanType ? '<br><small>' + escapeHtml(s.loanType) + '</small>' : '') + '</th><td>' + loanMoney_(s.principal) + '</td><td>' + loanMoney_(s.interest) +
+            (Number(s.interestAdded) ? '<br><small>includes ' + loanMoney_(s.interestAdded) + ' for ' + Number(s.interestDays) + ' days, ' + escapeHtml(s.interestFrom) + ' to ' + escapeHtml(s.interestTo) + ', at ' + Number(s.interestRate) + '%</small>' : '') + '</td><td>' + loanMoney_(s.penalty) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p><strong>After this payout:</strong> principal ' + loanMoney_((Number((plan || now).principal) || 0) + amount) + ', and in all with interest and penalty ' + loanMoney_(existing + amount) + '.</p>' +
+        (plan && b.principalAtSanction != null && b.principalAtSanction - plan.principal > 0.005 ? '<p>The older loan’s principal was ' + loanMoney_(b.principalAtSanction) + ' when this loan was sanctioned. It is ' + loanMoney_(b.principalAtSanction - plan.principal) + ' less now because of payments since then. The new money and the sanctioned EMI stay the same.</p>' : '') + '</div>';
+    }
+    if (b.consolidationProblem) html += '<p class="inline-message is-error" role="alert">' + escapeHtml(b.consolidationProblem) + '</p>';
+    return html + '<p><small>' + (b.specialLoanApproved ? 'Approved Special Loan: at most ₹8,00,000 in one payout.' : 'At most ₹5,00,000 is paid in one payout.') + ' A second payout needs 30 complete days after the first.</small></p>';
+  }
+
   function disburseLoanFromApplication(applicationId, loanType) {
     const content = document.getElementById('app-content');
     const safeId = escapeHtml(applicationId);
@@ -6176,10 +6298,6 @@
         const balances = Array.isArray(fundsResult.accounts) ? fundsResult.accounts : [];
         const festivalAdvance = String(bankResult.loanType || loanType || '').replace(/\s+/g, ' ').trim().toLowerCase() === 'festival advance';
         const amount = festivalAdvance ? 23456 : Number(bankResult.disbursementAmount || bankResult.sanctionedAmount) || 0;
-        const existingBalanceBeforeCash = bankResult.consolidation
-          ? Number(bankResult.consolidation.total) || 0
-          : Number(bankResult.currentAccountBalance && bankResult.currentAccountBalance.total) || 0;
-        const projectedAccountBalanceAfterSpell = existingBalanceBeforeCash + amount;
         if (!(amount > 0)) { showLoadError('The sanctioned loan amount is missing or invalid. Check the saved sanction terms before disbursing.'); return; }
         const eligibleAccounts = balances.filter(function (item) { return Number(item.available || 0) >= amount && amount > 0; });
         const sourceAccounts = balances.slice().sort(function (a, b) {
@@ -6212,8 +6330,7 @@
           '<button class="secondary-action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Back to applications</button>' +
           '<p>Application ' + safeId + ' · ' + (bankResult.memberName ? escapeHtml(bankResult.memberName) + ' · ' : '') + escapeHtml(bankResult.memberId || '') + '</p>' +
           '<p><strong>' + (bankResult.secondSpell ? 'Second-spell amount' : 'First-spell amount') + ':</strong> ₹' + Number(amount || 0).toLocaleString('en-IN') + (festivalAdvance ? ' (Festival Advance principal)' : '') + '</p>' +
-          (!festivalAdvance ? '<p><strong>Approved consolidated principal:</strong> ₹' + Number(bankResult.consolidatedAmount || bankResult.sanctionedAmount || 0).toLocaleString('en-IN') + '<br><strong>Existing balance carried into this account:</strong> ₹' + existingBalanceBeforeCash.toLocaleString('en-IN') + ' · <strong>New cash in this spell:</strong> ₹' + Number(amount || 0).toLocaleString('en-IN') + '<br><strong>Projected account balance after this spell:</strong> ₹' + projectedAccountBalanceAfterSpell.toLocaleString('en-IN') + ' (recorded principal, interest and penalty; before later accruals or payments)<br><strong>Approved new money total:</strong> ₹' + Number(bankResult.newMoneySanctioned || bankResult.sanctionedAmount || 0).toLocaleString('en-IN') + ' · <strong>Already disbursed:</strong> ₹' + Number(bankResult.previouslyDisbursed || 0).toLocaleString('en-IN') + ' · <strong>Cash remaining:</strong> ₹' + Number(bankResult.remainingAmount || 0).toLocaleString('en-IN') + '<br><small>This spell pays ₹' + Number(amount || 0).toLocaleString('en-IN') + '. ' + (bankResult.specialLoanApproved ? 'Approved Special Loan exception: maximum ₹8,00,000 per spell.' : 'Regular-loan disbursement is limited to ₹5,00,000 per spell.') + ' A remaining second spell requires 30 complete days after the first disbursement.</small></p>' : '') +
-          (!festivalAdvance && existingBalanceBeforeCash > 0 ? '<div class="data-record"><h3>Existing balance carried with this loan</h3><p>' + (bankResult.consolidation ? 'Existing principal: ' + loanMoney_(bankResult.consolidation.principal) + ' · interest: ' + loanMoney_(bankResult.consolidation.interest) + ' · penalty: ' + loanMoney_(bankResult.consolidation.penalty) + '.' : 'Current account principal: ' + loanMoney_(bankResult.currentAccountBalance && bankResult.currentAccountBalance.principal) + ' · interest: ' + loanMoney_(bankResult.currentAccountBalance && bankResult.currentAccountBalance.interest) + ' · penalty: ' + loanMoney_(bankResult.currentAccountBalance && bankResult.currentAccountBalance.penalty) + '.') + '</p><p>Confirming this spell records the new cash against the same loan application/account and updates its latest disbursement date and consolidated outstanding. Historical loan and Tally rows remain available; the transfer of an existing balance is internal and is not a second bank payment.</p></div>' : '') + balanceSummary + message +
+          '<div id="loan-payout-summary">' + loanPayoutSummaryHtml_(bankResult, amount, festivalAdvance) + '</div>' + balanceSummary + message +
           ((noEligibleFunds && !blockedSecondSpell) ? '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Open fund balance entry</button>' : '') +
             (blockedSecondSpell ? '' :
             '<form id="loan-disbursement-form" class="portal-form">' +
@@ -6226,7 +6343,7 @@
             '<p id="loan-cash-payout-note" class="inline-message" hidden>Cash selected: enter the signed cash voucher or member acknowledgment number before confirming.</p>' +
             '<label class="portal-field"><span>Disbursement date</span><input name="disbursementDate" type="date" value="' + defaultDate + '" required></label>' +
             '' +
-            (bankResult.consolidation && bankResult.consolidation.sources.length ? '<label class="declaration-checkbox"><input name="confirmConsolidationBalances" type="checkbox" required><span>I verified the existing principal, interest and penalty separately and the balance to transfer to the new account.</span></label>' : '') +
+            (bankResult.consolidation && bankResult.consolidation.sources.length ? '<label class="declaration-checkbox"><input name="confirmConsolidationBalances" type="checkbox" required><span>I checked the principal, interest and penalty of the running loan shown above. Add this payout to it.</span></label>' : '') +
             '<label class="declaration-checkbox"><input name="confirmDetails" type="checkbox" required><span id="loan-disbursement-confirm-copy">I checked the fund account, member bank details, amount and payment reference. Proceed to record this disbursement.</span></label>' +
             '<p id="loan-disbursement-message" class="inline-message" role="status" aria-live="polite"></p>' +
             '<button class="action-button" type="submit"' + (noEligibleFunds ? ' disabled aria-disabled="true"' : '') + '>Confirm and record disbursement</button></form>');
@@ -6252,6 +6369,28 @@
         }
         sourceSelect.addEventListener('change', updateFundSourceUi);
         updateFundSourceUi();
+        // The running loan's balance is worked out to the payout date, so a new
+        // date needs new figures and a new tick.
+        const submitButton = form.querySelector('button[type="submit"]');
+        let balanceRequest = 0;
+        const setBlocked = function () { submitButton.disabled = !!bankResult.consolidationProblem; };
+        setBlocked();
+        form.elements.disbursementDate.addEventListener('change', function () {
+          const date = form.elements.disbursementDate.value, summary = document.getElementById('loan-payout-summary');
+          if (!date || !bankResult.consolidation || !bankResult.consolidation.sources.length) return;
+          const request = ++balanceRequest;
+          submitButton.disabled = true;
+          if (form.elements.confirmConsolidationBalances) form.elements.confirmConsolidationBalances.checked = false;
+          summary.innerHTML = '<p>Working out the running loan’s balance to this date…</p>';
+          const failed = function (text) { if (request === balanceRequest) summary.innerHTML = '<p class="inline-message is-error" role="alert">' + escapeHtml(text || 'The balance could not be worked out for this date. Choose the date again.') + '</p>'; };
+          google.script.run.withSuccessHandler(function (result) {
+            if (request !== balanceRequest) return;
+            if (!result || !result.success) { failed(result && result.message); return; }
+            bankResult = result;
+            summary.innerHTML = loanPayoutSummaryHtml_(bankResult, amount, festivalAdvance);
+            setBlocked();
+          }).withFailureHandler(function (error) { failed(error && error.message); }).epfGetLoanDisbursementBankDetails(adminSessionToken, applicationId, date);
+        });
         form.addEventListener('submit', function (event) {
           event.preventDefault();
           const button = form.querySelector('button[type="submit"]');
@@ -6275,7 +6414,7 @@
           };
           const showResult = function (text, isError) {
             if (messageNode) { messageNode.textContent = text; messageNode.classList.toggle('is-error', !!isError); }
-            if (button) { button.disabled = false; button.textContent = 'Confirm and record disbursement'; }
+            if (button) { button.disabled = !!bankResult.consolidationProblem; button.textContent = 'Confirm and record disbursement'; }
           };
           if (button) { button.disabled = true; button.textContent = 'Saving disbursement…'; }
           function recordDisbursement() {
@@ -6291,7 +6430,8 @@
               content.innerHTML = '<h2>Loan disbursement recorded</h2><p class="' + (followUpIssue ? 'inline-message is-error' : 'success-note') + '" role="' + (followUpIssue ? 'alert' : 'status') + '">' + escapeHtml(response.message || 'Disbursement recorded.') + '</p>' +
                 '<div class="profile-details">' + profileRow('Loan account', response.loanAccountId || 'Recorded') + profileRow(festivalAdvance ? 'One-time repayment' : 'Monthly EMI', festivalAdvance ? '₹24,000' : '₹' + Number(response.emiAmount || 0).toLocaleString('en-IN')) + '</div>' + scheduleLinks +
                 '<button class="action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
-            }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate });
+            }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate,
+              confirmConsolidationBalances: data.confirmConsolidationBalances, consolidationSignature: data.consolidationSignature });
           }
           if (data.cashDisbursement) {
             recordDisbursement();

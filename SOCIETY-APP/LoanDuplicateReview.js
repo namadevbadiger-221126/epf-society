@@ -14,6 +14,32 @@ function epfLoanRecordIsDuplicateVoided_(record) {
     !!String(epfReadCell_(record, 'Duplicate Resolution ID') || '').trim();
 }
 
+// Verify / Process Loan Applications: the member's name for the list, and the
+// member's other live applications, so a duplicate can be removed on the case.
+function epfLoanQueueExtras_(result, visibleRows, allRows) {
+  const names = Object.create(null), byMember = Object.create(null);
+  const key = function (row) { const id = String(epfReadCell_(row, 'Member ID') || '').trim(); return epfMemberIdKey_(id) || id.toUpperCase(); };
+  epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (row) { if (key(row)) names[key(row)] = String(epfReadCell_(row, 'Full Name') || epfReadCell_(row, 'Member Name') || '').trim(); });
+  allRows.forEach(function (row) {
+    const status = epfNormalize_(epfReadCell_(row, 'Application Status'));
+    if (!key(row) || epfLoanRecordIsDuplicateVoided_(row) || !(epfIsActiveLoanApplicationStatus_(status) || status === 'disbursed')) return;
+    (byMember[key(row)] = byMember[key(row)] || []).push(row);
+  });
+  result.rows.forEach(function (out, i) {
+    const row = visibleRows[i];
+    out._memberName = names[key(row)] || '';
+    out._row = Number(row._rowNumber) || 0;
+    out._others = epfLoanRecordIsDuplicateVoided_(row) || !epfIsActiveLoanApplicationStatus_(epfReadCell_(row, 'Application Status')) ? [] : (byMember[key(row)] || []).filter(function (other) {
+      return Number(other._rowNumber) !== Number(row._rowNumber) && epfIsFestivalLoan_(other) === epfIsFestivalLoan_(row);
+    }).map(function (other) {
+      return { row: Number(other._rowNumber) || 0, applicationId: String(epfReadCell_(other, 'Application ID') || '').trim(), loanAccountId: String(epfReadCell_(other, 'Loan Account ID') || '').trim(),
+        memberId: String(epfReadCell_(other, 'Member ID') || '').trim(), loanType: String(epfReadCell_(other, 'Loan Type') || ''), purpose: String(epfReadCell_(other, 'Loan Purpose') || ''),
+        amount: Number(epfReadCell_(other, 'Requested Loan Amount')) || 0, date: String(epfToClientValue_(epfReadCell_(other, 'Application Date')) || ''),
+        status: String(epfReadCell_(other, 'Application Status') || ''), active: epfIsActiveLoanApplicationStatus_(epfReadCell_(other, 'Application Status')) };
+    });
+  });
+}
+
 function epfLoanDuplicateReviewEntry_(sourceType, row, memberName) {
   return {
     sourceType: sourceType,
@@ -459,7 +485,7 @@ function epfAdminResolveLoanDuplicate(token, payload) {
     const duplicate = epfLoanDuplicateFindRow_(table, voidRowNumber, memberId, data.voidLoanAccountId, data.voidApplicationId);
     if (epfLoanRecordIsDuplicateVoided_(keep)) throw new Error('The selected record to retain is already marked as a duplicate. Choose a live record to keep.');
     if (epfLoanRecordIsDuplicateVoided_(duplicate)) throw new Error('The selected duplicate is already voided. Reload the review list.');
-    if (epfIsFestivalLoan_(keep) || epfIsFestivalLoan_(duplicate)) throw new Error('Festival Advance records are excluded from this regular-loan duplicate tool.');
+    if (sourceType === 'LOANS' ? epfIsFestivalLoan_(keep) || epfIsFestivalLoan_(duplicate) : epfIsFestivalLoan_(keep) !== epfIsFestivalLoan_(duplicate)) throw new Error('A Festival Advance and a regular loan are never duplicates of each other.');
 
     if (sourceType === 'LOAN_APPLICATIONS' && (data.samePurposeOnly === true || String(data.samePurposeOnly) === 'true')) {
       const keepPurpose = epfNormalize_(epfReadCell_(keep, 'Loan Purpose') || epfReadCell_(keep, 'Purpose'));
@@ -488,7 +514,19 @@ function epfAdminResolveLoanDuplicate(token, payload) {
       if (linkedAccountId || disbursed > 0 || ['disbursed', 'disbursementinprogress'].indexOf(disbursementStatus) >= 0) throw new Error('This application is linked to a loan account or disbursement. It cannot be voided here. Reconcile the loan account first.');
     }
 
-    const linkedRegisters = epfLoanDuplicateLinkedFinancialRefs_(duplicate);
+    // Two rows with the same application ID: any payment belongs to the row kept.
+    const sameApplicationRow = sourceType === 'LOAN_APPLICATIONS' && duplicateApplicationId && duplicateApplicationId === keepApplicationId;
+    const linkedRegisters = sameApplicationRow ? [] : epfLoanDuplicateLinkedFinancialRefs_(duplicate);
+    if (sourceType === 'LOAN_APPLICATIONS' && !sameApplicationRow) {
+      // The processing fee, or a payment the member sent for it that is still waiting.
+      if (['received', 'verified', 'paid'].indexOf(epfNormalize_(epfReadCell_(duplicate, 'Processing Fee Status'))) >= 0) linkedRegisters.push('Processing Fee Status');
+      const paid = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.some(function (row) {
+        return duplicateApplicationId && String(epfReadCell_(row, 'Loan Application ID') || '').trim() === duplicateApplicationId &&
+          ['rejected', 'voided', 'withdrawn', 'cancelled'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0;
+      });
+      if (paid) linkedRegisters.push(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS);
+    }
+    if (linkedRegisters.length && sourceType === 'LOAN_APPLICATIONS') throw new Error('Money is already recorded on application ' + duplicateApplicationId + ' (for example its processing fee, in ' + linkedRegisters.join(', ') + '), so it cannot be removed. Keep this one and remove the other application instead.');
     if (linkedRegisters.length) throw new Error('This record has linked financial entries in ' + linkedRegisters.join(', ') + '. It cannot be voided here; preserve the ledger and reconcile it first.');
     if (duplicateAccountId && duplicateAccountId === keepAccountId && (duplicateApplicationId !== keepApplicationId || !duplicateApplicationId)) {
       const txCheck = epfLoanDuplicateLinkedFinancialRefs_(keep);

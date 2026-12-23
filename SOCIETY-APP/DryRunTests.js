@@ -35,6 +35,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunOverdueByTotal', title: 'Overdue shown = total EMI due less total paid: EMI ₹12,000, ₹10,000 paid three times (each a part payment) → nothing overdue in Oct / Nov; the booking and penalty months are not changed', run: function (t) { epfDryScOverdueTotal_(t); } },
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
+  { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
@@ -87,6 +88,7 @@ function epfDryRunShareFeeDue() { return epfDryRunOne_('epfDryRunShareFeeDue'); 
 function epfDryRunPortalLoanEmi() { return epfDryRunOne_('epfDryRunPortalLoanEmi'); }
 function epfDryRunTallyDownload() { return epfDryRunOne_('epfDryRunTallyDownload'); }
 function epfDryRunPaymentAfterTopUp() { return epfDryRunOne_('epfDryRunPaymentAfterTopUp'); }
+function epfDryRunLoanOnRunningLoan() { return epfDryRunOne_('epfDryRunLoanOnRunningLoan'); }
 function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
@@ -862,6 +864,59 @@ function epfDryLoanApplication_(id, memberId, amount) {
   epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, { 'Application ID': id, 'Member ID': memberId, 'Loan Type': 'Regular Loan', 'Application Status': 'Processing Fee Received',
     'Application Date': epfDryDate_(2026, 11, 2), 'Requested Loan Amount': amount, 'Sanctioned Amount': amount, 'Interest Rate': 8, 'Repayment Period (Months)': 24,
     'Sanctioned EMI Amount': 2300, 'Disbursement Status': '', 'Basic Salary at Application': 40000 });
+}
+
+// Owner, 23-12-2026: the payout was refused ("Verify the separate principal…")
+// with nothing on the page to tick, and a duplicate application was in the way.
+function epfDryScLoanOnRunningLoan_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, LN = EPF_PORTAL_SHEETS.LOANS;
+  const app = function (id, memberId, extra) {
+    epfDrySeed_(APPS, Object.assign({ 'Application ID': id, 'Member ID': memberId, 'Loan Type': 'Regular Loan', 'Loan Purpose': 'Education purpose', 'Application Status': 'PROCESSING_FEE_RECEIVED',
+      'Application Date': epfDryDate_(2026, 11, 2), 'Requested Loan Amount': 41000, 'Sanctioned Amount': 40000, 'Approved New Money': 40000, 'Consolidated Loan Amount': 140000,
+      // Google Sheets turns the version text 2026-12-10 into a date.
+      'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 48, 'Sanctioned EMI Amount': 3500, 'Disbursement Status': '', 'Basic Salary at Application': 40000 }, extra || {}));
+  };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    epfDryPortalLoan_(A, { 'Outstanding Principal': 98000, 'Outstanding As Of Date': epfDryDate_(2026, 11, 21) }); // ₹2,000 paid since the sanction
+    epfDryPortalLoan_(B, { 'Outstanding Principal': 105000, 'Outstanding As Of Date': epfDryDate_(2026, 11, 21) }); // went up since the sanction
+    app('LA-DRYRUN-PAY-A', A); app('LA-DRYRUN-PAY-B', B);
+    app('LA-DRYRUN-DUP-A', A, { 'Application Status': 'PENDING_SOCIETY_SCRUTINY', 'Loan Purpose': 'Others', 'Sanctioned Amount': '', 'Approved New Money': '' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-FEE', 'Member ID': A, 'Loan Application ID': 'LA-DRYRUN-PAY-A', 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
+  });
+  const list = t.step('Process Loan Applications: the list', function () { return epfRunPortalAction(t.token, 'ADMIN', 'admin-process-loans', {}); });
+  t.ok(list);
+  const row = function (id) { return ((list.result || {}).rows || []).find(function (r) { return r['Application ID'] === id; }) || {}; };
+  t.check('the list has the member name and marks the member’s other application', row('LA-DRYRUN-PAY-A')._memberName === 'DRYRUN ALPHA MADEUP' && (row('LA-DRYRUN-PAY-A')._others || []).length === 1 && (row('LA-DRYRUN-PAY-B')._others || []).length === 0, JSON.stringify(row('LA-DRYRUN-PAY-A')._others));
+  const find = function (v) { return v instanceof Date || (v && typeof v === 'object' && Object.keys(v).some(function (k) { return find(v[k]); })); };
+  t.check('no date inside the list (the browser would get an empty answer)', !find(list.result));
+  const dup = row('LA-DRYRUN-DUP-A'), pay = row('LA-DRYRUN-PAY-A');
+  const remove = function (gone, keep) { return epfAdminResolveLoanDuplicate(t.token, { sourceType: 'LOAN_APPLICATIONS', memberId: A, keepRowNumber: keep._row, keepLoanAccountId: '', keepApplicationId: keep['Application ID'], voidRowNumber: gone._row, voidLoanAccountId: '', voidApplicationId: gone['Application ID'], reason: 'Same request sent twice (dry run)' }); };
+  t.refused(t.step('Refused: remove the application whose processing fee is paid', function () { return remove(pay, dup); }), /Money is already recorded on application LA-DRYRUN-PAY-A/);
+  const gone = t.step('Remove the duplicate application', function () { return remove(dup, pay); });
+  t.ok(gone);
+  t.check('it is marked DUPLICATE_VOID, not deleted, and the other one is unchanged', t.changed(gone, APPS, 'Application Status').length === 1 && t.changed(gone, APPS, 'Application Status')[0].to === 'DUPLICATE_VOID');
+  const after = epfRunPortalAction(t.token, 'ADMIN', 'admin-process-loans', {}).rows;
+  t.check('it is out of the list and the kept one has no warning', !after.some(function (r) { return r['Application ID'] === 'LA-DRYRUN-DUP-A'; }) && !after.find(function (r) { return r['Application ID'] === 'LA-DRYRUN-PAY-A'; })._others.length);
+
+  const view = t.step('Open the disbursement page for 01-12-2026', function () { return epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-PAY-A', '2026-12-01'); });
+  t.ok(view);
+  const c = (view.result || {}).consolidation || { sources: [] }, s = c.sources[0] || {};
+  t.check('the running loan is shown apart: PLAN, ₹98,000, interest for 10 days ₹214.79', s.accountId === 'PLAN-9000000001' && s.principal === 98000 && s.interestDays === 10 && s.interest === 214.79 && !find(view.result), JSON.stringify(c.sources));
+  t.check('only the new money is paid (₹40,000); ₹2,000 paid since the sanction does not stop it', view.result && view.result.disbursementAmount === 40000 && view.result.principalAtSanction === 100000 && !view.result.consolidationProblem);
+  const payOut = function (id, extra) { return epfDisburseLoan(t.token, id, Object.assign({ fundAccount: 'Punjab National Bank', transferReference: 'DRYRUN-CHQ-1', disbursementDate: '2026-12-01' }, extra)); };
+  t.refused(t.step('Refused: running loan not ticked', function () { return payOut('LA-DRYRUN-PAY-A', {}); }), /Tick the box/);
+  t.refused(t.step('Refused: date changed after the figures were shown', function () { return payOut('LA-DRYRUN-PAY-A', { disbursementDate: '2026-12-02', confirmConsolidationBalances: true, consolidationSignature: c.signature }); }), /Review the existing balances/);
+  const paid = t.step('Pay out with the running loan ticked', function () { return payOut('LA-DRYRUN-PAY-A', { confirmConsolidationBalances: true, consolidationSignature: c.signature }); });
+  t.ok(paid);
+  t.check('no second loan account; PLAN has ₹1,38,000 principal and the ₹214.79 interest', !t.added(paid, LN).length && t.changed(paid, LN, 'Outstanding Principal')[0].to === 138000 && t.changed(paid, LN, 'Outstanding Interest')[0].to === 214.79, JSON.stringify(t.changed(paid, LN)));
+  t.check('Journal: only the new ₹40,000', (function (j) { return (j['Bank'] || j['Punjab National Bank'] || {}).cr === 40000; })(t.journal(paid)), JSON.stringify(t.journal(paid)));
+
+  const up = t.step('The other member’s running loan went up since the sanction', function () { return epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-PAY-B', '2026-12-01'); });
+  t.check('the page says so with both figures before anything is pressed', /was ₹1,00,000 when .* is ₹1,05,000/.test(String(up.result && up.result.consolidationProblem)), String(up.result && up.result.consolidationProblem));
+  t.refused(t.step('Refused: pay it out', function () { return payOut('LA-DRYRUN-PAY-B', { confirmConsolidationBalances: true, consolidationSignature: up.result.consolidation.signature }); }), /principal or sanction changed/);
+  t.check('a rebond pays only the new money, not the whole sanction', epfLoanCashSanction_({ 'Loan Type': 'Regular Loan', 'Sanctioned Amount': 300000, 'Approved New Money': 120000, 'Loan Policy Version': epfDryDate_(2026, 12, 10) }) === 120000);
 }
 
 function epfDryScPlanTopUp_(t) {

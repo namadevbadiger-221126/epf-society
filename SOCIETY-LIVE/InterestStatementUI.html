@@ -26,6 +26,7 @@
 // Interest on Loans (server: InterestStatement.js). Read only. Three views:
 // interest earned (all members), interest working (receipt by receipt) and
 // the legacy interest balance of each open loan.
+let ieFrom_ = ''; // first From date, when another page opens this one
 let ieView_ = 'EARNED', ieEarned_ = null, ieWork_ = null, ieLegacy_ = null, ieMember_ = '', ieCall_ = 0;
 
 function ieMoney_(v) { const n = Number(v) || 0; return (n < 0 ? '−₹' : '₹') + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -79,7 +80,8 @@ function ieEarnedForm_() {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth(), fy = m >= 3 ? y : y - 1;
   const quick = { 'From 1 Oct 2026': ['2026-10-01', ieIso_(now)], 'This month': [ieIso_(new Date(y, m, 1)), ieIso_(now)], 'Last month': [ieIso_(new Date(y, m - 1, 1)), ieIso_(new Date(y, m, 0))],
     'This financial year': [ieIso_(new Date(fy, 3, 1)), ieIso_(now)] };
-  const at = ieEarned_ ? [ieEarned_.fromIso, ieEarned_.toIso] : quick['From 1 Oct 2026'];
+  const at = ieEarned_ ? [ieEarned_.fromIso, ieEarned_.toIso] : [ieFrom_ || '2026-10-01', ieIso_(now)];
+  ieFrom_ = '';
   document.getElementById('ie-form').innerHTML = '<form id="ie-dates"><div class="ie-row"><label class="portal-field"><span>From date</span><input type="date" name="from" required value="' + at[0] + '"></label>' +
     '<label class="portal-field"><span>To date</span><input type="date" name="to" required value="' + at[1] + '"></label><button class="action-button" type="submit">Show</button></div></form>' +
     '<div class="ie-row">' + Object.keys(quick).map(function (k) { return '<button type="button" class="secondary-action-button" data-ie-quick="' + k + '">' + k + '</button>'; }).join('') + '</div>';
@@ -96,7 +98,7 @@ function ieEarnedDraw_() {
   const r = ieEarned_, t = r.totals;
   const box = function (label, v) { return '<div><small>' + label + '</small><strong>' + ieMoney_(v) + '</strong></div>'; };
   document.getElementById('ie-body').innerHTML = '<h3>Interest earned: ' + escapeHtml(r.from) + ' to ' + escapeHtml(r.to) + '</h3>' +
-    '<div class="ie-strip">' + (r.portalPart ? box('Due at the start (' + r.startDay + ')', t.dueStart) + box('Earned from ' + r.portalFrom, t.earned) + box('Received', t.received) + box('Due at the end (' + r.to + ')', t.dueEnd) : '') + (r.tally ? box('Charged in Tally', t.tally) : '') + '</div>' +
+    '<div class="ie-strip">' + (r.portalPart ? box('Due at the start (' + r.startDay + ')', t.dueStart) + box('Earned from ' + r.portalFrom, t.earned) + box('Received', t.received) + box('Due at the end (' + r.to + ')', t.dueEnd) : '') + (r.tally ? box('Charged in Tally', t.tally) + box('Received in Tally', t.tallyReceived) : '') + '</div>' +
     (r.portalPart ? '<p class="ie-note">Due at the start + earned − received = due at the end. Received is Interest Income in the Journal, by the date of receipt. Legacy interest balance is the interest left from Tally before 01-10-2026.</p>' : '') +
     r.notes.map(function (n) { return '<p class="ie-note">' + escapeHtml(n) + '</p>'; }).join('') +
     (r.flagged ? '<p class="ie-flag">' + r.flagged + ' member(s) have a note in the last column. Please read it before using their figure.</p>' : '') +
@@ -106,8 +108,8 @@ function ieEarnedDraw_() {
   document.getElementById('ie-search').oninput = ieEarnedRows_;
   document.getElementById('ie-all').onchange = ieEarnedRows_;
   document.getElementById('ie-csv').onclick = function () {
-    const head = ['Member ID', 'Name'].concat(r.portalPart ? ['Due at start ' + r.startDay, 'Earned', 'Received', 'Of received: legacy interest balance', 'Due at end ' + r.to, 'Of due: legacy interest balance'] : [], r.tally ? ['Charged in Tally'] : [], ['Note']);
-    const line = function (id, name, x, note) { return [id, name].concat(r.portalPart ? [x.dueStart, x.unknown ? '' : x.earned, x.received, x.receivedLegacy, x.unknown ? '' : x.dueEnd, x.dueEndLegacy] : [], r.tally ? [x.tally] : [], [note]); };
+    const head = ['Member ID', 'Name'].concat(r.portalPart ? ['Due at start ' + r.startDay, 'Earned', 'Received', 'Of received: legacy interest balance', 'Due at end ' + r.to, 'Of due: legacy interest balance'] : [], r.tally ? ['Charged in Tally', 'Received in Tally (worked out)'] : [], ['Note']);
+    const line = function (id, name, x, note) { return [id, name].concat(r.portalPart ? [x.dueStart, x.unknown ? '' : x.earned, x.received, x.receivedLegacy, x.unknown ? '' : x.dueEnd, x.dueEndLegacy] : [], r.tally ? [x.tally, x.tallyReceived] : [], [note]); };
     mtCsv_('interest-earned-' + r.from + '-to-' + r.to + '.csv', [head].concat(ieEarnedList_().map(function (x) { return line(x.id, x.name, x, x.notes.join(' ')); }), [line('', 'TOTAL (all members)', t, '')]));
   };
   ieEarnedRows_();
@@ -123,10 +125,10 @@ function ieEarnedRows_() {
   const cells = function (x) {
     return (r.portalPart ? ieTd_(x.dueStart) + (x.unknown ? '<td>Not known</td>' : ieTd_(x.earned)) +
       '<td class="ie-num">' + (x.received ? ieMoney_(x.received) : '–') + (x.receivedLegacy ? '<br><small>legacy ' + ieMoney_(x.receivedLegacy) + '</small>' : '') + '</td>' +
-      (x.unknown ? '<td>Not known</td>' : '<td class="ie-num">' + (x.dueEnd ? ieMoney_(x.dueEnd) : '–') + (x.dueEndLegacy ? '<br><small>legacy ' + ieMoney_(x.dueEndLegacy) + '</small>' : '') + '</td>') : '') + (r.tally ? ieTd_(x.tally) : '');
+      (x.unknown ? '<td>Not known</td>' : '<td class="ie-num">' + (x.dueEnd ? ieMoney_(x.dueEnd) : '–') + (x.dueEndLegacy ? '<br><small>legacy ' + ieMoney_(x.dueEndLegacy) + '</small>' : '') + '</td>') : '') + (r.tally ? ieTd_(x.tally) + ieTd_(x.tallyReceived) : '');
   };
   document.getElementById('ie-table').innerHTML = '<div class="ie-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th>' +
-    (r.portalPart ? '<th scope="col">Due at start</th><th scope="col">Earned</th><th scope="col">Received</th><th scope="col">Due at end</th>' : '') + (r.tally ? '<th scope="col">Charged in Tally</th>' : '') + '<th scope="col">Working</th><th scope="col">Note</th></tr></thead><tbody>' +
+    (r.portalPart ? '<th scope="col">Due at start</th><th scope="col">Earned</th><th scope="col">Received</th><th scope="col">Due at end</th>' : '') + (r.tally ? '<th scope="col">Charged in Tally</th><th scope="col">Received in Tally</th>' : '') + '<th scope="col">Working</th><th scope="col">Note</th></tr></thead><tbody>' +
     rows.map(function (x) {
       return '<tr><td>' + ieWho_(x) + '</td>' + cells(x) + '<td>' + (r.portalPart && x.loans.length ? '<button type="button" class="secondary-action-button" data-ie-open="' + escapeHtml(x.id) + '">See working</button>' : '') + '</td><td>' + ieNotes_(x.notes) + '</td></tr>';
     }).join('') + '<tr><th scope="row">Total, all members</th>' + cells(t) + '<td></td><td></td></tr></tbody></table></div>';

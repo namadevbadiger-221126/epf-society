@@ -1388,14 +1388,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Society values after the comma). Left column of Administrator Home from
   1280 px; four in a row above the options on a small window, two by two on a
   phone. The logo turns a tile over to its working and a button to the full
-  page. Administrators only (not Audit Cell, App Preview or members; whether
-  members should see it was asked, not answered). Read only, and **no rule of
+  page. Administrators only (not Audit Cell, App Preview or members; owner's
+  choice). Read only, and **no rule of
   its own**: `epfAdminSocietyHealth(token, part)` = Cash & Bank balances,
   `epfIsBuild_` from 01-10-2026, and `epfAllMemberAccounts_` (new
   `shareMonths`). Three calls after Home opens, read again after 3 minutes or
   Refresh. In the Society app the three Dashboard buttons stand one below the
   other while the card is beside them. Dry run `epfDryRunSocietyHealth`
   (15 checks). Code stamp 23-12-2026 10:00. Not yet tested in Apps Script.
+  Same day (owner, after first use: August and September share figures not
+  correct; interest from April; each bank apart with the fund disbursement
+  logo; card stays administrators only): five tiles. **PNB and KCC apart**,
+  logo taken from `loanFundBalanceCardsHtml_`. **Interest from 01-04-2026** =
+  Tally interest vouchers + legacy interest to 30-09-2026 + portal; Tally does
+  not split receipts, so what was received there is worked out interest first,
+  Receipt vouchers only (`epfIsTallyReceived_`, also a column on Interest on
+  Loans). **Shares**: ₹100 a share only; the rest of an entry (`epfShNotShare_`:
+  a fee inside a multiple of ₹105, or not whole ₹100s) is on its own line "Not
+  share value", and both together = Member Portfolio. "Check the months" lists
+  every share entry of a month (part `SHARE_ENTRIES`). The live figures had
+  ₹275 over whole shares in each of the two months; the entries were not seen
+  from here, so the cause (probably share fee booked with the shares in Tally)
+  is not confirmed. Tally is not changed. Dry run 19 checks; all 909 pass in
+  both apps. Code stamp 23-12-2026 17:00. Not yet tested in Apps Script.
 - 23-12-2026 (owner: email registration, profile and nominee updates of
   existing members "be now automatic approval … provisionally it should be
   accepted", the administrator gives the final acceptance): **member updates
@@ -1480,7 +1495,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the case has "Remove this duplicate application" (`epfLoanDuplicateBox_`,
   `epfAdminResolveLoanDuplicate`: DUPLICATE_VOID, row kept, no email, any
   purpose; refused when money such as the processing fee is on it). Dry run
-  `epfDryRunLoanOnRunningLoan` (22 checks; all 927 pass in both apps). Code
+  `epfDryRunLoanOnRunningLoan` (22 checks; all 931 pass in both apps). Code
   stamp 23-12-2026 18:00. Not yet tested in Apps Script.
 - 21-12-2026 (owner: "audit the accounted record … reallocated by the auditor
   with a specific reason … in a professional manner"): **Audit of Accounted

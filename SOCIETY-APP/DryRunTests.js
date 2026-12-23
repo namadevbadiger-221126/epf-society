@@ -2537,14 +2537,23 @@ function epfDryScVoidLegacy_(t) {
 function epfDryRunSocietyHealth() { return epfDryRunOne_('epfDryRunSocietyHealth'); }
 function epfDryScHealth_(t) {
   const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, S = EPF_PORTAL_SHEETS, near = function (a, b) { return Math.abs(Number(a) - Number(b)) < 0.02; };
-  let l1, l2, plan, share0, bank0;
+  let l1, l2, plan, share0, bank0, int0;
   const read = function (part) { return function () { return epfAdminSocietyHealth(t.token, part); }; };
   epfDrySetup_(t, function () {
     epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
-    share0 = epfShShares_(); bank0 = epfShBalances_();
+    share0 = epfShShares_(); int0 = epfShInterest_(); bank0 = epfShBalances_();
     plan = epfDryPortalLoan_(B);
     epfDryBridgeRow_('Portal Opening Import', { 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Opening Dr': 0, 'Opening Cr': 2000 });
     epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 6, 12), 'Voucher Type': 'Receipt', 'Invoice Number': 'DRYH1', 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Ledger Amt': 500, 'DrCr': 'CR' });
+    // August: 5 shares with their fee in one amount, a fee alone, and a voucher whose fee Tally kept apart.
+    [['DRYH2', 525], ['DRYH3', 25], ['DRYH4', 10500], ['DRYH5', 10500]].forEach(function (x) {
+      epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 8, 20), 'Voucher Type': 'Receipt', 'Invoice Number': x[0], 'Ledger Name': 'S DRYRUN ALPHA', _group: 'Members Share Capital', 'Member ID': A, 'Ledger Amt': x[1], 'DrCr': 'CR' });
+    });
+    epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 8, 20), 'Voucher Type': 'Receipt', 'Invoice Number': 'DRYH5', 'Ledger Name': 'Share Fees', _group: 'Indirect Incomes', 'Ledger Amt': 525, 'DrCr': 'CR' });
+    // Tally loan of ALPHA: ₹600 and ₹500 interest charged, receipts of ₹1,000 and ₹300, and a journal.
+    [['Interest_on_advance', 6, 30, 600, 'DR'], ['Receipt', 7, 10, 1000, 'CR'], ['Interest_on_advance', 8, 31, 500, 'DR'], ['Receipt', 9, 10, 300, 'CR'], ['Journal', 9, 12, 100, 'CR']].forEach(function (x, i) {
+      epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, x[1], x[2]), 'Voucher Type': x[0], 'Invoice Number': 'DRYI' + i, 'Ledger Name': 'L DRYRUN ALPHA', _group: 'Loans & Advances (Asset)', 'Member ID': A, 'Ledger Amt': x[3], 'DrCr': x[4] });
+    });
     l1 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 4), amount: 1000, ref: '690000001301', narration: 'UPI/CR/690000001301/DRYRUN ALPHA/MADEUPBANK/9000000001@ybl' });
     l2 = epfDryBankLine_({ date: epfDryDate_(2026, 11, 5), amount: 5000, ref: '690000001302', narration: 'UPI/CR/690000001302/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
   });
@@ -2564,16 +2573,21 @@ function epfDryScHealth_(t) {
   t.check('…the ₹6,000 received is in PNB', near(b.result.accounts.PNB.closing - bank0.accounts.PNB.closing, 6000));
 
   const i = t.step('Health card: interest', read('INTEREST')); t.ok(i);
-  const st = t.step('Interest on Loans → Interest earned', function () { return epfAdminInterestStatement(t.token, '', ''); }).result || { totals: {} };
-  t.check('…agrees with the interest earned statement', ['dueStart', 'earned', 'received', 'dueEnd'].every(function (f) { return near(i.result[f], st.totals[f]); }) && i.result.received > 0, JSON.stringify([i.result, st.totals]));
-  t.check('…due + earned − received = still to receive', near(i.result.dueStart + i.result.earned - i.result.received, i.result.dueEnd));
+  const st = t.step('Interest on Loans → Interest earned', function () { return epfAdminInterestStatement(t.token, '2026-04-01', ''); }).result || { totals: {} };
+  t.check('…from 01-04-2026, agrees with the interest earned statement', i.result.from === '01-04-2026' && [['dueStart', 'dueStart'], ['portalEarned', 'earned'], ['portalReceived', 'received'], ['dueEnd', 'dueEnd'], ['tallyEarned', 'tally'], ['tallyReceived', 'tallyReceived']].every(function (f) { return near(i.result[f[0]], st.totals[f[1]]); }) && i.result.portalReceived > 0, JSON.stringify([i.result, st.totals]));
+  t.check('…earned − received − left in loan balances = still to receive', near(i.result.earned - i.result.received - i.result.inLoans, i.result.dueEnd));
+  t.check('…Tally: ₹1,100 charged; ₹600 + ₹300 of the receipts is interest, the journal is not; ₹200 stays in the loan', near(i.result.tallyEarned - int0.tallyEarned, 1100) && near(i.result.tallyReceived - int0.tallyReceived, 900) && near(i.result.inLoans - int0.inLoans, 200), JSON.stringify([i.result, int0]));
 
   const s = t.step('Health card: shares', read('SHARES')); t.ok(s);
   const reg = t.step('Member Portfolio → all-member register', function () { return epfAdminGetAllMemberAccounts(t.token, ''); }).result || { totals: {} };
   const r = s.result || { months: [] }, month = function (m) { const f = function (x) { return (x.months.find(function (y) { return y.month === m; }) || {}).added || 0; }; return f(r) - f(share0); };
   t.check('…total agrees with Member Portfolio', near(r.total, reg.totals.share), r.total + ' / ' + reg.totals.share);
   t.check('…opening ₹2,000 at 01-04-2026, ₹500 in June (Tally), ₹1,000 in November (portal)', near(r.opening - share0.opening, 2000) && near(month('Jun 2026'), 500) && near(month('Nov 2026'), 1000), JSON.stringify(r).slice(0, 600));
-  t.check('…the last month ends at the total', near(r.months[r.months.length - 1].total, r.total) && near(r.opening + r.growth, r.total));
+  t.check('…the last month ends at the share capital, and share capital + not share value = the share accounts', near(r.months[r.months.length - 1].total, r.value) && near(r.opening + r.growth, r.value) && near(r.value + r.other, r.total));
+  const list = t.step('Health card: check the months', read('SHARE_ENTRIES')), mine = ((list.result || {}).entries || []).filter(function (e) { return e.id === A && e.month === '2026-08'; }), of = function (v) { return mine.find(function (e) { return e.voucher.indexOf(v) >= 0; }) || {}; };
+  t.ok(list);
+  t.check('…August: ₹21,500 is share value, ₹50 is not (the fee inside ₹525, and ₹25 alone)', near(month('Aug 2026'), 21500) && near(r.other - share0.other, 50) && near(of('DRYH2').other, 25) && near(of('DRYH3').other, 25), JSON.stringify(mine));
+  t.check('…₹10,500 without a share fee in its voucher is only marked to check; with the fee apart it is not marked', !!of('DRYH4').why && of('DRYH4').other === 0 && !of('DRYH5').why, JSON.stringify(mine));
   t.check('reading the card changes nothing', [b, i, s].every(function (x) { return !x.changes.some(function (c) { return c.added.length || c.changed.length; }); }));
 
   const bad = t.step('Refused without an administrator sign-in', function () { return epfAdminSocietyHealth('not-a-session', 'BALANCES'); });

@@ -77,7 +77,7 @@ function epfIsBuild_(fromValue, toValue, step) {
   const rowOf = function (id, name) {
     const k = String(id || '').trim() ? epfIsKey_(id) : '';
     if (!rows[k]) rows[k] = { id: String(id || '').trim(), name: name || (k ? 'Not in the Members sheet' : 'No member on the entry'), closed: false, loans: [],
-      dueStart: 0, received: 0, receivedLegacy: 0, dueEnd: 0, dueEndLegacy: 0, tally: 0, unknown: false, notes: [], receipts: [], registerInterest: 0, tallyStyle: 0 };
+      dueStart: 0, received: 0, receivedLegacy: 0, dueEnd: 0, dueEndLegacy: 0, tally: 0, tallyReceived: 0, unknown: false, notes: [], receipts: [], registerInterest: 0, tallyStyle: 0 };
     return rows[k];
   };
   epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.forEach(function (m) {
@@ -151,16 +151,17 @@ function epfIsBuild_(fromValue, toValue, step) {
     step.name = 'reading the interest charged in Tally';
     const tallyTo = to < EPF_IS_TALLY_END_ ? to : EPF_IS_TALLY_END_;
     epfIsTallyInterest_(from, tallyTo).forEach(function (x) { rowOf(x.memberId, x.ledger).tally += x.amount; });
+    epfIsTallyReceived_(from, tallyTo).forEach(function (x) { rowOf(x.memberId, x.ledger).tallyReceived += x.amount; });
     tallyRead = true;
-    notes.push('Charged in Tally: interest entries on the members’ loan ledgers from ' + fmt(from) + ' to ' + fmt(tallyTo) + '. It was added to the loan balance in Tally; how much of it was received is not separate there.');
+    notes.push('Charged in Tally: interest entries on the members’ loan ledgers from ' + fmt(from) + ' to ' + fmt(tallyTo) + '. It was added to the loan balance in Tally, and the receipts there are not split. Received in Tally is therefore worked out: each receipt pays the interest charged up to its date first. What is left is part of the loan balance.');
   }
 
   step.name = 'adding up';
-  const totals = { dueStart: 0, earned: 0, received: 0, receivedLegacy: 0, dueEnd: 0, dueEndLegacy: 0, tally: 0 };
+  const totals = { dueStart: 0, earned: 0, received: 0, receivedLegacy: 0, dueEnd: 0, dueEndLegacy: 0, tally: 0, tallyReceived: 0 };
   let flagged = 0, without = 0;
   const out = Object.keys(rows).map(function (k) {
     const r = rows[k];
-    ['dueStart', 'received', 'receivedLegacy', 'dueEnd', 'dueEndLegacy', 'tally'].forEach(function (f) { r[f] = r2(r[f]); });
+    ['dueStart', 'received', 'receivedLegacy', 'dueEnd', 'dueEndLegacy', 'tally', 'tallyReceived'].forEach(function (f) { r[f] = r2(r[f]); });
     r.earned = r2(r.dueEnd + r.received - r.dueStart);
     if (Math.abs(r.registerInterest - r.received) > 1 && r.id) r.notes.push('Interest received is ' + epfIsMoney_(r.received) + ' in the Journal but ' + epfIsMoney_(r.registerInterest) + ' on the loan record' + (r.received > r.registerInterest ? ' (an interest receipt entered outside the loan). Check it.' : '. Check it.'));
     if (r.tallyStyle > 0.5) r.notes.push(epfIsMoney_(r.tallyStyle) + ' was recorded Tally-style (all to the loan), so no interest is separated in it.');
@@ -279,7 +280,9 @@ function epfIsWorkBack_(state, day, txs, rate) {
 
 // Interest vouchers on members' loan ledgers in the Tally bridge (read only);
 // the member of a ledger is found as in the Member Portfolio register.
-function epfIsTallyInterest_(from, to) {
+// Every Tally line of 01-04-2026 to 30-09-2026 on a member's loan ledger;
+// amount is + when the loan goes up (debit) and − when it goes down.
+function epfIsTallyLoanLines_() {
   const opening = epfTallyBridgeRows_('Portal Opening Import').records, vouchers = epfTallyBridgeRows_('Portal Voucher Import').records;
   const owner = Object.create(null), conflict = Object.create(null), kind = Object.create(null);
   const kindOf = function (r) { return /festival/i.test(String(r['Ledger Name'] || '')) ? 'FESTIVAL' : epfPortfolioAccountType_(r['Ledger Group'] || r['Group Name'] || r['Tally Group'], r['Ledger Name']); };
@@ -293,12 +296,36 @@ function epfIsTallyInterest_(from, to) {
   const out = [];
   vouchers.forEach(function (r) {
     const key = epfNormalize_(r['Ledger Name']), date = epfPortfolioDate_(r['Date']);
-    if (!key || !owner[key] || conflict[key] || !date || date < from || date > to) return;
-    if (!/interest/i.test(String(r['Voucher Type'] || '')) || (kind[key] || kindOf(r)) !== 'LOAN') return;
-    const amount = Math.abs(epfPortfolioNumber_(r['Ledger Amt'] || r['Amount']));
-    out.push({ memberId: owner[key], date: date, voucher: String(r['Invoice Number'] || r['Voucher Number'] || '').trim(), ledger: String(r['Ledger Name'] || '').trim(), amount: /^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim()) ? amount : -amount });
+    if (!key || !owner[key] || conflict[key] || !date || date < EPF_IS_TALLY_START_ || date > EPF_IS_TALLY_END_) return;
+    if ((kind[key] || kindOf(r)) !== 'LOAN') return;
+    const amount = Math.abs(epfPortfolioNumber_(r['Ledger Amt'] || r['Amount'])), type = String(r['Voucher Type'] || '').trim();
+    out.push({ memberId: owner[key], date: date, type: type, interest: /interest/i.test(type), voucher: String(r['Invoice Number'] || r['Voucher Number'] || '').trim(), ledger: String(r['Ledger Name'] || '').trim(), amount: /^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim()) ? amount : -amount });
   });
   return out;
+}
+
+function epfIsTallyInterest_(from, to) {
+  return epfIsTallyLoanLines_().filter(function (x) { return x.interest && x.date >= from && x.date <= to; });
+}
+
+// How much of Tally's interest was received. Tally does not separate it: the
+// interest is added to the loan and the whole receipt reduces the loan. So it
+// is worked out by the Society's own rule, interest first: each Receipt voucher
+// pays the interest charged from 01-04-2026 to its date and not yet paid.
+// Journals are not money received.
+function epfIsTallyReceived_(from, to) {
+  const due = Object.create(null), out = Object.create(null);
+  epfIsTallyLoanLines_().sort(function (a, b) { return a.date - b.date || (b.interest ? 1 : 0) - (a.interest ? 1 : 0); }).forEach(function (x) {
+    if (x.date > to) return;
+    const k = epfIsKey_(x.memberId);
+    if (x.interest) { due[k] = (due[k] || 0) + x.amount; return; }
+    if (x.amount >= 0 || !/receipt/i.test(x.type)) return;
+    const paid = Math.min(-x.amount, Math.max(0, due[k] || 0));
+    if (paid <= 0) return;
+    due[k] -= paid;
+    if (x.date >= from) out[k] = { memberId: x.memberId, ledger: x.ledger, amount: (out[k] ? out[k].amount : 0) + paid };
+  });
+  return Object.keys(out).map(function (k) { return out[k]; });
 }
 
 /* ---------------- Interest working, receipt by receipt ---------------- */

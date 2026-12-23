@@ -64,6 +64,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
+  { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
 
@@ -98,6 +99,7 @@ function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); 
 function epfDryRunDuplicateReceipt() { return epfDryRunOne_('epfDryRunDuplicateReceipt'); }
 function epfDryRunTallyEarlierYears() { return epfDryRunOne_('epfDryRunTallyEarlierYears'); }
 function epfDryRunMemberUpdates() { return epfDryRunOne_('epfDryRunMemberUpdates'); }
+function epfDryRunLinkEqualLoans() { return epfDryRunOne_('epfDryRunLinkEqualLoans'); }
 function epfDryRunReadOnlyScreens() { return epfDryRunOne_('epfDryRunReadOnlyScreens'); }
 function epfDryRunPaymentReviewRounds() { return epfDryRunOne_('epfDryRunPaymentReviewRounds'); }
 
@@ -3051,4 +3053,44 @@ function epfDryScLoanToShares_(t) {
   const rs = t.step('PNB reset after the moves', function () { const p = epfAdminPrepareCleanup(t.token, { action: 'PNB_RESET', target: '', memberId: '*ALL*', reason: 'Made-up reason for the reset' }); return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p; });
   t.ok(rs);
   t.check('no loan, share or fee amount is left from these payments', [A, B, C].every(function (id) { return near(head(id, 'Loans Receivable'), 0) && near(head(id, 'Share Capital'), 0) && near(head(id, 'Share Fee Income'), 0) && near(head(id, 'Interest Income'), 0) && epfShareBalance_(id).shares === 50; }) && near(loan(A).principal, 100000) && near(loan(B).principal, 100000), JSON.stringify([loan(A), loan(B), epfShareBalance_(A).shares, epfShareBalance_(B).shares, epfShareBalance_(C).shares]));
+}
+
+/* ---------- Mismatch Review: equal loans linked together (23-12-2026) ---------- */
+function epfDryScLinkEqual_(t) {
+  const S = EPF_PORTAL_SHEETS, id = function (n) { return 'CS900000001' + n; };
+  // 0, 1 equal; 2 Members differs from Tally; 3 loan account opened with another amount; 4 two open loans;
+  // 5 one paisa less on the loan account; 6 no opening on the loan account; 7 equal after a corrected Tally receipt;
+  // 8 opened after 01-10-2026; 9 not in Tally
+  const loans = [{}, {}, {}, { 'Opening Principal': 99000 }, {}, { 'Opening Principal': 99999.99 }, { 'Opening Principal': '' },
+    { 'Opening Principal': 100500, 'Opening Correction Amount': 500 }, { 'Opening Balance Date': epfDryDate_(2026, 11, 5) }, {}];
+  epfDrySetup_(t, function () {
+    loans.forEach(function (extra, n) {
+      epfDryMember_(id(n), 'DRYRUN LINK ' + n + ' MADEUP', { 'Loan Outstanding Balance': n === 2 ? 99000 : 100000, 'Loan Outstanding As Of Date': epfDryDate_(2026, 9, 30) });
+      epfDryPortalLoan_(id(n), extra);
+      if (n !== 9) epfDrySeed_('Finance Tally Opening Import', { 'Member ID': id(n), 'Account Type': 'LOAN', 'Source Balance': -100000, 'Ledger Name': 'L DRYRUN LINK ' + n });
+    });
+    epfDryPortalLoan_(id(4), { 'Loan Account ID': 'LA-DRYRUN-SECOND' });
+  });
+  const open = function () { return epfAdminGetMismatchReview(t.token).cases.filter(function (c) { return c.type === 'TWICE' && c.memberId.indexOf('CS900000001') === 0; }); };
+  const list = t.step('Open the review', function () { return epfAdminGetMismatchReview(t.token); }); t.ok(list);
+  const twice = open(), ready = twice.filter(function (c) { return c.linkReady; });
+  t.check('ten loans counted twice, only the three equal ones offered', twice.length === 10 && ready.map(function (c) { return c.memberId; }).join() === [id(0), id(1), id(7)].join(), JSON.stringify(twice));
+  t.check('every other one says why', twice.every(function (c) { return c.linkReady || c.linkNote.length > 10; }));
+  const item = function (c) { return { key: c.key, fingerprint: c.fingerprint, account: c.loanAccounts[0] }; };
+  t.refused(t.step('Refused: no reason', function () { return epfAdminLinkEqualLoans(t.token, { items: ready.map(item), reason: ' ' }); }), /reason/i);
+  t.refused(t.step('Refused: nothing ticked', function () { return epfAdminLinkEqualLoans(t.token, { items: [], reason: 'Made-up reason' }); }), /Tick at least one/);
+  t.refused(t.step('Refused: not signed in', function () { return epfAdminLinkEqualLoans('wrong', { items: ready.map(item), reason: 'Made-up reason' }); }), /./);
+  const one = ready.slice(0, 2).concat(twice.filter(function (c) { return !c.linkReady; }));
+  const go = t.step('Link two equal loans; the unequal ones sent along are left', function () { return epfAdminLinkEqualLoans(t.token, { items: one.map(item).concat([item(ready[0])]), reason: 'Made-up reason for all' }); }); t.ok(go);
+  t.check('two linked, seven left with the reason', go.result.done.length === 2 && go.result.skipped.length === 7 && go.result.skipped.every(function (s) { return s.reason; }), JSON.stringify(go.result));
+  const members = epfReadTable_(S.MEMBERS, true).records, member = function (n) { return members.find(function (r) { return epfReadCell_(r, 'Member ID') === id(n); }); };
+  t.check('the two members are linked to their PLAN account, no other member', loans.every(function (x, n) { return String(epfReadCell_(member(n), 'Regular Loan Snapshot Transferred To') || '') === (n < 2 ? 'PLAN-900000001' + n : ''); }));
+  t.check('only the link: no loan, Journal entry, amount or email', !t.changed(go, S.LOANS).length && !t.added(go, S.JOURNAL).length && Number(epfReadCell_(member(0), 'Loan Outstanding Balance')) === 100000 && !(EPF_DRY_RUN_.emails || []).length);
+  t.check('the opening is counted once', epfLegacyLoanSnapshot_(id(0), member(0)).value === 0);
+  const single = t.step('One case by itself', function () { const c = ready[2]; return epfAdminResolveMismatch(t.token, { key: c.key, fingerprint: c.fingerprint, action: 'LINK', reason: 'Made-up reason for all' }); }); t.ok(single);
+  const log = epfReadTable_(EPF_MISMATCH_LOG_, true).records, shape = function (r) { return ['Action', 'Item', 'Fingerprint', 'Field Changed', 'Old Value', 'Reason', 'Resolved By'].map(function (f) { return epfReadCell_(r, f); }).join('|'); };
+  t.check('three log rows, those linked together the same as the single one', log.length === 3 && log.every(function (r) { return shape(r) === shape(log[2]) && /^Linked to PLAN-/.test(epfReadCell_(r, 'New Value')); }), log.map(shape).join(' / '));
+  t.check('the seven others are still open', open().length === 7);
+  const again = t.step('Pressed again on the old list', function () { return epfAdminLinkEqualLoans(t.token, { items: ready.map(item), reason: 'Made-up reason for all' }); }); t.ok(again);
+  t.check('nothing is linked or logged twice', !again.result.done.length && again.result.skipped.length === 3 && epfReadTable_(EPF_MISMATCH_LOG_, true).records.length === 3);
 }

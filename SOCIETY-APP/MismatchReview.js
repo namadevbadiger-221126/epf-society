@@ -12,6 +12,8 @@
  *             receipt through the existing "Void accepted payment" routine
  *   LINK      link the Tally loan opening to the open portal loan account
  *   KEEP      accept the difference as it is
+ * Loans counted twice whose amounts are exactly equal can be linked together
+ * (epfAdminLinkEqualLoans); each one is logged like a single LINK.
  * Every action needs a reason and is written to "Mismatch Resolution Log".
  *
  * Sign rules of "Finance Tally Opening Import" (Source Balance):
@@ -142,7 +144,9 @@ function epfMismatchCases_() {
     });
     if (!link && loanOpening != null && loanOpening > 0 && open.length) {
       const ids = open.map(function (l) { return String(epfReadCell_(l, 'Loan Account ID') || '').trim(); }).filter(Boolean);
-      add({ key: 'TWICE|' + id, type: 'TWICE', memberId: id, name: name, item: 'Loan counted twice',
+      const opening = open.length === 1 ? epfMismatchLoanOpening_(open[0]) : null;
+      const linkNote = epfMismatchLinkNote_(ids, loanOpening, t.ledgers.LOAN.length ? t.loan : null, opening);
+      add({ linkReady: !linkNote, linkNote: linkNote, accountOpening: opening ? opening.amount : null,  key: 'TWICE|' + id, type: 'TWICE', memberId: id, name: name, item: 'Loan counted twice',
         portalValue: loanOpening, tallyValue: tLoan, ledgers: t.ledgers.LOAN.join(', '), loanAccounts: ids,
         meaning: 'The Tally opening and portal loan ' + ids.join(', ') + ' are not linked, so the summary counts two loans.',
         proposed: 'LINK', actions: ['LINK', 'KEEP'] });
@@ -150,6 +154,25 @@ function epfMismatchCases_() {
   });
   epfMismatchDuplicateReceipts_().forEach(add);
   return cases;
+}
+
+// What a loan account was opened with, on Tally's own figure: a later correction of a Tally receipt is taken out again.
+function epfMismatchLoanOpening_(loan) {
+  const amount = epfMismatchNum_(epfReadCell_(loan, 'Opening Principal'));
+  return { amount: amount == null ? null : epfMismatchRound_(amount - (epfMismatchNum_(epfReadCell_(loan, 'Opening Correction Amount')) || 0)),
+    date: epfParseLoanDate_(epfReadCell_(loan, 'Opening Balance Date')) };
+}
+
+// Why a loan counted twice may not be linked together with the others ('' = it may). The Members opening,
+// the Tally ledger and the opening of the only open loan account must be equal to the paisa.
+function epfMismatchLinkNote_(ids, memberOpening, tallyLoan, opening) {
+  if (ids.length !== 1 || !opening) return 'The member has more than one open loan account: choose the one to link.';
+  if (tallyLoan == null) return 'No Tally loan ledger was found for this member.';
+  if (epfMismatchRound_(memberOpening) !== epfMismatchRound_(tallyLoan)) return 'The portal opening and Tally are not equal.';
+  if (opening.amount == null || !opening.date) return 'The opening balance is not recorded on ' + ids[0] + ', so the amounts cannot be compared.';
+  if (opening.date.getTime() > new Date(2026, 9, 1).getTime()) return ids[0] + ' has an opening balance dated after 01-10-2026: check that it is the same loan.';
+  if (opening.amount !== epfMismatchRound_(tallyLoan)) return ids[0] + ' was opened with Rs ' + opening.amount.toFixed(2) + ', which is not equal to Tally.';
+  return '';
 }
 
 // Receipts posted more than once for the same member and bank reference: one case per payment pair,
@@ -275,9 +298,7 @@ function epfAdminResolveMismatch(token, input) {
     } else if (action === 'LINK') {
       const account = c.loanAccounts.length === 1 ? c.loanAccounts[0] : String(req.value || '').trim();
       if (c.loanAccounts.indexOf(account) < 0) throw new Error('Choose the loan account to link.');
-      const date = epfReadCell_(member, 'Loan Outstanding As Of Date') || new Date();
-      epfSetRecordFields_(table, member, { 'Regular Loan Snapshot Transferred To': account, 'Regular Loan Snapshot Transfer Date': date });
-      newValue = 'Linked to ' + account;
+      newValue = epfMismatchLinkMember_(table, member, account);
       msg = 'The Tally opening is now linked to ' + account + '. The member sees one loan.';
     } else if (action === 'EDIT') {
       const v = epfMismatchNum_(req.value);
@@ -337,8 +358,57 @@ function epfAdminResolveMismatch(token, input) {
   }
 }
 
-function epfMismatchLog_(o) {
-  epfEnsureMismatchLog_();
+// Links the Tally opening of one member to the loan account; returns the text for the log.
+function epfMismatchLinkMember_(table, member, account) {
+  const date = epfReadCell_(member, 'Loan Outstanding As Of Date') || new Date();
+  epfSetRecordFields_(table, member, { 'Regular Loan Snapshot Transferred To': account, 'Regular Loan Snapshot Transfer Date': date });
+  return 'Linked to ' + account;
+}
+
+/*
+ * Links the ticked loans counted twice in one go. input: { items: [{ key, fingerprint, account }], reason }
+ * Every case is worked out again here; one that is no longer open or no longer equal is left as it is and
+ * returned in "skipped" with the reason. Only links are written: no amount, Journal entry or email.
+ */
+function epfAdminLinkEqualLoans(token, input) {
+  let lock = null;
+  const done = [], skipped = [];
+  try {
+    const admin = epfRequireAdmin_(token);
+    const req = input || {};
+    const reason = epfLimit_(epfRequired_(req.reason, 'Reason'), 500, 'Reason');
+    const items = Array.isArray(req.items) ? req.items : [];
+    if (!items.length) throw new Error('Tick at least one loan.');
+    lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.MEMBERS, ['Regular Loan Snapshot Transferred To', 'Regular Loan Snapshot Transfer Date']);
+    epfEnsureMismatchLog_();
+    const cases = epfMismatchCases_().filter(function (c) { return c.type === 'TWICE'; }), seen = {};
+    items.forEach(function (item) {
+      const key = String(item && item.key || '');
+      if (seen[key]) return;
+      seen[key] = true;
+      const found = cases.filter(function (x) { return x.key === key; }), c = found[0];
+      const rows = c ? table.records.filter(function (r) { return String(epfReadCell_(r, 'Member ID') || '').trim() === c.memberId; }) : [];
+      const why = !c ? 'This case is no longer open.' :
+        (found.length > 1 || rows.length !== 1 ? 'The member is in the Members sheet more than once.' :
+        (c.linkNote || (c.fingerprint !== item.fingerprint || c.loanAccounts[0] !== item.account ? 'The balances changed since the list was loaded.' : '')));
+      if (why) { skipped.push({ key: key, memberId: c ? c.memberId : key.split('|')[1] || '', name: c ? c.name : '', reason: why }); return; }
+      const oldValue = epfReadCell_(rows[0], 'Loan Outstanding Balance');
+      const newValue = epfMismatchLinkMember_(table, rows[0], c.loanAccounts[0]);
+      done.push(key);
+      epfMismatchLog_({ c: c, action: 'LINK', field: 'Regular Loan Snapshot Transferred To', oldValue: oldValue, newValue: newValue, reason: reason, admin: admin }, true);
+    });
+    return { success: true, done: done, skipped: skipped, message: (done.length ? done.length + ' loan(s) linked. Each of these members now sees one loan.' : 'No loan was linked.') + (skipped.length ? ' ' + skipped.length + ' left as they were.' : '') };
+  } catch (error) {
+    return { success: false, done: done, skipped: skipped, message: (done.length ? done.length + ' loan(s) were linked, then it stopped: ' : '') + (error.message || 'The loans could not be linked.') };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+function epfMismatchLog_(o, sheetReady) {
+  if (!sheetReady) epfEnsureMismatchLog_();
   epfAppendRecordUnlocked_(EPF_MISMATCH_LOG_, {
     'Resolution ID': epfNewId_('MMR'), 'Case Key': o.c.key, 'Fingerprint': o.c.fingerprint, 'Member ID': o.c.memberId,
     'Item': o.c.item, 'Action': o.action, 'Field Changed': o.field || '', 'Old Value': o.oldValue == null ? '' : o.oldValue,

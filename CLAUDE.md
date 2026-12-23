@@ -1414,6 +1414,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   from here, so the cause (probably share fee booked with the shares in Tally)
   is not confirmed. Tally is not changed. Dry run 19 checks; all 909 pass in
   both apps. Code stamp 23-12-2026 17:00. Not yet tested in Apps Script.
+- 23-12-2026 (owner: "Yes please" to linking the equal ones together): **loans
+  counted twice linked in one go** (both apps, `MismatchReview.js` /
+  `MismatchReviewUI.html`). Top of Mismatch & Duplicate Review: "Same loan in
+  Tally and in the portal" → Show the list, untick if wanted, one reason, Link
+  (`epfAdminLinkEqualLoans`). Offered only when three amounts are equal to the
+  paisa: Members opening, Tally ledger at 30-09-2026 and Opening Principal of
+  the member's ONLY open loan (less Opening Correction Amount), with an opening
+  date not after 01-10-2026 (`epfMismatchLinkNote_`; otherwise the reason shows
+  on the case and it is decided singly). Worked out again on the server; a
+  changed case is skipped. Writes the link and one log row per member, the same
+  as a single LINK; no amount, Journal or email. Dry run
+  `epfDryRunLinkEqualLoans` (19 checks; all 1,094 pass in both apps); screen
+  checked in a browser with made-up data. Code stamp 23-12-2026 23:30. Not yet
+  tested in Apps Script.
 - 23-12-2026 (owner: email registration, profile and nominee updates of
   existing members "be now automatic approval … provisionally it should be
   accepted", the administrator gives the final acceptance): **member updates

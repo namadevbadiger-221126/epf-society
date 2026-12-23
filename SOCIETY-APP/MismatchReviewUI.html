@@ -40,11 +40,80 @@ function renderMismatchReview_(cases) {
     '<p style="text-align:justify">Each case compares a member\'s opening balance in the portal with Tally at 30-09-2026, or shows a receipt recorded twice. ' +
     'Choose Edit, Transfer, Remove, Link or Keep, give the reason, and save. Every action is recorded in the Mismatch Resolution Log; transfers also post a journal entry. Loan payments that were for shares, and Tally receipts divided wrongly between shares and loan, are at the end of this page.</p>';
   if (!cases.length) { content.innerHTML = intro + '<p class="success-note">No open mismatches or duplicates. Portal balances agree with Tally.</p><section data-ls-box></section><section data-rs-box></section>'; lsLoad_(content.querySelector('[data-ls-box]')); rsLoad_(content.querySelector('[data-rs-box]')); return; }
-  content.innerHTML = intro + '<p><strong>' + cases.length + ' open case(s).</strong> <button type="button" class="secondary-action-button" data-reload>Reload</button></p>' +
+  content.innerHTML = intro + '<p><strong><span data-open-count>' + cases.length + '</span> open case(s).</strong> <button type="button" class="secondary-action-button" data-reload>Reload</button></p>' +
+    mismatchEqualLoansHtml_(cases) +
     cases.map(function (c, i) { return mismatchCaseHtml_(c, i); }).join('') + '<section data-ls-box></section><section data-rs-box></section>';
   lsLoad_(content.querySelector('[data-ls-box]')); rsLoad_(content.querySelector('[data-rs-box]'));
   content.querySelector('[data-reload]').onclick = loadMismatchReview_;
   cases.forEach(function (c, i) { wireMismatchCase_(c, content.querySelector('[data-case="' + i + '"]')); });
+  wireMismatchEqualLoans_(cases, content);
+}
+
+// Loans counted twice whose three amounts are exactly equal: one list, one reason, linked together.
+function mismatchEqualLoansHtml_(cases) {
+  const ready = cases.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return x.c.linkReady; });
+  if (!ready.length) return '';
+  const left = cases.filter(function (c) { return c.type === 'TWICE' && !c.linkReady; }).length;
+  return '<section class="data-record" data-equal-loans><h3>Same loan in Tally and in the portal: link them together</h3>' +
+    '<p style="text-align:justify"><strong>' + ready.length + ' loan(s) are counted twice and the amounts are exactly equal</strong> in the member\'s record, in Tally at 30-09-2026 and on the portal loan account. Only the link is missing.' +
+    (left ? ' ' + left + ' other loan(s) counted twice are not in this list: the reason is written on each case below.' : '') + ' No amount is changed.</p>' +
+    '<button type="button" class="action-button" data-equal-show>Show the list (' + ready.length + ')</button>' +
+    '<div data-equal-list hidden><p><button type="button" class="secondary-action-button" data-equal-all>Tick all</button> <button type="button" class="secondary-action-button" data-equal-none>Untick all</button></p>' +
+      '<div style="overflow-x:auto"><table class="report-table"><thead><tr><th>Link</th><th>Member</th><th>Tally ledger</th><th>Loan account</th><th>Amount in all three</th></tr></thead><tbody>' +
+      ready.map(function (x) {
+        return '<tr data-equal-row="' + x.i + '"><td><input type="checkbox" checked data-equal-tick="' + x.i + '" aria-label="Link the loan of ' + escapeHtml(x.c.name || x.c.memberId) + '"></td><td>' + escapeHtml(x.c.name || '') + '<br>' + escapeHtml(x.c.memberId) + '</td><td>' + escapeHtml(x.c.ledgers || '') + '</td><td>' + escapeHtml(x.c.loanAccounts[0]) + '</td><td>' + mismatchMoney_(x.c.tallyValue) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<label class="portal-field" style="margin:12px 0"><span>Reason for all of them (required)</span><textarea rows="2" maxlength="500" data-equal-reason></textarea></label>' +
+      '<button type="button" class="action-button" data-equal-link></button></div>' +
+    '<div class="inline-message" data-equal-msg role="status"></div></section>';
+}
+
+function wireMismatchEqualLoans_(cases, content) {
+  const box = content.querySelector('[data-equal-loans]');
+  if (!box) return;
+  const q = function (s) { return box.querySelector(s); }, list = q('[data-equal-list]'), button = q('[data-equal-link]'), msg = q('[data-equal-msg]');
+  const ticks = function () { return Array.prototype.slice.call(box.querySelectorAll('[data-equal-tick]')); };
+  const ticked = function () { return ticks().filter(function (t) { return t.checked; }); };
+  const count = function () { const n = ticked().length; button.textContent = 'Link the ' + n + ' ticked loan(s)'; button.disabled = !n; };
+  const say = function (text, bad) { msg.className = 'inline-message' + (bad ? ' is-error' : ''); msg.textContent = text; };
+  const all = function (on) { ticks().forEach(function (t) { t.checked = on; }); count(); };
+  q('[data-equal-show]').onclick = function () { this.hidden = true; list.hidden = false; };
+  q('[data-equal-all]').onclick = function () { all(true); };
+  q('[data-equal-none]').onclick = function () { all(false); };
+  list.addEventListener('change', count);
+  box.mismatchRecount_ = count;
+  count();
+  button.onclick = function () {
+    const picked = ticked().map(function (t) { return cases[Number(t.getAttribute('data-equal-tick'))]; });
+    const reason = q('[data-equal-reason]').value.trim();
+    if (!reason) { say('Write the reason.', true); q('[data-equal-reason]').focus(); return; }
+    if (!window.confirm('Link ' + picked.length + ' loan(s) to their Tally opening?\n\nNo amount is changed. Each link is recorded in the Mismatch Resolution Log with this reason.')) return;
+    button.disabled = true; say('Saving ' + picked.length + ' link(s)… please wait');
+    // Also after an error: what was linked before it stopped is taken off the screen.
+    const finish = function (r) {
+      (r && r.done || []).forEach(function (key) {
+        const i = cases.findIndex(function (c) { return c.key === key; });
+        const card = content.querySelector('[data-case="' + i + '"]');
+        if (card) card.remove();
+        mismatchCaseClosed_(content, i);
+      });
+      count();
+      if (!r || !r.success) { say((r && r.message) || 'Not saved.', true); return; }
+      say(r.message);
+      if (!ticks().length) { list.hidden = true; }
+      if ((r.skipped || []).length) msg.insertAdjacentHTML('beforeend', '<ul>' + r.skipped.map(function (s) { return '<li>' + escapeHtml((s.name ? s.name + ' ' : '') + '(' + s.memberId + '): ' + s.reason) + '</li>'; }).join('') + '</ul>');
+    };
+    google.script.run.withSuccessHandler(finish).withFailureHandler(function (e) { count(); say(((e && e.message) || 'No answer from the server.') + ' Press Reload to see which loans were linked.', true); })
+      .epfAdminLinkEqualLoans(adminSessionToken, { reason: reason, items: picked.map(function (c) { return { key: c.key, fingerprint: c.fingerprint, account: c.loanAccounts[0] }; }) });
+  };
+}
+
+// A case is decided: one less in the count, and no longer in the list of equal loans.
+function mismatchCaseClosed_(content, i) {
+  const n = content.querySelector('[data-open-count]'), row = content.querySelector('[data-equal-row="' + i + '"]'), box = content.querySelector('[data-equal-loans]');
+  if (n) n.textContent = String(Math.max(0, Number(n.textContent) - 1));
+  if (row) row.remove();
+  if (box && box.mismatchRecount_) box.mismatchRecount_();
 }
 
 function mismatchCaseHtml_(c, i) {
@@ -53,6 +122,7 @@ function mismatchCaseHtml_(c, i) {
       (c.receipts || []).map(function (r) { return '<tr><td>' + escapeHtml(r.number) + '</td><td>' + escapeHtml(mismatchDate_(r.date)) + '</td><td>' + escapeHtml(r.head || '') + '</td><td>' + escapeHtml(r.intimation || '') + '</td><td>' + mismatchMoney_(r.amount) + '</td></tr>'; }).join('') + '</tbody></table>' +
       ((c.intimationInfo || []).length ? '<ul>' + c.intimationInfo.map(function (p) { return '<li><strong>' + escapeHtml(p.id) + '</strong>: ' + escapeHtml(p.status) + (p.rejected ? ' (its receipts are still in the books)' : '') + '</li>'; }).join('') + '</ul>' : '')
     : '<table class="report-table"><tbody><tr><th>In the portal</th><td>' + mismatchMoney_(c.portalValue) + '</td></tr><tr><th>In Tally 30-09-2026</th><td>' + mismatchMoney_(c.tallyValue) + '</td></tr>' +
+      (c.type === 'TWICE' && c.accountOpening != null ? '<tr><th>Opening on ' + escapeHtml(c.loanAccounts[0]) + '</th><td>' + mismatchMoney_(c.accountOpening) + '</td></tr>' : '') +
       (c.ledgers ? '<tr><th>Tally ledger</th><td>' + escapeHtml(c.ledgers) + '</td></tr>' : '') + '</tbody></table>';
   const options = c.actions.map(function (a) { return '<option value="' + a + '"' + (a === c.proposed ? ' selected' : '') + '>' + escapeHtml(MISMATCH_ACTION_LABELS_[a] || a) + '</option>'; }).join('');
   const targets = mismatchTargets_.map(function (t) { return '<option value="' + escapeHtml(t.value) + '"' + (t.value === c.proposedTarget ? ' selected' : '') + '>' + escapeHtml(t.label) + '</option>'; }).join('');
@@ -61,7 +131,7 @@ function mismatchCaseHtml_(c, i) {
   const piPick = (c.intimations || []).length ? '<label class="portal-field" data-show="REMOVE"><span>Payment to void</span><select data-intimation>' + c.intimations.map(function (p) { return '<option value="' + escapeHtml(p) + '"' + (p === c.proposedIntimation ? ' selected' : '') + '>' + escapeHtml(piLabel(p)) + '</option>'; }).join('') + '</select></label>' : '';
   return '<section class="data-record" data-case="' + i + '">' +
     '<h3>' + escapeHtml(c.item) + ' · ' + escapeHtml(c.name || '') + ' (' + escapeHtml(c.memberId) + ')</h3>' +
-    '<p style="text-align:justify">' + escapeHtml(c.meaning) + '</p>' + figures +
+    '<p style="text-align:justify">' + escapeHtml(c.meaning) + (c.linkNote ? ' ' + escapeHtml(c.linkNote) : '') + '</p>' + figures +
     '<form class="portal-form">' +
       '<label class="portal-field"><span>Action</span><select data-action>' + options + '</select></label>' +
       (c.type !== 'DUPLICATE' && c.type !== 'TWICE' ? '<label class="portal-field" data-show="EDIT"><span>Correct value' + (c.type === 'SHARE' ? ' (number of Rs 100 shares)' : ' (₹)') + '</span><input type="number" step="' + (c.type === 'SHARE' ? '1' : '0.01') + '" min="0" data-value></label>' : '') +
@@ -90,6 +160,7 @@ function wireMismatchCase_(c, box) {
     button.disabled = true; msg.className = 'inline-message'; msg.textContent = 'Saving…';
     google.script.run.withSuccessHandler(function (r) {
       if (!r || !r.success) { button.disabled = false; msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'Not saved.'; return; }
+      mismatchCaseClosed_(document.getElementById('app-content'), Number(box.getAttribute('data-case')));
       box.innerHTML = '<h3>' + escapeHtml(c.item) + ' · ' + escapeHtml(c.name || '') + ' (' + escapeHtml(c.memberId) + ')</h3><p class="success-note">' + escapeHtml(r.message) + '</p>';
     }).withFailureHandler(function (e) { button.disabled = false; msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'Not saved.'; })
       .epfAdminResolveMismatch(adminSessionToken, req);

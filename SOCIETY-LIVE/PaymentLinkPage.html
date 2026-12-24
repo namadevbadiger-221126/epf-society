@@ -61,6 +61,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
 <p class="foot" id="foot">This page shows one payment only. For your balance and other payments, <a id="portal">log in to the Society portal</a>.<span id="until"></span></p>
 </main>
 <?!= include('StatusFlagUI') ?>
+<?!= include('ReceiptCopyUI') ?>
 <script>
 (function () {
   var key = <?!= keyJson ?>, portal = <?!= portalJson ?>, $ = function (id) { return document.getElementById(id); };
@@ -121,7 +122,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
     };
     if (!file) { send(null); return; }
     var reader = new FileReader();
-    reader.onload = function () { send({ name: file.name, mimeType: file.type, dataUrl: reader.result }); };
+    reader.onload = function () { msg('Reading the receipt… please wait'); hubCleanCopyOf_(reader.result).then(function (clean) { send({ name: file.name, mimeType: file.type, dataUrl: reader.result, clean: clean }); }); };
     reader.onerror = function () { msg('The file could not be read. Choose it again.', true); };
     reader.readAsDataURL(file);
   };

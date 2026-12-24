@@ -45,6 +45,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunOnePaymentScreen', title: 'One payment screen: details typed without a receipt, dues on another day, internet banking receipt, receipt used for the late documents charge', run: function (t) { epfDryScOnePaymentScreen_(t); } },
   { fn: 'epfDryRunProvisionalPayments', title: 'Payment sent by a member: shown at once as received, subject to bank check; nothing in the books; final after the bank match, taken out when not in the bank or rejected', run: function (t) { epfDryScProvisional_(t); } },
   { fn: 'epfDryRunPaymentLink', title: 'Private link in the payment email: opens that payment only, edit and send again, report a problem, ends in time or when the email changes', run: function (t) { epfDryScPaymentLink_(t); } },
+  { fn: 'epfDryRunLoanFeeLink', title: 'Processing fee page of the sanction letter: receipt read and checked, another amount or receiver refused, no cash, typed details', run: function (t) { epfDryScLoanFeeLink_(t); } },
   { fn: 'epfDryRunSplitLegacyInterest', title: 'Split a bank line by hand: loan principal + loan interest + legacy interest balance + a Society ledger', run: function (t) { epfDryScSplitLegacy_(t); } },
   { fn: 'epfDryRunSharesPartCash', title: 'Shares paid ₹100 through the bank and the rest in cash (one share record, bank and cash entries)', run: function (t) { epfDryScSharesCash_(t); } },
   { fn: 'epfDryRunShareDue', title: '₹100 received as share contribution with no due: rest taken in cash, or ₹400 + ₹25 made due and paid later; ₹25 taken as the fee of earlier shares; voids', run: function (t) { epfDryScShareDue_(t); } },
@@ -83,6 +84,7 @@ function epfDryRunMemberPayments() { return epfDryRunOne_('epfDryRunMemberPaymen
 function epfDryRunOnePaymentScreen() { return epfDryRunOne_('epfDryRunOnePaymentScreen'); }
 function epfDryRunProvisionalPayments() { return epfDryRunOne_('epfDryRunProvisionalPayments'); }
 function epfDryRunPaymentLink() { return epfDryRunOne_('epfDryRunPaymentLink'); }
+function epfDryRunLoanFeeLink() { return epfDryRunOne_('epfDryRunLoanFeeLink'); }
 function epfDryRunSplitLegacyInterest() { return epfDryRunOne_('epfDryRunSplitLegacyInterest'); }
 function epfDryRunSharesPartCash() { return epfDryRunOne_('epfDryRunSharesPartCash'); }
 function epfDryRunShareDue() { return epfDryRunOne_('epfDryRunShareDue'); }
@@ -2101,6 +2103,51 @@ function epfDryScProvisional_(t) {
   t.check('listed as being checked, not in the balance', s4.result.success && !s4.result.provisional && epfPvView_(B).waiting.length === 1 && !loanAt(B, '2026-11-15').provisional, JSON.stringify(epfPvView_(B)).slice(0, 400));
 }
 
+// The sanction letter's processing fee page (24-12-2026): receipts read and checked, no cash.
+function epfDryScLoanFeeLink_(t) {
+  const A = 'CS9000000001', S = EPF_PORTAL_SHEETS, key = Utilities.getUuid() + Utilities.getUuid(), LA = 'LA-DRYRUN-FEE-1', now = new Date();
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP');
+    epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': LA, 'Member ID': A, 'Loan Type': 'Regular Loan', 'Application Status': 'SANCTIONED_PENDING_PROCESSING_FEE', 'Sanctioned Amount': 300000, 'Sanction Date': now,
+      'Processing Fee Due': 300, 'Processing Fee Status': 'PENDING', 'Processing Fee Due Date': new Date(now.getTime() + 5 * 86400000), 'Processing Fee Link Token Hash': epfHash_(key), 'Processing Fee Link Expires At': new Date(now.getTime() + 5 * 86400000) });
+  });
+  const receipt = function (amount, to) { return 'PAID IN ₹1.55s TO\n' + (to || 'Employees Provident Fund Staff Co\nOp Credit Society Ltd') + '\n₹' + amount + '\n24 NOV 2026, 12:11 AM\nTXN ID: 642400000914\nPAY VIA CRED UPI\nearn ₹30 cashback in\nyour wallet'; };
+  let text = '', seen = null, files = 0;
+  const store = epfSavePaymentProof_, ocr = epfReadProofText_;
+  epfSavePaymentProof_ = function () { return 'https://drive.google.com/file/d/DRYRUNFILE00' + (++files) + '/view'; };
+  epfReadProofText_ = function (id, clean, expected) { seen = { clean: clean, expected: expected }; return text; };
+  const read = function (label, words) { text = words; return t.step(label, function () { return epfReadLoanFeeReceiptByLink(key, { name: 'r.jpg', mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,' + Utilities.base64Encode(words), clean: 'data:image/png;base64,AAAA' }); }); };
+  const submit = function (more) { return epfSubmitLoanFeeIntimationByLink(key, Object.assign({ paymentDate: '2026-11-24', paymentMode: 'UPI', reference: '642400000914', consent: 'true' }, more)); };
+  try {
+    const info = epfGetLoanFeeIntimationInfo(key);
+    t.check('the link opens with the fee', info.success && info.amount === 300 && !info.alreadySubmitted, JSON.stringify(info));
+    t.check('a wrong link reads nothing', epfReadLoanFeeReceiptByLink('x', {}).success === false);
+    const wrong = read('Receipt for another amount', receipt('200'));
+    t.check('refused at the upload, with both amounts', wrong.result.success === false && /₹200/.test(wrong.result.message) && /₹300/.test(wrong.result.message) && !t.added(wrong, S.PAYMENT_INTIMATIONS).length, JSON.stringify(wrong.result));
+    const other = read('Receipt of a payment to a shop', receipt('300', 'DRYRUN SHOP MADEUP'));
+    t.check('refused: not to the Society', other.result.success === false && /not a payment to the Society/.test(other.result.message), JSON.stringify(other.result));
+    const good = read('Receipt for the fee', receipt('300'));
+    t.check('read: ₹300, date and reference; the clean copy and the fee go to the reader', good.result.success && good.result.read.amount === 300 && good.result.read.date === '2026-11-24' && good.result.read.reference === '642400000914' && seen.expected === 300 && !!seen.clean, JSON.stringify([good.result, seen]));
+    t.check('no name, balance or address of the file goes to the page', !/DRYRUN|CS9000|drive\.google|PLAN-/i.test(JSON.stringify(good.result)), JSON.stringify(good.result));
+    const cash = t.step('Cash from the link', function () { return submit({ pi: good.result.pi, paymentMode: 'Cash' }); });
+    t.check('cash is refused', cash.result.success === false && /Society office/.test(cash.result.message) && !t.added(cash, S.PAYMENT_INTIMATIONS).length, JSON.stringify(cash.result));
+    const typedNoRef = t.step('Typed without reference or proof', function () { return submit({ reference: '' }); });
+    t.check('refused', typedNoRef.result.success === false && !t.added(typedNoRef, S.PAYMENT_INTIMATIONS).length, JSON.stringify(typedNoRef.result));
+    const sent = t.step('Submitted with the receipt', function () { return submit({ pi: good.result.pi }); });
+    t.ok(sent);
+    const row = (t.added(sent, S.PAYMENT_INTIMATIONS)[0] || {}).fields || {}, part = (t.added(sent, S.PAYMENT_ALLOCATIONS)[0] || {}).fields || {};
+    t.check('one payment of ₹300 for the fee of this application, waiting for the office', Number(row['Total Amount']) === 300 && row['Verification Status'] === 'PENDING' && part['Loan Application ID'] === LA && part['Payment Category'] === 'Loan Processing Fee', JSON.stringify([row, part]));
+    t.check('nothing in the books yet', !t.added(sent, S.JOURNAL).length);
+    epfCacheDirty_();
+    t.check('the link then says it is waiting, and a second one is not recorded', epfGetLoanFeeIntimationInfo(key).alreadySubmitted === true && /already awaiting/.test(submit({ pi: good.result.pi }).message));
+    t.ok(t.step('Office asks to edit it', function () { return epfAdminAskPaymentCorrection(t.token, sent.result.recordId, 'Dry run: the date is not right.'); })); epfCacheDirty_();
+    t.check('while the office waits for a correction, no second payment from here', /asked you to correct/.test(epfGetLoanFeeIntimationInfo(key).message));
+    t.ok(t.step('Office rejects it', function () { return epfReviewPaymentIntimation(t.token, sent.result.recordId, 'REJECTED', 'Dry run: rejected.', 'INTIMATION'); })); epfCacheDirty_();
+    const typed = t.step('Typed details with a proof link', function () { return submit({ reference: '642400000915', paymentMode: 'NEFT / IMPS', proofUrl: 'https://example.invalid/receipt' }); });
+    t.ok(typed);
+    t.check('recorded, and the office sees that nothing was read', /typed by the member/.test(JSON.stringify(t.added(typed, S.PAYMENT_INTIMATIONS))), JSON.stringify(t.added(typed, S.PAYMENT_INTIMATIONS)));
+  } finally { epfSavePaymentProof_ = store; epfReadProofText_ = ocr; }
+}
 function epfDryUpload_(memberId, text, through) {
   const read = epfParsePaymentReceipt_(text), payer = epfReceiptName_(text, 'PAYER');
   const member = epfGetMemberRecord_(memberId), pi = epfNextPiNumber_();

@@ -647,6 +647,7 @@ function epfPaySubmit_(member, data, askedFor) {
 
     const notes = sameReceipt ? [] : typed ? ['Details typed by the member; no receipt was uploaded'] : ['Uploaded receipt read as: ' + (cell('Read Amount') ? epfPayRupees_(cell('Read Amount')) : 'amount not read') + ' · ' + (readDate ? epfPayDay_(readDate) : 'date not read') + ' · ' + (cell('Read Reference') || 'reference not read') + ' · payee ' + String(cell('Payee Check') || 'UNKNOWN').toLowerCase().replace('_', ' ')];
     if (String(cell('Uploaded Through')) === 'WITHOUT LOGIN') notes.push('Sent from the first page without login' + (askedFor ? ', for ' + EPF_PAY_PURPOSES_[askedFor].toLowerCase() : ''));
+    if (String(cell('Uploaded Through')) === 'FEE LINK') notes.push('Sent from the link in the sanction letter');
     if (again) notes.push('Sent again by the member after the office asked for a correction: ' + String(epfReadCell_(again, 'Verification Remarks') || '').slice(0, 300));
     if (similar.length) notes.push('Looks like ' + similar.map(function (s) { return s.id + ' (' + s.why + ')'; }).join(', ') + '; the member confirmed that this is a separate payment');
     if (otherPayer) notes.push('Paid by ' + payerName + (String(data.payerConfirmed) === 'true' ? ', who paid for the member (confirmed while uploading)' : ', not the member'));

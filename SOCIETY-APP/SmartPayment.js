@@ -464,23 +464,32 @@ function epfSmartPaymentUpload(token, fileData) {
 // No receipt picture: a payment number for details typed by the member. The
 // same steps follow; nothing was read, so the note of the payment says so.
 function epfSmartPaymentTyped(token) {
-  const lock = LockService.getScriptLock();
   try {
-    const member = epfRequireMember_(token);
-    const open = epfPaymentUploadsTable_().records.find(function (r) {
-      return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), member.memberId) && String(epfReadCell_(r, 'Uploaded Through')) === EPF_PAY_TYPED_ && epfNormalize_(epfReadCell_(r, 'Status')) === 'draft';
-    });
-    let pi = open ? String(epfReadCell_(open, 'PI Number')).trim() : '';
-    if (!pi) {
-      lock.waitLock(20000);
-      pi = epfNextPiNumber_();
-      epfAppendRecord_(EPF_PAYMENT_UPLOADS_SHEET_, { 'PI Number': pi, 'Member ID': member.memberId, 'Uploaded At': new Date(), 'Status': 'DRAFT', 'Uploaded Through': EPF_PAY_TYPED_ });
-      lock.releaseLock();
-    }
+    const member = epfRequireMember_(token), pi = epfPayTypedDraft_(member.memberId, '');
     return { success: true, pi: pi, proofUrl: '', read: {}, payee: '', payeeName: '', payer: '', payerName: '', checks: [], similar: [], options: epfPayOptions_(member.memberId, new Date()),
       today: Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') };
   } catch (error) {
     return { success: false, message: error && error.message || 'The payment could not be opened.' };
+  }
+}
+
+// The member's open row for typed details, or a new one. proofUrl: a link to
+// the receipt given by the member (sanction letter's fee page only).
+function epfPayTypedDraft_(memberId, proofUrl) {
+  if (proofUrl && !/^https:\/\/\S+$/i.test(proofUrl)) throw new Error('The payment proof link must start with https://');
+  const lock = LockService.getScriptLock();
+  try {
+    const table = epfPaymentUploadsTable_(), open = table.records.find(function (r) {
+      return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Uploaded Through')) === EPF_PAY_TYPED_ && epfNormalize_(epfReadCell_(r, 'Status')) === 'draft';
+    });
+    if (open) {
+      if (String(epfReadCell_(open, 'Proof URL') || '') !== proofUrl) epfSetRecordFields_(table, open, { 'Proof URL': proofUrl });
+      return String(epfReadCell_(open, 'PI Number')).trim();
+    }
+    lock.waitLock(20000);
+    const pi = epfNextPiNumber_();
+    epfAppendRecord_(EPF_PAYMENT_UPLOADS_SHEET_, { 'PI Number': pi, 'Member ID': memberId, 'Uploaded At': new Date(), 'Proof URL': proofUrl, 'Status': 'DRAFT', 'Uploaded Through': EPF_PAY_TYPED_ });
+    return pi;
   } finally {
     try { lock.releaseLock(); } catch (ignore) {}
   }

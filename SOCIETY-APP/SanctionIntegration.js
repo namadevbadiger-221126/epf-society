@@ -915,7 +915,7 @@ function epfGetSanctionEmailPreview(token, applicationId) {
       }
       if (feePayableNow > 0) {
         feePaymentLink = epfCreateLoanFeePaymentLink_(app.applicationId, content.feeDeadline);
-        content.body += '\n\nProcessing-fee payment intimation\nAfter applying any verified member credit, the amount currently payable is ₹' + feePayableNow.toLocaleString('en-IN') + '. Submit the payment date, mode and reference using this secure link (no member login is required):\n' + feePaymentLink.url + '\nThis private link is for this application only; please do not forward it. It expires on ' + content.feeDeadlineText + '. Your intimation will remain subject to Society verification.';
+        content.body += '\n\nProcessing-fee payment intimation\nAfter applying any verified member credit, the amount currently payable is ₹' + feePayableNow.toLocaleString('en-IN') + '. Upload your receipt, or give the payment date, mode and reference, using this secure link (no member login is required):\n' + feePaymentLink.url + '\nThis private link is for this application only; please do not forward it. It expires on ' + content.feeDeadlineText + '. Your intimation will remain subject to Society verification.';
       } else if (epfNormalize_(app.applicationStatus) !== 'processingfeereceived') {
         content.body += '\n\nNo additional processing-fee payment is needed. The verified member credit covers the fee balance; the Society will record that adjustment when the sanction is dispatched.';
       }

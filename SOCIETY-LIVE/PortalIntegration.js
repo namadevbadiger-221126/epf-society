@@ -981,7 +981,7 @@ function epfRowsResult_(records, fields, note) {
 
 function epfLoanApplicationNumericCell_(field, value) {
   const name = epfNormalize_(field);
-  const dateOrPeriodField = /date|time|month|year|period|(?:decided|approved|created|verified|accepted)at$|availedat|asof$/.test(name);
+  const dateOrPeriodField = /date|time|month|year|period|(?:decided|approved|created|verified|accepted|expires)at$|availedat|asof$/.test(name);
   const amountField = /amount|principal|balance|outstanding|interest|penalty|emi|sharecredit|eligible|eligibility|fee|salary|credit|cap|disbursed|paid/.test(name);
   if (!amountField || dateOrPeriodField || value === '' || value == null) return value;
   if (value instanceof Date && !isNaN(value.getTime())) {
@@ -4930,16 +4930,8 @@ function epfGetLoanFeeIntimationInfo(rawToken) {
     const link = epfLoanFeeLinkRecord_(rawToken);
     const app = link.application;
     if (link.alreadyReceived) return { success: true, alreadyReceived: true, applicationId: String(epfReadCell_(app, 'Application ID') || ''), message: 'The Society has already recorded the processing fee as received. No further payment is due.' };
-    const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records;
-    const intimations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records;
-    const existing = allocations.slice().reverse().find(function (row) {
-      return String(epfReadCell_(row, 'Loan Application ID')).trim() === String(epfReadCell_(app, 'Application ID')).trim() && epfNormalize_(epfReadCell_(row, 'Payment Category')) === 'loanprocessingfee';
-    });
-    if (existing) {
-      const intimation = intimations.find(function (row) { return String(epfReadCell_(row, 'Intimation ID')).trim() === String(epfReadCell_(existing, 'Intimation ID')).trim(); });
-      const status = epfNormalize_(intimation && epfReadCell_(intimation, 'Verification Status'));
-      if (status === 'pending') return { success: true, alreadySubmitted: true, applicationId: String(epfReadCell_(app, 'Application ID') || ''), message: 'A processing-fee intimation is already awaiting Society verification. Do not submit or pay again.' };
-    }
+    const waiting = epfLoanFeeWaiting_(String(epfReadCell_(app, 'Application ID') || '').trim());
+    if (waiting) return { success: true, alreadySubmitted: true, applicationId: String(epfReadCell_(app, 'Application ID') || ''), message: waiting };
     const settings = epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, true).records;
     const active = function (row) { const status = epfNormalize_(epfReadCell_(row, 'Status')); return !status || status === 'active'; };
     const setting = function (names) {
@@ -4959,39 +4951,62 @@ function epfGetLoanFeeIntimationInfo(rawToken) {
   } catch (error) { return { success: false, message: error.message || 'Secure payment link could not be checked.' }; }
 }
 
-function epfSubmitLoanFeeIntimationByLink(rawToken, payload) {
-  const lock = LockService.getScriptLock();
+// The link of the sanction letter: which member, application and fee it is for.
+// A receipt sent here is read and checked like every other one (MemberPay.js).
+function epfLoanFeeLinkPayment_(rawToken) {
+  const link = epfLoanFeeLinkRecord_(rawToken), app = link.application;
+  if (link.alreadyReceived) return { done: 'The Society has already recorded this fee as received. No further intimation is needed.' };
+  const applicationId = String(epfReadCell_(app, 'Application ID') || '').trim(), memberId = String(epfReadCell_(app, 'Member ID') || '').trim();
+  const waiting = epfLoanFeeWaiting_(applicationId);
+  if (waiting) return { done: waiting };
+  if (!epfGetMemberRecord_(memberId)) throw new Error('The applicant member record could not be confirmed. Contact the Society.');
+  return { memberId: memberId, applicationId: applicationId, amount: link.amount };
+}
+
+// The latest processing fee payment of this application, when it is still open.
+function epfLoanFeeWaiting_(applicationId) {
+  const existing = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records.slice().reverse().find(function (row) {
+    return String(epfReadCell_(row, 'Loan Application ID')).trim() === applicationId && epfNormalize_(epfReadCell_(row, 'Payment Category')) === 'loanprocessingfee';
+  });
+  if (!existing) return '';
+  const pi = String(epfReadCell_(existing, 'Intimation ID')).trim();
+  const intimation = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.find(function (row) { return String(epfReadCell_(row, 'Intimation ID')).trim() === pi; });
+  const status = epfNormalize_(intimation && epfReadCell_(intimation, 'Verification Status'));
+  if (status === 'pending') return 'A processing-fee intimation is already awaiting Society verification. Do not submit or pay again.';
+  if (status === 'correctionrequested') return 'The Society office asked you to correct payment ' + pi + '. Open the link in that email, or log in to the portal, and use “Edit and send again”.';
+  return '';
+}
+
+function epfReadLoanFeeReceiptByLink(rawToken, file) {
   try {
-    lock.waitLock(30000);
-    const link = epfLoanFeeLinkRecord_(rawToken);
-    if (link.alreadyReceived) return { success: true, message: 'The Society has already recorded this fee as received. No further intimation is needed.' };
-    const app = link.application;
-    const applicationId = String(epfReadCell_(app, 'Application ID') || '').trim();
-    const memberId = String(epfReadCell_(app, 'Member ID') || '').trim();
-    const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records;
-    const intimations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records;
-    const existing = allocations.slice().reverse().find(function (row) {
-      return String(epfReadCell_(row, 'Loan Application ID')).trim() === applicationId && epfNormalize_(epfReadCell_(row, 'Payment Category')) === 'loanprocessingfee';
-    });
-    if (existing) {
-      const existingIntimation = intimations.find(function (row) { return String(epfReadCell_(row, 'Intimation ID')).trim() === String(epfReadCell_(existing, 'Intimation ID')).trim(); });
-      const existingStatus = epfNormalize_(existingIntimation && epfReadCell_(existingIntimation, 'Verification Status'));
-      if (existingStatus === 'pending') return { success: true, message: 'Your processing-fee intimation is already awaiting Society verification. Do not submit it again.' };
-    }
-    const memberRecord = epfGetMemberRecord_(memberId);
-    if (!memberRecord) throw new Error('The applicant member record could not be confirmed. Contact the Society.');
-    const data = payload || {};
-    const result = epfSubmitPaymentIntimation_({ memberId: memberId }, {
-      loanApplicationId: applicationId, paymentDate: data.paymentDate, amount: link.amount,
-      paymentMode: data.paymentMode, reference: data.reference, proofUrl: data.proofUrl, proofFile: data.proofFile
-    }, 'Loan Processing Fee');
-    if (!result || !result.success) throw new Error(result && result.message || 'Payment intimation was not saved.');
+    const x = epfLoanFeeLinkPayment_(rawToken);
+    if (x.done) return { success: false, message: x.done };
+    const r = epfPayRefuseAmount_(epfPayStoreReceipt_(x.memberId, Object.assign({}, file, { expected: x.amount }), 'FEE LINK'), x.amount);
+    if (!r.success) return { success: false, message: r.message };
+    if (r.reason === 'AMOUNT') return { success: false, message: 'The receipt shows ' + epfPayRupees_(r.read.amount) + ', but the processing fee is ' + epfPayRupees_(x.amount) + '. Upload the correct receipt.' };
+    if (r.refused && r.reason !== 'UNCLEAR') return { success: false, message: r.title + '. ' + r.text };
+    if (r.referenceUsed) return { success: false, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
+    return { success: true, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date, reference: r.read.reference, mode: r.read.mode },
+      checks: r.checks, similar: epfPayPublicSimilar_(r.similar), payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
+  } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be read.' }; }
+}
+
+function epfSubmitLoanFeeIntimationByLink(rawToken, payload) {
+  try {
+    const x = epfLoanFeeLinkPayment_(rawToken), data = payload || {};
+    if (x.done) return { success: true, message: x.done };
+    const pi = String(data.pi || '').trim() || epfPayTypedDraft_(x.memberId, epfLimit_(data.proofUrl, 500, 'Payment proof link'));
+    const result = epfPaySubmit_({ memberId: x.memberId }, {
+      pi: pi, amount: x.amount, paymentDate: data.paymentDate, paymentMode: data.paymentMode, reference: data.reference,
+      consent: data.consent, payerConfirmed: data.payerConfirmed, separatePayment: data.separatePayment,
+      primary: { purpose: 'FEE', amount: x.amount, applicationId: x.applicationId }
+    }, 'FEE');
+    if (!result.success) return { success: false, message: result.message, similar: epfPayPublicSimilar_(result.similar) };
     const fresh = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Processing Fee Link Intimation ID']);
-    const freshApp = fresh.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === applicationId; });
-    if (freshApp) epfSetRecordFields_(fresh, freshApp, { 'Processing Fee Link Intimation ID': result.recordId || '' });
-    return { success: true, message: 'Payment intimation submitted for Society verification. You will receive the receipt confirmation after the Society verifies the payment.', recordId: result.recordId || '' };
-  } catch (error) { return { success: false, message: error.message || 'Payment intimation could not be submitted.' }; }
-  finally { try { lock.releaseLock(); } catch (ignore) {} }
+    const app = fresh.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === x.applicationId; });
+    if (app) epfSetRecordFields_(fresh, app, { 'Processing Fee Link Intimation ID': result.pi });
+    return { success: true, recordId: result.pi, message: 'Payment ' + result.pi + ' is sent for Society verification. ' + (result.accepted ? 'It matches the bank and is accepted.' : 'You will receive the receipt by email after the Society verifies the payment.') };
+  } catch (error) { return { success: false, message: error && error.message || 'Payment intimation could not be submitted.' }; }
 }
 
 function epfTransactionDetails_(record) {

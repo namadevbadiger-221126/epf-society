@@ -78,6 +78,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
 | `SOCIETY-APP/PartPayment.js` | Part payments kept until the rest is paid (Member Payment Credits), member told, completed by bank or cash (both apps). |
 | `SOCIETY-APP/MemberPay.js`, `MemberPayUI.html` | Member payments: pay / upload without login, amount QR with the Society logo, receipt checks, acceptance by itself after the bank match (both apps). |
+| `SOCIETY-APP/LoanFeePage.html`, `ReceiptCopyUI.html` | Processing fee page of the sanction letter's link; clean copy of a receipt for the second reading (both apps, same files). |
 | `SOCIETY-APP/ProvisionalUpdates.js` | A member's email registration, profile and nominee update: in use at once, final acceptance by the administrator, earlier values kept to take it back (both apps). |
 | `SOCIETY-APP/ProvisionalPayments.js` | Payments a member submits, shown at once as "Received, subject to bank check"; worked out only, never posted (both apps). |
 | `SOCIETY-APP/PaymentLink.js`, `PaymentLinkPage.html` | Private link in the payment emails: opens that one payment without login (both apps). |
@@ -2049,6 +2050,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   amount it is read once more from the clean copy (`epfReceiptGaps_`). **A new kind of
   receipt that is misread: add its made-up text to `epfDryRunOnePaymentScreen`** (42
   checks). Not yet read by Google Drive in Apps Script.
+  Same day (owner: is it fixed for all uploads?): two places were missing, now done in
+  both apps. The **processing fee page of the sanction letter's link** (`?loanFee=`, now
+  `LoanFeePage.html`, same colours) reads and checks the receipt like the others
+  (`epfReadLoanFeeReceiptByLink`, submit through `epfPaySubmit_`), Cash is gone, typed
+  details stay possible. The private payment link sends the clean copy for the second
+  reading. `hubCleanCopy_` moved to `ReceiptCopyUI.html`, shared by the portal and both
+  link pages. **Bug found: that fee link always said "expired"** because
+  `epfReadCell_` turned "Processing Fee Link Expires At" into a number (a column name
+  with "fee" and a date in it): "…Expires At" is now a date field. Dry run
+  `epfDryRunLoanFeeLink`. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Loan Processing Fee Intimation</title>
+<style>
+body{font-family:Arial,sans-serif;background:#eef3fa;color:#12325b;margin:0;padding:20px}
+.card{max-width:620px;margin:20px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 28px #17355b22}
+h1{font-size:22px;color:#0b376e}
+.field{display:block;margin:14px 0}
+.field span{display:block;font-weight:bold;margin-bottom:6px}
+.field input,.field select{box-sizing:border-box;width:100%;padding:12px;border:1px solid #c9d7e8;border-radius:9px;font-size:16px}
+.button{background:#075fbd;color:#fff;border:0;border-radius:9px;padding:13px 18px;font-weight:bold;cursor:pointer}
+.button:disabled{opacity:.55;cursor:wait}
+.message{line-height:1.5}
+.error{color:#a52323}
+.info{background:#f2f6fc;padding:12px;border-radius:9px;line-height:1.5}
+.small{font-size:13px;color:#58708d}
+[hidden]{display:none!important}
+.message:empty{margin:0}
+.link{background:none;border:0;padding:10px 0;color:#075fbd;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+.link:disabled{opacity:.55;cursor:wait}
+#picture{display:block;max-width:100%;max-height:320px;margin:0 auto 12px;border:1px solid #c9d7e8;border-radius:9px}
+.checks{list-style:none;margin:0 0 12px;padding:0;line-height:1.5}
+.checks li{padding:3px 0 3px 26px;position:relative}
+.checks li::before{content:attr(data-mark);position:absolute;left:4px;font-weight:bold}
+.tick{display:flex;gap:10px;align-items:flex-start;margin:14px 0;line-height:1.5}
+.tick input{width:20px;height:20px;margin:2px 0 0;flex:none}
+:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
+</style></head><body><main class="card">
+<h1>Loan Processing Fee Payment Intimation</h1>
+<p id="intro" class="message">Loading your secure payment link…</p>
+<div id="paymentDetails" class="info" hidden></div>
+<section id="choose" hidden>
+  <label class="field"><span>Upload the receipt or screenshot (PDF, JPG or PNG; up to 5 MB)</span><input id="proofFile" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
+  <p class="small">The amount, date and bank reference are read from it. On iPhone, choose Share → Save to Files in the UPI app, then attach that file here.</p>
+  <button class="link" id="typeIt" type="button">I have no receipt: type the details</button>
+</section>
+<p id="message" class="message" role="status" aria-live="polite"></p>
+<form id="feeForm" hidden novalidate>
+  <img id="picture" alt="Your receipt" hidden>
+  <ul id="checks" class="checks"></ul>
+  <label class="field"><span>Amount paid (₹)</span><input id="amount" readonly></label>
+  <label class="field"><span>Payment date</span><input id="paymentDate" type="date" required></label>
+  <label class="field"><span>Payment mode</span><select id="paymentMode" required><option value="">Select…</option><option>UPI</option><option>NEFT / IMPS</option><option>Bank transfer</option><option>Cheque</option><option>Other</option></select></label>
+  <label class="field"><span>UPI / bank reference number</span><input id="reference" maxlength="60" autocomplete="off"></label>
+  <label class="field" id="proofLink" hidden><span>Payment proof link (optional)</span><input id="proofUrl" type="url" maxlength="500" placeholder="https://…"></label>
+  <label class="tick" id="askPayer" hidden><input type="checkbox" id="payerConfirmed"><span id="payerText"></span></label>
+  <div id="askSeparate" hidden><p class="info" id="similar"></p><label class="tick"><input type="checkbox" id="separatePayment"><span>This is a separate payment.</span></label></div>
+  <label class="tick"><input type="checkbox" id="consent"><span>The details are correct, and the Society may keep the receipt to check the payment.</span></label>
+  <p id="formMessage" class="message error" role="alert"></p>
+  <button class="button" id="submitButton" type="submit">Submit payment intimation</button>
+  <button class="link" id="again" type="button">Choose another receipt</button>
+  <p class="small">This submits a payment intimation for Society verification. It does not itself confirm receipt or create a receipt.</p>
+</form>
+<p class="small">Cash is paid at the Society office, which records it and gives you a receipt. <a id="portal" hidden>Log in to the Society portal</a></p>
+</main>
+<?!= include('ReceiptCopyUI') ?>
+<script>
+(function () {
+  var token = <?!= tokenJson ?>, portal = <?!= portalJson ?>, info = null, up = null;
+  var $ = function (id) { return document.getElementById(id); };
+  if (portal) { $('portal').href = portal; $('portal').hidden = false; }
+  function money(n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN'); }
+  function say(text, bad) { $('message').textContent = text || ''; $('message').className = 'message' + (bad ? ' error' : ''); if (text) $('message').scrollIntoView({ block: 'nearest' }); }
+  function call(fn, args, done) {
+    var run = google.script.run.withSuccessHandler(function (r) { done(r || { success: false }); }).withFailureHandler(function (e) { done({ success: false, message: e && e.message }); });
+    run[fn].apply(run, args);
+  }
+  function similar(list) {
+    $('askSeparate').hidden = !(list && list.length);
+    if (list && list.length) $('similar').textContent = 'Already recorded and looks the same: ' + list.map(function (s) { return s.id + (s.amount ? ', ' + money(s.amount) : '') + (s.date ? ' on ' + s.date : '') + ' (' + s.why + ')'; }).join('; ') + '. Tick below only if this is a different payment.';
+  }
+  function start() { up = null; $('feeForm').hidden = true; $('choose').hidden = false; $('proofFile').value = ''; }
+  function fill(r, picture) {
+    up = r; $('choose').hidden = true; $('feeForm').hidden = false; $('formMessage').textContent = '';
+    $('picture').hidden = !picture; if (picture) $('picture').src = picture; else $('picture').removeAttribute('src');
+    $('checks').textContent = '';
+    (r.checks || []).forEach(function (c) { var li = document.createElement('li'); li.dataset.mark = c.ok === true ? '✓' : c.ok === false ? '✗' : '!'; li.textContent = c.text; $('checks').appendChild(li); });
+    $('amount').value = info.amount; $('paymentDate').max = info.today; $('paymentDate').value = r.read.date || '';
+    $('reference').value = r.read.reference || ''; $('paymentMode').value = r.read.mode || '';
+    $('proofLink').hidden = !r.typed; $('again').textContent = r.typed ? 'I have a receipt: upload it' : 'Choose another receipt';
+    $('payerConfirmed').checked = $('separatePayment').checked = $('consent').checked = false;
+    $('askPayer').hidden = r.payer !== 'OTHER'; $('payerText').textContent = 'The receipt shows that ' + r.payerName + ' paid. This person paid for me.';
+    similar(r.similar);
+    var missing = [['date', 'payment date'], ['reference', 'bank reference']].filter(function (f) { return !r.read[f[0]]; }).map(function (f) { return f[1]; });
+    say(r.typed ? 'Type the details of your payment.' : missing.length ? 'Not clear on the receipt, please fill in: ' + missing.join(' and ') + '.' : 'Read from your receipt. Check it and submit.');
+  }
+  call('epfGetLoanFeeIntimationInfo', [token], function (r) {
+    if (!r.success) { $('intro').textContent = 'This payment link is unavailable.'; say(r.message || 'The link could not be verified.', true); return; }
+    if (r.alreadyReceived || r.alreadySubmitted) { $('intro').textContent = r.message || 'Payment information has already been submitted.'; return; }
+    info = r; $('intro').textContent = 'Submit the processing-fee payment details shown in your sanction letter.';
+    $('paymentDetails').textContent = 'Application: ' + r.applicationId + ' · Loan type: ' + r.loanType + ' · Fee due: ' + money(r.amount) + ' · Submit by: ' + r.deadline + (r.upiId ? ' · Society UPI ID: ' + r.upiId : '') + (r.payeeName ? ' · Payee: ' + r.payeeName : '');
+    $('paymentDetails').hidden = false; start();
+  });
+  $('proofFile').addEventListener('change', function () {
+    var file = this.files[0], input = this; if (!file) return;
+    if (file.size > 5 * 1024 * 1024 || ['application/pdf', 'image/jpeg', 'image/png'].indexOf(file.type) < 0) { input.value = ''; say('Choose a PDF, JPG or PNG receipt up to 5 MB.', true); return; }
+    var hold = function (on) { input.disabled = $('typeIt').disabled = on; }, fail = function (text) { hold(false); input.value = ''; say(text, true); };
+    hold(true); say('Reading your receipt… please wait');
+    var reader = new FileReader();
+    reader.onerror = function () { fail('The selected payment receipt could not be read.'); };
+    reader.onload = function () { hubCleanCopyOf_(reader.result).then(function (clean) {
+      call('epfReadLoanFeeReceiptByLink', [token, { name: file.name, mimeType: file.type, dataUrl: reader.result, clean: clean }], function (r) {
+        if (!r.success) { fail(r.message || 'The receipt could not be read. Please try again.'); return; }
+        hold(false); fill(r, /^image/.test(file.type) ? reader.result : '');
+      });
+    }); };
+    reader.readAsDataURL(file);
+  });
+  $('typeIt').onclick = function () { fill({ typed: true, read: {}, checks: [], similar: [] }, ''); };
+  $('again').onclick = function () { start(); say(''); };
+  $('feeForm').onsubmit = function (e) {
+    e.preventDefault();
+    var button = $('submitButton'), bad = function (t) { $('formMessage').textContent = t; $('formMessage').scrollIntoView({ block: 'center' }); };
+    bad('');
+    if (!$('paymentDate').value) { bad('Choose the payment date.'); return; }
+    if (!$('paymentMode').value) { bad('Choose the payment mode.'); return; }
+    if (!$('reference').value.trim() && !(up.typed && $('proofUrl').value.trim())) { bad('Enter the UPI / bank reference number.'); return; }
+    if (!$('consent').checked) { bad('Tick the box that the details are correct.'); return; }
+    button.disabled = $('again').disabled = true; button.textContent = 'Submitting… please wait';
+    call('epfSubmitLoanFeeIntimationByLink', [token, { pi: up.pi || '', paymentDate: $('paymentDate').value, paymentMode: $('paymentMode').value, reference: $('reference').value, proofUrl: up.typed ? $('proofUrl').value : '',
+      payerConfirmed: String($('payerConfirmed').checked), separatePayment: String($('separatePayment').checked), consent: 'true' }], function (r) {
+      button.disabled = $('again').disabled = false; button.textContent = 'Submit payment intimation';
+      if (!r.success) { if (r.similar && r.similar.length) similar(r.similar); bad(r.message || 'Payment intimation could not be submitted.'); return; }
+      $('feeForm').hidden = true; $('paymentDetails').hidden = true; $('intro').textContent = 'Processing fee payment sent.'; say(r.message || 'Payment intimation submitted.');
+    });
+  };
+})();
+</script></body></html>

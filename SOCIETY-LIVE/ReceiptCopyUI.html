@@ -1,0 +1,28 @@
+<script>
+// A black and white copy of the receipt, larger, without the pale patterns that
+// some apps (CRED) print behind the letters. It is only for the reading; the
+// receipt itself is stored as it is.
+function hubCleanCopy_(img) {
+  try {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, scale = Math.min(2, 2200 / Math.max(w, h));
+    const canvas = document.createElement('canvas'); canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height), px = data.data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) { px[i] = px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; sum += px[i]; }
+    const dark = sum / (px.length / 4) < 110; // light letters on a dark screen
+    for (let i = 0; i < px.length; i += 4) { const v = (dark ? 255 - px[i] : px[i]) < 175 ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; }
+    ctx.putImageData(data, 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch (e) { return ''; }
+}
+function hubCleanCopyOf_(dataUrl) {
+  return new Promise(function (resolve) {
+    if (!/^data:image\//.test(dataUrl)) { resolve(''); return; }
+    const img = new Image();
+    img.onload = function () { resolve(hubCleanCopy_(img)); };
+    img.onerror = function () { resolve(''); };
+    img.src = dataUrl;
+  });
+}
+</script>

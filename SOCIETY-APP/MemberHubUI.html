@@ -315,14 +315,14 @@ function hubAfterWaiting_(l) { return l.provisional ? '<div class="hub-figure"><
 function hubBulkLoanHtml_(l) {
   const q = l.quote || {};
   const today = new Date(), iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
-  return '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong><span class="hub-chip is-dim">Bulk repayment · no monthly EMI</span></div>' +
+  return '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong><span class="hub-chip is-dim">' + (l.repayBy ? 'One payment by ' + hubEsc_(l.repayBy.by) : 'Bulk repayment · no monthly EMI') + '</span></div>' +
     '<div class="hub-figures">' +
     '<div class="hub-figure"><small>Principal outstanding</small><strong>' + hubMoney_(l.principal) + '</strong></div>' +
     (q.legacyInterest > 0.005 ? '<div class="hub-figure"><small>Legacy interest balance (from Tally)</small><strong>' + hubMoney_(q.legacyInterest) + '</strong></div>' : '') +
     '<div class="hub-figure"><small>Interest to today' + (q.interestFrom ? ' (from ' + hubEsc_(q.interestFrom) + ')' : '') + '</small><strong>' + hubMoney_(q.interest) + '</strong></div>' +
     '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' + hubAfterWaiting_(l) +
     '</div>' +
-    '<p class="hub-dim">You repay this loan in amounts of your choice, when you can. Each payment pays the interest up to the day you pay (the legacy interest balance first, if any), and the rest reduces the principal. Interest is ' + hubEsc_(q.rate || '') + '% a year on the principal, worked out for each day.</p>' +
+    '<p class="hub-dim">' + (l.repayBy ? hubEsc_(l.repayBy.text) + ' You may also pay earlier. Each' : 'You repay this loan in amounts of your choice, when you can. Each') + ' payment pays the interest up to the day you pay (the legacy interest balance first, if any), and the rest reduces the principal. Interest is ' + hubEsc_(q.rate || '') + '% a year on the principal, worked out for each day.</p>' +
     '<form class="hub-card" data-bulk-calc data-ref="' + hubEsc_(l.ref) + '" novalidate style="margin-top:10px"><h3 style="margin:0 0 8px">Work out the interest to a payment date</h3><div class="hub-fields">' +
     '<label class="hub-field"><span>Payment date</span><input name="date" type="date" required value="' + iso + '"></label>' +
     '<label class="hub-field"><span>Amount you plan to pay (₹, optional)</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal"></label>' +

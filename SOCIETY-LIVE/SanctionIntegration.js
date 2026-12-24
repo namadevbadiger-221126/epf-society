@@ -623,6 +623,8 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
     } catch(e) {}
   }
   const mor = epfSanctionYes_(r[11]), morM = Number(r[12] || 0), reb = epfSanctionYes_(r[13]);
+  // Loan against deposit: one payment, no EMI (EasyLoanDeposit.js).
+  const oneTime = !isFestival && epfEzKind_(app.loanType) === 'DEPOSIT';
   const emi = isFestival ? 24000 : (Number(app.emiAmount) || epfRoundedLoanEmi_(amount, rate, months));
   const existingRegularBalance = Math.max(0, Number(memberEligibility && memberEligibility.existingRegularOutstanding) || 0);
   const sanctionTreatment = isFestival ? 'Festival Advance — separate rules' : (app.sanctionTreatment || (reb ? 'Rebond / Refinance' : (existingRegularBalance > 0 ? 'Additional loan — same-type balance carried into the new account' : 'Fresh loan')));
@@ -684,14 +686,14 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
     ['Amount in Words',epfSanctionAmountInWords_(amount)],
     ['Existing balance applied to rebond',isFestival?'Not applicable':(reb?'Rs. '+fmt(balanceAppliedToRebond):'Rs. 0.00 applied to rebond; same-type principal is carried forward for repayment')],
     ['Net new money / disbursement',isFestival?'Rs. '+fmt(amount):'Rs. '+fmt(newMoney)],
-    ['Consolidated amount for EMI',isFestival?'Not applicable':(reb?'Rs. '+fmt(consolidatedForEmi)+' (rebond total)':'Rs. '+fmt(consolidatedForEmi)+' (existing balance plus this sanction)')],
+    ['Consolidated amount for EMI',isFestival||oneTime?'Not applicable':(reb?'Rs. '+fmt(consolidatedForEmi)+' (rebond total)':'Rs. '+fmt(consolidatedForEmi)+' (existing balance plus this sanction)')],
     ['First disbursement spell',isFestival?'Not applicable':'Rs. '+fmt(firstSpellAmount)+' (maximum Rs. '+fmt(spellCap)+')'],
     ['Second spell',isFestival?'Not applicable':(secondSpellAmount > 0 ? 'Rs. '+fmt(secondSpellAmount)+' may be considered after 30 complete days from first disbursement, in the same application and loan account.' : 'No second spell amount remains.')],
     ['Processing Fee Due',isFestival?'Not applicable for Festival Advance':'Rs. '+fmt(processingFeeDue)+' (Rs. 100 per Rs. 1 lakh or part thereof, based on '+(reb?'rebond total':'new sanctioned money')+')'],
-    [isFestival?'Festival Advance fixed charge':'Rate of Interest',isFestival?'₹544 included in the one-time repayment':' '+rate.toFixed(2)+'% per annum (reducing balance)'],
-    ['Repayment Period',isFestival?'One-time payment on day 45; grace through day 48':months+' months'],
-    [isFestival?'One-time Repayment Amount':'Indicative Monthly EMI','Rs. '+fmt(emi)],
-    [isFestival?'Repayment Amount in Words':'EMI in Words',epfSanctionAmountInWords_(emi)],
+    [isFestival?'Festival Advance fixed charge':'Rate of Interest',isFestival?'₹544 included in the one-time repayment':' '+rate.toFixed(2)+'% per annum ('+(oneTime?'simple interest, only for the days used':'reducing balance')+')'],
+    ['Repayment Period',isFestival?'One-time payment on day 45; grace through day 48':oneTime?'One payment within '+epfEzMonthWords_(months)+' from the date of disbursement':months+' months'],
+    [isFestival?'One-time Repayment Amount':oneTime?'Amount due on the last day (indicative)':'Indicative Monthly EMI','Rs. '+fmt(emi)],
+    [isFestival||oneTime?'Repayment Amount in Words':'EMI in Words',epfSanctionAmountInWords_(emi)],
     ['Moratorium',mor?'Approved – '+morM+' months':'Not approved'],
     ['Rebond Facility',reb?'Approved, subject to approved conditions':'Not approved — treated as Additional; existing balance is not deducted from this sanction']
   ];
@@ -765,7 +767,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
   outstandingTable.setColumnWidth(0,205);
   outstandingTable.setColumnWidth(1,270);
 
-  const note=b.appendParagraph(isFestival ? 'Festival Advance principal is ₹23,456 and the one-time repayment is ₹24,000 on the 45th day after disbursement, including a fixed charge of ₹544. Payment may be made through day 48; thereafter a late charge of ₹100 per day applies only to the extent authorised by the Society’s registered Bye-laws and the executed loan terms.' : 'Note: The monthly EMI is calculated for the approved term and rounded up to the nearest ₹100. The final instalment is adjusted to clear the remaining balance and may be lower than the monthly EMI. Any approved moratorium-related interest adjustment shall be reflected in the repayment schedule.');
+  const note=b.appendParagraph(isFestival ? 'Festival Advance principal is ₹23,456 and the one-time repayment is ₹24,000 on the 45th day after disbursement, including a fixed charge of ₹544. Payment may be made through day 48; thereafter a late charge of ₹100 per day applies only to the extent authorised by the Society’s registered Bye-laws and the executed loan terms.' : oneTime ? 'Note: This loan is repaid in one payment. If it is repaid before the last day, interest is charged only up to the day of payment.' : 'Note: The monthly EMI is calculated for the approved term and rounded up to the nearest ₹100. The final instalment is adjusted to clear the remaining balance and may be lower than the monthly EMI. Any approved moratorium-related interest adjustment shall be reflected in the repayment schedule.');
   note.setSpacingBefore(8).setSpacingAfter(12);
   note.editAsText().setItalic(true).setFontSize(8).setForegroundColor(muted);
   const termsHeading=b.appendParagraph('TERMS AND CONDITIONS');
@@ -781,7 +783,7 @@ function epfGenerateSanctionLetterPdf(token, applicationId, checklistData) {
     '7. The final repayment schedule issued by the Society shall govern actual instalment obligations.',
     isFestival ? '8. Disbursement is subject to the applicable Society checks.' : '8. The Society records disbursement only after the processing-fee receipt is verified and the administrator enters the transfer details.',
     '9. If an instalment is missed, the Society may issue a written reminder or demand and allow the response or cure period required by the applicable registered Bye-laws and law. Any late charge, salary deduction, set-off, surety claim or other recovery step must be supported by the applicable Bye-laws, the executed loan documents and the required legal procedure. This letter does not itself authorise a deduction, seizure or recovery method not otherwise permitted.',
-    isFestival ? '10. For this Festival Advance, principal of ₹23,456 and the one-time repayment of ₹24,000 are due on day 45 after disbursement. Payment through day 48 is allowed; the stated additional late charge of ₹100 per day thereafter applies only to the extent authorised by the Society’s registered Bye-laws and the executed loan terms.' : ''
+    isFestival ? '10. For this Festival Advance, principal of ₹23,456 and the one-time repayment of ₹24,000 are due on day 45 after disbursement. Payment through day 48 is allowed; the stated additional late charge of ₹100 per day thereafter applies only to the extent authorised by the Society’s registered Bye-laws and the executed loan terms.' : oneTime ? '10. This loan is given against the member’s own fixed deposit with the Society. If it is not repaid by the last day, or if the member has chosen repayment from the deposit, the loan and its interest are adjusted with that deposit. The Society has a charge on the deposit and may set the debt off against it under section 35 of the Karnataka Co-operative Societies Act, 1959.' : ''
   ].filter(Boolean).forEach(x=>b.appendParagraph(x));
   b.appendParagraph('For The EPF Employees’ Co-operative Credit Society Limited').setSpacingBefore(14);
   epfAppendSanctionApproverSignatureBox_(b, 'APPROVING ADMINISTRATOR', approverSignature);

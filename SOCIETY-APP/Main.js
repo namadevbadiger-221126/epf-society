@@ -1816,7 +1816,7 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('Repayment term: ' + (festival ? 'One-time Festival Advance repayment; no monthly EMI term' : (term ? term + ' months' : 'Not provided')));
   if (!festival && epfLoanPolicyRecord_(application)) {
     body.appendParagraph('Consolidated amount for repayment: ₹' + Number(epfReadCell_(application, 'Consolidated Loan Amount') || 0).toLocaleString('en-IN'));
-    body.appendParagraph('Indicative monthly EMI under existing rules: ₹' + Number(epfReadCell_(application, 'Calculated Monthly EMI') || 0).toLocaleString('en-IN') + '; subject to Society sanction.');
+    body.appendParagraph((epfIsDepositLoan_(application) ? 'One payment on the last day, about ₹' : 'Indicative monthly EMI under existing rules: ₹') + Number(epfReadCell_(application, 'Calculated Monthly EMI') || 0).toLocaleString('en-IN') + '; subject to Society sanction.');
     body.appendParagraph('Salary month: ' + String(epfReadCell_(application, 'Salary Month at Application') || 'Requires confirmation'));
   } else if (!festival && amount > 0 && term > 0) {
     const monthlyRate = 8 / 1200;
@@ -1848,7 +1848,7 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('Nominee: ' + String(nominee.name || '') + (nominee.relationship ? ' (' + nominee.relationship + ')' : '') + ' · ' + String(nominee.email || ''));
   body.appendParagraph('Surety: ' + String(surety.name || '') + ' (' + String(surety.memberId || '') + ') · ' + String(surety.email || ''));
   body.appendParagraph('Consent process').setHeading(DocumentApp.ParagraphHeading.HEADING3);
-  body.appendParagraph('This copy is being sent to the member, nominee and surety for review. Each recipient must use the individual consent link in their email and affirm consent. The application will be sent for Society scrutiny only after all three confirmations. This copy is not a sanction or promise of a loan.');
+  body.appendParagraph(epfEzIs_(application) ? 'Easy Loan: the member submitted this application with an email code' + (surety.memberId ? ', after the surety confirmed by email and the nominee was informed' : nominee.email ? ', after the nominee was informed by email' : '') + '. This copy is not a sanction or promise of a loan.' : 'This copy is being sent to the member, nominee and surety for review. Each recipient must use the individual consent link in their email and affirm consent. The application will be sent for Society scrutiny only after all three confirmations. This copy is not a sanction or promise of a loan.');
   body.appendParagraph('The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
   epfJustifyDocument_(doc);
   doc.saveAndClose();

@@ -353,7 +353,7 @@ function epfGetMemberLoanHub(token) {
         interest: due ? due.interest : 0,
         penalty: due ? due.penalty : 0,
         payoff: quote ? quote.payoff : (due ? due.totalDue : epfLoanOutstandingAmount_(loan)),
-        bulk: bulk, quote: quote, provisional: waiting,
+        repayBy: epfEzDepositTerms_(loan), bulk: bulk, quote: quote, provisional: waiting,
         emi: Number(epfReadCell_(loan, 'EMI Amount')) || (due ? due.emi : 0) || 0,
         disbursedOn: epfToClientValue_(epfReadCell_(loan, 'Disbursement Date')),
         overdueCount: bulk ? 0 : overdue.length,

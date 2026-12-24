@@ -213,6 +213,9 @@ function epfMemberPortfolio_(memberId, fromValue, toValue, isAdmin) {
       if (principal + interest) entries.LOAN.push({ date: date, source: 'Portal', voucherType: 'Repayment', voucherNo: loanId, particulars: 'Repayment received', reference: ref, debit: 0, credit: principal + interest });
     }
   });
+  epfSafeCall_(epfEzdDepositMoves_, []).forEach(function (m) {
+    if (epfMemberIdMatches_(m.memberId, id)) entries.FD.push({ date: m.date, source: 'Portal', voucherType: 'Journal', voucherNo: m.id, particulars: m.particulars, reference: m.reference, debit: m.debit, credit: m.credit });
+  });
   if (transfersSkipped) notes.push(transfersSkipped + ' loan account transfer(s) in the portal are not added again, because Tally already holds that balance.');
 
   // ---- Running balances, period figures and graph points ------------------
@@ -530,6 +533,8 @@ function epfAllMemberAccounts_(toValue, shareEntries) {
       }
     });
   } catch (ignore) {}
+
+  epfSafeCall_(epfEzdDepositMoves_, []).forEach(function (m) { add(keyOf(m.memberId), 'FD', m.date, m.debit, m.credit, { particulars: m.particulars, voucher: m.id, source: 'Portal' }); });
 
   const r2 = function (n) { return Math.round(n * 100) / 100; };
   const totals = { share: 0, loan: 0, fd: 0, festival: 0, members: 0, withLoan: 0 };

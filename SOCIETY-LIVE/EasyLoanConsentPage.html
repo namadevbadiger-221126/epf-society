@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Easy Loan: the page a surety or nominee opens from the email (EasyLoan.js).
-     It shows this one loan request and the duties, and takes one answer. -->
+     The surety confirms or refuses; the nominee is only informed and notes that it was read. -->
 <html lang="en"><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Loan consent</title>
 <style>
 body{font-family:Arial,sans-serif;background:#eef3fa;color:#12325b;margin:0;padding:20px;line-height:1.5}
@@ -30,22 +30,23 @@ textarea{box-sizing:border-box;width:100%;min-height:80px;padding:12px;border:1p
 <section id="ask" hidden>
   <p id="hello"></p>
   <h2>The loan request</h2><dl id="rows"></dl>
-  <h2>Your duties and responsibilities</h2><ol id="duties"></ol>
-  <label class="tick"><input type="checkbox" id="read"><span>I have read the loan request and my duties.</span></label>
-  <button class="button" id="yes" type="button">I agree</button>
+  <h2 id="head">What you confirm as surety</h2><ol id="duties"></ol>
+  <p id="law"></p>
+  <label class="tick" id="tick"><input type="checkbox" id="read"><span>I have read the loan request and what I confirm as surety.</span></label>
+  <button class="button" id="yes" type="button">I confirm</button>
   <button class="link" id="no" type="button">I do not agree</button>
   <div id="why" hidden><label for="reason">Reason (the member sees it)</label><textarea id="reason" maxlength="300"></textarea><button class="button" id="send" type="button">Send: I do not agree</button></div>
 </section>
 </main>
 <script>
 (function () {
-  var key = <?!= linkJson ?>, $ = function (id) { return document.getElementById(id); };
+  var surety = true, key = <?!= linkJson ?>, $ = function (id) { return document.getElementById(id); };
   function say(text, bad) { $('say').textContent = text || ''; $('say').className = bad ? 'error' : ''; }
   function row(label, value) { var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = label; b.textContent = value; d.appendChild(a); d.appendChild(b); return d; }
   function lost(e) { busy(false); say(e && e.message || 'The Society server did not answer. Please try again.', true); }
   function busy(on) { document.querySelectorAll('button').forEach(function (b) { b.disabled = on; }); }
   function answer(agree) {
-    if (agree && !$('read').checked) { say('Please tick that you have read the loan request and your duties.', true); $('say').scrollIntoView({ block: 'center' }); return; }
+    if (agree && surety && !$('read').checked) { say('Please tick that you have read the loan request and what you confirm.', true); $('say').scrollIntoView({ block: 'center' }); return; }
     if (!agree && !$('reason').value.trim()) { say('Please write the reason.', true); $('reason').focus(); return; }
     busy(true); say('Recording your answer…');
     google.script.run.withSuccessHandler(function (r) {
@@ -60,8 +61,11 @@ textarea{box-sizing:border-box;width:100%;min-height:80px;padding:12px;border:1p
     if (!r || !r.success) { say(r && r.message || 'This link could not be opened.', true); return; }
     if (r.done) { say(r.message); return; }
     say('');
-    $('title').textContent = 'Consent as ' + r.role;
-    $('hello').textContent = 'Dear ' + r.name + ', please read this loan request to The EPF Employees’ Co-operative Credit Society Limited and give your answer as ' + r.role + '.';
+    surety = r.role === 'surety';
+    $('title').textContent = surety ? 'Confirmation of the surety' : 'Information for the nominee';
+    if (!surety) { $('head').textContent = 'What you should know'; $('yes').textContent = 'I have read this'; $('tick').hidden = $('no').hidden = true; }
+    $('law').textContent = r.note || '';
+    $('hello').textContent = 'Dear ' + r.name + ', ' + (surety ? 'please read this loan request to The EPF Employees’ Co-operative Credit Society Limited and give your answer as surety.' : 'you are the nominee of a member who asks The EPF Employees’ Co-operative Credit Society Limited for this loan.');
     r.rows.forEach(function (x) { $('rows').appendChild(row(x[0], x[1])); });
     r.duties.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; $('duties').appendChild(li); });
     $('ask').hidden = false;

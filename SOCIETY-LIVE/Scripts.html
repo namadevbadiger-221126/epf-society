@@ -440,6 +440,7 @@
         { icon: '📝', title: 'Process Loan Applications', action: 'admin-process-loans' },
         { icon: '🧾', title: 'Complete Tally Loan Details', action: 'admin-legacy-loans' },
         { icon: '💱', title: 'Easy Loan: Fee Refunds', action: 'admin-easy-refunds' },
+        { icon: '🏦', title: 'Easy Loan: Deposit Loans', action: 'admin-deposit-loans' },
         { icon: '🏦', title: 'Loan Disbursement Funds', action: 'admin-loan-funds' },
         { icon: '⚖️', title: 'Recovery Review', action: 'admin-recovery-review' }
       ]
@@ -1462,6 +1463,7 @@
     else if (action === 'my-loan') openLoanHub_();
     else if (action === 'easy-loan') openEasyLoan_();
     else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
+    else if (action === 'admin-deposit-loans') loadDepositLoans_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
     else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');

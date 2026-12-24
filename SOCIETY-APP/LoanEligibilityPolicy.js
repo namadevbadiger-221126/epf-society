@@ -87,13 +87,14 @@ function epfLoanPolicyQuote_(eligibility, requestedAmount, sanctionedAmount, rep
   if (requested > 0 && cash > 0 && knownType) {
     try {
       if (!(maxMonths > 0)) throw new Error('A valid retirement date is required to calculate repayment.');
+      if (mode === 'Monthly EMI amount' && e.oneTimeRepayment) throw new Error('A loan against deposit is repaid in one payment. Choose the period of 1, 2 or 3 months.');
       if (mode === 'Monthly EMI amount') {
         const plan = epfLoanPlanFromEmi_(consolidated, annualRate, Number(terms.emi), maxMonths);
         monthly = plan.emi; repaymentMonths = plan.months;
       } else if (mode === 'Term (months)') {
         const months = Number(terms.months);
-        if (!Number.isInteger(months) || months < 1 || months > maxMonths) throw new Error('Choose a repayment period of 1 to ' + maxMonths + ' months under the existing retirement rule.');
-        monthly = epfRoundedLoanEmi_(consolidated, annualRate, months); repaymentMonths = months;
+        if (!Number.isInteger(months) || months < 1 || months > maxMonths) throw new Error('Choose a repayment period of 1 to ' + maxMonths + ' months' + (e.oneTimeRepayment ? ' (loan against deposit).' : ' under the existing retirement rule.'));
+        monthly = e.oneTimeRepayment ? epfEzOnePayment_(approved, annualRate, months) : epfRoundedLoanEmi_(consolidated, annualRate, months); repaymentMonths = months;
       } else throw new Error('Choose the existing repayment preference: term or monthly EMI.');
     } catch (error) { repaymentConflict = true; review.push(error.message); }
   }

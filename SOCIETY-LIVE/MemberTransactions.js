@@ -811,7 +811,8 @@ const EPF_MT_ACTIONS_ = {
   PNB_RESET: 'Reset all PNB records from 01-10-2026 (statements to be uploaded again)',
   REALLOCATE: 'Reallocate an accounted receipt after audit',
   TALLY_SPLIT: 'Correct how a Tally receipt was divided between shares, share fee and loan',
-  LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee'
+  LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee',
+  DEPOSIT_ADJUST: 'Adjust a loan against deposit with the member’s fixed deposit'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
 // Set only while a second administrator's approval is being carried out.
@@ -842,9 +843,15 @@ function epfMtReqOut_(row) {
 // so for the share / loan corrections the books are looked at, not only the
 // status: the correction row is written last, the Journal entry first.
 //   canDecide: it can be approved (again), because nothing of it was posted.
-const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections' };
+const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
 
 function epfMtPosted_(action, requestId) {
+  if (action === 'DEPOSIT_ADJUST') {
+    const source = 'DEPADJ-' + requestId, j = epfCbJournalEntries_().find(function (x) { return x.sourceId === source; });
+    if (j) return { done: true, id: source, journalId: j.id };
+    return epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records.some(function (r) { return String(epfReadCell_(r, 'Receipt Number')) === source; }) ? { done: false, id: source, journalId: '',
+      text: ' was cut off part-way: the loan is reduced (' + source + '), but the Journal entry is missing. It cannot be approved or prepared again, so that nothing is posted twice. The Journal entry has to be made by hand first.' } : null;
+  }
   const sheet = EPF_MT_CORRECTIONS_[action];
   const row = epfFindSheet_(sheet) ? epfReadTable_(sheet, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID') || '').trim() === requestId; }) : null;
   if (row) return { done: true, id: String(epfReadCell_(row, 'Correction ID')), journalId: String(epfReadCell_(row, 'Journal Entry ID')) };
@@ -865,7 +872,7 @@ function epfMtReqState_(row) {
   if (!EPF_MT_CORRECTIONS_[action]) return { state: 'FAILED', canDecide: false, text: status === 'FAILED' ? 'Approved' + by + ', but it could not be carried out. Read the result.' : 'The approval' + by + ' was cut off. Check the member’s records before anything is prepared again.' };
   const p = epfMtPosted_(action, id);
   if (p && p.done) return { state: 'DONE', canDecide: false, posted: p, text: 'Carried out as ' + p.id + ' (Journal ' + p.journalId + ')' + by + '. Nothing more to do.' };
-  if (p) return { state: 'PART', canDecide: false, posted: p, text: 'The approval' + by + ' was cut off part-way: Journal ' + p.journalId + ' is posted, but the shares and the loan may not follow it. It cannot be approved or prepared again, so that nothing is posted twice. The shares and the loan have to be checked against ' + p.journalId + ' first.' };
+  if (p) return { state: 'PART', canDecide: false, posted: p, text: p.text ? 'The approval' + by + p.text : 'The approval' + by + ' was cut off part-way: Journal ' + p.journalId + ' is posted, but the shares and the loan may not follow it. It cannot be approved or prepared again, so that nothing is posted twice. The shares and the loan have to be checked against ' + p.journalId + ' first.' };
   return { state: 'RETRY', canDecide: true, text: 'The approval' + by + ' did not go through and nothing was posted. It can be approved again.' };
 }
 
@@ -962,6 +969,10 @@ function epfMtReqPreview_(token, action, input) {
   if (action === 'LOAN_TO_SHARES') {
     const p = epfLsPlan_(input), b = p.back ? p.was : null;
     return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
+  }
+  if (action === 'DEPOSIT_ADJUST') {
+    const p = epfEzdPlan_(input);
+    return { memberId: p.memberId, amount: p.amount, loan: p.loanId, key: p.key, text: p.text };
   }
   throw new Error('Unknown clean-up action.');
 }
@@ -1066,13 +1077,14 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       else if (action === 'REALLOCATE') result = epfAuditReallocApply_(token, admin, details, reason, requestId);
       else if (action === 'TALLY_SPLIT') result = epfPrWithBridgeMemo_(function () { return epfRsApply_(admin, details, reason, requestId); });
       else if (action === 'LOAN_TO_SHARES') result = epfLsApply_(admin, details, reason, requestId);
+      else if (action === 'DEPOSIT_ADJUST') result = epfEzdApply_(admin, details, reason, requestId);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
     const ok = !!(result && result.success !== false);
     const fresh = epfMtReqTable_().records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === requestId; }) || row;
     epfSetRecordFields_(epfMtReqTable_(), fresh, { 'Status': ok ? 'DONE' : 'FAILED', 'Result': String(result && result.message || (ok ? 'Done.' : 'Failed.')).slice(0, 2000) });
-    return { success: ok, message: (ok ? 'Approved and carried out (no email to the member). ' : 'Approved, but it could not be carried out: ') + (result && result.message || '') };
+    return { success: ok, message: (ok ? (action === 'DEPOSIT_ADJUST' ? 'Approved and carried out. ' : 'Approved and carried out (no email to the member). ') : 'Approved, but it could not be carried out: ') + (result && result.message || '') };
   } catch (error) { return { success: false, message: error.message || 'The decision could not be saved.' }; }
 }
 
@@ -1124,7 +1136,8 @@ const EPF_MT_MEMBER_WORDS_ = {
   PNB_RESET: '',
   REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)',
   TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan',
-  LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan'
+  LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  DEPOSIT_ADJUST: 'Your loan against deposit was adjusted with your fixed deposit'
 };
 
 function epfGetMyAccountChanges(token) {

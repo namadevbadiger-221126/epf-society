@@ -60,6 +60,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
 | `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Easy Loan** (ಸುಲಭ ಸಾಲ): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
+| `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
@@ -2079,8 +2080,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Additional within 6 months of the last payout (fee on the new money), rebond
     after it (fee on old balance + new money). **Against deposit**: 90 % of the
     member's own fixed deposit, 8 %, no surety, no salary or service limit, apart
-    from PLAN. **Festival**: active member, shares cover ₹23,456, nominee only, no
-    fee, repaid on day 45 to 48; retired members give their pension.
+    from PLAN (repayment: see below). **Festival**: active member, shares cover
+    ₹23,456, no surety, no nominee (owner, 24-12-2026), no fee, repaid on day 45 to 48; retired members give their pension.
   - **Fee** is kept for the member (`Member Payment Credits - Loan Processing Fee`)
     and becomes income at the sanction; too much paid goes on the loan at payout.
     Not sanctioned or cancelled: the member chooses shares (rest now or later), the
@@ -2090,10 +2091,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (festival too: Verify first); the Audit Cell confirms afterwards.
   - The slip reader (`epfEzParseSlip_`) knows the HR portal's slip. **A real slip
     must never be put in GitHub.**
-  - Claude's choices, told to the owner: deposit loan repaid by the maturity date
-    when recorded, else up to 84 months; the festival conditions; the wording of
-    the duties (`EPF_EZ_DUTIES_`; the legal adviser may correct it).
-  Dry run `epfDryRunEasyLoan` (80 checks; all 1,523 pass in both apps); the screens
+  - **Loan against deposit, repayment** (owner, 24-12-2026; `EasyLoanDeposit.js`):
+    one payment, at most three months from the disbursement; the member chooses 1, 2
+    or 3 months and own money or the deposit. No EMI (`epfLoanIsBulk_` is true for
+    it); Loans columns `Repay By Date`, `Repay From`. Not repaid by the last day, or
+    the deposit chosen → **adjusted with the deposit**: Loans and Advances
+    Management → Easy Loan: Deposit Loans, action `DEPOSIT_ADJUST` of Member Cleanup
+    Requests (second administrator or Audit Cell). Journal `DEPOSIT_ADJUSTMENT`: Dr
+    Member Fixed Deposits, Cr Interest Income + Loans Receivable; the member IS
+    emailed. A portal entry on "Member Fixed Deposits" now moves the deposit balance
+    in Member Portfolio and the register (`epfEzdDepositMoves_`); Tally is not
+    touched. Reminders: 15 days before the last day and once after it. No maturity
+    date is used ("not fixed yet").
+  - **Surety confirms, nominee is only informed** (owner, 24-12-2026: per the Act,
+    "with quoting the sections"). Lines in `EPF_EZ_DUTIES_`: KCS Act 1959 ss. 24, 34,
+    35, 70; Rules 1960 rule 11; Contract Act 1872 ss. 126, 128, 133, 135, 140, 141,
+    145. **Quote only a section whose text was read** (ss. 60, 99, 101 could not be
+    read, so they are not quoted). The nominee presses "I have read this" and cannot
+    refuse; the submission still waits for it. The legal adviser has still to read it.
+  Dry run `epfDryRunEasyLoan` (99 checks; all 1,542 pass in both apps); the screens
   were run in a browser on the dry-run books in both apps, to submission, refund
   and festival verification. Reading by Google Drive, emails and the sanction
   letter are not covered. Not yet tested in Apps Script.

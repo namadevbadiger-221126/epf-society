@@ -7021,7 +7021,11 @@ function epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType) 
   if (festivalAdvance) {
     rows.push(['One-time', Utilities.formatDate(due, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'), balance.toFixed(2), '544.00 fixed charge', balance.toFixed(2), Number(emi).toFixed(2), '0.00']);
   }
-  for (let i = 1; !festivalAdvance && i <= Number(months) && balance > 0.005; i++) {
+  const oneTime = epfIsDepositLoan_({ 'Loan Type': loanType });
+  if (oneTime) {
+    rows.push(['One payment', Utilities.formatDate(due, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'), balance.toFixed(2), Math.max(0, Number(emi) - balance).toFixed(2), balance.toFixed(2), Number(emi).toFixed(2), '0.00']);
+  }
+  for (let i = 1; !festivalAdvance && !oneTime && i <= Number(months) && balance > 0.005; i++) {
     const interest = Math.round(balance * Number(rate) / 1200 * 100) / 100;
     const principal = Math.min(balance, Math.max(0, Number(emi) - interest));
     const instalment = i === Number(months) || principal >= balance ? interest + balance : Number(emi);
@@ -7760,7 +7764,7 @@ function epfCreateMemberLoanUndertakingPdf_(member, application, loanAccountId, 
     body.appendParagraph('Member: ' + memberName + ' | Member ID: ' + memberId);
     body.appendParagraph('Loan type: ' + loanType + ' | Amount disbursed: ₹' + Number(amount).toLocaleString('en-IN'));
     body.appendParagraph('Loan purpose recorded in application: ' + String(epfReadCell_(application, 'Loan Purpose') || 'Not recorded'));
-    body.appendParagraph(festival ? 'Repayment: one payment of ₹24,000 due on ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + ', subject to the Society’s recorded terms.' : 'Annual interest rate: ' + rate + '% | Monthly EMI: ₹' + Number(emi).toLocaleString('en-IN') + ' | Repayment term: up to ' + months + ' months | First due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'));
+    body.appendParagraph(festival ? 'Repayment: one payment of ₹24,000 due on ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + ', subject to the Society’s recorded terms.' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'Annual interest rate: ' + rate + '% | Repayment: one payment of about ₹' + Number(emi).toLocaleString('en-IN') + ' by ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '. If it is not repaid by then, the loan and its interest are adjusted with the member’s fixed deposit.' : 'Annual interest rate: ' + rate + '% | Monthly EMI: ₹' + Number(emi).toLocaleString('en-IN') + ' | Repayment term: up to ' + months + ' months | First due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'));
     body.appendParagraph('Member declaration');
     body.appendListItem('I confirm that I have reviewed the sanction particulars and repayment schedule attached to this undertaking.');
     body.appendListItem('I acknowledge the Society’s record that the sanctioned amount was disbursed to my registered bank account. I will promptly notify the Society if the credit is not reflected or the bank details are incorrect.');
@@ -7775,7 +7779,7 @@ function epfCreateMemberLoanUndertakingPdf_(member, application, loanAccountId, 
     body.appendParagraph('I acknowledge that the member has informed me of this borrowing and the Society’s repayment rules. This acknowledgement records awareness only; it does not by itself make the nominee a borrower, co-applicant or guarantor. Any separate obligation must be supported by an independently valid instrument and applicable law.');
     epfLoanSignatureBox_(body, 'NOMINEE (AWARENESS ACKNOWLEDGEMENT)', ['Name: __________________________________________', 'Relationship to member: __________________________']);
     body.appendParagraph('EMI SCHEDULE ANNEXURE').editAsText().setBold(true).setForegroundColor('#17365D');
-    body.appendParagraph(festival ? 'One-time repayment notice. The schedule is based on the recorded disbursement date.' : 'Indicative schedule calculated using monthly reducing principal and the recorded annual rate. Actual allocation or final instalment may change if payments arrive on different dates or the Society records a corrected balance.');
+    body.appendParagraph(festival ? 'One-time repayment notice. The schedule is based on the recorded disbursement date.' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment on or before the date shown. If it is repaid earlier, interest is charged only up to that day.' : 'Indicative schedule calculated using monthly reducing principal and the recorded annual rate. Actual allocation or final instalment may change if payments arrive on different dates or the Society records a corrected balance.');
     const schedule = body.appendTable(epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType));
     schedule.setBorderWidth(0.5);
     for (let r = 0; r < schedule.getNumRows(); r++) for (let c = 0; c < schedule.getRow(r).getNumCells(); c++) {
@@ -7806,9 +7810,9 @@ function epfCreateDepartmentLoanIntimationPdf_(member, application, loanAccountI
       ['Amount disbursed', '₹' + Number(amount).toLocaleString('en-IN')],
       ['Date of disbursement', dateFmt(disbursementDate)],
       ['Annual interest rate', Number(rate) + '%'],
-      ['Monthly EMI / repayment', loanType === 'Festival Advance' ? 'One-time ₹24,000' : '₹' + Number(emi).toLocaleString('en-IN')],
+      ['Monthly EMI / repayment', loanType === 'Festival Advance' ? 'One-time ₹24,000' : (epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment of about ' : '') + '₹' + Number(emi).toLocaleString('en-IN')],
       ['First due date', dateFmt(firstEmiDate)],
-      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment' : Number(months) + ' months']
+      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment within ' + epfEzMonthWords_(months) : Number(months) + ' months']
     ];
     const table = body.appendTable(rows);
     table.setBorderWidth(0.5);
@@ -7853,9 +7857,9 @@ function epfCreateLoanDisbursementAdvicePdf_(member, application, loanAccountId,
       ['Society fund account', String(details.fundAccount || 'Not recorded')],
       [cashDisbursement ? 'Cash voucher / acknowledgment reference' : 'Transfer / cheque reference', String(details.transferReference || 'Not recorded')],
       ['Annual interest rate', Number(rate) + '%'],
-      [loanType === 'Festival Advance' ? 'One-time repayment' : 'Monthly EMI', '₹' + Number(emi).toLocaleString('en-IN')],
+      [loanType === 'Festival Advance' ? 'One-time repayment' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment, about' : 'Monthly EMI', '₹' + Number(emi).toLocaleString('en-IN')],
       ['First repayment due', dateFmt(firstEmiDate)],
-      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment under the recorded Festival Advance terms' : Number(months) + ' months, subject to the attached schedule and sanction terms']
+      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment under the recorded Festival Advance terms' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment within ' + epfEzMonthWords_(months) + ', else adjusted with the fixed deposit' : Number(months) + ' months, subject to the attached schedule and sanction terms']
     ];
     const table = body.appendTable(rows);
     table.setBorderWidth(0.5);
@@ -8196,6 +8200,7 @@ function epfReviewLoanPostDisbursementItem(token, applicationId, documentType, d
 }
 
 function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType) {
+  const oneTime = epfIsDepositLoan_({ 'Loan Type': loanType });
   const festivalAdvance = loanType === 'Festival Advance';
   const doc = epfDocumentCreate_('EPF Society EMI Schedule – ' + loanAccountId);
   const body = doc.getBody();
@@ -8204,10 +8209,10 @@ function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months,
   const title = body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED');
   title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   title.editAsText().setBold(true).setFontSize(13).setForegroundColor('#17365D');
-  body.appendParagraph((festivalAdvance ? 'Festival Advance Repayment Notice – ' : 'Indicative EMI Schedule – ') + loanAccountId).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  body.appendParagraph((festivalAdvance ? 'Festival Advance Repayment Notice – ' : oneTime ? 'Loan against Deposit: Repayment – ' : 'Indicative EMI Schedule – ') + loanAccountId).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   body.appendParagraph('Member: ' + String(epfReadCell_(member, 'Full Name') || '') + ' | ID: ' + String(epfReadCell_(member, 'Member ID') || ''));
-  body.appendParagraph(festivalAdvance ? 'Advance principal: ₹23,456 | Fixed charge: ₹544 | One-time repayment: ₹24,000 | Due on day 45 after disbursement | Payment accepted through day 48.' : 'Loan: ₹' + amount.toLocaleString('en-IN') + ' | Annual interest: ' + rate + '% | Term: ' + months + ' months | EMI: ₹' + emi.toLocaleString('en-IN'));
-  body.appendParagraph(festivalAdvance ? 'Late charge after day 48: ₹100 per day, subject to the Society’s registered Bye-laws and executed loan terms.' : 'EMI is due by the 5th of each month. Interest allocation and final instalment may vary with actual daily balances and payment dates.');
+  body.appendParagraph(festivalAdvance ? 'Advance principal: ₹23,456 | Fixed charge: ₹544 | One-time repayment: ₹24,000 | Due on day 45 after disbursement | Payment accepted through day 48.' : 'Loan: ₹' + amount.toLocaleString('en-IN') + ' | Annual interest: ' + rate + '% | Term: ' + months + (oneTime ? ' months | One payment: ₹' : ' months | EMI: ₹') + emi.toLocaleString('en-IN'));
+  body.appendParagraph(festivalAdvance ? 'Late charge after day 48: ₹100 per day, subject to the Society’s registered Bye-laws and executed loan terms.' : oneTime ? 'One payment on or before the date below. If it is not repaid by then, the loan and its interest are adjusted with the member’s fixed deposit.' : 'EMI is due by the 5th of each month. Interest allocation and final instalment may vary with actual daily balances and payment dates.');
   const rows = epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType);
   const table = body.appendTable(rows);
   table.setBorderWidth(0.5);
@@ -8577,8 +8582,9 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           if (inPlan || !epfLoanIsOpen_(planRow)) { loanAccountId = planNumber; planTopUp = true; }
         }
       }
-      const firstEmiDate = festivalAdvance ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfNextEmiDate_(disbursementDate);
-      epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Loan Account ID', 'Application ID', 'Member ID', 'Loan Type', 'Loan Amount Sanctioned', 'Loan Amount Disbursed', 'Disbursement Spell', 'First Disbursement Date', 'Last Disbursement Date', 'Second Spell Eligible Date', 'Annual Interest Rate', 'Repayment Period (Months)', 'EMI Amount', 'Loan Status', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Refreshed Terms Notice Required', 'Sanction Date', 'Disbursement Date', 'First EMI Date', 'Bank Name', 'Bank Account Number', 'IFSC Code', 'Cheque / Transfer Reference', 'Disbursement Fund Account', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date']);
+      const firstEmiDate = festivalAdvance ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfIsDepositLoan_(application) ? epfEzLastDay_(disbursementDate, epfEzdMonths_(months)) : epfNextEmiDate_(disbursementDate);
+      const depositTerms = epfIsDepositLoan_(application) ? { 'Repay By Date': firstEmiDate, 'Repay From': String(epfReadCell_(application, 'Deposit Loan Repaid From') || 'OWN') } : {};
+      epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Repay By Date', 'Repay From', 'Loan Account ID', 'Application ID', 'Member ID', 'Loan Type', 'Loan Amount Sanctioned', 'Loan Amount Disbursed', 'Disbursement Spell', 'First Disbursement Date', 'Last Disbursement Date', 'Second Spell Eligible Date', 'Annual Interest Rate', 'Repayment Period (Months)', 'EMI Amount', 'Loan Status', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Refreshed Terms Notice Required', 'Sanction Date', 'Disbursement Date', 'First EMI Date', 'Bank Name', 'Bank Account Number', 'IFSC Code', 'Cheque / Transfer Reference', 'Disbursement Fund Account', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date']);
       epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Principal Amount', 'Interest Amount', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks', 'Accounting Status', 'Accounting Reference', 'Disbursement Fund Account']);
       epfEnsureLoanAccountLedger_();
       const generatedLoanRecord = planTopUp ? null : epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.find(function (row) { return String(epfReadCell_(row, 'Loan Account ID')).trim() === loanAccountId; });
@@ -8704,6 +8710,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         });
       } else {
         epfAppendRecord_(EPF_PORTAL_SHEETS.LOANS, {
+          'Repay By Date': depositTerms['Repay By Date'] || '', 'Repay From': depositTerms['Repay From'] || '',
           'Loan Account ID': loanAccountId, 'Application ID': applicationId, 'Member ID': memberId, 'Loan Type': epfReadCell_(application, 'Loan Type'),
           'Loan Amount Sanctioned': sanctionedAmount, 'Loan Amount Disbursed': amount, 'Disbursement Spell': disbursementSpell,
           'First Disbursement Date': firstSpellDate, 'Last Disbursement Date': disbursementDate,
@@ -8838,6 +8845,8 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         : ['Receiving bank: ' + bankName, 'Bank account ending: ' + bankAccount.slice(-4), 'Cheque / transfer reference: ' + transferReference];
       const emailRepaymentLines = festivalAdvance
         ? ['One-time repayment amount: ₹24,000', 'Repayment due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Payment grace period ends: ' + Utilities.formatDate(new Date(firstEmiDate.getFullYear(), firstEmiDate.getMonth(), firstEmiDate.getDate() + 3), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Late charge after the grace period: ₹100 per day, subject to the registered Bye-laws and executed loan terms.']
+        : depositTerms['Repay By Date'] ? ['Repayment: one payment of about ₹' + emi.toLocaleString('en-IN') + ' by ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'),
+          depositTerms['Repay From'] === 'DEPOSIT' ? 'As you chose, it is taken from your fixed deposit on that day.' : 'If it is not repaid by then, the loan and its interest are adjusted with your fixed deposit.']
         : ['Monthly instalment (EMI): ₹' + emi.toLocaleString('en-IN'), 'First EMI due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Subsequent instalments: Due by the 5th of each month, as shown in the attached schedule.'];
       const emailConsolidationLines = festivalAdvance ? [] : [
         '',

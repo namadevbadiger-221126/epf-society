@@ -19,7 +19,8 @@ const EPF_BULK_COLUMNS_ = ['Repayment Pattern', 'Repayment Pattern Set By', 'Rep
 
 function epfLoanIsBulk_(loan) {
   if (!loan) return false;
-  return /^bulk/i.test(String(epfReadCell_(loan, 'Repayment Pattern') || '').trim()) && !epfIsFestivalLoan_(loan);
+  // A loan against deposit has no EMI either: one payment by its last day (EasyLoanDeposit.js).
+  return (epfIsDepositLoan_(loan) || /^bulk/i.test(String(epfReadCell_(loan, 'Repayment Pattern') || '').trim())) && !epfIsFestivalLoan_(loan);
 }
 
 function epfBulkFmt_(d) { return d ? Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy') : ''; }
@@ -187,6 +188,7 @@ function epfAdminSetRepaymentPattern(token, input) {
     const loan = epfFindOpenMemberLoanByAccount_(table.records, d.memberId, d.loanRef);
     if (!loan) throw new Error('This open loan was not found for the member.');
     if (epfIsFestivalLoan_(loan)) throw new Error('Festival Advance cannot be set to bulk repayment.');
+    if (epfIsDepositLoan_(loan)) throw new Error('A loan against deposit is repaid in one payment by its last day; it has no monthly EMI.');
     const was = epfLoanIsBulk_(loan) ? 'BULK' : 'MONTHLY';
     if (was === pattern) throw new Error('This loan is already set to ' + (pattern === 'BULK' ? 'bulk repayment' : 'monthly EMI') + '.');
     epfSetRecordFields_(table, loan, { 'Repayment Pattern': pattern === 'BULK' ? 'BULK' : '', 'Repayment Pattern Set By': admin.userId,

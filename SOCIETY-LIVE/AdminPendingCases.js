@@ -41,6 +41,10 @@ function epfAdminPendingQueues_() {
   const easyRefunds = epfEzRefundsToPay_().map(function (r) {
     return one(text(r, 'Application ID'), text(r, 'Member ID'), '', join([money(epfReadCell_(r, 'Refund Amount')), text(r, 'Refund Status') === 'TO_PAY' ? 'pay to the member’s bank account' : 'stopped part-way, check it']), text(r, 'Refund Chosen At'));
   });
+  const depositToday = epfEzdToday_();
+  const depositLoans = epfEzdOpenLoans_().filter(function (r) { const terms = epfEzDepositTerms_(r); return terms && epfEzdDue_(terms, depositToday); }).map(function (r) {
+    return one(text(r, 'Loan Account ID'), text(r, 'Member ID'), '', join([money(epfReadCell_(r, 'Outstanding Principal')), 'last day over: adjust with the deposit']), epfEzDepositTerms_(r).by);
+  });
   const memberships = epfAdminPendingMembershipRows_().map(function (r) {
     return one(text(r, 'Application ID'), text(r, 'Member ID'), text(r, 'Applicant Name'), 'Membership application', text(r, 'Application Date'));
   });
@@ -55,6 +59,7 @@ function epfAdminPendingQueues_() {
     { label: 'Loan sanction, processing and disbursement', cases: loanProcess, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan consent follow-up', cases: loanConsent, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Easy Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Easy Loan: Fee Refunds' },
+    { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Easy Loan: Deposit Loans' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },
     { label: 'Membership / nominee review', cases: memberships, action: 'admin-member-application', title: 'Membership Applications' },
     { label: 'Historical Tally loan confirmations', cases: legacy, action: 'admin-legacy-loans', title: 'Complete Tally Loan Details' }

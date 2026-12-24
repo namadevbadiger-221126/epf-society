@@ -16,6 +16,7 @@ const EPF_EZ_DRAFTS_ = 'Loan Application Drafts';
 const EPF_EZ_TYPES_ = { REGULAR: 'Salaried Secured Loan', DEPOSIT: 'Loan Against Deposit', FESTIVAL: 'Festival Advance' };
 const EPF_EZ_FESTIVAL_ = { principal: 23456, repay: 24000, from: 45, to: 48 };
 const EPF_EZ_DEPOSIT_PART_ = 0.9;
+const EPF_EZ_DEPOSIT_MONTHS_ = 3; // owner, 24-12-2026: one payment within three months, else adjusted with the deposit
 const EPF_EZ_RATE_ = 8;
 const EPF_EZ_FEE_HEAD_ = 'Loan Processing Fee';
 const EPF_EZ_DRAFT_COLUMNS_ = ['Application ID', 'Member ID', 'Status', 'Details JSON', 'Consent Summary', 'Created At', 'Updated At', 'Submitted At',
@@ -125,15 +126,8 @@ function epfEzParseSlip_(text) {
 function epfEzDeposit_(memberId) {
   const fd = epfSafeCall_(function () { return epfMemberPortfolio_(memberId, '', '', true).fd; }, null);
   const balance = Math.max(0, epfEzRound_(fd && fd.closing));
-  let maturity = null;
-  (fd && fd.register || []).forEach(function (r) {
-    const m = String(r.maturityDate || '').match(/^(\d{2})-(\d{2})-(\d{4})$/), day = m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
-    if (day && Number(r.balance) !== 0 && (!maturity || day < maturity)) maturity = day;
-  });
   const running = epfEzRound_((epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(epfIsDepositLoan_).reduce(function (sum, r) { return sum + epfLoanOutstandingAmount_(r); }, 0));
-  const now = new Date(), months = maturity ? Math.max(0, (maturity.getFullYear() - now.getFullYear()) * 12 + maturity.getMonth() - now.getMonth() - (maturity.getDate() < now.getDate() ? 1 : 0)) : null;
-  return { balance: balance, maturity: maturity ? epfEzStamp_(maturity) : '', maxMonths: months == null ? 84 : Math.min(84, months), running: running,
-    limit: Math.max(0, Math.floor(balance * EPF_EZ_DEPOSIT_PART_ - running)) };
+  return { balance: balance, running: running, limit: Math.max(0, Math.floor(balance * EPF_EZ_DEPOSIT_PART_ - running)) };
 }
 
 // The rules of this option, laid over the portal's own eligibility figures.
@@ -145,18 +139,16 @@ function epfEzApplyRules_(e, x) {
     const d = epfEzDeposit_(e.memberId), why = [];
     if (!(d.balance > 0)) why.push('No fixed deposit balance is recorded for this member.');
     else if (!(d.limit > 0)) why.push('The running loan against deposit already uses 90 % of the deposit.');
-    if (d.balance > 0 && !(d.maxMonths > 0)) why.push('The deposit matures within a month.');
     if (!e.nomineeFound) why.push('Complete active nominee details, including nominee name, mobile and email, are required before applying.');
-    return Object.assign({}, e, { depositBalance: d.balance, depositMaturity: d.maturity, shareLimit: d.limit, retirementLimit: d.limit, salaryLimit: d.limit, grossEligibleAmount: d.limit, eligibleAmount: d.limit,
-      regularEligibleAmount: d.limit, existingRegularOutstanding: 0, existingRegularPrincipalOutstanding: 0, openLoanCount: 0, existingLoans: 0, monthsToRetirement: d.maxMonths + 1,
+    return Object.assign({}, e, { depositBalance: d.balance, oneTimeRepayment: true, shareLimit: d.limit, retirementLimit: d.limit, salaryLimit: d.limit, grossEligibleAmount: d.limit, eligibleAmount: d.limit,
+      regularEligibleAmount: d.limit, existingRegularOutstanding: 0, existingRegularPrincipalOutstanding: 0, openLoanCount: 0, existingLoans: 0, monthsToRetirement: EPF_EZ_DEPOSIT_MONTHS_ + 1,
       missingData: false, salaryMatrixMismatch: false, ineligibilityReasons: why, eligible: !why.length });
   }
   if (x.kind === 'FESTIVAL') {
-    // No service conditions: active membership, shares, one at a time (Claude's choice, told to the owner).
+    // Active membership and shares, one at a time; no service condition, no surety, no nominee (owner, 24-12-2026).
     const why = [];
     if (!(e.shareCredit * 5 >= EPF_EZ_FESTIVAL_.principal)) why.push('Shares of at least ' + epfPayRupees_(Math.ceil(EPF_EZ_FESTIVAL_.principal / 500) * 100) + ' are needed for the festival loan.');
     if (e.hasActiveFestivalAdvance) why.push('A member may have only one active Festival Advance. Repay and close the existing Festival Advance before applying again.');
-    if (!e.nomineeFound) why.push('Complete active nominee details, including nominee name, mobile and email, are required before applying.');
     return Object.assign({}, e, { grossEligibleAmount: Math.max(e.grossEligibleAmount || 0, why.length ? 0 : EPF_EZ_FESTIVAL_.principal), missingData: false, ineligibilityReasons: why, eligible: !why.length, festivalEligible: !why.length });
   }
   const own = Number(e.epfoServiceMonths), prior = x.prior;
@@ -168,6 +160,14 @@ function epfEzApplyRules_(e, x) {
     } else if (at >= 0) reasons[at] = 'At least two years of EPFO service is required. The member declared ' + prior.words + (own + prior.months >= 24 ? ': check the proof and press “Earlier service checked” on this application.' : '; both together are less than two years.');
   }
   return Object.assign({}, e, { ineligibilityReasons: reasons, eligible: !reasons.length && Number(e.eligibleAmount) > 0 });
+}
+
+// The loan against deposit: principal and interest in one payment.
+function epfEzOnePayment_(principal, rate, months) { return Math.ceil(Number(principal) * (1 + Number(rate) * Number(months) / 1200)); }
+// The same day of the month, so many months later (31 January + 1 month = 28 February).
+function epfEzLastDay_(from, months) {
+  const day = new Date(from.getFullYear(), from.getMonth() + Number(months), 1), end = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+  return new Date(day.getFullYear(), day.getMonth(), Math.min(from.getDate(), end));
 }
 
 function epfEzPrior_(d) {
@@ -228,7 +228,11 @@ function epfEzFigures_(memberId, d) {
   out.requested = total; out.newMoney = epfEzRound_(rebond ? total - owed : asked);
   out.consolidated = epfEzRound_(rebond ? total : owed + asked);
   out.fee = Math.ceil((rebond ? total : asked) / 100000) * 100;
-  if (out.consolidated > 0 && out.termMax > 0) {
+  if (kind === 'DEPOSIT') {
+    // One payment on or before the last day the member chooses.
+    const today = epfParseLoanDate_(new Date());
+    out.terms = [1, 2, 3].map(function (n) { const day = epfEzLastDay_(today, n); return { months: n, by: epfEzStamp_(day), emi: epfEzOnePayment_(asked, EPF_EZ_RATE_, n) }; });
+  } else if (out.consolidated > 0 && out.termMax > 0) {
     out.terms = [12, 24, 36, 48, 60, 72, 84].filter(function (n) { return n <= out.termMax; });
     if (!out.terms.length || out.terms[out.terms.length - 1] !== out.termMax) out.terms.push(out.termMax);
     out.terms = out.terms.map(function (n) { return { months: n, emi: epfRoundedLoanEmi_(out.consolidated, EPF_EZ_RATE_, n) }; });
@@ -239,13 +243,13 @@ function epfEzFigures_(memberId, d) {
       if (p) out.emis.push({ emi: p.emi, months: p.months });
     }
   }
-  const byEmi = d.mode === 'EMI', term = byEmi ? { mode: 'Monthly EMI amount', emi: Number(d.emi) || 0 } : { mode: 'Term (months)', months: Number(d.months) || 0 };
+  const byEmi = d.mode === 'EMI' && kind !== 'DEPOSIT', term = byEmi ? { mode: 'Monthly EMI amount', emi: Number(d.emi) || 0 } : { mode: 'Term (months)', months: Number(d.months) || 0 };
   out.over = asked > out.max && !special;
   if ((byEmi && term.emi) || (!byEmi && term.months)) {
     try {
       const plan = byEmi ? epfLoanPlanFromEmi_(out.consolidated, EPF_EZ_RATE_, term.emi, out.termMax) : null;
       if (!byEmi && term.months > out.termMax) throw new Error('Choose a repayment period of up to ' + out.termMax + ' months.');
-      out.months = byEmi ? plan.months : term.months; out.emi = byEmi ? plan.emi : epfRoundedLoanEmi_(out.consolidated, EPF_EZ_RATE_, term.months);
+      out.months = byEmi ? plan.months : term.months; out.emi = byEmi ? plan.emi : kind === 'DEPOSIT' ? epfEzOnePayment_(asked, EPF_EZ_RATE_, term.months) : epfRoundedLoanEmi_(out.consolidated, EPF_EZ_RATE_, term.months);
     } catch (error) { out.termError = error.message; }
   }
   out.quote = epfLoanPolicyQuote_(e, total, null, term);
@@ -322,12 +326,14 @@ function epfEzFeeWaitingText_(applicationId) {
   return wait.length ? 'The processing fee paid with this application (' + wait.map(function (x) { return x.pi + ', ' + epfPayRupees_(x.amount); }).join('; ') + ') is not accepted yet. Open Payment Verification, accept or reject it, then prepare the sanction letter. This way the member is not asked to pay again.' : '';
 }
 
-/* ---------------- consent of the surety and the nominee ---------------- */
+/* ---------------- confirmation of the surety, information for the nominee ---------------- */
 
 function epfEzNeedsSurety_(kind) { return kind === 'REGULAR'; }
+// The nominee is informed, not asked; for the festival loan not even that (owner, 24-12-2026).
+function epfEzNeedsNominee_(kind) { return kind !== 'FESTIVAL'; }
 
 function epfEzParties_(memberId, d) {
-  const out = {}, n = epfSafeCall_(function () { return epfGetActiveNominee_(memberId); }, null);
+  const out = {}, n = !epfEzNeedsNominee_(d.kind) ? null : epfSafeCall_(function () { return epfGetActiveNominee_(memberId); }, null);
   if (n) {
     const first = epfMemberNomineeRows_(memberId, true)[0] || n;
     out.nominee = { name: String(epfReadCell_(first, 'Nominee Name') || '').trim(), relationship: String(epfReadCell_(first, 'Relationship') || epfReadCell_(first, 'Relationship to Member') || '').trim(), email: String(epfReadCell_(first, 'Email ID') || '').trim() };
@@ -342,7 +348,7 @@ function epfEzParties_(memberId, d) {
 // What both agreed to. When any of it changes, they are asked again.
 function epfEzPrint_(d, parties) {
   const p = parties || {};
-  return epfHash_(JSON.stringify([d.kind, Number(d.amount) || 0, d.mode || '', Number(d.months) || 0, Number(d.emi) || 0, d.purpose || '', d.purposeText || '', d.special || '',
+  return epfHash_(JSON.stringify([d.kind, Number(d.amount) || 0, d.mode || '', Number(d.months) || 0, Number(d.emi) || 0, d.repayFrom || '', d.purpose || '', d.purposeText || '', d.special || '',
     p.surety ? p.surety.memberId : '', p.nominee ? p.nominee.name + '|' + p.nominee.email.toLowerCase() : '']));
 }
 
@@ -357,14 +363,23 @@ function epfEzConsents_(applicationId, print) {
   return out;
 }
 
+// Owner, 24-12-2026: a confirmation by the surety, only information for the nominee, with the
+// sections quoted and nothing against the rules. The sections were read on 24-12-2026; when the
+// Act is amended, or the legal adviser corrects a line, change it here (the emails, the page and
+// the record all use these lines). KCS Act = Karnataka Co-operative Societies Act, 1959.
 const EPF_EZ_DUTIES_ = {
-  SURETY: ['You stand surety for this loan together with the member.', 'If the member does not repay, the Society may ask you for the unpaid amount, and may recover it from you as its Bye-laws and the law allow.',
-    'Your surety stays until the whole loan, with interest, is repaid. It cannot be withdrawn while the loan runs, unless the Society accepts another surety.', 'Help the member to pay on time, and tell the Society if the member leaves service or cannot pay.',
-    'Tell the Society when your own mobile number, email or place of work changes. A member can stand surety for at most four loans at a time.'],
-  NOMINEE: ['You are the member’s nominee, and you know that the member is taking this loan.', 'If the member dies before the loan is repaid, the Society first takes the unpaid loan and interest from the member’s shares and deposits. What is left is paid to the nominee.',
-    'Tell the Society soon if the member dies, and give the death certificate and your own identity papers.', 'Agreeing does not make you a surety: you do not promise to repay this loan from your own money.',
-    'Tell the Society when your own mobile number, email or address changes.']
+  SURETY: ['You confirm that you stand surety for this loan. If the member does not repay it, you are answerable to the Society for the unpaid loan and interest. A surety’s liability is the same as the borrower’s, unless the agreement says otherwise. (Indian Contract Act, 1872, sections 126 and 128)',
+    'For a debt that a member owes to it, the Society has a charge on that member’s shares, deposits and dividend, and may set the debt off against them. (KCS Act, 1959, section 35)',
+    'A dispute between the Society and a member about a loan is decided by the Registrar of Co-operative Societies, not by a civil court. (KCS Act, 1959, section 70)',
+    'If you pay the Society for the member, you take over the Society’s rights against the member for what you paid, with the benefit of the securities it holds, and you may recover it from the member. (Indian Contract Act, 1872, sections 140, 141 and 145; KCS Act, 1959, section 70(2)(b))',
+    'If the Society changes the terms of the loan or gives the member more time without your consent, you may be freed from this surety as the law provides. (Indian Contract Act, 1872, sections 133 and 135)',
+    'This confirmation does not permit any deduction from your salary. That needs a separate agreement signed by you. (KCS Act, 1959, section 34)'],
+  NOMINEE: ['This is only information. You are not asked to promise or to pay anything, and reading it does not make you a borrower or a surety for this loan.',
+    'If the member dies, the Society transfers the member’s share or interest to the nominee whose nomination is valid, or pays its value if the nominee asks for that. Other money due to the member may also be paid to the nominee. To hold the share itself, the nominee has to be admitted as a member. (KCS Act, 1959, section 24)',
+    'For a loan the member has not repaid, the Society has a charge on the member’s shares, deposits and dividend, and may set the loan off against them. The nominee receives what is left. (KCS Act, 1959, section 35)',
+    'A nomination is valid when the member has made it in writing before two witnesses and it is registered in the Society’s books. The member may change it at any time. (Karnataka Co-operative Societies Rules, 1960, rule 11)']
 };
+const EPF_EZ_LAW_NOTE_ = 'KCS Act = Karnataka Co-operative Societies Act, 1959. The Acts, the Rules and the registered Bye-laws of the Society apply as they stand. If a line here differs from them, they decide.';
 
 function epfEzSummary_(memberId, d, f) {
   const member = epfGetMemberRecord_(memberId), rows = [['Member', String(epfReadCell_(member, 'Full Name') || '') + ' (' + memberId + ')'], ['Loan', EPF_EZ_TYPES_[d.kind]]];
@@ -372,12 +387,15 @@ function epfEzSummary_(memberId, d, f) {
   else {
     rows.push(['New money asked', epfPayRupees_(f.newMoney)]);
     if (f.owed > 0) rows.push(['Running loan of the member', epfPayRupees_(f.owed)], ['Loan to be repaid in all', epfPayRupees_(f.consolidated)]);
-    rows.push(['Repayment', epfPayRupees_(f.emi) + ' a month for ' + f.months + ' months (interest ' + EPF_EZ_RATE_ + ' % a year)'], ['Purpose', epfEzPurpose_(d)]);
-    if (d.kind === 'DEPOSIT') rows.push(['Security', 'The member’s own fixed deposit with the Society']);
+    if (d.kind === 'DEPOSIT') rows.push(['Repayment', 'In one payment within ' + epfEzMonthWords_(f.months) + ' from the day the loan is paid out: about ' + epfPayRupees_(f.emi) + ' on the last day (interest ' + EPF_EZ_RATE_ + ' % a year, only for the days used)'],
+      ['Paid from', d.repayFrom === 'DEPOSIT' ? 'The member’s fixed deposit, on the last day' : 'The member’s own money, by the last day'], ['If not repaid by the last day', 'The loan and its interest are adjusted with the member’s fixed deposit'], ['Security', 'The member’s own fixed deposit with the Society']);
+    else rows.push(['Repayment', epfPayRupees_(f.emi) + ' a month for ' + f.months + ' months (interest ' + EPF_EZ_RATE_ + ' % a year)']);
+    rows.push(['Purpose', epfEzPurpose_(d)]);
     if (d.special === 'Yes') rows.push(['Special provision', 'The amount is above the ordinary limit; the Society decides']);
   }
   return rows;
 }
+function epfEzMonthWords_(n) { return n + (Number(n) === 1 ? ' month' : ' months'); }
 function epfEzPurpose_(d) { return d.purpose === 'Others' && d.purposeText ? 'Others: ' + d.purposeText : String(d.purpose || ''); }
 
 function epfEasyLoanSendConsents(token, again) {
@@ -409,18 +427,18 @@ function epfEasyLoanSendConsents(token, again) {
         row = Object.assign({ _rowNumber: epfAppendRecordUnlocked_(APP_CONFIG.SHEETS.LOAN_CONSENTS, all).rowNumber }, all);
       }
       const role = type === 'SURETY' ? 'surety' : 'nominee';
-      const body = 'Dear ' + who.name + ',\n\n' + String(epfReadCell_(member, 'Full Name') || 'A member') + ' (' + s.memberId + ') is applying for a loan from the Society and names you as ' + role + '.\n\nThe loan\n' +
-        summary.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + '\n\nYour duties and responsibilities as ' + role + '\n' + EPF_EZ_DUTIES_[type].map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') +
-        '\n\nOpen the link below, read it once more and press “I agree” or “I do not agree”. The link is only for you and works for 7 days. Please do not forward it. The loan is decided by the Society; this is not a sanction.';
+      const body = 'Dear ' + who.name + ',\n\n' + String(epfReadCell_(member, 'Full Name') || 'A member') + ' (' + s.memberId + ') is applying for a loan from the Society' + (type === 'SURETY' ? ' and names you as surety.' : '. You are the nominee on the member’s record, so the Society informs you.') + '\n\nThe loan\n' +
+        summary.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + (type === 'SURETY' ? '\n\nWhat you confirm as surety\n' : '\n\nInformation for the nominee\n') + EPF_EZ_DUTIES_[type].map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') +
+        '\n\n' + EPF_EZ_LAW_NOTE_ + '\n\nOpen the link below' + (type === 'SURETY' ? ', read it once more and press “I confirm” or “I do not agree”.' : ' and press “I have read this”.') + ' The link is only for you and works for 7 days. Please do not forward it. The loan is decided by the Society; this is not a sanction.';
       try {
-        epfSendSocietyEmail_({ to: who.email, subject: 'Your consent as ' + role + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: 'Read and answer' } });
+        epfSendSocietyEmail_({ to: who.email, subject: (type === 'SURETY' ? 'Your confirmation as surety' : 'Information for the nominee') + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: type === 'SURETY' ? 'Read and answer' : 'Read the information' } });
         epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'SENT_TO_MAIL_SERVICE' }); sent.push(who.name);
       } catch (error) { epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'FAILED', 'Consent Link Status': 'FAILED', 'Consent Link Dispatch Error': String(error.message || 'failed').slice(0, 300) }); failed.push(who.name); }
     };
     if (epfEzNeedsSurety_(s.d.kind)) send('SURETY', parties.surety);
-    send('NOMINEE', parties.nominee);
+    if (epfEzNeedsNominee_(s.d.kind)) send('NOMINEE', parties.nominee);
     if (failed.length) throw new Error('The email to ' + failed.join(' and ') + ' could not be sent. Try again.');
-    return epfEzAnswer_(s.memberId, sent.length ? 'Email sent to ' + sent.join(' and ') + '. The ticks appear here when they agree.' : 'Nothing more to send.');
+    return epfEzAnswer_(s.memberId, sent.length ? 'Email sent to ' + sent.join(' and ') + '. The ticks appear here when they answer.' : 'Nothing more to send.');
   } catch (error) { return { success: false, message: error.message || 'The emails could not be sent.' }; }
   finally { if (locked) lock.releaseLock(); }
 }
@@ -449,8 +467,8 @@ function epfEzConsentByKey_(key) {
 function epfEasyLoanConsentInfo(key) {
   try {
     const c = epfEzConsentByKey_(key);
-    if (c.state !== 'OPEN') return { success: true, done: true, message: c.state === 'AGREED' ? 'Your consent is recorded. Thank you.' : 'You did not agree, and the member was told. Nothing more is needed.' };
-    return { success: true, id: c.id, name: String(epfReadCell_(c.row, 'Contact Name') || ''), role: c.type === 'SURETY' ? 'surety' : 'nominee', rows: JSON.parse(String(epfReadCell_(c.draft, 'Consent Summary') || '[]')), duties: EPF_EZ_DUTIES_[c.type] || [] };
+    if (c.state !== 'OPEN') return { success: true, done: true, message: c.state === 'AGREED' ? (c.type === 'SURETY' ? 'Your confirmation is recorded. Thank you.' : 'It is recorded that you have read the information. Thank you.') : 'You did not agree, and the member was told. Nothing more is needed.' };
+    return { success: true, id: c.id, name: String(epfReadCell_(c.row, 'Contact Name') || ''), role: c.type === 'SURETY' ? 'surety' : 'nominee', rows: JSON.parse(String(epfReadCell_(c.draft, 'Consent Summary') || '[]')), duties: EPF_EZ_DUTIES_[c.type] || [], note: EPF_EZ_LAW_NOTE_ };
   } catch (error) { return { success: false, message: error.message || 'This link could not be opened.' }; }
 }
 
@@ -460,16 +478,17 @@ function epfEasyLoanConsentAnswer(key, agree, reason) {
   try {
     lock.waitLock(15000); locked = true;
     const c = epfEzConsentByKey_(key), yes = agree === true || String(agree) === 'true', now = new Date();
-    if (c.state !== 'OPEN') return { success: true, message: c.state === 'AGREED' ? 'Your consent was already recorded.' : 'Your answer was already recorded.' };
+    if (c.state !== 'OPEN') return { success: true, message: 'Your answer was already recorded.' };
+    if (!yes && c.type !== 'SURETY') throw new Error('The nominee is only informed; nothing has to be agreed to or refused. If you are not this member’s nominee, tell the Society office.');
     const role = c.type === 'SURETY' ? 'surety' : 'nominee', name = String(epfReadCell_(c.row, 'Contact Name') || '');
     epfSetRecordFields_(c.table, c.row, yes ? { 'Consent Link Status': 'CONSENT_VERIFIED', 'Consent Link Verified At': now, 'Consent Status': 'CONSENT_VERIFIED', 'Consent Verified At': now }
       : { 'Consent Link Status': 'DECLINED', 'Consent Status': 'DECLINED', 'Consent Link Verified At': now, 'Decline Reason': epfEzText_(reason, 300, 'Reason') });
     const member = epfGetMemberRecord_(c.memberId), email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
     if (email) epfSafeCall_(function () {
-      epfSendSocietyEmail_({ to: email, subject: 'Easy Loan ' + c.id + ': your ' + role + (yes ? ' agreed' : ' did not agree'), body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + name + ', your ' + role + ', ' +
-        (yes ? 'agreed to your loan application. Open Easy Loan in the portal to continue. When everyone has agreed, check the preview and submit it with the code sent to your email.' : 'did not agree to your loan application.' + (c.type === 'SURETY' ? ' Open Easy Loan in the portal and choose another surety.' : ' Please speak to your nominee, or contact the Society office.')) });
+      epfSendSocietyEmail_({ to: email, subject: 'Easy Loan ' + c.id + ': your ' + role + (!yes ? ' did not agree' : c.type === 'SURETY' ? ' confirmed' : ' has read the information'), body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + name + ', your ' + role + ', ' +
+        (yes ? (c.type === 'SURETY' ? 'confirmed to stand surety for your loan.' : 'has read the information about your loan.') + ' Open Easy Loan in the portal to continue. When nothing is missing any more, check the preview and submit it with the code sent to your email.' : 'did not agree to stand surety for your loan. Open Easy Loan in the portal and choose another surety.') });
     }, null);
-    return { success: true, message: yes ? 'Your consent is recorded. Thank you.' : 'Your answer is recorded. You are not a party to this loan.' };
+    return { success: true, message: yes ? (c.type === 'SURETY' ? 'Your confirmation is recorded. Thank you.' : 'It is recorded that you have read the information. Thank you.') : 'Your answer is recorded. You are not a party to this loan.' };
   } catch (error) { return { success: false, message: error.message || 'Your answer could not be recorded.' }; }
   finally { if (locked) lock.releaseLock(); }
 }
@@ -563,7 +582,8 @@ function epfEzView_(memberId) {
     else if (f.over) miss('amount', 'The amount is more than the ' + epfPayRupees_(f.max) + ' you can take. Choose less' + (d.kind === 'REGULAR' ? ', or ask for special provision.' : '.'));
     else if (d.special === 'Yes' && Number(d.amount) > f.specialMax) miss('amount', 'With the running loan, at most ' + epfPayRupees_(f.specialMax) + ' can be asked, even by special provision.');
     else if (d.special === 'Yes' && Number(d.amount) > f.max && !epfEzReason_(d.specialReason, d.specialText)) miss('amount', 'Choose the reason for special provision.');
-    else if (!f.months) miss('amount', f.termError || 'Choose how you want to repay.');
+    else if (!f.months) miss('amount', f.termError || (d.kind === 'DEPOSIT' ? 'Choose within how many months you repay.' : 'Choose how you want to repay.'));
+    else if (d.kind === 'DEPOSIT' && !d.repayFrom) miss('amount', 'Choose from where the loan is repaid.');
     else if (f.quote && f.quote.errors.length) miss('amount', f.quote.errors[0]);
   }
   if (epfEzNeedsSurety_(d.kind)) {
@@ -571,14 +591,14 @@ function epfEzView_(memberId) {
     else { const c = epfEzSuretyCheck_(memberId, d.surety); out.surety = { id: c.id, name: c.name, email: epfEzMask_(parties.surety && parties.surety.email), ok: c.ok, why: c.why }; if (!c.ok) miss('consent', c.why); }
     out.sureties = epfEzSureties_(memberId);
   }
-  if (!parties.nominee || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parties.nominee.email)) miss('consent', 'Your nominee needs a name and an email. Add them under Update My Details.');
+  if (epfEzNeedsNominee_(d.kind) && (!parties.nominee || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parties.nominee.email))) miss('consent', 'Your nominee needs a name and an email. Add them under Update My Details.');
   const paid = d.kind === 'FESTIVAL' ? { paid: 0, items: [] } : epfEzFeePaid_(id);
   out.fee = { fee: f.fee, paid: paid.paid, due: Math.max(0, epfEzRound_(f.fee - paid.paid)), more: Math.max(0, epfEzRound_(paid.paid - f.fee)), items: paid.items };
   if (out.fee.due > 0 || (d.kind !== 'FESTIVAL' && !f.fee)) miss('fee', f.fee ? 'Pay the processing fee of ' + epfPayRupees_(out.fee.due) + '.' : 'The processing fee follows from the amount you choose.');
   if (out.fee.due > 0) { out.bank = epfSafeCall_(epfPaySocietyBank_, null); }
   const print = epfEzPrint_(d, parties), have = epfEzConsents_(id, print);
-  out.consents = (epfEzNeedsSurety_(d.kind) ? ['surety'] : []).concat('nominee').map(function (role) { const c = have[role]; return { role: role, state: c ? c.state : 'NONE', at: c ? c.at : '', reason: c ? c.reason : '' }; });
-  out.consents.forEach(function (c) { if (c.state !== 'AGREED') miss('consent', c.state === 'DECLINED' ? 'Your ' + c.role + ' did not agree.' + (c.role === 'surety' ? ' Choose another surety.' : '') : 'Waiting for your ' + c.role + ' to agree by email.'); });
+  out.consents = (epfEzNeedsSurety_(d.kind) ? ['surety'] : []).concat(epfEzNeedsNominee_(d.kind) ? ['nominee'] : []).map(function (role) { const c = have[role]; return { role: role, state: c ? c.state : 'NONE', at: c ? c.at : '', reason: c ? c.reason : '' }; });
+  out.consents.forEach(function (c) { if (c.state !== 'AGREED') miss('consent', c.state === 'DECLINED' ? 'Your ' + c.role + ' did not agree.' + (c.role === 'surety' ? ' Choose another surety.' : '') : 'Waiting for your ' + c.role + (c.role === 'surety' ? ' to confirm by email.' : ' to open the email and press “I have read this”.')); });
   if (!mail) miss('submit', 'No email is registered for you. Register your email first: the submission code comes by email.');
   if (d.kind === 'FESTIVAL') {
     const day = function (n) { const t = new Date(); return epfEzStamp_(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n)); };
@@ -613,10 +633,12 @@ function epfEzClean_(d, given) {
   if (has('purpose')) d.purpose = epfEzOne_(g.purpose, EPF_EZ_PURPOSES_, 'the purpose');
   if (has('purposeText')) d.purposeText = epfEzText_(g.purposeText, 200, 'Purpose');
   if (has('amount')) { const a = Number(g.amount) || 0; if (a < 0 || a > 1500000 || Math.abs(a * 100 - Math.round(a * 100)) > 1e-6) throw new Error('Choose the amount again.'); d.amount = epfEzRound_(a); }
+  if (has('repayFrom')) d.repayFrom = epfEzOne_(g.repayFrom, ['OWN', 'DEPOSIT'], 'how to repay');
   if (has('mode')) d.mode = epfEzOne_(g.mode, ['TERM', 'EMI'], 'how to repay');
   if (has('months')) d.months = Math.max(0, Math.min(84, Math.round(Number(g.months) || 0)));
   if (has('emi')) d.emi = Math.max(0, Math.round(Number(g.emi) || 0));
   if (has('surety')) d.surety = epfEzText_(g.surety, 30, 'Surety Member ID').toUpperCase();
+  if (d.kind === 'DEPOSIT') { d.mode = 'TERM'; if (d.months > EPF_EZ_DEPOSIT_MONTHS_) d.months = 0; }
   if (has('slip') && d.slip && d.slip.url) {
     const s = g.slip || {}, before = Object.assign({}, d.slip);
     if (s.name != null) d.slip.name = epfEzText_(s.name, 120, 'Name');
@@ -755,8 +777,9 @@ function epfEasyLoanSubmit(token, code) {
     const values = Object.assign({}, f.quote ? epfLoanPolicyFields_(f.quote) : {}, {
       'Application ID': id, 'Member ID': memberId, 'Applied Through': EPF_EZ_VIA_, 'Loan Type': EPF_EZ_TYPES_[d.kind], 'Loan Request Type': festival ? 'Fresh loan' : f.type, 'Application Date': now, 'Application Status': 'PENDING_SOCIETY_SCRUTINY',
       'Loan Purpose': festival ? 'Not applicable – Festival Advance' : epfEzPurpose_(d), 'Requested Loan Amount': festival ? EPF_EZ_FESTIVAL_.principal : f.requested, 'New Money Asked': festival ? EPF_EZ_FESTIVAL_.principal : f.newMoney,
-      'Repayment Period (Months)': festival ? 1 : f.months, 'Repayment Calculation Mode': festival ? 'One-time, day 45 to 48' : d.mode === 'EMI' ? 'Monthly EMI amount' : 'Term (months)', 'Requested EMI Amount': !festival && d.mode === 'EMI' ? f.emi : '', 'Calculated Monthly EMI': festival ? '' : f.emi,
-      'Repayment Product Terms': festival ? 'Fixed ₹23,456 principal; one-time repayment of ₹24,000 between day 45 and day 48 after disbursement.' : d.kind === 'DEPOSIT' ? 'Loan against the member’s fixed deposit, up to 90 %.' + (e.depositMaturity ? ' Deposit matures on ' + e.depositMaturity + '.' : '') : '',
+      'Repayment Period (Months)': festival ? 1 : f.months, 'Repayment Calculation Mode': festival ? 'One-time, day 45 to 48' : d.mode === 'EMI' && d.kind !== 'DEPOSIT' ? 'Monthly EMI amount' : 'Term (months)', 'Requested EMI Amount': !festival && d.mode === 'EMI' ? f.emi : '', 'Calculated Monthly EMI': festival ? '' : f.emi,
+      'Repayment Product Terms': festival ? 'Fixed ₹23,456 principal; one-time repayment of ₹24,000 between day 45 and day 48 after disbursement.' : d.kind === 'DEPOSIT' ? 'Loan against the member’s fixed deposit, up to 90 %. One payment within ' + epfEzMonthWords_(f.months) + ' from the disbursement, ' + (d.repayFrom === 'DEPOSIT' ? 'taken from the deposit on the last day' : 'paid by the member') + '; if not repaid by then, adjusted with the deposit.' : '',
+      'Deposit Loan Repaid From': d.kind === 'DEPOSIT' ? d.repayFrom : '',
       'Salary Month at Application': slip.month ? "'" + slip.month : '', 'Salary Slip URL': slip.url || '', 'Basic Salary at Application': slip.basic || '', '7th CPC Pay Level at Application': slip.level || '', '7th CPC Pay Cell at Application': slip.cell || '',
       'Basic Salary Selection Source': slip.basic ? 'Pay level read from the uploaded salary slip' + (slip.changes && (slip.changes.level || slip.changes.cell) ? ', corrected by the member' : '') : none,
       'Slip Reading': slip.url ? [slip.name && 'Name ' + slip.name, slip.employeeId && 'Employee ID ' + slip.employeeId, slip.designation && 'Designation ' + slip.designation, slip.gross && 'Gross ' + epfPayRupees_(slip.gross) + ', deductions ' + epfPayRupees_(slip.deduction) + ', net ' + epfPayRupees_(slip.net)].filter(Boolean).join(' · ') : '',
@@ -767,7 +790,7 @@ function epfEasyLoanSubmit(token, code) {
       'Eligibility Relaxation Requested': relax ? 'Yes' : 'No', 'Eligibility Relaxation Categories': relax ? d.relax.join('; ') : '', 'Eligibility Relaxation Reason': relax ? epfEzReason_(d.relaxReason, d.relaxText) : '', 'Eligibility Relaxation Status': relax ? 'PENDING_ADMIN_REVIEW' : 'NOT_REQUESTED',
       'Eligibility Amount': e.eligibleAmount, 'Gross Eligibility at Application': e.grossEligibleAmount, 'Net Eligibility at Application': e.eligibleAmount, 'Existing Loan Outstanding at Application': f.owed || 0, 'Share Credit at Application': e.shareCredit, 'Existing Open Loans': e.openLoanCount,
       'Surety Member ID': parties.surety ? parties.surety.memberId : '', 'Surety Name': parties.surety ? parties.surety.name : none, 'Nominee Updated During Application': 'No', 'Processing Fee Paid With Application': festival ? 0 : paid.paid, 'Easy Loan Payments': paid.items.map(function (x) { return x.pi; }).join(', '),
-      'Review Notes': 'Easy Loan: submitted with the email code after ' + (parties.surety ? 'surety and nominee' : 'nominee') + ' agreed.' + (special ? ' Special provision asked.' : '') + (relax ? ' Relaxation asked.' : '') + (prior && d.kind === 'REGULAR' ? ' Check the proof of earlier service.' : '') });
+      'Review Notes': 'Easy Loan: submitted with the email code' + (parties.surety ? ' after the surety confirmed and the nominee was informed.' : parties.nominee ? ' after the nominee was informed.' : '.') + (special ? ' Special provision asked.' : '') + (relax ? ' Relaxation asked.' : '') + (prior && d.kind === 'REGULAR' ? ' Check the proof of earlier service.' : '') });
     epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, Object.keys(values).concat(['Verification Remarks', 'Application PDF URL', 'Incomplete Details']));
     const consents = epfEnsureColumns_(APP_CONFIG.SHEETS.LOAN_CONSENTS, ['Consent Link Status', 'Consent Link Verified At', 'Consent Link Dispatch Status', 'Easy Loan Details Key']);
     const party = function (type, name, email, state, more) {
@@ -777,6 +800,7 @@ function epfEasyLoanSubmit(token, code) {
     epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, values);
     party('MEMBER', String(epfReadCell_(member, 'Full Name') || ''), String(epfReadCell_(member, 'Email ID') || ''), 'CONSENT_VERIFIED', { 'Consent Method': 'EMAIL_CODE', 'Consent Verified At': now, 'Consent Link Verified At': now });
     if (!parties.surety) party('SURETY', none, '', 'NOT_REQUIRED', { 'Consent Method': 'NOT_REQUIRED' });
+    if (!parties.nominee) party('NOMINEE', none, '', 'NOT_REQUIRED', { 'Consent Method': 'NOT_REQUIRED' });
     epfEzWrite_(id, { 'Status': 'SUBMITTED', 'Submitted At': now });
     cache.remove(key); epfOtpSucceeded_('EASY_LOAN', memberId);
   } catch (error) { return { success: false, message: error.message || 'The application could not be submitted.' }; }
@@ -785,7 +809,7 @@ function epfEasyLoanSubmit(token, code) {
   epfCacheDirty_();
   epfSafeCall_(function () {
     const app = epfEzApplication_(id), p = epfEzParties_(memberId, { kind: epfEzKind_(epfReadCell_(app, 'Loan Type')), surety: epfReadCell_(app, 'Surety Member ID') });
-    const pdf = epfCreateLoanApplicationConsentPdf_(app, epfGetMemberRecord_(memberId), p.nominee || {}, p.surety || { name: 'Not needed for this loan' });
+    const pdf = epfCreateLoanApplicationConsentPdf_(app, epfGetMemberRecord_(memberId), p.nominee || { name: 'Not needed for this loan' }, p.surety || { name: 'Not needed for this loan' });
     const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true);
     epfSetRecordFields_(table, table.records.find(function (r) { return String(epfReadCell_(r, 'Application ID')).trim() === id; }), { 'Application PDF URL': pdf.getUrl() });
   }, null);

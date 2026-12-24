@@ -53,7 +53,7 @@ function epfReviewLegacyInterest_(memberId,loan,date,due) {
   const member=epfGetMemberRecord_(memberId)||{},snapshot=epfLegacyLoanSnapshot_(memberId,member);
   const snapshotDate=snapshot.valid?epfParseLoanDate_(snapshot.date):null;
   const account=String(epfReadCell_(loan,'Loan Account ID')||'').trim();
-  const open=epfGetMemberLoans_(memberId).filter(function(r){return !epfIsFestivalLoan_(r);});
+  const open=epfGetMemberLoans_(memberId).filter(function(r){return !epfIsApartLoan_(r);});
   const start=epfParseLoanDate_(epfReadCell_(loan,'Disbursement Date')||epfReadCell_(loan,'Sanction Date'));
   let base=null,baseDate=null,includeBaseDay=false;
   const raw=epfReadCell_(loan,'Legacy Interest Balance at Opening');

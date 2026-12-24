@@ -59,6 +59,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
+| `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Easy Loan** (ಸುಲಭ ಸಾಲ): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
@@ -2060,6 +2061,42 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `epfReadCell_` turned "Processing Fee Link Expires At" into a number (a column name
   with "fee" and a date in it): "…Expires At" is now a date field. Dry run
   `epfDryRunLoanFeeLink`. Not yet tested in Apps Script.
+- 24-12-2026 (owner's 13 points; "seperate tile", "Dont touch the existing one",
+  "same tile which is created for QR code... floating style only"): **Easy Loan**
+  (ಸುಲಭ ಸಾಲ; both apps, same files). "Apply for New Loan", its applications and
+  their processing are unchanged: every new rule holds only for applications with
+  `Applied Through` = EASY_LOAN.
+  - **Floating button** like the Society QR button (colours and font read from
+    it): login page and a member's Home / option pages. Before sign-in it starts
+    the login (`epfGateStart_`) and opens by itself afterwards. Action `easy-loan`
+    is not in the menu: `epfHelpFloating_` tells search and Help about it.
+  - **Steps**: loan → salary slip → about you → amount → preview → fee → consent →
+    submit. Choices are kept in sheet **Easy Loan Drafts**; the application row is
+    made only at submission, with fee paid, consents given and the email code.
+    Changing the amount after a consent cancels the consents.
+  - **Regular loan**: 2 years of government service; earlier service in another
+    department counts when declared (Admin-1 presses "Earlier service checked").
+    Additional within 6 months of the last payout (fee on the new money), rebond
+    after it (fee on old balance + new money). **Against deposit**: 90 % of the
+    member's own fixed deposit, 8 %, no surety, no salary or service limit, apart
+    from PLAN. **Festival**: active member, shares cover ₹23,456, nominee only, no
+    fee, repaid on day 45 to 48; retired members give their pension.
+  - **Fee** is kept for the member (`Member Payment Credits - Loan Processing Fee`)
+    and becomes income at the sanction; too much paid goes on the loan at payout.
+    Not sanctioned or cancelled: the member chooses shares (rest now or later), the
+    running loan, or the bank (Loans and Advances Management → **Easy Loan: Fee
+    Refunds**, recorded by an administrator who did not reject it).
+  - **Payout by a second administrator** than the one who verified / sanctioned
+    (festival too: Verify first); the Audit Cell confirms afterwards.
+  - The slip reader (`epfEzParseSlip_`) knows the HR portal's slip. **A real slip
+    must never be put in GitHub.**
+  - Claude's choices, told to the owner: deposit loan repaid by the maturity date
+    when recorded, else up to 84 months; the festival conditions; the wording of
+    the duties (`EPF_EZ_DUTIES_`; the legal adviser may correct it).
+  Dry run `epfDryRunEasyLoan` (80 checks; all 1,523 pass in both apps); the screens
+  were run in a browser on the dry-run books in both apps, to submission, refund
+  and festival verification. Reading by Google Drive, emails and the sanction
+  letter are not covered. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -904,7 +904,9 @@ function epfGetSanctionEmailPreview(token, applicationId) {
     const content = epfSanctionEmailContent_(app, sanctionNo, amount, previewAt);
     if (resend) content.subject = 'Revised: ' + content.subject;
     let feePaymentLink = null;
-    const verifiedFeeCredit = epfSanctionIsFestival_(app.loanType) ? 0 : epfPaymentCreditBalance_(app.memberId, 'Loan Processing Fee');
+    const easyFeeWaiting = epfEzFeeWaitingText_(app.applicationId);
+    if (easyFeeWaiting) throw new Error(easyFeeWaiting);
+    const verifiedFeeCredit = epfSanctionIsFestival_(app.loanType) ? 0 : epfPaymentCreditBalance_(app.memberId, 'Loan Processing Fee', app.applicationId);
     const processingFeeDue = epfSanctionIsFestival_(app.loanType) ? 0 : Math.max(0, Number(app.processingFeeDue) || 0);
     const feePayableNow = Math.max(0, Math.round((processingFeeDue - verifiedFeeCredit) * 100) / 100);
     if (!epfSanctionIsFestival_(app.loanType)) {
@@ -964,7 +966,7 @@ function epfSendSanctionLetter(token, applicationId, previewId) {
   try { preview = JSON.parse(cachedPreview); } catch (ignore) { throw new Error('The email preview is invalid. Prepare and review a new preview before sending.'); }
   if (!preview || String(preview.previewId) !== String(previewId || '') || preview.applicationId !== app.applicationId) throw new Error('This is not the current email preview. Prepare and review the preview again before sending.');
   if (String(preview.recipient || '').toLowerCase() !== app.email.toLowerCase()) throw new Error('The registered email changed after preview. Review a new preview before sending.');
-  if (!epfSanctionIsFestival_(app.loanType) && Math.abs(epfPaymentCreditBalance_(app.memberId, 'Loan Processing Fee') - (Number(preview.feeCreditAvailable) || 0)) > 0.01) throw new Error('The member’s verified processing-fee credit changed after preview. Prepare and review the email preview again before sending.');
+  if (!epfSanctionIsFestival_(app.loanType) && Math.abs(epfPaymentCreditBalance_(app.memberId, 'Loan Processing Fee', app.applicationId) - (Number(preview.feeCreditAvailable) || 0)) > 0.01) throw new Error('The member’s verified processing-fee credit changed after preview. Prepare and review the email preview again before sending.');
   const previewRow = epfSanctionRow_(sh, app.applicationId);
   if (!previewRow) throw new Error('Sanction register entry not found.');
   const currentRow = sh.getRange(previewRow, 1, 1, EPF_SANCTION_CFG.HEADERS.length).getValues()[0];

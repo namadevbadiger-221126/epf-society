@@ -148,7 +148,7 @@ function epfTallyAccountSetupPlan_() {
     const usual = Object.keys(tally).map(Number).sort(function (a, b) { return tally[b] - tally[a] || b - a; })[0] || 0;
     const emi = usual && (tally[usual] >= 2 || recent.length === 1) && usual < Math.max(m.balance, 1) * 0.25 ? usual : 0;  // else left for the admin
     const balance = Math.round(m.balance * 100) / 100;
-    const open = loanRows.filter(function (r) { return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && epfLoanIsOpen_(r) && !epfIsFestivalLoan_(r); });
+    const open = loanRows.filter(function (r) { return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && epfLoanIsOpen_(r) && !epfIsApartLoan_(r); });
     const history = m.advances.map(function (a) {
       const appId = 'TALLY-' + (a.voucherNo || 'NA') + '-' + Utilities.formatDate(a.date, tz, 'yyyyMMdd');
       return { key: memberId + '|' + appId + '|' + a.amount.toFixed(2), applicationId: appId, date: fmt(a.date), dateObj: a.date, amount: a.amount, voucherType: a.voucherType, voucherNo: a.voucherNo, ledger: a.ledger, source: a.source };

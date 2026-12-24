@@ -28,9 +28,10 @@ function epfLoanQueueExtras_(result, visibleRows, allRows) {
   result.rows.forEach(function (out, i) {
     const row = visibleRows[i];
     out._memberName = names[key(row)] || '';
+    out._easy = epfEzAdminInfo_(row);
     out._row = Number(row._rowNumber) || 0;
     out._others = epfLoanRecordIsDuplicateVoided_(row) || !epfIsActiveLoanApplicationStatus_(epfReadCell_(row, 'Application Status')) ? [] : (byMember[key(row)] || []).filter(function (other) {
-      return Number(other._rowNumber) !== Number(row._rowNumber) && epfIsFestivalLoan_(other) === epfIsFestivalLoan_(row);
+      return Number(other._rowNumber) !== Number(row._rowNumber) && epfIsFestivalLoan_(other) === epfIsFestivalLoan_(row) && epfIsDepositLoan_(other) === epfIsDepositLoan_(row);
     }).map(function (other) {
       return { row: Number(other._rowNumber) || 0, applicationId: String(epfReadCell_(other, 'Application ID') || '').trim(), loanAccountId: String(epfReadCell_(other, 'Loan Account ID') || '').trim(),
         memberId: String(epfReadCell_(other, 'Member ID') || '').trim(), loanType: String(epfReadCell_(other, 'Loan Type') || ''), purpose: String(epfReadCell_(other, 'Loan Purpose') || ''),

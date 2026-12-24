@@ -115,7 +115,7 @@ function epfAdminMovePenaltyToLoan(token, journalId, amountValue, emiMonth, reas
     let loan = accountId ? epfFindOpenMemberLoanByAccount_(loanTable.records, e.memberId, accountId) : null;
     if (!loan && !tx) {
       loan = loanTable.records.find(function (r) {
-        return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), e.memberId) && !epfIsFestivalLoan_(r) &&
+        return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), e.memberId) && !epfIsApartLoan_(r) &&
           ['active', 'open', 'disbursed'].indexOf(epfNormalize_(epfReadCell_(r, 'Loan Status'))) >= 0;
       }) || null;
     }

@@ -353,7 +353,7 @@ function epfCbLegacyPeriod_(loanRow, iso) {
 // date, the proposal says so: interest due (legacy interest balance from Tally
 // + interest to the payment date) and principal, and any amount over it.
 function epfCbLoanClosure_(memberId, s, amount) {
-  const loanRows = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+  const loanRows = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsApartLoan_(r); });
   if (loanRows.length !== 1) return null;
   const principal = Number(epfReadCell_(loanRows[0], 'Outstanding Principal')) || 0;
   const iso = s.iso || (s.date instanceof Date ? Utilities.formatDate(s.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '');
@@ -449,7 +449,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       // takes interest first, then principal), so it joins the loan line.
       if (x.purpose === 'LOANINT') x.purpose = 'LOAN';
       if ((x.purpose === 'LOAN' || x.purpose === 'LEGACY') && !x.loanRef) {
-        const open = (epfSafeCall_(function () { return epfGetMemberLoans_(x.memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+        const open = (epfSafeCall_(function () { return epfGetMemberLoans_(x.memberId); }, []) || []).filter(function (r) { return !epfIsApartLoan_(r); });
         if (open.length === 1) x.loanRef = String(epfReadCell_(open[0], 'Loan Account ID') || '').trim();
         if (x.purpose === 'LEGACY' && !x.loanRef) throw new Error(at + 'choose the loan the legacy interest balance belongs to.');
       }

@@ -1,0 +1,457 @@
+<!-- Easy Loan (ಸುಲಭ ಸಾಲ): applying for a loan by choosing, not typing (owner,
+     24-12-2026). Same file in both apps. Opened by the floating button
+     (EasyLoanButtonUI.html), the search box and the Help box, action easy-loan.
+     The existing "Apply for New Loan" is another screen and is not touched.
+     openEasyLoan_        the member's steps; every choice is kept by the server
+     loadEasyLoanRefunds_ administrator: fees to be given back
+     epfEasyLoanCard_     extra lines on the loan application cards
+     Server: EasyLoan.js. Colours are those of the member pages (--hub-…). -->
+<style>
+  #app-content .ez{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:760px}
+  .ez :is(p,h3,h4,ul,ol){margin:0}
+  .ez-steps{display:flex;gap:6px;margin:0;padding:0 0 4px;list-style:none;overflow-x:auto}
+  .ez-steps button{display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 13px;border:1px solid var(--hub-line);border-radius:99px;background:var(--hub-surface-2);color:var(--hub-ink)!important;-webkit-text-fill-color:currentColor!important;font:600 14px/1.2 inherit;font-family:inherit;white-space:nowrap;cursor:pointer;box-shadow:none}
+  .ez-steps button[aria-current]{border-color:var(--hub-accent);box-shadow:inset 0 0 0 1px var(--hub-accent)}
+  .ez-steps button[disabled]{opacity:.55;cursor:default}
+  .ez-steps b{color:var(--hub-good)}
+  .ez-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  .ez-q{display:grid;gap:9px;margin:0;padding:0;border:0;min-width:0}
+  .ez-q legend{padding:0;margin:0 0 9px;font-weight:700;font-size:16.5px}
+  .ez-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:9px}
+  .ez-opts.is-small{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+  .ez-opt{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;min-height:48px;box-sizing:border-box;padding:11px 13px;border:1px solid var(--hub-line);border-radius:12px;background:var(--hub-surface-2);cursor:pointer}
+  .ez-opt:has(input:checked){border-color:var(--hub-accent);box-shadow:inset 0 0 0 1px var(--hub-accent)}
+  .ez-opt:has(input:disabled){opacity:.62;cursor:default}
+  .ez-opt:focus-within{outline:3px solid var(--hub-accent);outline-offset:2px}
+  .ez-opt input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--hub-accent)}
+  .ez-opt strong,.ez-opt small{display:block}
+  .ez-opt small{margin-top:3px;font-size:14px;line-height:1.4;color:var(--hub-dim)!important}
+  .ez-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .ez .ez-sum .hub-btn{padding:8px 4px}
+  .ez .hub-alert p{text-align:start!important}
+  .ez .hub-rows :is(dt,dd){min-width:0;overflow-wrap:anywhere}
+  .ez-sum output{grid-column:1/-1;text-align:center;font-size:27px;font-weight:700;font-variant-numeric:tabular-nums}
+  .ez-foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+  .ez-foot .hub-btn.is-primary{flex:1 1 200px}
+  .ez-say:empty{display:none}
+  .ez-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+  .ez .hub-field textarea{width:100%;min-height:92px;box-sizing:border-box;font:inherit;font-size:16px}
+  .ez-why{padding-left:20px!important;display:grid;gap:5px}
+  .ez-code input{max-width:220px;font-size:24px!important;letter-spacing:.2em;text-align:center}
+  .ez [lang=kn]{font-weight:600}
+  .ez [hidden]{display:none!important}
+</style>
+<script>
+(function () {
+  const esc = function (v) { return hubEsc_(String(v == null ? '' : v)); }, money = function (n) { return hubMoney_(n); };
+  const STEPS = {
+    type: ['Loan', 'ಸಾಲ'], slip: ['Salary slip', 'ಸಂಬಳ ಚೀಟಿ'], about: ['About you', 'ನಿಮ್ಮ ವಿವರ'], amount: ['Amount', 'ಮೊತ್ತ'],
+    check: ['Preview', 'ಪರಿಶೀಲನೆ'], fee: ['Fee', 'ಶುಲ್ಕ'], consent: ['Consent', 'ಒಪ್ಪಿಗೆ'], submit: ['Submit', 'ಸಲ್ಲಿಸಿ']
+  };
+  const ORDER = { REGULAR: ['type', 'slip', 'about', 'amount', 'check', 'fee', 'consent', 'submit'], DEPOSIT: ['type', 'about', 'amount', 'check', 'fee', 'consent', 'submit'], FESTIVAL: ['type', 'about', 'check', 'consent', 'submit'] };
+  const TYPES = {
+    REGULAR: ['Regular loan', 'ಸಾಮಾನ್ಯ ಸಾಲ', 'On your shares and salary, with a surety'],
+    DEPOSIT: ['Loan against deposit', 'ಠೇವಣಿ ಮೇಲೆ ಸಾಲ', 'Up to 90 % of your fixed deposit with the Society, no surety'],
+    FESTIVAL: ['Festival loan', 'ಹಬ್ಬದ ಸಾಲ', '₹23,456 now, ₹24,000 back in one payment; no surety, no fee']
+  };
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const LEVELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '13A', '14', '15', '16', '17', '18'];
+  // v = what the server knows, d = the choices on the screen, dirty = not yet sent.
+  let v = null, d = {}, dirty = {}, at = 'type', busy = false, paid = null, edit = false, way = '', codeSent = false, more = false, timer = null, poll = null, say = '', bad = false, run = 0;
+
+  const root = function () { return document.getElementById('app-content'); };
+  const box = function () { return root() && root().querySelector('.ez'); };
+  const steps = function () { return ORDER[d.kind] || ['type']; };
+  const gaps = function (step) { return (v.missing || []).filter(function (m) { return m.step === step || (step === 'type' && m.step === 'account'); }); };
+  const done = function (step) { return step === 'check' ? !!v.preview : step === 'submit' ? false : !!d.kind && !gaps(step).length; };
+  const feeNote = function () { const id = String(v.memberId || '').replace(/\D/g, ''); return 'Processing fee' + (id.length === 10 ? ' ' + id : ''); };
+  const reach = function (step) { const list = steps(), i = list.indexOf(step); return i >= 0 && list.slice(0, i).every(done); };
+
+  function talk(text, isBad) {
+    say = text || ''; bad = !!isBad;
+    const line = box() && box().querySelector('.ez-say');
+    if (!line) return;
+    line.className = 'hub-status ez-say' + (bad ? ' is-error' : ''); line.textContent = say;
+    if (say && bad) line.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  // One call at a time. ok(r) runs only for a good answer.
+  function ask(name, args, wait, ok, quiet) {
+    if (busy) return;
+    busy = true; const mine = ++run, here = box();
+    if (!quiet) { talk(wait); if (here) { here.setAttribute('aria-busy', 'true'); here.querySelectorAll('button,input,select,textarea').forEach(function (n) { if (!n.disabled) { n.disabled = true; n.dataset.ezOff = '1'; } }); } }
+    const free = function () { busy = false; const b = box(); if (b) { b.removeAttribute('aria-busy'); b.querySelectorAll('[data-ez-off]').forEach(function (n) { n.disabled = false; delete n.dataset.ezOff; }); } };
+    const call = google.script.run.withSuccessHandler(function (r) {
+      free(); if (mine !== run || !box()) return;
+      if (!r || !r.success) { if (!quiet) talk(r && r.message || 'The Society server did not answer. Try again.', true); return; }
+      ok(r);
+    }).withFailureHandler(function (e) { free(); if (mine === run && box() && !quiet) talk(e && e.message || 'The Society server did not answer. Check your connection and try again.', true); });
+    call[name].apply(call, [memberSessionToken].concat(args || []));
+  }
+  function take(r) { v = r; d = JSON.parse(JSON.stringify(r.d || {})); dirty = {}; if (!d.kind) at = 'type'; else if (steps().indexOf(at) < 0) at = 'type'; }
+  function save(wait, next) {
+    if (!Object.keys(dirty).length) { next(); return; }
+    ask('epfEasyLoanSave', [dirty], wait || 'Saving…', function (r) { take(r); next(); });
+  }
+  function set(key, value) {
+    if (key.indexOf('slip.') === 0) { const k = key.slice(5); d.slip = d.slip || {}; d.slip[k] = value; dirty.slip = dirty.slip || {}; dirty.slip[k] = value; return; }
+    d[key] = value; dirty[key] = value;
+  }
+
+  /* ---------------- pieces ---------------- */
+  const opt = function (kind, name, value, on, title, sub, off, more_) { return '<label class="ez-opt"><input type="' + kind + '" name="ez-' + name + '" ' + (more_ || 'data-k="' + name + '"') + ' value="' + esc(value) + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><strong>' + esc(title) + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></label>'; };
+  const radios = function (key, question, list, small) {
+    return '<fieldset class="ez-q"><legend>' + esc(question) + '</legend><div class="ez-opts' + (small ? ' is-small' : '') + '">' + list.map(function (x) { const y = Array.isArray(x) ? x : [x, x]; return opt('radio', key, y[0], String(d[key] == null ? '' : d[key]) === String(y[0]), y[1], y[2]); }).join('') + '</div></fieldset>';
+  };
+  const yesNo = function (key, question) { return radios(key, question, [['No', 'No · ಇಲ್ಲ'], ['Yes', 'Yes · ಹೌದು']], true); };
+  const text = function (key, label, value, more_) { return '<label class="hub-field"><span>' + esc(label) + '</span><input data-t="' + key + '" value="' + esc(value) + '" autocomplete="off" ' + (more_ || '') + '></label>'; };
+  const area = function (key, label) { return '<label class="hub-field"><span>' + esc(label) + '</span><textarea data-t="' + key + '" maxlength="800">' + esc(d[key]) + '</textarea></label>'; };
+  const select = function (attr, label, list, value, first) { return '<label class="hub-field"><span>' + esc(label) + '</span><select ' + attr + '><option value="">' + (first || 'Choose') + '</option>' + list.map(function (x) { const y = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(y[0]) + '"' + (String(y[0]) === String(value == null ? '' : value) ? ' selected' : '') + '>' + esc(y[1]) + '</option>'; }).join('') + '</select></label>'; };
+  const note = function (kind, title, words) { return '<div class="hub-alert ' + kind + '"><strong>' + esc(title) + '</strong><p>' + words + '</p></div>'; };
+  const list = function (items) { return '<ul class="ez-why">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; };
+  const btn = function (act, words, main) { return '<button class="hub-btn' + (main ? ' is-primary' : '') + '" type="button" data-do="' + act + '">' + esc(words) + '</button>'; };
+  const foot = function (next, words) { const i = steps().indexOf(at); return '<div class="ez-foot">' + (i > 0 ? btn('back', 'Back') : '') + (next ? btn(next, words || 'Continue', true) : '') + '</div>'; };
+  const years = function (m) { const y = Math.floor(m / 12), n = m % 12; return y + (y === 1 ? ' year ' : ' years ') + n + (n === 1 ? ' month' : ' months'); };
+  const month = function (key, label) {
+    const p = String(d[key] || '').split('-'), now = new Date().getFullYear(), ys = [];
+    for (let y = now; y >= now - 45; y--) ys.push(y);
+    return '<div class="ez-two">' + select('data-m="' + key + '" data-part="1"', label + ': month', MONTHS.map(function (m, i) { return [('0' + (i + 1)).slice(-2), m]; }), p[1], 'Month') + select('data-m="' + key + '" data-part="0"', 'Year', ys, p[0], 'Year') + '</div>';
+  };
+
+  /* ---------------- the steps ---------------- */
+  const VIEW = {
+    type: function () {
+      const a = v.accounts, rows = [['Shares', a.shares ? a.shares + ' (' + money(a.shareValue) + ')' : 'None recorded']];
+      a.loans.forEach(function (l) { rows.push([l.type + ' ' + l.id, money(l.principal) + (l.interest > 0.5 ? ' + interest ' + money(l.interest) : '') + (l.asOf ? ' on ' + l.asOf : '')]); });
+      if (!a.loans.length) rows.push(['Running loans', 'None']);
+      rows.push(['Fixed deposit', a.deposit.balance > 0 ? money(a.deposit.balance) + (a.deposit.maturity ? ', matures ' + a.deposit.maturity : '') : 'None']);
+      if (v.service.epfo != null) rows.push(['Service in EPFO', years(v.service.epfo)]);
+      if (v.service.society != null) rows.push(['Member of the Society', years(v.service.society)]);
+      let h = past() + '<section class="hub-card"><h3>Your accounts today</h3>' + hubRows_(rows) + '</section>' +
+        '<fieldset class="ez-q"><legend>Which loan do you want?</legend><div class="ez-opts">' + v.types.map(function (t) {
+          const n = TYPES[t.kind], can = t.open ? (t.kind === 'FESTIVAL' ? 'You can take it' : t.max > 0 ? 'You can take up to ' + money(t.max) : 'Choose it to see the conditions') : esc((t.why || [])[0] || 'Not open now');
+          return opt('radio', 'kind', t.kind, d.kind === t.kind, n[0] + ' · ' + n[1], esc(n[2]) + '<br><b>' + can + '</b>', !t.open);
+        }).join('') + '</div></fieldset>';
+      if (d.kind === 'REGULAR' && v.f) {
+        const own = Number(v.service.epfo), f = v.f;
+        if (v.service.epfo != null && own < 24) {
+          h += note('is-warn', 'Two years of government service are needed', 'You have ' + years(own) + ' in EPFO. Service in another government department before it counts too.') + yesNo('prior', 'Did you work in another government department before EPFO?');
+          if (d.prior === 'Yes') h += text('priorDept', 'Name of the department', d.priorDept, 'maxlength="120"') + month('priorFrom', 'From') + month('priorTo', 'To') + '<p class="hub-dim">Show the relieving order or service certificate at the office. The administrator checks it before the sanction.</p>';
+        }
+        // Not asked while the earlier service is still being filled in.
+        const waits = v.service.epfo != null && own < 24 && (!d.prior || (d.prior === 'Yes' && (!d.priorDept || !d.priorFrom || !d.priorTo || dirty.priorFrom || dirty.priorTo)));
+        if (!waits && (f.relaxNeeded.length || f.relaxOffered.length)) {
+          h += yesNo('relaxOn', f.relaxNeeded.length ? 'A condition is not met. Do you want to ask the Society to relax it?' : 'Do you want to ask the Society to relax the limit near retirement?');
+          if (d.relaxOn === 'Yes') h += '<fieldset class="ez-q"><legend>Which condition?</legend><div class="ez-opts">' + f.relaxOffered.map(function (k) { return opt('checkbox', 'relax-' + k, k, (d.relax || []).indexOf(k) >= 0, v.lists.relaxNames[k], '', false, 'data-relax="1"'); }).join('') + '</div></fieldset>' +
+            select('data-k="relaxReason"', 'Reason', v.lists.relax, d.relaxReason) + (d.relaxReason === 'Other' ? area('relaxText', 'Write the reason') : '');
+        }
+      }
+      return h + foot(d.kind ? 'next' : '');
+    },
+    slip: function () {
+      const s = d.slip || {};
+      let h = '<p>Upload your salary slip for <strong>' + esc(v.slipMonthLabel) + '</strong>, as you download it from the HR portal. Name, pay level and salary are read from it.</p>' +
+        '<label class="hub-drop"><input type="file" data-file="slip" accept="application/pdf,.pdf,image/*"><strong>' + (s.url ? 'Choose another salary slip' : 'Choose the salary slip') + '</strong><span class="hub-dim">PDF or photo</span></label>';
+      if (s.url) {
+        h += '<section class="hub-card"><h3>Read from your salary slip</h3>' + hubRows_([['Month', s.monthRead ? v.slipMonthLabel : v.slipMonthLabel + ' (not read)'], ['EPF Employee ID', s.employeeId || 'Not read'], ['Name', s.name || 'Not read'], ['Designation', s.designation || 'Not read'],
+          ['Pay level and cell', s.level ? 'Level ' + s.level + ', cell ' + s.cell : 'Not read'], ['Basic pay', s.basic ? money(s.basic) : 'Not read'], ['Gross salary', s.gross ? money(s.gross) : 'Not read'], ['Deductions', s.gross ? money(s.deduction) : 'Not read'], ['Net salary', s.net ? money(s.net) : 'Not read']]) + '</section>';
+        const need = !s.basic || !s.gross || !s.name || !s.designation;
+        if (edit || need) {
+          const cells = []; for (let i = 1; i <= 40; i++) cells.push(i);
+          h += '<section class="hub-card"><h3>' + (need && !edit ? 'Fill in what was not read' : 'Correct the details') + '</h3><div class="hub-fields">' + text('slip.name', 'Name', s.name, 'maxlength="120"') + text('slip.designation', 'Designation', s.designation, 'maxlength="80"') +
+            select('data-k="slip.level"', 'Pay level', LEVELS, s.level) + select('data-k="slip.cell"', 'Cell', cells, s.cell) + ['gross', 'deduction', 'net'].map(function (k) { return text('slip.' + k, { gross: 'Gross salary (₹)', deduction: 'Deductions (₹)', net: 'Net salary (₹)' }[k], s[k] || '', 'inputmode="decimal"'); }).join('') + '</div></section>';
+        } else h += btn('edit', 'Something is wrong: correct it');
+      }
+      return h + foot(s.url ? 'next' : '', edit ? 'Save and continue' : 'The details are correct: continue');
+    },
+    about: function () {
+      if (d.kind === 'FESTIVAL') return radios('employment', 'Your present status', [['In service', 'In service · ಸೇವೆಯಲ್ಲಿ'], ['Retired', 'Retired · ನಿವೃತ್ತ']], true) +
+        (d.employment === 'Retired' ? text('pension', 'Your present pension per month (₹)', d.pension || '', 'inputmode="numeric" maxlength="7"') + '<p class="hub-dim">The ₹24,000 is repaid by UPI from your own phone.</p>' : '') + foot('next');
+      let h = yesNo('caseHas', 'Is a departmental case pending against you?');
+      if (d.caseHas === 'Yes') h += area('caseBrief', 'Write briefly what the case is about') + radios('caseState', 'Present status of the case', v.lists.cases);
+      h += yesNo('banksHas', 'Do you have loans with other banks?');
+      if (d.banksHas === 'Yes') {
+        const banks = d.banks && d.banks.length ? d.banks : [{}];
+        h += banks.map(function (b, i) { return '<section class="hub-card"><h3>Loan ' + (i + 1) + '</h3><div class="hub-fields">' + select('data-b="' + i + '" data-f="bank"', 'Bank', v.lists.banks, b.bank) + select('data-b="' + i + '" data-f="purpose"', 'Kind of loan', v.lists.bankPurposes, b.purpose) + select('data-b="' + i + '" data-f="emi"', 'Monthly EMI', v.lists.bankEmi, b.emi) + '</div></section>'; }).join('') +
+          (banks.length < 5 ? btn('bank', 'Add another bank loan') : '');
+      }
+      return h + foot('next');
+    },
+    amount: function () {
+      const f = v.f, special = d.special === 'Yes', top = Math.floor((special ? f.specialMax : f.max) / 1000) * 1000, now = Number(d.amount) || 0;
+      let h = '<section class="hub-card"><h3>' + esc(f.type || 'Loan') + '</h3>' + hubRows_([['You can take now', money(f.max)], f.owed > 0 ? ['Your running loan', money(f.owed)] : null, f.latest ? ['Last loan paid out', f.latest] : null]) +
+        '<p class="hub-dim">' + (f.rebond ? 'Your last loan is older than six months, so this is a rebond: the running loan is joined with the new money, and the fee is on both together.' : f.owed > 0 ? 'Your last loan is less than six months old, so this is an additional loan: the fee is on the new money only.' : d.kind === 'DEPOSIT' ? 'Up to 90 % of your deposit. It stays apart from your other loan.' : 'You have no running loan, so this is a fresh loan.') + '</p></section>';
+      h += radios('purpose', 'What is the loan for?', v.lists.purposes) + (d.purpose === 'Others' ? text('purposeText', 'Write the purpose in a few words', d.purposeText, 'maxlength="200"') : '');
+      let picks = [10000, 25000, 50000, 100000, 150000, 200000, 300000, 400000, 500000, 700000, 1000000, 1500000].filter(function (n) { return n < top; }).slice(-7).concat(top > 0 ? [top] : []);
+      h += '<fieldset class="ez-q"><legend>How much new money do you need?</legend><div class="ez-opts is-small">' + picks.map(function (n) { return opt('radio', 'amount', n, now === n, money(n), n === top ? 'The most possible' : '', false, 'data-amount="1"'); }).join('') + '</div>' +
+        '<div class="ez-sum">' + '<output aria-live="polite">' + (now ? money(now) : 'Choose') + '</output>' + [-10000, -1000].map(function (n) { return '<button class="hub-btn" type="button" data-add="' + n + '" aria-label="' + money(-n) + ' less">−' + (-n / 1000) + ',000</button>'; }).join('') + [1000, 10000].map(function (n) { return '<button class="hub-btn" type="button" data-add="' + n + '" aria-label="' + money(n) + ' more">+' + n / 1000 + ',000</button>'; }).join('') + '</div></fieldset>';
+      if (d.kind === 'REGULAR' && f.specialMax > f.max) {
+        h += yesNo('special', 'Do you need more than ' + money(f.max) + '? Ask for special provision');
+        if (special) h += '<p class="hub-dim">Two administrators decide. More than your shares support is approved only after more shares are added.</p>' + select('data-k="specialReason"', 'Reason', v.lists.special, d.specialReason) + (d.specialReason === 'Other' ? area('specialText', 'Write the reason') : '');
+      }
+      if (now > 0 && !dirty.amount && !dirty.special && (f.terms || []).length) {
+        h += radios('mode', 'How do you want to repay?', [['TERM', 'Choose the number of months'], ['EMI', 'Choose the monthly amount']], true);
+        if (d.mode) h += '<fieldset class="ez-q"><legend>' + (d.mode === 'EMI' ? 'Monthly amount' : 'Number of months') + '</legend><div class="ez-opts is-small">' + (d.mode === 'EMI' ? f.emis : f.terms).map(function (x) { return d.mode === 'EMI' ? opt('radio', 'emi', x.emi, Number(d.emi) === x.emi, money(x.emi) + ' a month', x.months + ' months') : opt('radio', 'months', x.months, Number(d.months) === x.months, x.months + ' months', money(x.emi) + ' a month'); }).join('') + '</div></fieldset>';
+        h += '<section class="hub-card"><h3>What it means</h3>' + hubRows_([['New money to you', money(f.newMoney)], f.owed > 0 ? ['With your running loan', money(f.consolidated)] : null, ['Processing fee', money(f.fee)], ['Interest', '8 % a year']]) + '</section>';
+      }
+      return h + foot('next');
+    },
+    check: function () {
+      return '<p>This is what you ask for. Your ' + (d.kind === 'REGULAR' ? 'surety and nominee see' : 'nominee sees') + ' the same details.</p><section class="hub-card"><h3>Your application</h3>' + hubRows_(v.preview || []) +
+        (v.festival ? hubRows_([['If paid out today, pay back from', v.festival.due], ['Last day', v.festival.last]]) : '') + '</section>' +
+        (d.kind === 'FESTIVAL' ? '' : btn('toamount', 'Change the loan amount')) + foot('next', 'Correct: continue');
+    },
+    fee: function () {
+      const x = v.fee;
+      let h = '<section class="hub-card"><h3>Processing fee</h3>' + hubRows_([['Fee for this loan', money(x.fee)], x.paid ? ['You paid', money(x.paid)] : null, x.due > 0 ? ['To pay now', money(x.due)] : null]) + '<p class="hub-dim">₹100 for every ₹1,00,000 or part of it. If the loan is not sanctioned, you choose what happens with this money.</p></section>';
+      x.items.forEach(function (i) { h += note(i.state === 'CORRECTION' ? 'is-care' : 'is-good', money(i.amount) + ' received as ' + i.pi, i.state === 'VERIFIED' ? 'Accepted by the Society.' : i.state === 'CORRECTION' ? 'The office asked you to correct it: open Upload a Payment.' : 'Subject to the bank check.'); });
+      if (x.more > 0) h += note('is-warn', money(x.more) + ' more than needed', 'It is put on your loan when the loan is paid out.');
+      if (x.due <= 0) return h + foot('next');
+      if (paid) return h + feeCheck() + foot('');
+      h += '<fieldset class="ez-q"><legend>How do you pay?</legend><div class="ez-opts">' + [['UPI', 'UPI · ಯುಪಿಐ', 'Scan the QR or open your UPI app'], ['BANK', 'Internet banking, NEFT or IMPS', 'To the Society’s account'], ['PAID', 'I have already paid', 'Upload the receipt']].map(function (o) { return opt('radio', 'way', o[0], way === o[0], o[1], o[2], false, 'data-way="1"'); }).join('') + '</div></fieldset>';
+      const b = v.bank, copy = function (s) { return esc(s) + ' <button class="hub-btn" type="button" data-copy="' + esc(s) + '">Copy</button>'; };
+      if (way === 'UPI') h += '<section class="hub-card hub"><p style="text-align:center"><strong>Scan to pay ' + money(x.due) + '</strong></p><div data-qr style="width:min(230px,70%);margin:0 auto;border-radius:12px;overflow:hidden;background:#fff"></div>' + btn('upi', 'Open my UPI app or a larger QR') + '</section>';
+      if (way === 'BANK') h += '<section class="hub-card"><h3>Pay ' + money(x.due) + ' to the Society</h3>' + (b ? '<dl class="hub-rows">' + [['Pay to', esc(b.name)], ['Bank', esc(b.bank)], ['Account number', copy(b.account)], ['IFSC', copy(b.ifsc)]].map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' : '<p>Please ask the Society office for the account number and IFSC, or pay by UPI.</p>') + '</section>';
+      if (way) h += '<label class="hub-drop"><input type="file" data-file="receipt" accept="image/*,application/pdf,.pdf"><strong>' + (way === 'PAID' ? 'Choose the receipt' : 'Paid? Choose the receipt') + '</strong><span class="hub-dim">Screenshot, photo or PDF. It is read at once.</span></label>' + btn('typed', 'I have no receipt: type the details');
+      return h + foot('');
+    },
+    consent: function () {
+      let h = '<p>' + (d.kind === 'REGULAR' ? 'Your surety and your nominee each get' : 'Your nominee gets') + ' one email with the loan details and their duties, and ' + (d.kind === 'REGULAR' ? 'press' : 'presses') + ' “I agree”.</p>';
+      const c = {}; v.consents.forEach(function (x) { c[x.role] = x; });
+      if (d.kind === 'REGULAR') {
+        const s = v.surety, other = more || !v.sureties.length || (s && !v.sureties.some(function (x) { return x.id === s.id; }));
+        if (v.sureties.length) h += '<fieldset class="ez-q"><legend>Who is your surety?</legend><div class="ez-opts">' + v.sureties.map(function (x) { return opt('radio', 'surety', x.id, d.surety === x.id && !more, x.name, esc(x.id), false, 'data-surety="1"'); }).join('') + opt('radio', 'surety', '', other, 'Another member', 'Enter the Member ID', false, 'data-surety="1"') + '</div></fieldset>';
+        if (other) h += '<div class="ez-two" style="align-items:end"><label class="hub-field"><span>Member ID of your surety</span><input data-suretyid value="' + esc(s ? s.id : '') + '" placeholder="CS…" autocomplete="off" maxlength="30"></label>' + btn('surety', 'Find this member') + '</div>';
+      }
+      const line = function (role, title, name, mail) {
+        const x = c[role], words = { NONE: 'Email not sent yet', WAITING: 'Email sent, waiting', AGREED: 'Agreed' + (x.at ? ' on ' + x.at : ''), DECLINED: 'Did not agree' + (x.reason ? ': ' + x.reason : ''), EXPIRED: 'The link has ended. Send it again' }[x.state];
+        return '<li class="' + (x.state === 'AGREED' ? 'is-ok' : x.state === 'DECLINED' || x.state === 'EXPIRED' ? 'is-no' : 'is-look') + '"><b aria-hidden="true">' + (x.state === 'AGREED' ? '✓' : x.state === 'DECLINED' || x.state === 'EXPIRED' ? '✕' : '…') + '</b><span>' + title + ': ' + esc(name) + (mail ? ' (' + esc(mail) + ')' : '') + '<br>' + esc(words) + '</span></li>';
+      };
+      const s = v.surety, n = v.nominee, ready = n && (d.kind !== 'REGULAR' || (s && s.ok)), all = v.consents.every(function (x) { return x.state === 'AGREED'; });
+      h += '<section class="hub-card"><h3>Their answers</h3><ul class="hub-checks">' + (c.surety ? line('surety', 'Surety', s ? s.name || s.id : 'not chosen', s && s.email) : '') + line('nominee', 'Nominee', n ? n.name + (n.relationship ? ', ' + n.relationship : '') : 'not recorded', n && n.email) + '</ul></section>';
+      if (!n) h += note('is-care', 'No nominee on record', 'Add your nominee under Update My Details, then come back. Your choices here are kept.');
+      if (ready && !all) h += btn(v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'again' : 'send', v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'Send the email again' : 'Send the email', !v.consents.some(function (x) { return x.state === 'WAITING'; })) + (v.consents.some(function (x) { return x.state === 'WAITING'; }) ? btn('look', 'Check for answers now') + '<p class="hub-dim">You may close the portal. You get an email when they answer; open Easy Loan then to submit.</p>' : '');
+      return h + foot(all ? 'next' : '');
+    },
+    submit: function () {
+      const open = v.missing || [];
+      let h = '<section class="hub-card"><h3>Your application ' + esc(v.id) + '</h3>' + hubRows_(v.preview || []) + (v.fee && v.fee.paid ? hubRows_([['Processing fee paid', money(v.fee.paid)]]) : '') + '</section>';
+      if (open.length) return h + note('is-warn', 'Not yet ready', '') + list(open.map(function (m) { return m.text; })) + foot('');
+      h += '<p>The code sent to <strong>' + esc(v.email) + '</strong> is your signature. With it you agree to repay the loan as shown above.</p>';
+      h += codeSent ? '<div class="ez-code hub-field"><label class="hub-field"><span>Code from the email</span><input data-code inputmode="numeric" maxlength="8" autocomplete="one-time-code"></label></div>' + btn('code', 'Send a new code') + foot('submit', 'Submit my application') : foot('code', 'Send the code to my email');
+      return h;
+    }
+  };
+
+  // What the receipt says, or the boxes for what could not be read.
+  function feeCheck() {
+    const r = paid, now = new Date(), today = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2), read = r.read || {};
+    let h = '<section class="hub-card hub"><h3>' + (r.pi ? 'Your receipt' : 'Payment details') + '</h3>' + (r.preview ? '<img src="' + r.preview + '" alt="Your receipt" style="display:block;max-width:min(260px,100%);max-height:320px;margin:0 auto;border-radius:10px">' : '') +
+      hubRows_([['Amount', money(v.fee.due)], read.date ? ['Date', String(read.date).split('-').reverse().join('-')] : null, read.reference ? ['Bank reference', read.reference] : null]) + '<div class="hub-fields">' +
+      (read.date ? '' : '<label class="hub-field"><span>Date paid</span><input type="date" data-p="date" max="' + today + '" value="' + esc(r.date || '') + '"></label>') + (read.reference ? '' : '<label class="hub-field"><span>UTR / bank reference number</span><input data-p="reference" autocomplete="off" maxlength="60" value="' + esc(r.reference || '') + '"></label>') +
+      (read.mode ? '' : select('data-p="mode"', 'Paid by', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque'], r.mode || (way === 'BANK' ? 'NEFT / IMPS' : 'UPI'))) + '</div>';
+    if (r.payerName) h += '<label class="hub-check"><input type="checkbox" data-p="payer"' + (r.payerOk ? ' checked' : '') + '><span>' + esc(r.payerName) + ' paid this for me.</span></label>';
+    if ((r.similar || []).length) h += note('is-warn', 'A payment that looks the same is already recorded', r.similar.map(function (s) { return esc([s.id, s.amount ? money(s.amount) : '', s.date, s.why].filter(Boolean).join(' · ')); }).join('<br>')) + '<label class="hub-check"><input type="checkbox" data-p="separate"' + (r.separate ? ' checked' : '') + '><span>This is a separate payment.</span></label>';
+    return h + '<label class="hub-check"><input type="checkbox" data-p="consent"' + (r.consent ? ' checked' : '') + '><span>The details are correct, and the Society may keep the receipt to check the payment.</span></label>' + btn('pay', 'Send ' + money(v.fee.due), true) + btn('unpaid', 'Choose another receipt') + '</section>';
+  }
+
+  // Applications already sent, and the fee of one that was not sanctioned.
+  function past() {
+    const WORDS = { PENDING_SOCIETY_SCRUTINY: 'With the Society, being checked', VERIFIED: 'Verified', PROCESSING: 'Verified, sanction being prepared', SANCTIONED_PENDING_PROCESSING_FEE: 'Sanctioned', PROCESSING_FEE_RECEIVED: 'Sanctioned, to be paid out', DISBURSED: 'Paid out', REJECTED: 'Not approved', CANCELLED: 'Cancelled by you', INCOMPLETE_DETAILS: 'The office asks for more details: open Track Loan Application' };
+    if (!v.applications.length) return '';
+    return '<section class="hub-card"><h3>Your Easy Loan applications</h3><ul class="hub-list">' + v.applications.map(function (x) {
+      const r = x.refund, s = r.shares;
+      let h = '<li><div class="hub-loan-head"><strong>' + esc(x.kind) + ' · ' + esc(x.id) + '</strong><span class="hub-chip ' + (x.status === 'REJECTED' ? 'is-bad' : x.status === 'DISBURSED' ? 'is-good' : 'is-dim') + '">' + esc(WORDS[x.status] || x.status.replace(/_/g, ' ').toLowerCase()) + '</span></div>' + (x.flag ? epfFlagHtml(x.flag) : '') + (x.reason ? '<p>Reason: ' + esc(x.reason) + '</p>' : '');
+      if (r.open) h += '<fieldset class="ez-q"><legend>What should happen with your fee of ' + money(r.amount) + '?</legend><div class="ez-opts">' +
+        opt('radio', 'refund-' + x.id, 'SHARES', false, 'Keep it for shares', 'For ' + s.shares + ' shares, ' + money(s.still) + ' more is needed (' + esc(s.text) + '). Pay it now or later.', false, 'data-refund="' + esc(x.id) + '"') +
+        (r.loan ? opt('radio', 'refund-' + x.id, 'LOAN', false, 'Put it on my loan', 'Loan ' + esc(r.loan) + ', as a part payment', false, 'data-refund="' + esc(x.id) + '"') : '') +
+        opt('radio', 'refund-' + x.id, 'BANK', false, 'Pay it back to my bank', 'The second administrator pays it', false, 'data-refund="' + esc(x.id) + '"') + '</div></fieldset><button class="hub-btn is-primary" type="button" data-refundgo="' + esc(x.id) + '">Confirm my choice</button>';
+      else if (r.note) h += '<p class="hub-dim">Fee ' + money(r.amount) + ': ' + esc(r.note) + '</p>';
+      else if (r.waiting && (x.status === 'REJECTED' || x.status === 'CANCELLED')) h += '<p class="hub-dim">Fee ' + money(r.waiting) + ': you choose what happens with it once the Society has found it in the bank.</p>';
+      return h + '</li>';
+    }).join('') + '</ul></section>';
+  }
+
+  function draw(toTop) {
+    const c = root(); if (!c) return;
+    clearTimeout(poll);
+    if (!reach(at)) at = steps().slice().reverse().find(reach) || 'type';
+    const here = steps(), i = here.indexOf(at);
+    c.innerHTML = '<h2>Easy Loan · <span lang="kn">ಸುಲಭ ಸಾಲ</span></h2><div class="hub ez">' +
+      (d.kind ? '<ol class="ez-steps" aria-label="Steps">' + here.map(function (s, n) { return '<li><button type="button" data-step="' + s + '"' + (s === at ? ' aria-current="step"' : '') + (reach(s) ? '' : ' disabled') + '>' + (done(s) && s !== at ? '<b aria-hidden="true">✓</b>' : (n + 1) + '.') + ' ' + STEPS[s][0] + '</button></li>'; }).join('') + '</ol>' : '<p>Choose, do not type. Pay the fee with the application, and your surety and nominee agree by email.</p>') +
+      '<h3 class="ez-title">' + (d.kind ? 'Step ' + (i + 1) + ' of ' + here.length + ': ' : '') + STEPS[at][0] + ' · <span lang="kn">' + STEPS[at][1] + '</span></h3>' +
+      '<p class="hub-status ez-say' + (bad ? ' is-error' : '') + '" role="status">' + esc(say) + '</p><div class="ez-body">' + VIEW[at]() + '</div>' + (v.id ? '<p>' + btn('cancel', 'Cancel this application') + '</p>' : '') + '</div>';
+    wire();
+    const on = c.querySelector('.ez-steps [aria-current]'); if (on) on.parentNode.parentNode.scrollLeft = on.offsetLeft - 60;
+    if (toTop) { const t = c.querySelector('.ez-title'); t.tabIndex = -1; t.focus({ preventScroll: true }); c.querySelector('h2').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    if (at === 'consent' && v.consents.some(function (x) { return x.state === 'WAITING'; })) watch(0);
+  }
+  // The ticks appear by themselves while this step is open.
+  function watch(n) {
+    if (n > 20) return;
+    poll = setTimeout(function () {
+      if (!box() || at !== 'consent') return;
+      if (busy || document.hidden || Object.keys(dirty).length) { watch(n); return; }
+      const before = JSON.stringify(v.consents);
+      ask('epfEasyLoanOpen', [], '', function (r) { if (at !== 'consent') return; if (JSON.stringify(r.consents) !== before) { take(r); talk('Updated.'); draw(); } else watch(n + 1); }, true);
+    }, 30000);
+  }
+  function go(step) { at = step; edit = false; talk(''); draw(true); }
+
+  const DO = {
+    back: function () { const l = steps(); go(l[Math.max(0, l.indexOf(at) - 1)]); },
+    next: function () {
+      save('Saving…', function () {
+        const open = gaps(at), l = steps();
+        if (open.length) { draw(); talk(open[0].text, true); return; }
+        say = ''; bad = false; go(l[Math.min(l.length - 1, l.indexOf(at) + 1)]);
+      });
+    },
+    toamount: function () { go('amount'); },
+    edit: function () { edit = true; draw(); const f = box().querySelector('[data-t="slip.name"]'); if (f) f.focus(); },
+    bank: function () { set('banks', (d.banks && d.banks.length ? d.banks : [{}]).concat({})); draw(); },
+    surety: function () { const id = box().querySelector('[data-suretyid]').value.trim(); if (!id) { talk('Enter the Member ID of your surety.', true); return; } surety(id); },
+    send: function () { send(false); }, again: function () { send(true); },
+    look: function () { ask('epfEasyLoanOpen', [], 'Checking…', function (r) { take(r); talk('Checked just now.'); draw(); }); },
+    upi: function () { window.epfPay.showQr({ amount: v.fee.due, title: 'Loan processing fee', kn: 'ಸಾಲ ಸಂಸ್ಕರಣಾ ಶುಲ್ಕ', note: feeNote(), paid: function () { way = 'PAID'; draw(); } }); },
+    typed: function () { paid = { read: {}, similar: [] }; draw(); },
+    unpaid: function () { paid = null; draw(); },
+    pay: function () {
+      const r = paid, read = r.read || {};
+      if (!read.date && !r.date) { talk('Choose the date paid.', true); return; }
+      if (!read.reference && !String(r.reference || '').trim()) { talk('Enter the UTR or bank reference number.', true); return; }
+      if (r.payerName && !r.payerOk) { talk('Tick that ' + r.payerName + ' paid for you, or choose your own receipt.', true); return; }
+      if ((r.similar || []).length && !r.separate) { talk('Tick the box if this is a separate payment.', true); return; }
+      if (!r.consent) { talk('Tick that the details are correct.', true); return; }
+      const data = { pi: r.pi || '', paymentDate: read.date || r.date, paymentMode: read.mode || r.mode || (way === 'BANK' ? 'NEFT / IMPS' : 'UPI'), reference: read.reference || String(r.reference).trim(), consent: 'true', payerConfirmed: r.payerOk ? 'true' : '', separatePayment: r.separate ? 'true' : '' };
+      busy = false; pay(data);
+    },
+    code: function () { ask('epfEasyLoanCode', [], 'Sending the code…', function (r) { codeSent = true; talk(r.message); draw(); const i = box().querySelector('[data-code]'); if (i) i.focus(); }); },
+    submit: function () {
+      const code = box().querySelector('[data-code]').value.trim();
+      if (!code) { talk('Enter the code from the email.', true); return; }
+      ask('epfEasyLoanSubmit', [code], 'Submitting your application…', function (r) { take(r); codeSent = false; at = 'type'; talk(r.message); draw(true); });
+    },
+    cancel: function (b) {
+      if (b.dataset.sure) { ask('epfEasyLoanCancel', [], 'Cancelling…', function (r) { take(r); at = 'type'; paid = null; codeSent = false; talk(r.message); draw(true); }); return; }
+      b.dataset.sure = '1'; b.textContent = 'Press once more to cancel this application';
+    }
+  };
+  // A refused payment may name the payments that look the same: then the tick appears.
+  function pay(data) {
+    const line = box(), keep = paid;
+    talk('Sending to the Society…'); busy = true; line.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    const end = function (r) {
+      busy = false; if (!box()) return;
+      if (r && r.success) { take(r); paid = null; way = ''; talk(r.message); draw(true); return; }
+      if (r && (r.similar || []).length) keep.similar = r.similar;
+      draw(); talk(r && r.message || 'The payment could not be sent. Try again.', true);
+    };
+    google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ message: e && e.message }); }).epfEasyLoanPaid(memberSessionToken, data);
+  }
+  function send(again) { save('Saving…', function () { ask('epfEasyLoanSendConsents', [again], 'Sending the emails…', function (r) { take(r); talk(r.message); draw(); }); }); }
+  function surety(id) { set('surety', id); ask('epfEasyLoanSave', [dirty], 'Looking for this member…', function (r) { take(r); more = false; talk(''); draw(); }); }
+  // Amount or special provision changed: the server works out fee, months and EMI.
+  function figures() {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (at === 'amount' && box()) save('Working out the EMI and the fee…', function () { talk(''); draw(); }); }, 900);
+  }
+  function upload(kind, file) {
+    talk('Preparing the file…');
+    hubReadFile_(file).then(function (data) {
+      const send_ = { name: data.name, mimeType: data.mimeType, dataUrl: data.dataUrl, clean: data.clean || '' };
+      if (kind === 'slip') ask('epfEasyLoanSalarySlip', [send_], 'Reading your salary slip. This can take up to 20 seconds…', function (r) { take(r); edit = false; talk(r.message); draw(); });
+      else ask('epfEasyLoanReceipt', [send_], 'Reading your receipt. This can take up to 20 seconds…', function (r) { paid = { pi: r.pi, read: r.read || {}, similar: r.similar || [], payerName: r.payerName, preview: data.preview }; talk(''); draw(); });
+    }).catch(function (e) { talk(e.message, true); });
+  }
+
+  function wire() {
+    const b = box();
+    b.onclick = function (e) {
+      const t = e.target.closest('button'); if (!t || busy) return;
+      if (t.dataset.do && DO[t.dataset.do]) DO[t.dataset.do](t);
+      else if (t.dataset.step) save('Saving…', function () { go(t.dataset.step); });
+      else if (t.dataset.add) { const f = v.f, top = Math.floor((d.special === 'Yes' ? f.specialMax : f.max) / 1000) * 1000; set('amount', Math.max(1000, Math.min(top, (Number(d.amount) || 0) + Number(t.dataset.add)))); draw(); figures(); const same = box().querySelector('[data-add="' + t.dataset.add + '"]'); if (same) same.focus({ preventScroll: true }); }
+      else if (t.dataset.copy) hubCopy_(t, t.dataset.copy);
+      else if (t.dataset.refundgo) { const c = b.querySelector('[data-refund="' + t.dataset.refundgo + '"]:checked'); if (!c) { talk('Choose what happens with the fee.', true); return; } ask('epfEasyLoanRefund', [t.dataset.refundgo, c.value], 'Recording your choice…', function (r) { take(r); talk(r.message); draw(); }); }
+    };
+    b.oninput = function (e) {
+      const n = e.target;
+      if (n.dataset.t) set(n.dataset.t, /pension|gross|deduction|net$/.test(n.dataset.t) ? n.value.replace(/[₹,\s]/g, '') : n.value);
+      else if (n.dataset.p && n.type !== 'checkbox') paid[n.dataset.p] = n.value;
+    };
+    b.onchange = function (e) {
+      const n = e.target;
+      if (n.dataset.file) { if (n.files && n.files[0]) upload(n.dataset.file, n.files[0]); return; }
+      if (n.dataset.p) { if (n.type === 'checkbox') paid[{ payer: 'payerOk', separate: 'separate', consent: 'consent' }[n.dataset.p]] = n.checked; return; }
+      if (n.dataset.way) { way = n.value; draw(); refocus('[data-way]:checked'); return; }
+      if (n.dataset.amount) { set('amount', Number(n.value)); draw(); refocus('[data-amount]:checked'); figures(); return; }
+      if (n.dataset.surety) { if (n.value) { more = false; surety(n.value); } else { more = true; draw(); const i = box().querySelector('[data-suretyid]'); if (i) i.focus(); } return; }
+      if (n.dataset.relax) { set('relax', Array.from(b.querySelectorAll('[data-relax]:checked')).map(function (x) { return x.value; })); return; }
+      if (n.dataset.m) { const p = String(d[n.dataset.m] || '-').split('-'); p[Number(n.dataset.part)] = n.value; d[n.dataset.m] = p[0] + '-' + (p[1] || ''); if (p[0] && p[1]) dirty[n.dataset.m] = d[n.dataset.m]; service(); return; }
+      if (n.dataset.t === 'priorDept') { service(); return; }
+      if (n.dataset.b) { const l = (d.banks && d.banks.length ? d.banks : [{}]).slice(); l[Number(n.dataset.b)] = Object.assign({}, l[Number(n.dataset.b)]); l[Number(n.dataset.b)][n.dataset.f] = n.value; set('banks', l); return; }
+      if (!n.dataset.k) return;
+      set(n.dataset.k, n.value);
+      if (n.dataset.k === 'kind') { save('Working out what you can take…', function () { talk(''); draw(); refocus('[name="ez-kind"]:checked'); }); return; }
+      if (n.dataset.k.indexOf('slip.') === 0) return;
+      draw(); refocus('[data-k="' + n.dataset.k + '"]' + (n.type === 'radio' ? ':checked' : ''));
+      if (n.dataset.k === 'special') { if (n.value === 'No' && Number(d.amount) > v.f.max) set('amount', Math.floor(v.f.max / 1000) * 1000); figures(); }
+    };
+    const qr = b.querySelector('[data-qr]'); if (qr) window.epfPay.amountQr(qr, v.fee.due, feeNote());
+  }
+  // Earlier service complete: the server says at once whether the two years are met.
+  function service() { if (d.priorDept && (d.priorTo || '').length === 7 && (d.priorFrom || '').length === 7) save('Checking the service…', function () { talk(''); draw(); }); }
+  function refocus(what) { const n = box() && box().querySelector(what); if (n) n.focus({ preventScroll: true }); }
+
+  window.openEasyLoan_ = function () {
+    const c = root(); if (!c) return;
+    v = null; d = {}; dirty = {}; at = 'type'; busy = false; paid = null; edit = false; way = ''; codeSent = false; more = false; say = ''; bad = false; clearTimeout(poll); clearTimeout(timer);
+    c.innerHTML = '<h2>Easy Loan · <span lang="kn">ಸುಲಭ ಸಾಲ</span></h2><div class="hub ez"><p class="hub-status ez-say" role="status">Loading your accounts…</p></div>';
+    ask('epfEasyLoanOpen', [], 'Loading your accounts…', function (r) {
+      take(r); say = '';
+      if (d.kind) at = steps().find(function (s) { return !done(s); }) || 'submit';
+      draw();
+    });
+  };
+
+  /* ---------------- administrators ---------------- */
+
+  // Extra lines on a loan application card; '' for every other application.
+  window.epfEasyLoanCard_ = function (row) {
+    const x = row && row._easy; if (!x) return '';
+    return '<section class="hub hub-card" style="margin:10px 0"><h3>Easy Loan</h3>' + hubRows_(x.rows) + (x.checkService ? '<div><button class="hub-btn is-primary" type="button" onclick="epfEasyLoanServiceCheck_(\'' + esc(row['Application ID']) + '\',this)">Earlier service checked</button></div>' : '') +
+      (x.verifiedBy ? '<p class="hub-dim">Verified by ' + esc(x.verifiedBy) + '. Another administrator reviews it and pays it out.</p>' : '<p class="hub-dim">The first administrator verifies it' + (x.kind === 'FESTIVAL' ? '' : ' and issues the sanction letter') + '; a second administrator pays it out.</p>') + '</section>';
+  };
+  window.epfEasyLoanServiceCheck_ = function (id, button) {
+    const proof = window.prompt('Which proof of the earlier service did you see? (relieving order, service certificate, …)');
+    if (!proof) return;
+    button.disabled = true; button.textContent = 'Saving…';
+    const end = function (r) { button.textContent = r && r.success ? '✓ Earlier service checked' : 'Earlier service checked'; button.disabled = !!(r && r.success); const p = document.createElement('p'); p.className = 'inline-message' + (r && r.success ? '' : ' is-error'); p.textContent = r && r.message || 'This could not be saved.'; button.parentNode.appendChild(p); };
+    google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ message: e && e.message }); }).epfAdminEasyLoanService(adminSessionToken, id, proof);
+  };
+
+  window.loadEasyLoanRefunds_ = function () {
+    const c = root(); if (!c) return;
+    const page = function (html) { c.innerHTML = '<h2>Easy Loan: Fee Refunds</h2><div class="hub ez">' + html + '</div>'; };
+    page('<p class="hub-status">Loading the refunds…</p>');
+    const STATE = { TO_PAY: ['To be paid', 'is-warn'], DONE: ['Done', 'is-good'], CHECK: ['Stopped part-way, check it', 'is-bad'], IN_PROGRESS: ['Not finished, check it', 'is-bad'] };
+    google.script.run.withSuccessHandler(function (r) {
+      if (!c.querySelector('.ez') || activeTileAction !== 'admin-easy-refunds') return;
+      if (!r || !r.success) { page('<p class="hub-status is-error">' + esc(r && r.message || 'The refunds could not be loaded.') + '</p>'); return; }
+      const today = new Date(), day = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+      page('<p>Processing fees paid with an Easy Loan application that was rejected or cancelled. The member chose what happens with the money. Pay from PNB first, then record it here.</p>' + (r.rows.length ? r.rows.map(function (x) {
+        const s = STATE[x.status] || [x.status, 'is-dim'];
+        return '<section class="hub-card hub" data-id="' + esc(x.id) + '"><div class="hub-loan-head"><strong>' + esc(x.name) + ' · ' + money(x.amount) + '</strong><span class="hub-chip ' + s[1] + '">' + esc(s[0]) + '</span></div>' + hubRows_([['Member', x.memberId], ['Application', x.id], ['Why it ended', x.reason], ['Chosen on', x.chosen], ['What was chosen', x.note], x.status === 'TO_PAY' ? ['Member’s bank account', x.bank || 'Not recorded: ask the member'] : null]) +
+          (x.status !== 'TO_PAY' ? '' : x.mine ? '<p class="hub-dim">You rejected this application. A second administrator pays the refund.</p>' : '<div class="hub-fields"><label class="hub-field"><span>Date paid</span><input type="date" max="' + day + '" value="' + day + '"></label><label class="hub-field"><span>Bank or cheque reference</span><input data-ref maxlength="80" autocomplete="off"></label></div><button class="hub-btn is-primary" type="button">Record the refund of ' + money(x.amount) + '</button>') + '<p class="hub-status ez-say" role="status"></p></section>';
+      }).join('') : '<p>No refund has been asked for.</p>'));
+      c.querySelectorAll('section[data-id] button').forEach(function (b) {
+        b.onclick = function () {
+          const card = b.closest('section'), line = card.querySelector('.ez-say'), end = function (a) { line.className = 'hub-status ez-say' + (a && a.success ? '' : ' is-error'); line.textContent = a && a.message || 'The refund could not be recorded.'; b.disabled = !!(a && a.success); };
+          b.disabled = true; line.className = 'hub-status ez-say'; line.textContent = 'Recording…';
+          google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ message: e && e.message }); }).epfAdminEasyLoanRefundPaid(adminSessionToken, card.dataset.id, { date: card.querySelector('input[type=date]').value, reference: card.querySelector('[data-ref]').value });
+        };
+      });
+    }).withFailureHandler(function (e) { page('<p class="hub-status is-error">' + esc(e && e.message || 'The refunds could not be loaded.') + '</p>'); }).epfAdminEasyLoanRefunds(adminSessionToken);
+  };
+})();
+</script>

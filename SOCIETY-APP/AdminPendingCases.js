@@ -38,6 +38,9 @@ function epfAdminPendingQueues_() {
       (s === 'DISBURSED' && Number(epfReadCell_(r, 'Remaining Sanctioned Amount')) > 0);
   });
   const loanConsent = loans(function (s) { return ['PENDING_CONSENT', 'PENDING_THREE_PARTY_CONSENT'].indexOf(s) >= 0; });
+  const easyRefunds = epfEzRefundsToPay_().map(function (r) {
+    return one(text(r, 'Application ID'), text(r, 'Member ID'), '', join([money(epfReadCell_(r, 'Refund Amount')), text(r, 'Refund Status') === 'TO_PAY' ? 'pay to the member’s bank account' : 'stopped part-way, check it']), text(r, 'Refund Chosen At'));
+  });
   const memberships = epfAdminPendingMembershipRows_().map(function (r) {
     return one(text(r, 'Application ID'), text(r, 'Member ID'), text(r, 'Applicant Name'), 'Membership application', text(r, 'Application Date'));
   });
@@ -51,6 +54,7 @@ function epfAdminPendingQueues_() {
     { label: 'Loan applications for verification', cases: loanVerify, action: 'admin-verify-loans', title: 'Verify Loan Applications' },
     { label: 'Loan sanction, processing and disbursement', cases: loanProcess, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan consent follow-up', cases: loanConsent, action: 'admin-process-loans', title: 'Process Loan Applications' },
+    { label: 'Easy Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Easy Loan: Fee Refunds' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },
     { label: 'Membership / nominee review', cases: memberships, action: 'admin-member-application', title: 'Membership Applications' },
     { label: 'Historical Tally loan confirmations', cases: legacy, action: 'admin-legacy-loans', title: 'Complete Tally Loan Details' }

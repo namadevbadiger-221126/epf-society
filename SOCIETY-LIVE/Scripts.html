@@ -439,6 +439,7 @@
       icon: '📝', title: 'Loans and Advances Management', children: [
         { icon: '📝', title: 'Process Loan Applications', action: 'admin-process-loans' },
         { icon: '🧾', title: 'Complete Tally Loan Details', action: 'admin-legacy-loans' },
+        { icon: '💱', title: 'Easy Loan: Fee Refunds', action: 'admin-easy-refunds' },
         { icon: '🏦', title: 'Loan Disbursement Funds', action: 'admin-loan-funds' },
         { icon: '⚖️', title: 'Recovery Review', action: 'admin-recovery-review' }
       ]
@@ -1078,6 +1079,7 @@
     });
     showScreen('portal-screen');
     if (currentPortal === 'ADMIN' && !isPreviewMode && adminIsAuditor_) showPage('admin-audit-review', 'Audit of Accounted Records');
+    if (window.epfEasyLoanAfterLogin_) window.epfEasyLoanAfterLogin_();
   }
 
   function loadRoleSpecificLegacyAlertsWhenReady_() {
@@ -1458,6 +1460,8 @@
     else if (action === 'member-tally-history') showTallyHistory_('MEMBER');
     else if (action === 'member-portfolio') loadMemberPortfolio_('MEMBER');
     else if (action === 'my-loan') openLoanHub_();
+    else if (action === 'easy-loan') openEasyLoan_();
+    else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
     else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');
@@ -3068,6 +3072,7 @@
         }
         if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
           html += '<p class="inline-message" id="loan-review-message-' + escapeHtml(row['Application ID']) + '" role="status" aria-live="polite"></p>';
+          html += epfEasyLoanCard_(row);
           const id = row['Application ID'];
           const status = String(row['Application Status'] || '').trim().toUpperCase();
           const isFestivalAdvance = String(row['Loan Type'] || '').replace(/\s+/g, ' ').trim().toLowerCase() === 'festival advance';
@@ -3088,12 +3093,16 @@
           const canReject = ['PENDING_SOCIETY_SCRUTINY', 'INCOMPLETE_DETAILS'].indexOf(status) >= 0;
           const legacyReconsiderations = (String(row['Reconsideration History'] || '').match(/\| Reopened by /g) || []).length;
           const reconsiderationCount = Math.max(0, Number(row['Reconsideration Count']) || 0, legacyReconsiderations);
-          const canDirectFestival = isFestivalAdvance && ['PENDING_SOCIETY_SCRUTINY', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED'].indexOf(status) >= 0;
+          // Easy Loan: one administrator verifies a festival loan, another pays it out.
+          const verifyFestivalFirst = !!row._easy && isFestivalAdvance && canVerify;
+          const canDirectFestival = isFestivalAdvance && !verifyFestivalFirst && ['PENDING_SOCIETY_SCRUTINY', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED'].indexOf(status) >= 0;
           const canStartSanction = !isFestivalAdvance && status === 'VERIFIED';
           const canOpenSanction = !isFestivalAdvance && ['PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE'].indexOf(status) >= 0;
           let loanActions = '';
           let loanReviewPanel = '';
-          if (action === 'admin-verify-loans' && canVerify && isFestivalAdvance) {
+          if (verifyFestivalFirst) {
+            loanActions += '<button class="action-button" onclick="reviewLoanApplication(\'' + escapeHtml(id) + '\',\'VERIFIED\',\'Festival Advance\')">Verify festival loan</button>';
+          } else if (action === 'admin-verify-loans' && canVerify && isFestivalAdvance) {
             loanActions += '<button class="action-button" onclick="disburseLoanFromApplication(\'' + escapeHtml(id) + '\',\'Festival Advance\')">Disburse Festival Advance</button>';
           } else if (action === 'admin-verify-loans' && canVerify) {
             loanReviewPanel = loanReviewPanelHtml(id, row);
@@ -3144,7 +3153,7 @@
             }
           }
           if (action === 'admin-process-loans' && !isFestivalAdvance && status === 'PROCESSING_FEE_RECEIVED') html += '<p>Processing fee verified; sanction is complete. Continue with loan disbursement. Fund, bank-detail, validation, or server errors will be shown in the disbursement form.</p>';
-          if (action === 'admin-verify-loans' && isFestivalAdvance && canVerify) html += '<p>Festival Advance is submitted. Choose direct disbursement or reject with a reason; no separate sanction or processing-fee stage applies.</p>';
+          if (action === 'admin-verify-loans' && isFestivalAdvance && canVerify && !verifyFestivalFirst) html += '<p>Festival Advance is submitted. Choose direct disbursement or reject with a reason; no separate sanction or processing-fee stage applies.</p>';
           if (action === 'admin-process-loans' && isFestivalAdvance && canDirectFestival) html += '<p>Festival Advance is ready for the administrator’s direct disbursement or rejection decision.</p>';
           if (action === 'admin-process-loans' && !isFestivalAdvance && status === 'PROCESSING') html += '<p>Sanction amount and fee status are recorded. Open “Sanction letter & checklist” to enter the repayment terms and prepare the letter.</p>';
           if (action === 'admin-process-loans' && !isFestivalAdvance && status === 'SANCTIONED_PENDING_PROCESSING_FEE') html += '<p>Sanction terms are saved. Continue from “Sanction letter & checklist”; do not start sanction again.</p>';

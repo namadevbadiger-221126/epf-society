@@ -10,6 +10,7 @@ function epfLoanTypeKey_(value) {
 // Owner, 22-12-2026: every new regular loan joins the member's PLAN loan,
 // whatever its loan type; only a Festival Advance stays apart (FLAN).
 function epfLoanJoinsPlan_(newKey, rowType) {
+  if (newKey === 'loanagainstdeposit' || epfLoanTypeKey_(rowType) === 'loanagainstdeposit') return false; // secured by a deposit (EasyLoan.js)
   return newKey === 'festivaladvance' ? epfLoanTypeKey_(rowType) === newKey : epfLoanTypeKey_(rowType) !== 'festivaladvance';
 }
 function epfRegularLoanBalanceSources_(memberId, excludeApplicationId, asOfInput) {
@@ -18,7 +19,7 @@ function epfRegularLoanBalanceSources_(memberId, excludeApplicationId, asOfInput
   const snapshotAmount=snapshot.valid?Math.max(0,Number(snapshot.value)||0):0;
   const snapshotDate=snapshotAmount?epfParseLoanDate_(snapshot.date):null;
   const loans=epfGetMemberLoans_(memberId).filter(function(row){
-    return !epfIsFestivalLoan_(row)&&(!excludeApplicationId||String(epfReadCell_(row,'Application ID')||'')!==String(excludeApplicationId));
+    return !epfIsApartLoan_(row)&&(!excludeApplicationId||String(epfReadCell_(row,'Application ID')||'')!==String(excludeApplicationId));
   });
   const sources=loans.map(function(row){
     return {accountId:String(epfReadCell_(row,'Loan Account ID')||'').trim(),
@@ -101,7 +102,7 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
   const key=epfLoanTypeKey_(loanType);
   if(!key)throw new Error('The application needs a loan type before consolidation.');
   const balances=epfRegularLoanBalanceSources_(memberId,applicationId,asOfInput);
-  if(balances.unresolved)throw new Error(balances.unresolved);
+  if(balances.unresolved&&key!=='loanagainstdeposit')throw new Error(balances.unresolved);
   if(balances.sources.some(function(row){return epfLoanJoinsPlan_(key,row.loanType)&&!row.balanceDated&&!row.memberSnapshotUsed&&row.principal+row.interest+row.penalty===0;}))
     throw new Error('An open regular loan account has no dated balance. Verify its balance before consolidation.');
   const sources=balances.sources.filter(function(row){return epfLoanJoinsPlan_(key,row.loanType);}).map(function(row){

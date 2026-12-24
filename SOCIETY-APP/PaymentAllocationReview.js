@@ -33,7 +33,7 @@ function epfAssertNoStartedPaymentPlan_(id,source) {
 function epfLoanLegacyInterestDetails_(memberId,loan,date,due) {
   const member=epfGetMemberRecord_(memberId)||{},snapshot=epfLegacyLoanSnapshot_(memberId,member);
   const opening=epfParseLoanDate_(epfReadCell_(loan,'Opening Balance Date'));
-  const open=epfGetMemberLoans_(memberId).filter(function(r){return !epfIsFestivalLoan_(r);});
+  const open=epfGetMemberLoans_(memberId).filter(function(r){return !epfIsApartLoan_(r);});
   const useMember=!opening&&snapshot.valid&&Number(snapshot.value)>0&&open.length===1&&
     epfLoanAccountIdMatches_(epfReadCell_(open[0],'Loan Account ID'),epfReadCell_(loan,'Loan Account ID'));
   const record=useMember?member:loan;

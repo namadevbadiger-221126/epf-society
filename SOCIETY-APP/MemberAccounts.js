@@ -112,7 +112,7 @@ function epfLinkLoanRowsToPlan_(memberPlans) {
   let linked = 0;
   loans.records.forEach(function (record) {
     const cell = values[record._rowNumber - 2];
-    if (!cell || String(cell[0] || '').trim()) return;
+    if (!cell || String(cell[0] || '').trim() || epfIsDepositLoan_(record)) return;
     const id = String(epfReadCell_(record, 'Member ID') || '').trim();
     const plan = keyed[epfMemberIdKey_(id) || id.toUpperCase()];
     if (plan) { cell[0] = plan; linked++; }

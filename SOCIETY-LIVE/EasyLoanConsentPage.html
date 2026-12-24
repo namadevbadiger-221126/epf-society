@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- Easy Loan: the page a surety or nominee opens from the email (EasyLoan.js).
+     It shows this one loan request and the duties, and takes one answer. -->
+<html lang="en"><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Loan consent</title>
+<style>
+body{font-family:Arial,sans-serif;background:#eef3fa;color:#12325b;margin:0;padding:20px;line-height:1.5}
+.card{max-width:620px;margin:20px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 28px #17355b22}
+h1{font-size:22px;color:#0b376e;margin-top:0}
+h2{font-size:17px;color:#0b376e;margin:22px 0 8px}
+dl{margin:0;background:#f2f6fc;border-radius:9px;padding:4px 14px}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #dbe5f2}
+dl div:last-child{border-bottom:0}
+dt{color:#58708d}
+dd{margin:0;font-weight:bold;text-align:right;overflow-wrap:anywhere}
+ol{padding-left:22px;margin:0}
+li{margin:7px 0}
+.tick{display:flex;gap:10px;align-items:flex-start;margin:20px 0 14px}
+.tick input{width:22px;height:22px;margin:1px 0 0;flex:none}
+.button{background:#075fbd;color:#fff;border:0;border-radius:9px;padding:14px 18px;font:bold 16px Arial,sans-serif;cursor:pointer;width:100%;min-height:48px}
+.link{background:none;border:0;padding:10px 0;color:#075fbd;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}
+:disabled{opacity:.55;cursor:wait}
+textarea{box-sizing:border-box;width:100%;min-height:80px;padding:12px;border:1px solid #c9d7e8;border-radius:9px;font:16px Arial,sans-serif;margin:6px 0 10px}
+.error{color:#a52323}
+#say:empty{display:none}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
+</style></head><body><main class="card">
+<h1 id="title">Loan consent</h1>
+<p id="say" role="status" aria-live="polite">Loading…</p>
+<section id="ask" hidden>
+  <p id="hello"></p>
+  <h2>The loan request</h2><dl id="rows"></dl>
+  <h2>Your duties and responsibilities</h2><ol id="duties"></ol>
+  <label class="tick"><input type="checkbox" id="read"><span>I have read the loan request and my duties.</span></label>
+  <button class="button" id="yes" type="button">I agree</button>
+  <button class="link" id="no" type="button">I do not agree</button>
+  <div id="why" hidden><label for="reason">Reason (the member sees it)</label><textarea id="reason" maxlength="300"></textarea><button class="button" id="send" type="button">Send: I do not agree</button></div>
+</section>
+</main>
+<script>
+(function () {
+  var key = <?!= linkJson ?>, $ = function (id) { return document.getElementById(id); };
+  function say(text, bad) { $('say').textContent = text || ''; $('say').className = bad ? 'error' : ''; }
+  function row(label, value) { var d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = label; b.textContent = value; d.appendChild(a); d.appendChild(b); return d; }
+  function lost(e) { busy(false); say(e && e.message || 'The Society server did not answer. Please try again.', true); }
+  function busy(on) { document.querySelectorAll('button').forEach(function (b) { b.disabled = on; }); }
+  function answer(agree) {
+    if (agree && !$('read').checked) { say('Please tick that you have read the loan request and your duties.', true); $('say').scrollIntoView({ block: 'center' }); return; }
+    if (!agree && !$('reason').value.trim()) { say('Please write the reason.', true); $('reason').focus(); return; }
+    busy(true); say('Recording your answer…');
+    google.script.run.withSuccessHandler(function (r) {
+      busy(false); say(r && r.message || 'Your answer could not be recorded.', !(r && r.success));
+      if (r && r.success) { $('ask').hidden = true; $('title').textContent = 'Thank you'; } else $('say').scrollIntoView({ block: 'center' });
+    }).withFailureHandler(lost).epfEasyLoanConsentAnswer(key, agree, $('reason').value);
+  }
+  $('yes').onclick = function () { answer(true); };
+  $('no').onclick = function () { $('why').hidden = !$('why').hidden; if (!$('why').hidden) $('reason').focus(); };
+  $('send').onclick = function () { answer(false); };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { say(r && r.message || 'This link could not be opened.', true); return; }
+    if (r.done) { say(r.message); return; }
+    say('');
+    $('title').textContent = 'Consent as ' + r.role;
+    $('hello').textContent = 'Dear ' + r.name + ', please read this loan request to The EPF Employees’ Co-operative Credit Society Limited and give your answer as ' + r.role + '.';
+    r.rows.forEach(function (x) { $('rows').appendChild(row(x[0], x[1])); });
+    r.duties.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; $('duties').appendChild(li); });
+    $('ask').hidden = false;
+  }).withFailureHandler(lost).epfEasyLoanConsentInfo(key);
+})();
+</script></body></html>

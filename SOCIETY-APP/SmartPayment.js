@@ -263,7 +263,7 @@ function epfSmartPaymentOptions_(memberId, paymentDateInput) {
       sanctioned: sanctioned,
       amount: Number(epfReadCell_(app, 'Processing Fee Due')) || Math.ceil(sanctioned / 100000) * 100,
       deadline: deadline ? epfToClientValue_(deadline) : '', alreadySubmitted: pendingFeeFor(id) };
-  });
+  }).concat(epfEzFeeOptions_(memberId));
   const loans = epfGetMemberLoans_(memberId).map(function (loan) {
     const ref = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
     const due = epfSafeCall_(function () { return epfLoanDueSnapshot_(memberId, loan, paymentDate); }, null);

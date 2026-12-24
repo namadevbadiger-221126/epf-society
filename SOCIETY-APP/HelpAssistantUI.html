@@ -192,6 +192,18 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', q: 'How is a special provision (Special Loan) request approved?', path: 'Verify / Process Loan Applications',
     steps: ['Open the application; the member\'s reason and the amount are shown.', 'Enter the amount and your reason and press Approve. This is the first approval.', 'A different administrator opens the same application and approves that amount or less, or the Audit Cell does it in Waiting for approval. Only then is it approved. Either can decline it.', 'The amount cannot be more than the member\'s shares support; the member must add shares first.'],
     note: 'Requests sent before this rule came into the portal need one approval.', action: 'admin-verify-loans', title: 'Verify Loan Applications', k: 'special provision loan exception approve two second administrator first approval decline' },
+  { who: 'login', q: 'What is Easy Loan?', path: 'Login page → Easy Loan (floating button)',
+    steps: ['Press the floating Easy Loan button and log in with your mobile number. Easy Loan opens by itself.', 'You choose instead of typing: loan, amount, months. The processing fee is paid with the application.'], k: 'easy loan simple apply quick sulabha ಸುಲಭ ಸಾಲ' },
+  { who: 'admin', q: 'How do I process an Easy Loan application?', path: 'Loans and Advances Management → Process Loan Applications',
+    steps: ['It comes only after the member has submitted it, with the fee paid and the surety and nominee agreed. The box "Easy Loan" on the case shows the salary slip, the answers and the consents.', 'If service in another department is counted, see the proof and press "Earlier service checked".', 'First administrator: verify, start the sanction and issue the sanction letter. The processing fee must be accepted in Payment Verification first. A festival loan is only verified.', 'Second administrator: review it and press Disburse. The one who verified or sanctioned cannot pay it out. The Audit Cell confirms afterwards.'],
+    action: 'admin-process-loans', title: 'Process Loan Applications', k: 'easy loan second administrator verify sanction disburse earlier service department proof festival deposit admin-1 admin-2' },
+  { who: 'admin', q: 'How do I give back the processing fee of an Easy Loan?', path: 'Loans and Advances Management → Easy Loan: Fee Refunds',
+    steps: ['The member chose a bank refund after the application was rejected or cancelled. Shares and loan choices are booked by themselves and shown as Done.', 'Pay the amount from PNB to the member\'s bank account shown there.', 'Enter the date and the bank reference and press Record the refund.'], note: 'The administrator who rejected the application cannot record its refund.', action: 'admin-easy-refunds', title: 'Easy Loan: Fee Refunds', k: 'easy loan refund processing fee return bank rejected cancelled' },
+  { who: 'member', q: 'How do I apply with Easy Loan?', path: 'Home → Easy Loan (floating button)',
+    steps: ['Press the floating Easy Loan button on Home. Choose a regular loan, a loan against your deposit or a festival loan; you see at once how much you can take.', 'Upload last month\'s salary slip from the HR portal. It is read; press "Something is wrong" to correct it.', 'Answer the questions, choose the amount and the months, and check the preview. You can still change the amount.', 'Pay the processing fee by UPI, or by internet banking, NEFT or IMPS, and upload the receipt.', 'Press Send the email. Your surety and nominee read the loan and their duties and press "I agree". The ticks appear by themselves.', 'Press Submit with the code sent to your email. Only then does the Society see it.'],
+    note: 'Your choices are kept. You can stop and continue later. Apply for New Loan is still there as before.', action: 'easy-loan', title: 'Easy Loan', k: 'easy loan apply simple select deposit 90 festival retired pension salary slip pdf rebond additional fee surety nominee consent agree submit code sulabha ಸುಲಭ ಸಾಲ' },
+  { who: 'member', q: 'My Easy Loan was not sanctioned. What happens with the processing fee?', path: 'Easy Loan → Your Easy Loan applications',
+    steps: ['Open Easy Loan. The application shows the fee and asks what should happen with it.', 'Choose: keep it for shares (you see what is still needed with the share fee, to pay now or later), put it on your running loan, or pay it back to your bank account.', 'Press Confirm my choice.'], note: 'You can choose once the Society has found your payment in the bank.', action: 'easy-loan', title: 'Easy Loan', k: 'refund processing fee back rejected not approved cancelled easy loan transfer share account' },
   { who: 'member', q: 'How do I apply for a loan?', path: 'My Loans → Apply for New Loan',
     steps: ['Open Apply for New Loan and press "Refresh latest Society data".', 'Choose the loan. Above the amount box you see your existing loan outstanding, the eligibility from your shares and the most you can enter; press the button to enter it, or type a lower amount in full thousands.', 'If you need more, enter that amount, tick the special provision request below it and give your reason. Two administrators must approve it; more than your shares support is sanctioned only after you add shares.', 'Attach last month\'s salary slip and submit. Follow it in Track Loan Application.'],
     action: 'apply', title: 'Apply for New Loan', k: 'apply new loan application borrow eligibility eligible salary slip surety maximum amount thousand special provision exception more than limit' },
@@ -540,6 +552,7 @@ const EPF_SCREEN_WORDS_ = {
   'my-loan': 'my loan account permanent accounts span plan fixd flan share loan balance outstanding due emi interest statement pdf corrections overdue penalty bulk lump sum ಸಾಲ',
   'loans': 'loan balance outstanding running loan ಸಾಲ',
   'apply': 'new loan application eligibility special provision special loan salary slip surety festival advance ಸಾಲ',
+  'easy-loan': 'easy loan apply simple select deposit festival fee surety consent ಸುಲಭ ಸಾಲ',
   'tracking': 'loan status application stage late documents submit incomplete waiver',
   'sanction': 'sanction letter download pdf approved loan',
   'member-legacy-loans': 'old tally loan confirm previous loan',
@@ -580,6 +593,7 @@ const EPF_SCREEN_WORDS_ = {
   'admin-withdrawal-report': 'resigned members report',
   'admin-process-loans': 'sanction letter disburse disbursement payout pay loan running loan plan top-up duplicate application documents checklist processing fee',
   'admin-legacy-loans': 'old tally loan legacy interest emi details',
+  'admin-easy-refunds': 'easy loan processing fee refund return rejected cancelled bank',
   'admin-loan-funds': 'fund balance pnb kcc available loan fund',
   'admin-recovery-review': 'recovery notice loan follow-up legal sign code repayment plan salary deduction overdue arrears early missed emi',
   'admin-share-receipts': 'share contribution received',
@@ -670,7 +684,7 @@ function epfSearchScreens_(query, limit) {
   if (!plain) return [];
   const seen = {}, list = [];
   let tiles = [];
-  try { tiles = getCurrentTiles() || []; } catch (ignore) {}
+  try { tiles = (getCurrentTiles() || []).concat(epfHelpFloating_()); } catch (ignore) {}
   tiles.forEach(function (group) {
     (group.children || []).forEach(function (item) {
       if (!item || !item.action || seen[item.action]) return;
@@ -712,11 +726,16 @@ function epfHelpShow_(t) {
   out.scrollTop = 0;
 }
 
+// Screens opened by a floating button, not by the menu (EasyLoanButtonUI.html).
+function epfHelpFloating_() {
+  return currentPortal === 'MEMBER' ? [{ title: 'Floating button', children: [{ icon: '📝', title: 'Easy Loan', action: 'easy-loan' }] }] : [];
+}
+
 function epfHelpHasScreen_(action) {
   try {
     let found = false;
     const walk = function (list) { (list || []).forEach(function (t) { if (t.action === action) found = true; walk(t.children); }); };
-    walk(getCurrentTiles());
+    walk(getCurrentTiles().concat(epfHelpFloating_()));
     return found;
   } catch (ignore) { return false; }
 }

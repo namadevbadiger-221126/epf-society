@@ -27,7 +27,7 @@ function epfLpRound_(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 
 // The member's open regular (not Festival) portal loan the payout belongs to.
 function epfLpTargetLoan_(memberId) {
-  const open = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsFestivalLoan_(r); });
+  const open = (epfSafeCall_(function () { return epfGetMemberLoans_(memberId); }, []) || []).filter(function (r) { return !epfIsApartLoan_(r); });
   if (!open.length) return { row: null, text: 'no open portal loan (the loan is kept only in Tally): only the Journal and loan ledger are written, as before' };
   const member = epfSafeCall_(function () { return epfGetMemberRecord_(memberId); }, null);
   const plan = String(member && epfReadCell_(member, 'PLAN Number') || '').trim();
@@ -167,7 +167,7 @@ function epfLpMissingPayouts_() {
 function epfLpSplitLoans_() {
   const by = Object.create(null);
   epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.forEach(function (r) {
-    if (epfIsFestivalLoan_(r) || !epfLoanIsOpen_(r)) return;
+    if (epfIsApartLoan_(r) || !epfLoanIsOpen_(r)) return;
     const id = String(epfReadCell_(r, 'Member ID') || '').trim().toUpperCase();
     if (!id) return;
     (by[id] = by[id] || []).push({ loan: String(epfReadCell_(r, 'Loan Account ID') || ''), type: String(epfReadCell_(r, 'Loan Type') || ''), principal: Number(epfReadCell_(r, 'Outstanding Principal')) || 0, emi: Number(epfReadCell_(r, 'EMI Amount')) || 0 });

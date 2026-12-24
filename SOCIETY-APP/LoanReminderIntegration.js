@@ -92,7 +92,7 @@ function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
       penalty:Number(epfReadCell_(r,'Penalty Amount'))||0};
   });
   let baseline=epfLoanEmiScheduleBaseline_(loan);
-  if(!baseline&&member&&(memberLoans||[]).filter(function(r){return !epfIsFestivalLoan_(r);}).length===1){
+  if(!baseline&&member&&(memberLoans||[]).filter(function(r){return !epfIsApartLoan_(r);}).length===1){
     const snapshot=epfLegacyLoanSnapshot_(memberId,member),date=snapshot.valid?epfParseLoanDate_(snapshot.date):null;
     const start=epfParseLoanDate_(epfReadCell_(loan,'Disbursement Date')||epfReadCell_(loan,'Sanction Date'));
     if(date&&start&&start<=date&&date.getFullYear()===2026&&date.getMonth()===8&&date.getDate()===30&&

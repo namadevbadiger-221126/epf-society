@@ -166,7 +166,7 @@ function epfRsPlan_(input) {
       if (asOf) out.interest = r2(items.reduce(function (s, c) { return s + c.loan * rate / 100 * Math.max(0, Math.round((asOf - c.receipt.date) / 86400000)) / 365; }, 0));
       if (out.charge && (Number(epfReadCell_(row, 'Outstanding Interest')) || 0) + out.interest < 0) throw new Error('The interest due on the loan is less than the interest to take off. Untick the interest box.');
     } else {
-      const old = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.some(function (r) { return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), out.memberId) && !epfIsFestivalLoan_(r); });
+      const old = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.some(function (r) { return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), out.memberId) && !epfIsApartLoan_(r); });
       if (old) throw new Error('The member’s loan is closed in the portal, so its balance cannot be corrected here. The Society has to decide what happens with ' + epfRsMoney_(Math.abs(out.loan)) + '.');
       out.notes.push('The member has no loan record in the portal; only the loan ledger is corrected.');
     }

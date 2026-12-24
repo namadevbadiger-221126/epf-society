@@ -10,6 +10,9 @@ function doGet(e) {
   }
   const consentToken = e && e.parameter ? String(e.parameter.loanConsent || '') : '';
   if (consentToken) return epfRenderLoanEmailConsentPage_(consentToken);
+  // Consent of the surety or nominee for an Easy Loan (EasyLoan.js).
+  const easyLoanKey = e && e.parameter ? String(e.parameter.easyLoan || '') : '';
+  if (easyLoanKey) return epfRenderEasyLoanConsentPage_(easyLoanKey);
   const loanFeeToken = e && e.parameter ? String(e.parameter.loanFee || '') : '';
   if (loanFeeToken) return epfRenderLoanFeeIntimationPage_(loanFeeToken);
   // Private link of one payment, from the emails about it (PaymentLink.js).
@@ -2144,6 +2147,10 @@ function epfEmailIncompleteLoanNotice_(member, applicationId, missing, pdfUrl) {
 
 function epfDetermineLoanRequestType_(memberId, eligibility, loanType) {
   const key=epfLoanTypeKey_(loanType);
+  if(key==='loanagainstdeposit'){ // Easy Loan: secured by the deposit, never joined to PLAN
+    if(eligibility)Object.assign(eligibility,{existingSameTypePrincipal:0,existingSameTypeInterest:0,existingSameTypePenalty:0,loanBalanceMappingIssue:''});
+    return {type:'Fresh loan',withinSixMonths:false,latestLoanDate:null,reason:'Loan against the member’s own deposit.',existingOutstanding:0};
+  }
   const balances=epfRegularLoanBalanceSources_(memberId, eligibility && eligibility.excludeApplicationId);
   const rows=balances.sources.filter(function(row){return !key||epfLoanJoinsPlan_(key,row.loanType);});
   const principal=rows.reduce(function(sum,row){return sum+row.principal;},0);

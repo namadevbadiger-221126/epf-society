@@ -260,7 +260,7 @@ function renderLoanHub_(r) {
     apps.forEach(function (app) {
       a += '<li><div class="hub-loan-head"><strong>' + hubEsc_(app.loanType) + ' · ' + hubMoney_(app.amount) + '</strong><span class="hub-chip ' + (app.needsAction ? 'is-warn' : 'is-dim') + '">' + hubEsc_(app.status) + '</span></div>' + epfFlagHtml(app.flag) +
         '<p>' + hubEsc_(app.next) + '</p>' +
-        (app.consent ? '<div class="hub-consent" aria-label="Consent status">' + ['member', 'nominee', 'surety'].map(function (k) {
+        (app.consent ? '<div class="hub-consent" aria-label="Consent status">' + ['member', 'nominee', 'surety'].filter(function (k) { return app.consent[k] !== 'NOT REQUIRED'; }).map(function (k) {
           const s = app.consent[k], ok = s === 'CONFIRMED';
           return '<span class="hub-chip ' + (ok ? 'is-good' : 'is-warn') + '">' + ({ member: 'You', nominee: 'Nominee', surety: 'Surety' })[k] + ': ' + (ok ? 'given' : 'pending') + '</span>';
         }).join('') + '</div>' : '') +

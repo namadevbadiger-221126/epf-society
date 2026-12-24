@@ -485,24 +485,24 @@ function epfEnsurePaymentCreditSheet_() {
   return epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_CREDITS, true);
 }
 
-function epfPaymentCreditBalance_(memberId, category) {
+function epfPaymentCreditBalance_(memberId, category, applicationId) {
   const table = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_CREDITS, false);
   if (!table.sheet) return 0;
   return table.records.reduce(function (sum, row) {
     if (String(epfReadCell_(row, 'Member ID')).trim() !== String(memberId).trim()) return sum;
-    if (epfNormalize_(epfReadCell_(row, 'Payment Category')) !== epfNormalize_(category)) return sum;
+    if (epfNormalize_(epfReadCell_(row, 'Payment Category')) !== epfNormalize_(category) || !epfEzCreditFree_(row, applicationId)) return sum;
     return sum + Math.max(0, Number(epfReadCell_(row, 'Remaining Credit Amount')) || 0);
   }, 0);
 }
 
-function epfPlanPaymentCreditUse_(memberId, category, targetAmount) {
+function epfPlanPaymentCreditUse_(memberId, category, targetAmount, applicationId) {
   const table = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_CREDITS, false);
   if (!table.sheet || !(Number(targetAmount) > 0)) return [];
   let remainingTarget = Number(targetAmount);
   const matches = table.records.filter(function (row) {
     return String(epfReadCell_(row, 'Member ID')).trim() === String(memberId).trim() &&
       epfNormalize_(epfReadCell_(row, 'Payment Category')) === epfNormalize_(category) &&
-      (Number(epfReadCell_(row, 'Remaining Credit Amount')) || 0) > 0;
+      (Number(epfReadCell_(row, 'Remaining Credit Amount')) || 0) > 0 && epfEzCreditFree_(row, applicationId);
   }).sort(function (a, b) { return Number(a._rowNumber) - Number(b._rowNumber); });
   const plan = [];
   matches.forEach(function (row) {
@@ -564,6 +564,8 @@ function epfRecordPaymentCredit_(memberId, category, intimationId, amount, origi
 }
 
 function epfApplyLoanProcessingFeeCredits_(memberId, applicationId, adminUser) {
+  // Fee paid with an Easy Loan before it is submitted: kept for the member until the sanction.
+  if (epfEzRow_(applicationId) && !epfEzApplication_(applicationId)) return { applied: 0, remainingDue: 0 };
   const appTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Application ID', 'Member ID', 'Application Status', 'Processing Fee Due', 'Processing Fee Status', 'Processing Fee Receipt Number', 'Processing Fee Received Date', 'Processing Fee Verified By', 'Processing Fee Credit Applied', 'Processing Fee Credit Reference']);
   const app = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
   if (!app || String(epfReadCell_(app, 'Member ID')).trim() !== String(memberId).trim()) throw new Error('The application/member pair for fee-credit application could not be confirmed.');
@@ -576,7 +578,7 @@ function epfApplyLoanProcessingFeeCredits_(memberId, applicationId, adminUser) {
   const candidates = credits.records.filter(function (row) {
     return String(epfReadCell_(row, 'Member ID')).trim() === String(memberId).trim() &&
       epfNormalize_(epfReadCell_(row, 'Payment Category')) === 'loanprocessingfee' &&
-      (Number(epfReadCell_(row, 'Remaining Credit Amount')) || 0) > 0;
+      (Number(epfReadCell_(row, 'Remaining Credit Amount')) || 0) > 0 && epfEzCreditFree_(row, applicationId);
   });
   for (let i = 0; i < candidates.length && due > 0.01; i++) {
     const credit = candidates[i];
@@ -1458,7 +1460,7 @@ function epfCountMemberApprovedRegularLoanAccounts_(memberId, loanRows, excludeA
     count += 1;
   };
   loans.forEach(function (loan) {
-    if (String(epfReadCell_(loan, 'Member ID')).trim() !== String(memberId).trim() || epfIsFestivalLoan_(loan)) return;
+    if (String(epfReadCell_(loan, 'Member ID')).trim() !== String(memberId).trim() || epfIsApartLoan_(loan)) return;
     if (epfLoanRecordIsDuplicateVoided_(loan)) return;
     const accountId = String(epfReadCell_(loan, 'Loan Account ID') || '').trim();
     const linkedApp = String(epfReadCell_(loan, 'Application ID') || '').trim() ? null : applicationsByAccount[accountId];
@@ -1519,9 +1521,10 @@ function epfLoanEmailConsentState_(applicationId, memberId, consentRecords) {
   ['member', 'nominee', 'surety'].forEach(function (type) {
     const roleRows = rows.filter(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Type')) === type; });
     const latest = roleRows.length ? roleRows[roleRows.length - 1] : null;
-    const confirmed = roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'consentverified'; });
+    const notNeeded = roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'notrequired'; }); // Easy Loan without surety
+    const confirmed = notNeeded || roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'consentverified'; });
     const otpVerified = roleRows.some(function (row) { return ['otpverified', 'consentverified'].indexOf(epfNormalize_(epfReadCell_(row, 'Consent Status'))) >= 0; });
-    result[type] = { confirmed: confirmed, otpVerified: otpVerified, status: confirmed ? 'CONFIRMED' : !latest ? 'NOT SENT' : epfNormalize_(epfReadCell_(latest, 'Consent Link Status')) === 'pending' ? 'AWAITING CLICK' : otpVerified ? 'OTP VERIFIED' : 'PENDING' };
+    result[type] = { confirmed: confirmed, otpVerified: otpVerified, status: notNeeded ? 'NOT REQUIRED' : confirmed ? 'CONFIRMED' : !latest ? 'NOT SENT' : epfNormalize_(epfReadCell_(latest, 'Consent Link Status')) === 'pending' ? 'AWAITING CLICK' : otpVerified ? 'OTP VERIFIED' : 'PENDING' };
   });
   result.complete = result.member.confirmed && result.nominee.confirmed && result.surety.confirmed;
   result.pending = ['member', 'nominee', 'surety'].filter(function (type) { return !result[type].confirmed; });
@@ -1721,7 +1724,7 @@ function epfCalculateLoanEligibility_(memberId, declaredBasicSalary, excludeAppl
   const shares = epfShareBalance_(memberId);
   let openLoans = [];
   try { openLoans = epfGetMemberLoans_(memberId); } catch (ignore) {}
-  const regularOpenLoans = openLoans.filter(function (loan) { return !epfIsFestivalLoan_(loan); });
+  const regularOpenLoans = openLoans.filter(function (loan) { return !epfIsApartLoan_(loan); });
   const festivalOpenLoans = openLoans.filter(epfIsFestivalLoan_);
   const hasActiveFestivalAdvance = festivalOpenLoans.length > 0;
   let regularAccountCount = regularOpenLoans.length;
@@ -1768,7 +1771,7 @@ function epfCalculateLoanEligibility_(memberId, declaredBasicSalary, excludeAppl
   const serviceIneligible = reasons.some(function (reason) { return /at least two years|at least one year/i.test(reason); });
   const zeroGrossEligibility = grossEligible <= 0;
   const baseMissing = !retirement || epfoServiceMonths === null || societyServiceMonths === null || !(basicSalary > 0) || !!salaryMatrixIssue || !shares.shares || !nominee;
-  return { memberId: memberId, excludeApplicationId:excludeApplicationId || "", monthsToRetirement: months, shareCount: shares.shares, shareCredit: shares.credit, openingShares:shares.openingShares, openingSharesAsOfDate:shares.openingSharesAsOfDate ? epfDateInputValue_(shares.openingSharesAsOfDate) : null, shareLimit: shareCap, retirementLimit: capByRetirement, salaryLimit: salaryCap, societyLoanLimit: 1000000, regularDisbursementCap: EPF_REGULAR_DISBURSEMENT_CAP_, secondSpellWaitDays: EPF_SECOND_SPELL_WAIT_DAYS_, openLoanCount: countableRegularAccounts, existingLoans: countableRegularAccounts, legacyLoanOutstanding:legacyLoanOutstanding, legacyLoanAsOfDate:legacyLoanSnapshot.valid ? epfDateInputValue_(legacyLoanAsOfDate) : null, legacyLoanSource:legacyLoanSnapshot.source || '', festivalAdvanceCount: festivalOpenLoans.length, hasActiveFestivalAdvance: hasActiveFestivalAdvance, eligibleAmount: eligible, regularEligibleAmount: eligible, grossEligibleAmount: grossEligible, existingRegularPrincipalOutstanding: regularPrincipalOutstanding, regularPrincipalAsOfDate: epfDateInputValue_(new Date()), existingRegularOutstanding: regularOutstanding, existingPortalRegularOutstanding:regularOutstanding - legacyLoanOutstanding, existingFestivalOutstanding: festivalOpenLoans.reduce(function (sum, loan) { return sum + epfLoanOutstandingAmount_(loan); }, 0), basicSalary: basicSalary, registeredBasicSalary: registeredBasicSalary, matrixBasicSalary:salaryProfile.matrixBasicSalary, designation:salaryProfile.designation, payMatrixLevel:salaryProfile.payMatrixLevel, payMatrixCell:salaryProfile.payMatrixCell, salaryMatrixMismatch:!!salaryMatrixIssue, salaryMatrixIssue:salaryMatrixIssue, salaryBasis:salaryProfile.source, epfoServiceMonths: epfoServiceMonths, societyServiceMonths: societyServiceMonths, nomineeFound: !!nominee, eligible: !baseMissing && !balanceSources.unresolved && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && eligible > 0 && countableRegularAccounts < 3, festivalEligible: !hasActiveFestivalAdvance && !baseMissing && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && grossEligible >= 23456, missingData: missingData || !!balanceSources.unresolved || shares.openingSharesUnusable || legacyLoanSnapshotUnusable, ineligibilityReasons: reasons };
+  return epfEzEligibility_({ memberId: memberId, excludeApplicationId:excludeApplicationId || "", monthsToRetirement: months, shareCount: shares.shares, shareCredit: shares.credit, openingShares:shares.openingShares, openingSharesAsOfDate:shares.openingSharesAsOfDate ? epfDateInputValue_(shares.openingSharesAsOfDate) : null, shareLimit: shareCap, retirementLimit: capByRetirement, salaryLimit: salaryCap, societyLoanLimit: 1000000, regularDisbursementCap: EPF_REGULAR_DISBURSEMENT_CAP_, secondSpellWaitDays: EPF_SECOND_SPELL_WAIT_DAYS_, openLoanCount: countableRegularAccounts, existingLoans: countableRegularAccounts, legacyLoanOutstanding:legacyLoanOutstanding, legacyLoanAsOfDate:legacyLoanSnapshot.valid ? epfDateInputValue_(legacyLoanAsOfDate) : null, legacyLoanSource:legacyLoanSnapshot.source || '', festivalAdvanceCount: festivalOpenLoans.length, hasActiveFestivalAdvance: hasActiveFestivalAdvance, eligibleAmount: eligible, regularEligibleAmount: eligible, grossEligibleAmount: grossEligible, existingRegularPrincipalOutstanding: regularPrincipalOutstanding, regularPrincipalAsOfDate: epfDateInputValue_(new Date()), existingRegularOutstanding: regularOutstanding, existingPortalRegularOutstanding:regularOutstanding - legacyLoanOutstanding, existingFestivalOutstanding: festivalOpenLoans.reduce(function (sum, loan) { return sum + epfLoanOutstandingAmount_(loan); }, 0), basicSalary: basicSalary, registeredBasicSalary: registeredBasicSalary, matrixBasicSalary:salaryProfile.matrixBasicSalary, designation:salaryProfile.designation, payMatrixLevel:salaryProfile.payMatrixLevel, payMatrixCell:salaryProfile.payMatrixCell, salaryMatrixMismatch:!!salaryMatrixIssue, salaryMatrixIssue:salaryMatrixIssue, salaryBasis:salaryProfile.source, epfoServiceMonths: epfoServiceMonths, societyServiceMonths: societyServiceMonths, nomineeFound: !!nominee, eligible: !baseMissing && !balanceSources.unresolved && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && eligible > 0 && countableRegularAccounts < 3, festivalEligible: !hasActiveFestivalAdvance && !baseMissing && !shares.openingSharesUnusable && !legacyLoanSnapshotUnusable && !serviceIneligible && !zeroGrossEligibility && grossEligible >= 23456, missingData: missingData || !!balanceSources.unresolved || shares.openingSharesUnusable || legacyLoanSnapshotUnusable, ineligibilityReasons: reasons }, excludeApplicationId);
 }
 
 function epfGetLoanEligibilityPreview(token, payMatrixLevel, payMatrixCell, loanType) {
@@ -4731,7 +4734,12 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   const loanApplicationId = applicationLinkedPayment ? epfRequired_(payload.loanApplicationId, 'Loan application ID') : '';
   let processingFeeDue = 0;
   let processingFeeDeadline = null;
-  if (paymentType === 'Loan Processing Fee') {
+  // The fee paid together with an Easy Loan (EasyLoan.js), before any sanction.
+  const easyLoanFee = paymentType === 'Loan Processing Fee' ? epfEzFeeTarget_(loanApplicationId, member.memberId) : null;
+  if (easyLoanFee) {
+    processingFeeDue = easyLoanFee.amount;
+    if (Math.abs(amount - processingFeeDue) > 0.005) throw new Error('The processing fee for this application is ₹' + processingFeeDue + '.');
+  } else if (paymentType === 'Loan Processing Fee') {
     const loanApplications = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records;
     const application = loanApplications.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === loanApplicationId; });
     if (!application || String(epfReadCell_(application, 'Member ID')).trim() !== String(member.memberId).trim()) throw new Error('Loan application does not belong to the signed-in member.');
@@ -4769,7 +4777,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   // would be midnight UTC, saved as 05:30 on that day (found by the dry run, 21-12-2026).
   const paymentDate = payload.paymentDate ? (epfParseLoanDate_(payload.paymentDate) || new Date(payload.paymentDate)) : new Date();
   if (isNaN(paymentDate.getTime())) throw new Error('Enter a valid payment date.');
-  if (paymentType === 'Loan Processing Fee') {
+  if (paymentType === 'Loan Processing Fee' && !easyLoanFee) {
     if (!processingFeeDeadline) throw new Error('The processing-fee deadline is missing. Contact the Society to verify the sanction email date before submitting payment intimation.');
     const paidOn = epfParseLoanDate_(paymentDate);
     if (paidOn.getTime() > epfParseLoanDate_(processingFeeDeadline).getTime()) throw new Error('The 7-day processing-fee payment period ended on ' + Utilities.formatDate(processingFeeDeadline, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MMM-yyyy') + '. Contact the Society office.');
@@ -6793,7 +6801,7 @@ function epfPreparePaymentVerificationDetails_(details, memberId, totalAmount, r
   if (changed && changeReason.length < 8) throw new Error('Record at least 8 characters explaining why the payment category is being changed.');
   const received = Math.round((Number(totalAmount) || Number(prepared.amount) || 0) * 100) / 100;
   if (!(received > 0)) throw new Error('The payment amount is missing or invalid.');
-  const availableCredit = prepared.reviewAllocationMode ? 0 : epfPaymentCreditBalance_(memberId, finalCategory);
+  const availableCredit = prepared.reviewAllocationMode ? 0 : epfPaymentCreditBalance_(memberId, finalCategory, prepared.loanApplicationId);
   let requested = requestedApplied == null || String(requestedApplied).trim() === '' ? received : Number(requestedApplied);
   if (finalCategory === 'Share Contribution' && !prepared.reviewAllocationMode && Math.abs(requested - received) < 0.01) {
     // Part payment towards shares: all of it is kept. The payment that completes it uses the kept part too.
@@ -6811,7 +6819,7 @@ function epfPreparePaymentVerificationDetails_(details, memberId, totalAmount, r
     delayPenaltyDue = epfCurrentPostDisbursementPenaltyDue_(prepared.loanApplicationId, memberId);
     requested = Math.min(requested, delayPenaltyDue);
   }
-  const creditApplications = prepared.reviewAllocationMode ? [] : epfPlanPaymentCreditUse_(memberId, finalCategory, requested);
+  const creditApplications = prepared.reviewAllocationMode ? [] : epfPlanPaymentCreditUse_(memberId, finalCategory, requested, prepared.loanApplicationId);
   const priorCreditUsed = creditApplications.reduce(function (sum, item) { return sum + Number(item.amount || 0); }, 0);
   const cashApplied = Math.min(received, Math.max(0, requested - priorCreditUsed));
   const totalApplied = Math.round((priorCreditUsed + cashApplied) * 100) / 100;
@@ -8527,6 +8535,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       appTable = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true);
       application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
       if (!application) throw new Error('Loan application not found.');
+      epfEzCheckDisburser_(application, admin);
       festivalAdvance = epfIsFestivalLoan_(application);
       const appStatus = epfNormalize_(epfReadCell_(application, 'Application Status'));
       memberId = String(epfReadCell_(application, 'Member ID')).trim();
@@ -8596,7 +8605,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       // loan is added to the member's PLAN row instead of opening a new account.
       // The LA-/application number stays only as the application ID.
       let planTopUp = false;
-      if (!festivalAdvance && !existingLoan) {
+      if (!festivalAdvance && !existingLoan && !epfIsDepositLoan_(application)) {
         let planNumber = '';
         try { planNumber = epfMemberAccountNumbers_(memberId).plan || ''; } catch (ignorePlan) {}
         const planRow = planNumber ? epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function (row) { return epfLoanAccountIdMatches_(epfReadCell_(row, 'Loan Account ID'), planNumber); }) : null;
@@ -8757,7 +8766,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         try {
           const planNumbers = epfMemberAccountNumbers_(memberId), planMap = {};
           planMap[memberId] = planNumbers.plan;
-          if (planNumbers.plan) epfLinkLoanRowsToPlan_(planMap);
+          if (planNumbers.plan && !epfIsDepositLoan_(application)) epfLinkLoanRowsToPlan_(planMap);
         } catch (ignorePlanLinkError) {}
       }
       if (!planTopUp && consolidationPlan && consolidationPlan.sources.length) {
@@ -8802,7 +8811,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           ? 'Loan proceeds paid in cash to member against signed cash voucher ' + transferReference
           : 'Loan proceeds disbursed to the member’s registered bank account.'
       }, false);
-      if (!festivalAdvance) { try { epfRecordPlanHistory_(memberId, loanAccountId, applicationId, disbursementDate, amount, admin.userId, transferReference); } catch (ignoreHistory) {} }
+      if (!festivalAdvance && !epfIsDepositLoan_(application)) { try { epfRecordPlanHistory_(memberId, loanAccountId, applicationId, disbursementDate, amount, admin.userId, transferReference); } catch (ignoreHistory) {} }
       let loanDocs = null;
       let documentNotice = '';
       try { loanDocs = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {
@@ -8844,6 +8853,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         }
       }
       epfSetRecordFields_(appTable, application, completedApplication);
+      journalNotice += festivalAdvance ? '' : epfEzExcessFee_(applicationId, memberId, loanAccountId, disbursementDate, admin.userId);
       const docTable = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
       if (docTable.sheet && loanDocs) {
         epfEnsureColumns_(EPF_PORTAL_SHEETS.DOCUMENTS, ['Document ID','Member ID','Document Type','Document Name','File URL','Verification Status','Upload Date','Verified By','Remarks']);
@@ -8937,7 +8947,7 @@ function epfUpdateLoanApplicationReview(token, applicationId, status, remarks, s
       epfSetRecordFields_(table, record, { 'Application Status': 'REJECTED', 'Rejection Reason': epfLimit_(reason, 1000, 'Rejection reason'), 'Rejected By': admin.userId, 'Rejection Date': new Date(), 'Verification Remarks': epfLimit_(reason, 1000, 'Rejection reason') });
       let emailNotice = '';
       if (email) {
-        try { epfSendSocietyEmail_({ to: email, subject: 'Decision on your loan application – ' + applicationId, body: 'Date: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + String(epfReadCell_(memberRecord, 'Full Name') || 'Member') + ',\n\nSubject: Decision on loan application\n\nWith reference to your loan application noted above, we regret to inform you that the application has not been approved.\n\nReason recorded by the Society:\n' + reason + '\n\nFor any clarification, please contact the Society office and quote the Application ID.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025' }); }
+        try { epfSendSocietyEmail_({ to: email, subject: 'Decision on your loan application – ' + applicationId, body: 'Date: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '\nApplication ID: ' + applicationId + '\n\nDear ' + String(epfReadCell_(memberRecord, 'Full Name') || 'Member') + ',\n\nSubject: Decision on loan application\n\nWith reference to your loan application noted above, we regret to inform you that the application has not been approved.\n\nReason recorded by the Society:\n' + reason + epfEzRejectText_(applicationId, memberId) + '\n\nFor any clarification, please contact the Society office and quote the Application ID.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nAuthorised Signatory\nNavanagar, Hubballi – 580025' }); }
         catch (mailError) { emailNotice = ' The rejection was recorded, but email delivery failed.'; }
       } else emailNotice = ' No member email address is recorded, so email could not be sent.';
       return { success: true, message: 'Loan application rejected and the reason was recorded.' + emailNotice };
@@ -9062,12 +9072,13 @@ function epfReconsiderRejectedLoan(token, applicationId, remarks) {
       'Verification Remarks': 'Reopened for Society review. ' + note, 'Reconsideration History': history,
       'Reconsideration Count': reconsiderationCount + 1
     });
+    const easyLoanNotice = epfEzReopened_(applicationId);
     const member = epfGetMemberRecord_(String(epfReadCell_(record, 'Member ID')).trim());
     const email = String(member && (epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email')) || '').trim();
     if (email) {
       try { epfSendSocietyEmail_({ to: email, subject: 'EPF Society loan application reopened – ' + applicationId, body: 'Your loan application ' + applicationId + ' has been reopened by the Society for reconsideration. The existing application will return to the Society review queue; please do not submit a duplicate application.\n\nSociety note: ' + note }); } catch (ignore) {}
     }
-    return { success: true, message: 'Loan application reopened for Society scrutiny. Its prior rejection is retained in Reconsideration History.' };
+    return { success: true, message: 'Loan application reopened for Society scrutiny. Its prior rejection is retained in Reconsideration History.' + easyLoanNotice };
   } catch (error) { return { success: false, message: error.message || 'Loan application could not be reopened.' }; }
 }
 

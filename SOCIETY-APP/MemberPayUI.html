@@ -553,6 +553,12 @@
     heading = opts && opts.heading || HEADING;
     start();
   }
-  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  // The same window for something else (AppFeedbackUI.html); gives back its body.
+  function card(title, kn, html, acts) {
+    lent.splice(0).forEach(function (k) { host.style.removeProperty(k); });
+    page(title, kn, html, acts);
+    return body;
+  }
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

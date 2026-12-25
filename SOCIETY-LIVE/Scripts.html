@@ -426,6 +426,7 @@
         { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
         { icon: '👁', title: 'View Member Portal', action: 'admin-view-member' },
         { icon: '🧪', title: 'Test Members', action: 'admin-test-members' },
+        { icon: '💬', title: 'App Feedback', action: 'admin-app-feedback' },
         { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' },
         { icon: '💵', title: 'Bulk Repayment Loans (no monthly EMI)', action: 'admin-bulk-repayment' }
       ]
@@ -490,6 +491,9 @@
     ] }
   ];
 
+  // Log out button: on / off symbol (window after it: AppFeedbackUI.html).
+  const EPF_POWER_ICON_ = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" focusable="false" style="display:block"><path d="M12 3v8.5"/><path d="M6.7 6.7a7.5 7.5 0 1 0 10.6 0"/></svg>';
+
   function showScreen(screenId) {
     currentScreenId = screenId;
     document.querySelectorAll('.screen').forEach(function (screen) {
@@ -500,8 +504,9 @@
     document.getElementById('portalPill').hidden = !isPortal;
     document.getElementById('logoutButton').hidden = !isPortal;
     document.getElementById('siteHeader').classList.toggle('is-dashboard', isPortal);
-    document.getElementById('headerActionIcon').textContent = isPreviewMode ? '←' : '↪';
+    document.getElementById('headerActionIcon').innerHTML = isPreviewMode ? '←' : EPF_POWER_ICON_;
     document.getElementById('logoutButton').setAttribute('aria-label', isPreviewMode ? 'Back to login' : 'Log out');
+    document.getElementById('logoutButton').title = isPreviewMode ? 'Back to login' : 'Log out';
     ['groupPortalHomeButton', 'detailPortalHomeButton'].forEach(function (id) {
       const button = document.getElementById(id);
       if (button) button.textContent = currentPortal === 'ADMIN' ? 'Administrator Home' : (currentPortal === 'RECOVERY' ? 'Recovery Home' : 'Portal Home');
@@ -1477,6 +1482,7 @@
     else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');
     else if (action === 'admin-view-member') loadAdminViewMember_();
     else if (action === 'admin-test-members') loadAdminTestMembers_();
+    else if (action === 'admin-app-feedback') loadAdminAppFeedback_();
     else if (action === 'admin-tally-history') showTallyHistory_('ADMIN');
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();

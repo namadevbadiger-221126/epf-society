@@ -75,6 +75,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunLoanTracking', title: 'Track Loan Application: the answer reaches the browser at every stage; lost or old codes of the nominee and surety are sent again', run: function (t) { epfDryScLoanTracking_(t); } },
   { fn: 'epfDryRunLegacyRevisionDates', title: 'Historical loan revisions with a date that may be one day early: list to look at (read only)', run: function (t) { epfDryScLegacyRevisionDates_(t); } },
   { fn: 'epfDryRunMemberEnquiry', title: 'Enquiry / Grievance: a member writes and reads the reply; the office answers and decides a nominee withdrawal', run: function (t) { epfDryScMemberEnquiry_(t); } },
+  { fn: 'epfDryRunAppFeedback', title: 'Feedback after Log out: not compulsory, by pressing only; the administrator sees the counts and marks it reviewed', run: function (t) { epfDryScAppFeedback_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
@@ -3301,6 +3302,33 @@ function epfDryScLegacyRevisionDates_(t) {
   t.check('one day’s interest is shown', Math.abs(find(1).dayInterest - 21.92) < 0.005, String(find(1).dayInterest));
   t.check('nothing is written, no email, and the answer reaches the browser', !got.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }) && !EPF_DRY_RUN_.emails.length && !epfDryDatesIn_(r, '').length);
   t.check('administrators only', epfAdminLegacyRevisionDates('DRYRUN-NOT-SIGNED-IN').success === false);
+}
+function epfDryRunAppFeedback() { return epfDryRunOne_('epfDryRunAppFeedback'); }
+function epfDryScAppFeedback_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, token = 'DRYRUN-FB-A', tokenB = 'DRYRUN-FB-B';
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    [[token, A], [tokenB, B]].forEach(function (x) { epfCache_().put('MEMBER_SESSION_' + x[0], x[1], 900); epfCache_().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+  });
+  const read = function () { epfCacheDirty_(); return epfAdminAppFeedback(t.token); };
+  const empty = read();
+  t.check('the page opens before any feedback was given, and makes no sheet', empty.success === true && empty.total === 0 && !empty.rows.length && !epfFindSheet_(EPF_FB_SHEET_), JSON.stringify(empty));
+  t.refused(t.step('Refused: nothing was pressed', function () { return epfMemberAppFeedback(token, { difficult: [], liked: [], suggestion: ' ' }); }), /leave without answering/);
+  t.refused(t.step('Refused: an answer that is not on the list', function () { return epfMemberAppFeedback(token, { difficult: ['constructor'] }); }), /answers shown/);
+  t.refused(t.step('Refused: nobody was signed in', function () { return epfMemberAppFeedback('DRYRUN-NOT-SIGNED-IN', { liked: ['EASY'] }); }), /log in again/);
+  t.ok(t.step('A member presses one answer to each question', function () { return epfMemberAppFeedback(token, { difficult: ['FIND'], liked: ['PAY'] }); }));
+  t.ok(t.step('Another presses three and writes a suggestion', function () { return epfMemberAppFeedback(tokenB, { difficult: ['FIND', 'LOGIN', 'LOGIN'], liked: ['EASY'], suggestion: '=made-up words' }); }));
+  const r = read(), of = function (list, text) { return (list.find(function (x) { return x.text === text; }) || {}).all; };
+  t.check('the counts are right, the most difficult first', r.success === true && r.total === 2 && r.recent === 2 && r.difficult[0].text === 'Finding an option' && r.difficult[0].all === 2 && of(r.difficult, 'Logging in') === 1 && of(r.liked, 'Easy to use') === 1, JSON.stringify(r));
+  t.check('the answer reaches the browser with name, suggestion and the red flag', !epfDryDatesIn_(r, '').length && r.rows[0].memberId === B && r.rows[0].name === 'DRYRUN BETA MADEUP' && r.rows[0].suggestion === '=made-up words' && r.rows[0].flag === 'PROVISIONAL', JSON.stringify(r.rows));
+  t.check('the sheet keeps the suggestion as text, not as a formula', epfReadTable_(EPF_FB_SHEET_, true).records.some(function (x) { return epfReadCell_(x, 'Suggestion') === "'=made-up words"; }));
+  t.ok(t.step('The administrator marks one as reviewed', function () { return epfAdminAppFeedbackReviewed(t.token, [r.rows[0].id]); }));
+  const after = read();
+  t.check('only that one is yellow', after.open === 1 && after.rows[0].flag === 'ADMIN1' && after.rows[1].flag === 'PROVISIONAL', JSON.stringify(after.rows));
+  t.check('administrators only', epfAdminAppFeedback(token).success === false && epfAdminAppFeedbackReviewed(token, [r.rows[1].id]).success === false);
+  for (let i = 0; i < 6; i++) epfMemberAppFeedback(token, { liked: ['EASY'] });
+  t.check('at most five in a day from one member', read().rows.filter(function (x) { return x.memberId === A; }).length === 5);
+  t.check('no email is sent', !EPF_DRY_RUN_.emails.length);
 }
 function epfDryRunMemberEnquiry() { return epfDryRunOne_('epfDryRunMemberEnquiry'); }
 function epfDryRunLoanTracking() { return epfDryRunOne_('epfDryRunLoanTracking'); }

@@ -64,6 +64,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ; "Easy Loan" until 25-12-2026): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
 | `SOCIETY-APP/LegacyDateCheck.js`, `LegacyDateCheckUI.html` | List of historical loan revisions whose dates may be one day early; look only (both apps, same files). |
+| `SOCIETY-APP/AppFeedback.js`, `AppFeedbackUI.html` | Log out: on / off symbol, thanks and two questions answered by pressing; App Feedback page of the administrator (both apps, same files). |
 | `SOCIETY-APP/MemberEnquiry.js`, `MemberEnquiryUI.html` | Enquiry / Grievance: member writes to the Society and reads the reply; office answers and decides nominee withdrawals (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
@@ -2240,6 +2241,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   sign-in, Society Settings `FIRST_PASSWORD` = NO switches it off. Login without an email on
   record is now possible with it. Dry run `epfDryRunFirstPassword` (11 checks). Not yet tested
   in Apps Script.
+- 25-12-2026 (owner: "logout option be fixed with on off symbol style with thanks giving … feed back not
+  mandatory … simple and easy click only"): **Log out with thanks and feedback** (both apps, same files).
+  The header button is an on / off symbol (`EPF_POWER_ICON_` in Scripts.html) and calls `epfPowerOff_`
+  (`AppFeedbackUI.html`): it logs out **first**, then thanks in the window of `MemberPayUI.html`
+  (`epfPay.card`, so the portal's own colours; use it for any new small window). Members may press what was
+  difficult and what they liked most; suggestion words only if they wish. Nothing depends on it. After an
+  answer the same device is not asked for 30 days ("Give feedback" stays). Office sign-ins only get the
+  thanks. The answer is sent with the session just closed on the device, at most 5 a day for one member.
+  Sheet **App Feedback** (made at the first answer); Member Records → **App Feedback** (`AppFeedback.js`):
+  counts, latest 100 with the member's name, "Mark all shown as reviewed" (red flag becomes yellow). The
+  answer codes stand in both files: change them together. Other code that must log out without this window
+  goes on calling `logout()`. Dry run `epfDryRunAppFeedback` (17 checks; all 1,666 pass in both apps);
+  pressed through in a browser with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

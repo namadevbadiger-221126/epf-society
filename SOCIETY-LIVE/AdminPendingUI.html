@@ -10,12 +10,11 @@
 .ap-fold>summary:focus-visible,.ap-cases>summary:focus-visible{outline:3px solid #D99147;outline-offset:3px}
 .ap-head{flex:1 1 auto;min-width:0}
 .ap-head strong{display:block}
-.ap-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4}
-.ap-fold[open]>summary .ap-line{white-space:normal}
+.ap-line{display:block;overflow-wrap:anywhere;font-size:13px;line-height:1.4}
 .ap-body{padding-top:6px}
 .ap-cases{margin:4px 0;border-top:1px solid;border-color:rgba(128,128,128,.4)}
 .ap-cases>summary>span{flex:1 1 auto;min-width:0;font-weight:700}
-.ap-list{max-height:320px;margin:0 0 8px;padding:0;overflow:auto;border:0}
+.ap-list{max-height:max(320px,60vh);margin:0 0 8px;padding:0;overflow:auto;border:0}
 .ap-case{display:flex;align-items:flex-start;gap:10px;min-height:44px;margin:0;padding:8px 4px;cursor:pointer;font-weight:400}
 .ap-case+.ap-case{border-top:1px solid rgba(128,128,128,.25)}
 .ap-case>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
@@ -25,6 +24,36 @@ input.ap-search{width:100%;margin:0 0 6px}
 .ap-facts{position:sticky;left:12px;box-sizing:border-box;width:min(640px,calc(96vw - 80px));overflow-wrap:anywhere;white-space:normal;text-align:left}
 .ap-facts p{margin:0 0 6px;text-align:left}
 .ap-shown{outline:3px solid #D99147;outline-offset:3px}
+/* Case lists: the whole case inside the width of the screen, scrolling down only (owner, 25-12-2026). */
+.ap-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:8px 0;padding:0;border:0}
+.ap-bar label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer;font-weight:600}
+.ap-step{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ap-step[hidden],.ap-off{display:none!important}
+.ap-step button.secondary-action-button{width:auto;margin:0}
+.report-table-wrap.ap-fit{max-width:100%;max-height:max(320px,calc(100vh - 220px));overflow-x:hidden;overflow-y:auto}
+dialog .report-table-wrap.ap-fit{max-height:max(240px,calc(90vh - 370px))}
+.report-table-wrap.ap-fit.ap-one{max-height:none}
+.ap-fit>table.report-table.report-table{display:table;width:100%;min-width:0;max-width:100%}
+.ap-fit>table.report-table>tbody>tr>*{overflow-wrap:break-word;white-space:normal}
+.ap-fit>table.report-table>tbody>tr>th{position:static}
+.ap-fit>table.report-table.ap-stack,.ap-fit>table.ap-stack>tbody{display:block}
+.ap-fit>table.ap-stack>thead{display:none}
+.ap-fit>table.ap-stack>tbody>tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px 14px;padding:12px;border-bottom:2px solid rgba(128,128,128,.5)}
+.ap-fit>table.ap-stack>tbody>tr[hidden]{display:none}
+.ap-fit>table.ap-stack>tbody>tr>*{display:block;min-width:0;width:auto;padding:0;border:0;overflow-wrap:anywhere;text-align:left}
+.ap-fit>table.ap-stack>tbody>tr>th{padding:6px 8px}
+.ap-fit>table.ap-stack>tbody>tr>:is(th,.ap-wide,[colspan]){grid-column:1/-1}
+.ap-fit>table.ap-stack>tbody>tr>td:empty{display:none}
+.ap-fit>table.ap-stack>tbody>tr>td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;opacity:.8}
+.ap-fit>table.report-table>tbody>tr>td.ap-keep{white-space:nowrap}
+.ap-fit .lv-tag{white-space:normal}
+@media(max-width:520px){.ap-step strong{order:-1;flex:1 0 100%}}
+.ap-fit .ap-facts{position:static;width:auto}
+.ap-bit+.ap-bit::before{content:"· "}
+.ap-list.ap-one{max-height:none}
+.ap-list.ap-one .ap-case{border-top:0}
+.ap-list.ap-one .ap-bit{display:block;margin-top:4px}
+.ap-list.ap-one .ap-bit::before{content:attr(data-label) ": ";font-weight:700}
 </style>
 <script>
 const epfPendingOpened_ = {};      // which boxes are open; kept when the counts are read again
@@ -46,7 +75,8 @@ function epfPendingCases_(key, title, cases, after) {
 }
 function epfPendingCaseHtml_(key, c, i) {
   return '<label class="ap-case"><input type="radio" class="ap-radio" name="pending-' + key + '" data-case="' + i + '"><span><b>' + escapeHtml(c.name || c.member || c.id || 'Case ' + (i + 1)) + (c.flag ? memberFlag_(c.flag) : '') + '</b><small>' +
-    escapeHtml([c.name ? c.member : '', c.what, c.date, c.id].filter(Boolean).join(' · ')) + '</small>' + (c.level ? '<small>' + epfLevelTag_(c.level) + escapeHtml(c.level.why || '') + '</small>' : '') + '</span></label>';
+    [['Member ID', c.name ? c.member : ''], ['Case', c.what], ['Date', c.date], ['Reference', c.id]].filter(function (b) { return b[1]; })
+      .map(function (b) { return '<span class="ap-bit" data-label="' + b[0] + '">' + escapeHtml(b[1]) + '</span>'; }).join(' ') + '</small>' + (c.level ? '<small>' + epfLevelTag_(c.level) + escapeHtml(c.level.why || '') + '</small>' : '') + '</span></label>';
 }
 
 /* A radio button opens its case when it is pressed. The arrow keys only move between cases; Enter or Space opens. */
@@ -63,8 +93,9 @@ function epfPendingRadios_(root, selector, open) {
 }
 function epfPendingWire_(root, find, screen) {
   root.querySelectorAll('.ap-cases').forEach(function (box) {
-    const key = box.dataset.pendingBox, search = box.querySelector('.ap-search');
-    epfPendingRadios_(box, '.ap-radio', function (radio) {
+    const key = box.dataset.pendingBox, search = box.querySelector('.ap-search'), list = box.querySelector('.ap-list');
+    epfCaseBar_(list, function () { return Array.from(list.children); }, { open: function (row) { row.querySelector('.ap-radio').click(); } });
+    epfPendingRadios_(box, '.ap-case .ap-radio', function (radio) {
       const where = screen(key);
       epfPendingOpen_(where[0], where[1], find(key, Number(radio.dataset.case)) || {});
     });
@@ -90,6 +121,92 @@ document.addEventListener('toggle', function (event) {
     return base.apply(this, arguments);
   };
 })();
+
+/* "All in one list" or "One case at a time" above a list of cases. rows() gives the cases as they stand now; those
+   hidden by a search are passed over. options.head = element the choice stands before, options.open = what "Open this
+   case" does, options.show = called when a case is brought up alone. */
+function epfCaseBar_(list, rows, options) {
+  const opt = options || {}, all = rows();
+  if (all.length < 2) return;
+  const bar = document.createElement('fieldset'), name = 'case-view-' + (epfCaseBar_.n = (epfCaseBar_.n || 0) + 1);
+  bar.className = 'ap-bar';
+  bar.setAttribute('aria-label', 'How the cases are shown');
+  bar.innerHTML = '<label><input type="radio" class="ap-radio" name="' + name + '" value="list" checked>All in one list</label>' +
+    '<label><input type="radio" class="ap-radio" name="' + name + '" value="one">One case at a time</label>' +
+    '<div class="ap-step" hidden><button type="button" class="secondary-action-button" data-step="-1">Previous case</button><strong role="status"></strong>' +
+    '<button type="button" class="secondary-action-button" data-step="1">Next case</button>' + (opt.open ? '<button type="button" class="secondary-action-button" data-open>Open this case</button>' : '') + '</div>';
+  const step = bar.querySelector('.ap-step'), status = step.querySelector('strong');
+  let one = false, current = null;
+  const found = function () { return rows().filter(function (r) { return !r.hidden && r.style.display !== 'none'; }); };
+  const draw = function (move) {
+    const cases = found();
+    let at = cases.indexOf(current);
+    if (at < 0) at = 0; else at = Math.min(cases.length - 1, Math.max(0, at + (move || 0)));
+    const changed = current !== cases[at];
+    current = cases[at] || null;
+    if (list) list.classList.toggle('ap-one', one);
+    step.hidden = !one;
+    rows().forEach(function (r) {
+      const off = one && r !== current;
+      r.classList.toggle('ap-off', off);
+      const below = r.nextElementSibling;
+      if (below && below.classList.contains('ap-below')) below.classList.toggle('ap-off', off);
+    });
+    status.textContent = cases.length ? 'Case ' + (at + 1) + ' of ' + cases.length : 'No case found';
+    step.querySelector('[data-step="-1"]').disabled = at <= 0;
+    step.querySelector('[data-step="1"]').disabled = at >= cases.length - 1;
+    if (opt.open) step.querySelector('[data-open]').disabled = !current;
+    if (opt.fit) opt.fit();
+    if (one && current && opt.show && (changed || move === undefined)) opt.show(current);
+  };
+  bar.addEventListener('change', function (event) { one = event.target.value === 'one'; draw(); });
+  step.addEventListener('click', function (event) {
+    const b = event.target.closest('button');
+    if (!b) return;
+    if (b.dataset.step) draw(Number(b.dataset.step)); else if (current) opt.open(current);
+  });
+  const before = opt.head || list;
+  before.parentNode.insertBefore(bar, before);
+  // A search in the same box leaves out cases; the one shown alone follows it.
+  bar.parentNode.addEventListener('input', function (event) { if (one && event.target.type === 'search') window.setTimeout(function () { draw(0); }, 0); });
+}
+
+/* One table of cases: kept as a table while every column fits, otherwise each case becomes a block with the name of
+   each detail above it, so nothing stands outside the screen at the side. */
+function epfCaseTable_(wrap, options) {
+  const table = wrap && wrap.querySelector(':scope > table');
+  if (!table || !table.tHead || wrap.classList.contains('ap-fit')) return;
+  const heads = Array.from(table.tHead.rows[0].cells).map(function (c) { return c.textContent.trim(); });
+  const rows = Array.from(table.tBodies[0].rows).filter(function (tr) { return tr.cells.length === heads.length; });
+  Array.from(table.tBodies[0].rows).forEach(function (tr) { if (rows.indexOf(tr) < 0) tr.classList.add('ap-below'); });
+  rows.forEach(function (tr) {
+    Array.from(tr.cells).forEach(function (cell, i) {
+      if (cell.tagName === 'TD') cell.dataset.label = heads[i];
+      if (cell.querySelector('button,input,select,textarea')) cell.classList.add('ap-wide');
+      else if (/^\S{1,12}$/.test(cell.textContent.trim())) cell.classList.add('ap-keep');
+    });
+  });
+  wrap.classList.add('ap-fit');
+  const fit = function () {
+    if (!wrap.clientWidth) return;
+    table.classList.remove('ap-stack');
+    table.classList.toggle('ap-stack', wrap.classList.contains('ap-one') || wrap.clientWidth / heads.length < 95 || table.scrollWidth > wrap.clientWidth + 1);
+  };
+  let width = -1;
+  new ResizeObserver(function () { if (wrap.clientWidth !== width) { width = wrap.clientWidth; fit(); } }).observe(wrap);
+  fit();
+  epfCaseBar_(wrap, function () { return rows.filter(function (tr) { return tr.isConnected; }); }, Object.assign({ fit: fit }, options || {}));
+}
+/* The case lists of an administrator's screen, after it has been drawn. */
+function epfCaseLists_(content, action) {
+  content.querySelectorAll('.report-table-wrap').forEach(function (wrap) {
+    if (wrap.closest('[data-row-card]') || !(wrap.closest('.epf-case-table') || action === 'admin-payment-verification')) return;
+    epfCaseTable_(wrap);
+  });
+  if (content.querySelector('[data-loan-case-filter]') || action === 'admin-verify-loans' || action === 'admin-process-loans') return;
+  const cards = Array.from(content.querySelectorAll('[data-row-card]')).filter(function (c) { return !c.closest('td'); });
+  if (cards.length) epfCaseBar_(null, function () { return cards.filter(function (c) { return c.isConnected; }); }, { head: cards[0] });
+}
 
 /* Opens the screen of a case and, when its list has arrived, the case itself. */
 function epfPendingOpen_(action, title, c) {
@@ -194,13 +311,13 @@ function epfPendingMappingWords_(counts) {
   const kinds = Object.keys(counts);
   return kinds.length ? '<ul>' + kinds.map(function (k) { return '<li><strong>' + escapeHtml(k) + ': ' + Number(counts[k]) + '</strong>' + (words[k] ? '. ' + escapeHtml(words[k]) : '') + '</li>'; }).join('') + '</ul>' : '';
 }
-/* Opens one mapping case under its row: everything recorded about it, and the button to its screen. */
+/* Opens one mapping case under its row: what else is recorded about it (the row itself shows the rest), and the button to its screen. */
 function epfPendingMappingCase_(row, c, go) {
   const old = row.parentNode.querySelector('.ap-opened');
   if (old) old.remove();
   const detail = document.createElement('tr'), cell = document.createElement('td');
-  detail.className = 'ap-opened'; cell.colSpan = row.cells.length;
-  cell.innerHTML = '<div class="ap-facts">' + [['Reference', c.id], ['Member ID', c.member], ['Ledger / loan type', c.ledger], ['Date', c.date], ['Reason', c.reason]].concat(c.facts || []).filter(function (f) { return String(f[1] || '').trim(); })
+  detail.className = 'ap-opened ap-below'; cell.colSpan = row.cells.length;
+  cell.innerHTML = '<div class="ap-facts">' + (c.facts || []).filter(function (f) { return String(f[1] || '').trim(); })
     .map(function (f) { return '<p><strong>' + escapeHtml(f[0]) + ':</strong> ' + escapeHtml(f[1]) + '</p>'; }).join('') + '<button type="button" class="secondary-action-button">Open its screen</button></div>';
   cell.querySelector('button').onclick = go;
   detail.appendChild(cell);

@@ -49,7 +49,7 @@ document.addEventListener('visibilitychange',refreshVisibleMappingActions_);
 function openMappingActionList_(){
   const d=document.createElement('dialog');d.style.cssText='width:min(1050px,96vw);max-height:90vh;overflow:auto;border:1px solid #b8cddd;border-radius:16px;padding:20px;color:#25384b';
   document.body.appendChild(d);d.addEventListener('close',function(){d.remove();});d.showModal();
-  d.innerHTML='<h2>Mapping and reconciliation cases</h2><p>Press the radio button of a case to open it. Review the source before accepting or correcting records.</p><label class="portal-field"><span>Category</span><select data-category><option value="ALL">All categories</option></select></label><div data-list role="status"></div><p><button type="button" class="secondary-action-button" data-prev>Previous</button> <button type="button" class="secondary-action-button" data-next>Next</button> <button type="button" class="secondary-action-button" data-close>Close</button></p>';
+  d.innerHTML='<h2>Mapping and reconciliation cases</h2><p>Press the radio button of a case to open it. Review the source before accepting or correcting records.</p><label class="portal-field"><span>Category</span><select data-category><option value="ALL">All categories</option></select></label><div data-list role="status"></div><p><button type="button" class="secondary-action-button" data-prev>Previous page</button> <button type="button" class="secondary-action-button" data-next>Next page</button> <button type="button" class="secondary-action-button" data-close>Close</button></p>';
   const category=d.querySelector('[data-category]'),list=d.querySelector('[data-list]'),prev=d.querySelector('[data-prev]'),next=d.querySelector('[data-next]');
   let page=0,seq=0;
   d.querySelector('[data-close]').onclick=function(){d.close();};
@@ -67,6 +67,7 @@ function openMappingActionList_(){
         (r.rows||[]).map(function(x,i){return '<tr><td><input type="radio" class="ap-radio" name="mapping-case" data-row="'+i+'" aria-label="Open '+escapeHtml(x.id||x.category)+'"></td><td>'+escapeHtml(x.category)+'</td><td>'+escapeHtml(x.id)+'</td><td>'+escapeHtml(x.member)+'</td><td>'+escapeHtml(x.ledger)+'</td><td>'+escapeHtml(x.date)+'</td><td>'+escapeHtml(x.reason)+'</td></tr>';}).join('')+
         '</tbody></table></div>'+(r.rows.length?'':'<p>No cases in this category.</p>');
       epfPendingRadios_(list,'[data-row]',function(b){const x=r.rows[Number(b.dataset.row)];epfPendingMappingCase_(b.closest('tr'),x,function(){d.close();epfPendingOpen_(x.route,x.route==='admin-bank-statement'?'Bank Statement Upload':x.route==='admin-legacy-loans'?'Legacy loan member review':'Financial Statements & Tally Import',x);});});
+      epfCaseTable_(list.querySelector('.report-table-wrap'),{show:function(row){row.querySelector('[data-row]').click();}});
     }).withFailureHandler(function(e){if(d.isConnected&&n===seq)list.textContent=e&&e.message||'Cases could not be loaded. Close and retry.';})
       .epfAdminGetMappingActionList(adminSessionToken,category.value,page);
   }

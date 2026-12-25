@@ -3185,6 +3185,7 @@
     content.innerHTML = html;
     if (action === 'admin-verify-loans' || action === 'admin-process-loans') epfChooseLoanCase_(content, response.rows || []);
     else if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
+    if (currentPortal !== 'MEMBER') epfCaseLists_(content, action);
     if (action === 'admin-payment-verification') {
       wireDocumentPenaltyRequests_(content);
       content.querySelectorAll('[data-loan-waiver-action]').forEach(function (button) {

@@ -2271,6 +2271,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   answer codes stand in both files: change them together. Other code that must log out without this window
   goes on calling `logout()`. Dry run `epfDryRunAppFeedback` (17 checks; all 1,690 pass in both apps);
   pressed through in a browser with made-up data. Not yet tested in Apps Script.
+- 25-12-2026 (owner: pending case list "visible in a single screen or scroll down if details is more … list hides
+  side details", "option if want to see individual also"): **case lists fit the screen** (both apps,
+  `AdminPendingUI.html`). `epfCaseTable_(wrap)` keeps a list as a table while its columns fit, else each case is a
+  block with the name of each detail above it; it scrolls down only. `epfCaseBar_` puts "All in one list / One case at
+  a time" (Previous, Next) above two or more cases. Used on Home's pending lists, Mapping and reconciliation cases,
+  loan applications, Payment Verification, historical loan confirmations and every "Cases for viewing" list
+  (`epfCaseLists_`, called at the end of `renderPortalData`). **A new pending list must use them.** Not changed: ledgers and
+  registers such as Member-wise Transactions, which still scroll sideways on a phone. No server code changed. Checked in
+  a browser at 390 and 1300 px with made-up data; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

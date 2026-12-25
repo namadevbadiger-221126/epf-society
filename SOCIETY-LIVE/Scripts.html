@@ -1256,10 +1256,10 @@
       }
       const paymentCases = pendingRows.map(function (row) {
         const amount = Number(row['Total Amount'] || row['Payment Amount'] || 0);
-        return { id: row['Intimation ID'] || row['Request ID'] || '', member: row['Member ID'] || '', name: row._memberName || '', what: (row['Payment Category'] || 'Member payment') + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : ''), flag: row._Flag || '' };
+        return { id: row['Intimation ID'] || row['Request ID'] || '', member: row['Member ID'] || '', name: row._memberName || '', what: (row['Payment Category'] || 'Member payment') + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : ''), flag: row._Flag || '', level: row._Level };
       });
       const waiverCases = waiverRows.map(function (row) {
-        return { id: row['Waiver Request ID'] || '', member: row['Member ID'] || '', what: (row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested' };
+        return { id: row['Waiver Request ID'] || '', member: row['Member ID'] || '', what: (row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested', level: epfLevelTurn_('1') };
       });
       const shown = pendingRows.slice(0, 5).map(function (row) {
         const category = row['Payment Category'] || 'Member payment';
@@ -1308,7 +1308,7 @@
       const actionable=rows.filter(function(row){const stage=String(row.stage||'');return ['Pending review','Approval in progress','Approval email pending','Email verification requested','Email verification link pending','Email accepted provisionally','Mobile number query'].indexOf(stage)>=0||/confirmation link re-issued|awaiting member confirmation|confirmation pending/i.test(stage);});
       const waiting=rows.filter(function(row){return actionable.indexOf(row)<0;});
       if(!actionable.length&&!waiting.length){alertNodes.forEach(function(node){node.hidden=true;node.replaceChildren();});return;}
-      const asCase=function(row){const d=row.details||{};return {id:row.id||'',member:row.member||'',name:d.name||'',what:row.stage||'',date:String(row.updated||'').slice(0,10),flag:row.flag||''};};
+      const asCase=function(row){const d=row.details||{};return {id:row.id||'',member:row.member||'',name:d.name||'',what:row.stage||'',date:String(row.updated||'').slice(0,10),flag:row.flag||'',level:epfLevelTurn_(actionable.indexOf(row)>=0?'1':'M')};};
       const groups={'member-society':actionable.map(asCase),'member-waiting':waiting.map(asCase)};
       alertNodes.forEach(function(node){
         node.innerHTML=epfPendingFold_('member',actionable.length?actionable.length+' member case'+(actionable.length===1?'':'s')+' awaiting Society action':waiting.length+' member detail case'+(waiting.length===1?'':'s')+' waiting for the member',
@@ -2681,6 +2681,7 @@
       (cards.length > 5 ? '<label class="portal-field"><span>Search this list</span><input type="search" data-loan-case-filter placeholder="Name, member ID, application ID, stage"></label>' : '') +
       '<div class="report-table-wrap"><table class="report-table"><thead><tr><th scope="col">Open</th><th scope="col">Member</th><th scope="col">Next step</th><th scope="col">Application</th><th scope="col">Amount asked</th></tr></thead><tbody></tbody></table></div>';
     const body = section.querySelector('tbody');
+    let own = 0;
     const show = function (index) {
       section.style.display = index < 0 ? '' : 'none';
       cards.forEach(function (card, i) { card.style.display = i === index ? '' : 'none'; });
@@ -2694,11 +2695,12 @@
       const amount = Number(row['Requested Loan Amount']) || 0;
       const tr = document.createElement('tr');
       tr.innerHTML = '<td><button type="button" class="secondary-action-button epf-case-view">Open</button></td><th scope="row">' + escapeHtml(row._memberName || row['Member ID'] || 'Member') + '<br><small>' + escapeHtml(row['Member ID'] || '') + '</small></th>' +
-        '<td>' + memberFlag_(row._Flag) + escapeHtml(epfLoanCaseNext_(row)) + (active.length ? '<br><strong>⚠ This member has ' + (active.length + 1) + ' applications waiting. Check for a duplicate.</strong>' : '') + '</td>' +
+        '<td>' + memberFlag_(row._Flag) + escapeHtml(epfLoanCaseNext_(row)) + (row._Level ? '<br>' + epfLevelTag_(row._Level) : '') + (active.length ? '<br><strong>⚠ This member has ' + (active.length + 1) + ' applications waiting. Check for a duplicate.</strong>' : '') + '</td>' +
         '<td>' + escapeHtml(row['Application ID'] || '') + '<br><small>' + escapeHtml([row['Loan Type'], row['Application Date']].filter(Boolean).join(' · ')) + '</small></td>' +
         '<td>' + (amount ? '₹' + amount.toLocaleString('en-IN') : '—') + '</td>';
       tr.querySelector('button').addEventListener('click', function () { show(i); });
-      body.appendChild(tr);
+      // The person's own turn first.
+      if (row._Level && row._Level.mine) body.insertBefore(tr, body.children[own++] || null); else body.appendChild(tr);
       const card = cards[i];
       const back = document.createElement('button');
       back.type = 'button'; back.className = 'secondary-action-button'; back.textContent = 'Back to the list of applications';
@@ -3006,7 +3008,7 @@
         const loanAppDomId = String(row['Application ID'] || '').replace(/[^A-Za-z0-9_-]/g, '_');
         const headingKey = ['Full Name', 'Applicant Name', 'Request Type', 'Request ID', 'Application ID', 'Intimation ID', 'Receipt Number', 'Voucher Number', 'Setting Name', 'Transaction ID', 'Loan Account ID'].find(function (field) { return row[field]; });
         const heading = headingKey ? row[headingKey] : title;
-        const excluded = ['_Source', '_Flag'];
+        const excluded = ['_Source', '_Flag', '_Level'];
         const detailRows = (response.columns || Object.keys(row)).filter(function (field) {
           const requestType = String(row['Request Type'] || '').toUpperCase();
           const hideRawMemberDetailsJson = action === 'admin-requests' && requestType === 'MEMBER_DETAILS_UPDATE' && field === 'Request Details';
@@ -3015,7 +3017,7 @@
         }).map(function (field) { return field.indexOf('URL') >= 0 ? profileLinkRow(field, row[field]) : profileRow(field, formatPortalCell(field, row[field])); }).join('');
         const reviewFlags = ['Remarks','Payment Intimation Remarks','Nominee Review Remarks','Verification Remarks'].map(function (field) { return String(row[field] || '').trim(); }).filter(function (value) { return /REVIEW FLAGS:/i.test(value); }).join(' | ');
         const reviewFlagHtml = reviewFlags ? '<p class="inline-message is-error" role="alert"><strong>Needs Society review:</strong> ' + escapeHtml(reviewFlags.replace(/REVIEW FLAGS:\s*/ig, '')) + '</p>' : '';
-        html += '<div class="data-record" data-row-card="1"' + (row._Flag ? ' data-flag="' + escapeHtml(row._Flag) + '"' : '') + '><h3>' + escapeHtml(heading) + '</h3>' + (row._Flag ? epfFlagHtml(row._Flag) : '') + reviewFlagHtml + '<div class="profile-details' + (currentPortal === 'MEMBER' ? ' member-record-details' : '') + '">' + detailRows + '</div>';
+        html += '<div class="data-record" data-row-card="1"' + (row._Flag ? ' data-flag="' + escapeHtml(row._Flag) + '"' : '') + '><h3>' + escapeHtml(heading) + '</h3>' + (row._Flag ? epfFlagHtml(row._Flag) : '') + epfLevelLine_(row._Level) + reviewFlagHtml + '<div class="profile-details' + (currentPortal === 'MEMBER' ? ' member-record-details' : '') + '">' + detailRows + '</div>';
         if (action === 'tracking' && String(row['Application Status'] || '').toUpperCase().replace(/[\s-]+/g, '_') === 'INCOMPLETE_DETAILS') {
           const incompleteText = String(row['Incomplete Details'] || '').trim();
           const monthMissing = /salary month shown on the uploaded salary slip/i.test(incompleteText);
@@ -8056,7 +8058,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       } else if (status === 'CORRECTION_REQUESTED') {
         action = '<p><small><strong>Waiting for the member to correct it</strong>' + (row['Correction Requested At'] ? ' (asked on ' + escapeHtml(row['Correction Requested At']) + ')' : '') + '. It comes back here for the second review.</small></p><button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject (member did not correct it)</button>';
       }
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small><br>' + memberFlag_(row._Flag) + '</td><td>' + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + memberSees + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small><br>' + memberFlag_(row._Flag) + (row._Level ? '<br>' + epfLevelTag_(row._Level) : '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + memberSees + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
     }).join('');
     const table = '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Intimation / request</th><th>Member ID</th><th>Category</th><th>Payment step</th><th>Amount</th><th>Mode / UTR</th><th>Status / remarks</th><th>Review action</th></tr></thead><tbody>' + (body || '<tr><td colspan="9">No matching payment intimations.</td></tr>') + '</tbody></table></div>';
     if (historyOnly) return '<section class="data-record"><p>Confirmed, rejected, and previously recorded payment intimations are retained here for audit and download.</p><button class="secondary-action-button" type="button" onclick="downloadPaymentVerificationHistory()">Download history CSV</button>' + table + '</section>';

@@ -1,0 +1,256 @@
+<!-- Office sign-ins (owner, 25-12-2026): the level signed in as on every page, whose turn each waiting case
+     is, and what a button does before it is pressed. Server: AdminLevel.js. Same file in both apps.
+     It only tells. Colours are those of the place it stands in; only size and place are set here.
+     A new button that decides something needs its line in EPF_LEVEL_ACTIONS_. -->
+<style>
+.lv-bar{box-sizing:border-box;width:min(1180px,calc(100% - 24px));margin:10px auto 0;padding:8px 14px;border:1px solid;border-radius:12px;font-size:15px;line-height:1.45;text-align:left}
+.lv-bar[hidden]{display:none}
+.lv-bar details>summary{display:block;min-height:0;margin:0;padding:4px 0;cursor:pointer;list-style:none}
+.lv-bar details>summary::-webkit-details-marker{display:none}
+.lv-bar details>summary::before,.lv-bar details>summary::after{content:none}
+.lv-bar summary u{display:inline-block;margin-left:6px;font-size:13px}
+.lv-bar strong,.lv-note strong{font-weight:700!important}
+.lv-bar ul,.lv-note ul{margin:4px 0;padding-left:20px;text-align:left}
+.lv-bar li,.lv-note li{margin:3px 0;text-align:left}
+.lv-tag{display:inline-block;margin:2px 6px 2px 0;padding:1px 8px;border:1px solid;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
+.lv-tag.is-mine{border-width:2px}
+.lv-turn{margin:6px 0;font-size:14px;line-height:1.45;text-align:left}
+.lv-note{box-sizing:border-box;grid-column:1/-1;flex:1 1 100%;width:100%;margin:10px 0;padding:8px 12px;border:1px dashed;border-radius:10px;font-size:14px;line-height:1.45;text-align:left;color:inherit}
+.lv-note>summary{min-height:28px;margin:0;padding:2px 0;font-weight:700;cursor:pointer}
+.lv-group{margin:12px 0 2px;font-size:15px;font-weight:700;text-align:left}
+</style>
+<script>
+let epfLevelMe_ = null;      // {token,label,level,role,name,userId} of this sign-in
+let epfLevelAsked_ = '';
+
+function epfLevelToken_() { return isPreviewMode ? '' : currentPortal === 'ADMIN' ? adminSessionToken : currentPortal === 'RECOVERY' ? recoverySessionToken : ''; }
+
+/* ---- 1. The level, at the top of every page ---- */
+const EPF_LEVEL_WORDS_ = {
+  ADMIN1: ['You check and accept first: payments, loan applications and the sanction letter, member details, new members, requests.',
+    'What you accept goes on to Admin-2, the second person: another administrator or the Audit Cell.',
+    'A change you prepared yourself must be approved by another person. You can only withdraw it.'],
+  ADMIN2: ['You are the second person: you pay out sanctioned loans and give the second approval to what another person prepared.',
+    'You can also do the work of Admin-1. Then somebody else must do the second step of that case.',
+    'The final green mark “Confirmed” on payments and member details is given only in the Audit Cell sign-in.'],
+  AUDIT: ['You confirm, or correct with a reason, the payments and member details that Admin-1 accepted.',
+    'You give the second approval to changes and special provision loans that an administrator prepared.',
+    'You cannot pay out loans or sign loan notices. An administrator does that.'],
+  OFFICER: ['You follow up the loans given to you: contact, reminder, and the notice.', 'You prepare a notice. An administrator reads, signs and sends it.']
+};
+function epfLevelBar_() {
+  const main = document.querySelector('main'), token = epfLevelToken_();
+  if (!main) return;
+  let bar = document.getElementById('epfLevelBar');
+  if (!token || document.body.dataset.screen === 'login-screen') { if (bar) bar.hidden = true; return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'epfLevelBar'; bar.className = 'lv-bar'; bar.setAttribute('role', 'note'); bar.setAttribute('aria-label', 'Signed in as'); main.insertBefore(bar, main.firstChild); }
+  bar.hidden = false;
+  if (epfLevelMe_ && epfLevelMe_.token === token) {
+    if (bar.dataset.lvToken === token) return;
+    const me = epfLevelMe_, words = EPF_LEVEL_WORDS_[me.role === 'AUDITOR' ? 'AUDIT' : me.role === 'RECOVERY_OFFICER' ? 'OFFICER' : 'ADMIN' + me.level];
+    bar.dataset.lvToken = token;
+    bar.innerHTML = '<details><summary>Signed in as <strong>' + escapeHtml(me.label) + '</strong>' + (me.role === 'ADMIN' ? ' · Administrator' : '') +
+      ' · ' + escapeHtml([me.name, me.userId].filter(function (v, i, all) { return v && all.indexOf(v) === i; }).join(' · ')) + '<u>What do I do at this level?</u></summary><ul>' + words.map(function (w) { return '<li>' + escapeHtml(w) + '</li>'; }).join('') +
+      (me.role === 'ADMIN' ? '<li>The level follows the User ID in Users &amp; Access: a User ID ending in ADMIN-2 is Admin-2, every other administrator is Admin-1.</li>' : '') + '</ul></details>';
+    return;
+  }
+  if (epfLevelAsked_ === token) return;
+  epfLevelAsked_ = token;
+  delete bar.dataset.lvToken;
+  bar.textContent = 'Reading your level…';
+  const failed = function (message) {
+    if (epfLevelToken_() !== token) return;
+    bar.innerHTML = escapeHtml(message || 'Your level could not be read.') + ' <button type="button" class="secondary-action-button">Try again</button>';
+    bar.querySelector('button').onclick = function () { epfLevelAsked_ = ''; epfLevelBar_(); };
+  };
+  google.script.run.withSuccessHandler(function (r) {
+    if (epfLevelToken_() !== token) return;
+    if (!r || !r.success) { failed(r && r.message); return; }
+    epfLevelMe_ = Object.assign({ token: token }, r);
+    epfLevelBar_();
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfMyLevel(token, currentPortal);
+}
+
+/* ---- 2. Whose turn a case is ---- */
+function epfLevelTurn_(to, why) { const n = epfLevelMe_ && epfLevelMe_.level; return { to: to, label: to === 'M' ? 'the member' : 'Admin-' + to, mine: String(n) === to, can: to !== 'M', why: why || '' }; }
+function epfLevelTag_(turn) {
+  return turn ? '<span class="lv-tag' + (turn.mine ? ' is-mine' : '') + '">Waiting for ' + escapeHtml(turn.label) + (turn.mine ? ' (you)' : '') + '</span>' : '';
+}
+function epfLevelLine_(turn) { return turn ? '<p class="lv-turn">' + epfLevelTag_(turn) + escapeHtml(turn.why || '') + '</p>' : ''; }
+/* Administrator Home: the same queues in three parts, the person's own turn first. */
+function epfLevelPending_(items, me) {
+  const other = Number(me && me.level) === 2 ? 'Admin-1' : 'Admin-2';
+  const parts = [
+    { key: 'mine', title: 'For you to do now (' + (me && me.label || 'your level') + ')', test: function (t) { return t.mine; }, say: 'for you' },
+    { key: 'other', title: 'For ' + other + ' or another person, not your step', test: function (t) { return !t.mine && t.to !== 'M'; }, say: 'for ' + other },
+    { key: 'member', title: 'Waiting for the member, nothing to do now', test: function (t) { return !t.mine && t.to === 'M'; }, say: 'waiting for the member' }
+  ];
+  const lists = {}, line = [], told = {};
+  const html = parts.map(function (part) {
+    let n = 0;
+    const body = items.map(function (x, q) {
+      const cases = (x.cases || []).filter(function (c) { return part.test(c.level || epfLevelTurn_('1')); });
+      if (!cases.length) return '';
+      const key = 'queue-' + part.key + '-' + q;
+      // The three figure cards above the options count a whole queue once, not each of its parts.
+      const count = told[q] ? '' : ' data-pending-label="' + escapeHtml(x.label) + '" data-pending-count="' + Number(x.count || 0) + '"';
+      told[q] = true; n += cases.length; lists[key] = { cases: cases, item: x };
+      return epfPendingCases_(key, x.label, cases, '<button type="button" class="secondary-action-button" data-admin-pending-action="' + escapeHtml(x.action) + '" data-admin-pending-title="' + escapeHtml(x.title) + '"' + count + '>Open the whole queue</button>');
+    }).join('');
+    if (n) line.push(n + ' ' + part.say);
+    return n ? '<p class="lv-group">' + escapeHtml(part.title) + ' (' + n + ')</p>' + body : part.key === 'mine' ? '<p class="lv-group">Nothing is waiting for you at your level.</p>' : '';
+  }).join('');
+  return { html: html, line: line.join(' · '), find: function (key, i) { return lists[key] && lists[key].cases[i]; }, screen: function (key) { const x = lists[key].item; return [x.action, x.title]; } };
+}
+
+/* ---- 3. What a button does, before it is pressed ----
+   oc = its onclick, sel = a selector, tx = its words, on = only on this screen; d = what happens, n = what comes next. */
+const EPF_LEVEL_AUDIT_NEXT_ = 'Admin-2 (Audit Cell) confirms it.';
+const EPF_LEVEL_ACTIONS_ = [
+  // Payments
+  { oc: /openPaymentAllocationReview_\(/, d: 'Opens the payment so that you can see where the money goes. Nothing is recorded by opening it.', n: 'Accept it there.' },
+  { tx: /^Accept and record components/i, d: 'Receipts are made, the money goes to the loan, shares or fee shown, and the member gets an email.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { tx: /^Resume saved allocation/i, d: 'Finishes the acceptance that stopped part-way. Nothing is recorded twice.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { oc: /reviewPayment\([^)]*'VERIFIED'/, d: 'A receipt is made, the money goes to the loan, shares or fee chosen, and the member gets an email.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { oc: /reviewPayment\([^)]*'REJECTED'/, d: 'The payment is refused with your reason. Nothing goes into the accounts.', n: 'Nothing more. You can reopen it later.' },
+  { oc: /askPaymentCorrection_\(/, d: 'The member gets an email with your note. Nothing goes into the accounts.', n: 'The member corrects it, then it comes back once for the last decision.' },
+  { oc: /reconsiderRejectedPayment\(/, d: 'The payment becomes pending again and the member is told.', n: 'Admin-1 checks it again.' },
+  { sel: '[data-loan-waiver-action="APPROVE"]', d: 'The late penalty is reduced by the amount you approve.', n: 'The member pays only what is left, as a separate payment.' },
+  { sel: '[data-loan-waiver-action="REJECT"]', d: 'The request is refused with your reason. The penalty stays as it is.', n: 'The member pays it as a separate payment.' },
+  { sel: '[data-document-waiver] button[type="submit"]', d: 'Sets the late documents charge the member has to pay. 0 means nothing is to be paid. The member gets an email.', n: 'If an amount is left, the member pays it separately.' },
+  { sel: '[data-reviewed]', d: 'The feedback shown is marked as read: the red flag becomes yellow. No email is sent and nothing else changes.', n: 'Nothing more.' },
+  // Loan applications
+  { oc: /verifyAndStartLoanSanction\(/, d: 'The application is marked checked by you, and the amount and fee are saved. The member gets no email yet.', n: 'Admin-1 prepares the sanction letter on the next page.' },
+  { oc: /reviewLoanApplication\([^)]*'VERIFIED'[^)]*Festival/, d: 'The festival advance is marked checked by you. No money is paid.', n: 'Admin-2 (a second administrator) pays it out.' },
+  { oc: /reviewLoanApplication\([^)]*'VERIFIED'/, d: 'The application is marked checked by you. No money is paid.', n: 'Admin-1 starts the sanction.' },
+  { oc: /reviewLoanApplication\([^)]*'PROCESSING'/, d: 'Opens the sanction. No money is paid and no email is sent.', n: 'Admin-1 prepares the sanction letter.' },
+  { oc: /reviewLoanApplication\([^)]*'REJECTED'/, d: 'The application is refused and the member gets an email with your reason.', n: 'It can be reopened only one time.' },
+  { oc: /reconsiderRejectedLoan\(/, d: 'The refused application is open again and the member gets an email. This is possible one time only.', n: 'Admin-1 checks it again.' },
+  { oc: /openSanctionDetails\(/, d: 'Opens the sanction page. Nothing is changed by opening it.', n: 'Admin-1 fills the terms and sends the letter.' },
+  { oc: /saveAndPreviewSanctionLetter\(/, d: 'Saves the terms and shows the letter. Nothing is sent to the member yet.', n: 'Read it, then send it.' },
+  { oc: /previewRevisedSanction\(/, d: 'Asks why the terms change and shows the new letter. Nothing is sent to the member yet.', n: 'Read it, then send it.' },
+  { oc: /sendSanctionEmailFromPreview\(/, d: 'The sanction letter goes to the member by email and the loan becomes sanctioned.', n: 'The member pays the processing fee, if it is not paid yet. Then Admin-2 pays out.' },
+  { oc: /verifySanctionDocuments\(|saveSanctionReceipt\(/, d: 'Only notes that the papers were received or checked. The stage of the loan does not change.', n: 'Nothing more.' },
+  { oc: /disburseLoanFromApplication\(/, d: 'Opens the payout page. Nothing is recorded until you confirm there.', n: 'Admin-2’s step. For Smart Loan it must be another administrator than the one who checked it.' },
+  { tx: /^Confirm and record disbursement/i, d: 'The payout is recorded, the loan balance goes up and the member gets the papers by email. The money itself is not sent by the portal.', n: 'Pay it from the bank, then match the line in Cash & Bank. The member sends the papers within 30 days.' },
+  { oc: /regenerateLoanDisbursementDocuments\(/, d: 'Only makes the member’s PDF papers again. No new payout is recorded.', n: 'Nothing more.' },
+  { oc: /reviewLoanPostDisbursementItem\([^)]*'VERIFY'/, d: 'The member’s document is accepted and the member gets an email.', n: 'Nothing more for this document.' },
+  { oc: /reviewLoanPostDisbursementItem\([^)]*'RETURN'/, d: 'The document goes back to the member by email with your remark.', n: 'The member sends it again.' },
+  { oc: /decideLoanEligibilityRelaxation\(/, sel: '[data-decision="APPROVED"]', all: true, d: 'Only records that the relaxation is allowed, with your reason. The loan is not sanctioned by it.', n: 'Admin-1 goes on with checking the application.' },
+  { oc: /decideLoanEligibilityRelaxation\(/, d: 'Only records that the relaxation is refused, with your reason. The ordinary rules apply.', n: 'Admin-1 verifies or rejects the application.' },
+  { oc: /approveSpecialLoanException\(/, d: 'Records your approval of the special provision. A request needs two different people.', n: 'After the first approval Admin-2 (another administrator or the Audit Cell) gives the second.' },
+  { oc: /declineSpecialLoanException\(/, d: 'The special provision is refused. The ordinary limit applies.', n: 'Admin-1 verifies or rejects the application.' },
+  { oc: /epfEasyLoanServiceCheck_\(/, d: 'Records that you checked the member’s earlier service.', n: 'Admin-1 verifies the application.' },
+  { oc: /openLoanCodes_\(|resendLoanConsentLinks\(/, d: 'Sends the consent emails again. The application does not change.', n: 'The member, nominee and surety answer.' },
+  { oc: /saveAdminLoanEdits\(/, d: 'Saves your corrections in the application. It is not accepted by this.', n: 'Verify or reject it afterwards.' },
+  { tx: /^Record the refund of/i, d: 'The refund goes into the accounts and the member gets an email. The portal does not send the money.', n: 'Pay it from PNB first, then record it here. Not by the administrator who rejected the application.' },
+  // Second approvals
+  { sel: '[data-decide="APPROVE"]', d: 'The change is carried out at once in the accounts. The member sees it under Corrections.', n: 'Nothing more. The person who prepared it cannot approve it.' },
+  { sel: '[data-decide="REJECT"]', d: 'The change is not carried out. Nothing changes in the accounts.', n: 'It can be prepared again.' },
+  { sel: '[data-decide="WITHDRAW"]', d: 'You take back what you prepared. Nothing changes in the accounts.', n: 'It can be prepared again.' },
+  { sel: '[data-sp="APPROVE"]', d: 'This is the second approval: the special provision is allowed for the amount shown.', n: 'Admin-1 verifies the application and sends the sanction letter.' },
+  { sel: '[data-sp="DECLINE"]', d: 'The special provision is refused. The ordinary limit applies.', n: 'Admin-1 verifies or rejects the application.' },
+  { tx: /^Prepare for approval/i, d: 'Only prepares the change. Nothing changes in the accounts yet.', n: 'Admin-2 (another administrator or the Audit Cell) approves it.' },
+  // New members and withdrawals
+  { oc: /reviewMembershipApplication\([^)]*'APPROVE'/, tx: /withdrawal/i, all: true, d: 'The withdrawal is accepted, the refund is recorded and the member gets an email.', n: 'Pay the refund from the bank within 15 days.' },
+  { oc: /reviewMembershipApplication\([^)]*'APPROVE'/, d: 'The application is accepted and the applicant gets an email to pay ₹625 and give the nominee.', n: 'The applicant pays. Then Admin-1 checks the payment.' },
+  { oc: /reviewMembershipApplication\([^)]*'REJECT'/, d: 'The application is refused with your reason.', n: 'Nothing more.' },
+  { oc: /reviewNewMemberPayment\([^)]*'VERIFY',true/, d: 'Records that the money was received in cash at the office. Three receipts are made.', n: 'Admin-1 checks the details and opens the membership.' },
+  { oc: /reviewNewMemberPayment\([^)]*'VERIFY'/, d: 'Three receipts are made (membership fee, shares, share fee) and the applicant gets an email.', n: 'Admin-1 checks the details and opens the membership.' },
+  { oc: /reviewNewMemberPayment\([^)]*'REJECT'/, d: 'The payment is refused and the applicant gets an email with your reason.', n: 'The applicant sends it again.' },
+  { oc: /completeMembershipAdmission\(/, d: 'Opens the page to check the details. Nothing is recorded by opening it.', n: 'Confirm the membership there.' },
+  { tx: /^Confirm the membership and send/i, d: 'The person becomes a confirmed member and gets the welcome letter by email.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { oc: /requestNewMemberNomineeCorrection\(/, d: 'The applicant gets an email to correct the nominee details.', n: 'The applicant sends them again.' },
+  { oc: /remindNewMember\(/, d: 'The applicant gets an email about what is still missing. Nothing else changes.', n: 'The applicant completes it.' },
+  // Member details and requests
+  { oc: /openMemberDetailsRequestReview\(|previewMemberDetailsAcceptance\(|previewMemberDetailsClarification\(|openMemberRequest_\(/, d: 'Only opens it for reading. Nothing is recorded.', n: 'Decide on the next page.' },
+  { oc: /completeMemberDetailsReview\(|reviewMemberDetailsUpdate\([^)]*'APPROVE'/, d: 'The new details are saved in the member’s record.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { oc: /sendMemberDetailsClarification\(/, d: 'The member gets an email asking for what you wrote. The details are not accepted yet.', n: 'The member answers.' },
+  { oc: /reviewMemberDetailsUpdate\([^)]*'REJECT'/, d: 'The update is refused with your reason. The earlier details are put back.', n: 'Nothing more.' },
+  { oc: /reviewFlaggedMemberSubmission\([^)]*'REQUEST_EDIT'/, d: 'The member gets an email to correct it. Nothing is recorded in the registers.', n: 'The member sends it again.' },
+  { oc: /reviewFlaggedMemberSubmission\([^)]*'CLOSE'/, d: 'The entry is closed. Nothing is recorded in the registers.', n: 'Nothing more.' },
+  { sel: '[data-do="ANSWER"]', tx: /^Send reply/i, all: true, d: 'Your reply goes to the member by email and the request is closed.', n: 'Nothing more.' },
+  { sel: '[data-do="ACCEPT"]', tx: /nominee/i, all: true, d: 'The nominee is taken off the member’s record (kept as inactive, not deleted) and the member gets an email.', n: 'Nothing more.' },
+  { sel: '[data-do="REJECT"]', tx: /^Do not accept/i, all: true, d: 'The nominee stays on the record and the member gets an email with your reason.', n: 'Nothing more.' },
+  // Member details awaiting action
+  { tx: /^(Accept and notify member and nominee|Accept current details after verification|Final acceptance|Save edits and accept)/i, on: /^intake-queue$/, d: 'The details shown are accepted and used in the member’s record.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { tx: /^Verify email and send private link/i, d: 'The email address is accepted and the member gets a private link.', n: 'The member fills in the details.' },
+  { tx: /^(Request edit with private link|Reissue private correction link)/i, d: 'The member gets an email with a private link to correct the details.', n: 'The member sends them again.' },
+  { tx: /^(Reject these details|Reject this email)/i, d: 'It is refused with your reason and the earlier details are put back.', n: 'Nothing more.' },
+  { tx: /^Accept and update registered mobile/i, d: 'The member’s registered mobile number is changed at once. The member signs in with the new number.', n: EPF_LEVEL_AUDIT_NEXT_ },
+  { tx: /^Reject query/i, d: 'The query is closed. The registered mobile number stays as it is.', n: 'Nothing more.' },
+  // Historical loans
+  { sel: '[data-ll-accept]', d: 'The confirmed old loan is accepted on the member’s loan account and the member gets an email.', n: 'Nothing more.' },
+  { sel: '[data-ll-return]', d: 'The member gets an email to look at it again. The loan account does not change.', n: 'The member confirms it again.' },
+  { sel: '[data-ll-resend]', d: 'Only sends the email again.', n: 'The member confirms the loan.' },
+  { sel: '[data-legacy-loan-send]', d: 'The prepared loan statement goes to the member by email. The loan account does not change yet.', n: 'The member confirms it, then Admin-1 accepts.' },
+  // Audit Cell
+  { tx: /^Record as verified/i, d: 'The member sees this payment as Confirmed (green). The accounts do not change.', n: 'Nothing more.' },
+  { tx: /^Raise the query/i, d: 'Your question goes to the office. The accounts do not change.', n: 'An administrator answers, then it comes back to you.' },
+  { sel: '#ar-send', d: 'The payment is taken out and recorded again as you wrote. This is final and done at once.', n: 'Nothing more. No second approval and no email.' },
+  { sel: '#ar-test', d: 'Only a trial. Nothing changes.', n: 'Read the effect, then reallocate.' },
+  { sel: '[data-do="CONFIRM"]', d: 'The details become Confirmed (green).', n: 'Nothing more.' },
+  { sel: '[data-do="REVISE"]', d: 'You correct the details with a reason. They are saved at once and shown as Revised (blue).', n: 'Nothing more.' },
+  { sel: '[data-do="QUERY"]', d: 'Your question goes to the office. The details do not change.', n: 'An administrator answers, then it comes back to you.' },
+  { sel: '[data-ans],[data-do="ANSWER"]', d: 'Your answer goes to the Audit Cell. The accounts do not change.', n: 'Admin-2 (Audit Cell) decides.' },
+  // Loan follow-up
+  { tx: /^(Assign \/ reassign recovery case|Confirm ledger and assign officer)/i, d: 'Gives this loan to a Loan Follow-up Officer. The member gets no notice by this.', n: 'The officer contacts the member.' },
+  { tx: /^Approve, sign and send/i, d: 'The notice is signed by you and sent by email at once. It cannot be called back.', n: 'Wait for the reply until the date in the notice.' },
+  { tx: /^Return to the officer/i, d: 'The notice is not sent. It goes back with your reason.', n: 'The officer corrects it and sends it to you again.' },
+  { tx: /^Send to the administrator for approval/i, d: 'The notice goes to the administrator. The member gets nothing yet.', n: 'An administrator reads, signs and sends it, or returns it.' },
+  { tx: /^Send polite reminder/i, d: 'The reminder goes to the member by email.', n: 'Wait for the reply, then record it here.' },
+  { tx: /^Save case activity/i, d: 'Only notes what was done. The member gets nothing.', n: 'Go on with the next step shown.' }
+];
+function epfLevelAction_(button, words) {
+  const oc = button.getAttribute('onclick') || '';
+  return EPF_LEVEL_ACTIONS_.find(function (r) {
+    if (r.on && !r.on.test(activeTileAction || '')) return false;
+    const tests = [r.oc && r.oc.test(oc), r.sel && button.matches(r.sel), r.tx && r.tx.test(words)].filter(function (v) { return v !== undefined; });
+    return r.oc && !r.all ? tests[0] : tests.every(Boolean);
+  });
+}
+const epfLevelSeen_ = new WeakSet();
+function epfLevelNotes_() {
+  if (!epfLevelToken_()) return;
+  document.querySelectorAll('#app-content button,dialog button,.auth-card[data-intake-case] button').forEach(function (b) {
+    if (epfLevelSeen_.has(b) || b.closest('.lv-note')) return;
+    const words = b.textContent.replace(/\s+/g, ' ').trim();
+    if (!words) return;
+    epfLevelSeen_.add(b);
+    const rule = epfLevelAction_(b, words);
+    if (!rule) return;
+    if (!b.title) b.title = rule.d;
+    const card = b.closest('[data-row-card],form,dialog,.auth-card'), cell = b.closest('td'), inTable = cell && !(card && cell.contains(card));
+    let box;
+    if (inTable) {
+      // One box for the whole list, above the table, folded: the same buttons stand on every row.
+      const table = b.closest('table'), wrap = table.closest('.report-table-wrap') || table;
+      box = wrap.previousElementSibling;
+      if (!box || !box.classList.contains('lv-note')) { box = epfLevelBox_('What each button in this list does', false); wrap.parentNode.insertBefore(box, wrap); }
+    } else {
+      let row = b;
+      while (row.parentElement && row.parentElement !== card && row.parentElement.id !== 'app-content' && /flex|grid/.test(getComputedStyle(row.parentElement).display)) row = row.parentElement;
+      box = row.previousElementSibling;
+      while (box && !box.classList.contains('lv-note') && (box.tagName === 'BUTTON' || box.querySelector('button'))) box = box.previousElementSibling;
+      if (!box || !box.classList.contains('lv-note')) { box = epfLevelBox_('Before you press', true); row.parentNode.insertBefore(box, row); }
+    }
+    const key = words + '|' + rule.d;
+    box._rules = box._rules || {};
+    if (box._rules[key]) return;
+    box._rules[key] = true;
+    box.querySelector('ul').insertAdjacentHTML('beforeend', '<li><strong>' + escapeHtml(words) + ':</strong> ' + escapeHtml(rule.d) + ' <strong>Next:</strong> ' + escapeHtml(rule.n) + '</li>');
+  });
+}
+function epfLevelBox_(title, open) {
+  const box = document.createElement('details');
+  box.className = 'lv-note'; box.open = open;
+  box.innerHTML = '<summary>' + title + '</summary><ul></ul>';
+  return box;
+}
+(function () {
+  let timer = 0;
+  const run = function () { timer = 0; epfLevelBar_(); epfLevelNotes_(); };
+  new MutationObserver(function () { if (!timer) timer = window.setTimeout(run, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-screen'] });
+  run();
+})();
+</script>

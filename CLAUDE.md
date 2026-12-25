@@ -2245,6 +2245,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Owner after updating to 2.15.1: **CRED pays, the other apps do not** (which button, phone and message not yet known). Every
   button sends the same request, so the bank accepts it; the refusal is likely each app's own check (not proven). Next: ₹5 in
   PhonePe with Open my UPI app, as on 24-12. Keep the link as it is: CRED works with it.
+  Owner's test: it is an **iPhone**, and Open my UPI app opened **WhatsApp**, so PhonePe never got the payment. Every plain `upi://`
+  address does that there; 2.15.1 had put that button first on iPhones too (Claude's mistake). Version 2.15.2 (both apps): on an
+  iPhone the app names come first, and the plain address is only "Another UPI app" under More apps. No link changed; Android unchanged.
+  Not known: whether PhonePe / Google Pay / BHIM pay from their own names on the iPhone, and which phone paid on 24-12.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

@@ -124,6 +124,8 @@
   // version 2.6.0: the QR's request with mode=04, as a plain upi:// address, no
   // reference (tr). The owner paid with it in PhonePe on 24-12-2026. Do not change
   // it without a paid ₹1 test. 'any' = that button; the others name the app.
+  // On an iPhone 'any' opened WhatsApp (owner, 25-12-2026): there the names come
+  // first and 'any' is only the last one under More apps.
   function appLink(key, uri) {
     const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1].replace('&mode=02', '&mode=04');
     if (key === 'any' || onIphone()) return app[3] + '?' + query;
@@ -251,9 +253,9 @@
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
       '<p class="dim">The amount is filled in by itself. Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
-      (links ? '<h3>1. Pay with the app on this phone</h3><a class="b go" target="_top" data-upi="any" href="' + esc(appLink('any', upiUri(r, amount, note))) + '">Open my UPI app</a>' +
-        '<p class="dim">' + (onIphone() ? 'The iPhone chooses the app by itself. If another app opens, press the name of yours:' : 'Or press the name of your app:') + '</p>' : '<h3>Choose your UPI app</h3>') +
-      '<div class="apps">' + UPI_APPS.filter(function (a) { return !links || a[0] !== 'any'; }).map(function (a, i) {
+      (links && onIphone() ? '<h3>1. Press the name of your UPI app</h3>' : links ? '<h3>1. Pay with the app on this phone</h3><a class="b go" target="_top" data-upi="any" href="' + esc(appLink('any', upiUri(r, amount, note))) + '">Open my UPI app</a>' +
+        '<p class="dim">Or press the name of your app:</p>' : '<h3>Choose your UPI app</h3>') +
+      '<div class="apps">' + UPI_APPS.filter(function (a) { return !links || onIphone() || a[0] !== 'any'; }).map(function (a, i) {
         const hide = i > 3 ? ' hidden' : ''; // four at a time (owner, 25-12-2026); the rest under More apps
         return links ? '<a class="b"' + hide + ' target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note))) + '">' + a[1] + '</a>' : '<button class="b"' + hide + ' type="button" data-steps="' + a[0] + '">' + a[1] + '</button>';
       }).join('') + '<button class="b" type="button" data-more-apps style="grid-column:1/-1">More apps</button></div><p class="n good" data-pay-say role="status" hidden></p>' +

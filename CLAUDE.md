@@ -2226,6 +2226,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   with `tr`; accepted: scanned QR only (`mc=5021`, `mode=02`). App's message not seen. Not tried:
   `mc` without `mode` (tests 2 and 3 of `upi-test/`), saved QR, typed UPI ID. No further link change
   without a paid ₹1 test, or the sample intent link from PNB.
+  Same day: the owner ran all four tests in Amazon Pay; all refused, "the receiver's upi id not available"
+  (the same words as the QR of 22-12 without merchant details). The UPI ID itself is live: scanned QRs were paid.
+  All four had sent the `@` as `%40` and another payee name than the bank's QR. The page now has tests 5 and 6
+  with plain `@` and the bank's name, and a typed UPI ID check. The 2.6.1 link had plain `@` and was refused
+  too, so PNB allowing this ID for scanning only stays the likelier cause; the owner is to ask PNB.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

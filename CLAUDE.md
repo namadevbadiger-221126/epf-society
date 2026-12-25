@@ -2249,6 +2249,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   address does that there; 2.15.1 had put that button first on iPhones too (Claude's mistake). Version 2.15.2 (both apps): on an
   iPhone the app names come first, and the plain address is only "Another UPI app" under More apps. No link changed; Android unchanged.
   Not known: whether PhonePe / Google Pay / BHIM pay from their own names on the iPhone, and which phone paid on 24-12.
+  Then the owner: "try with its earlier version also". Version 2.15.4 (both apps): **the payment page is again the one of 24-12-2026**
+  (commit 8c308d5): QR, UPI ID, one line, the button (same anchor and link). Two differences: on an iPhone the app names stand in the button's
+  place, and what was added later is folded under "Other ways to pay" (open on a computer). Do not add to this page unasked.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

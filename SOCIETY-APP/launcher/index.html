@@ -31,8 +31,26 @@
     function epfIsAppWindow() {
       return !!((window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || navigator.standalone === true);
     }
+    // A receipt shared from another app (kept by sw.js on this phone): given to
+    // the portal page inside the frame when it says that it is ready, and to
+    // nobody else. Deleted when it is used, or after 30 minutes.
+    function epfHandOverShared() {
+      if (!window.caches) return;
+      var box = 'epf-shared-portal';
+      window.addEventListener('message', function (e) {
+        if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) || !e.data || !e.source) return;
+        if (e.data.type === 'epf-share-used') { caches.delete(box); return; }
+        if (e.data.type !== 'epf-share-ready') return;
+        caches.open(box).then(function (c) { return c.match('shared-receipt'); }).then(function (r) {
+          if (!r) return;
+          if (Date.now() - Number(r.headers.get('X-At')) > 30 * 60000) return caches.delete(box);
+          return r.blob().then(function (file) { e.source.postMessage({ type: 'epf-shared-receipt', name: decodeURIComponent(r.headers.get('X-Name') || 'receipt'), file: file }, e.origin); });
+        }).catch(function () {});
+      });
+    }
     function epfRunAsApp(url) {
       document.documentElement.classList.add('is-app');
+      epfHandOverShared();
       function start() {
         var splash = document.createElement('div');
         splash.id = 'appSplash';
@@ -54,6 +72,7 @@
       var params = new URLSearchParams(location.search);
       if ((params.get('launch') === '1' || epfIsAppWindow()) && navigator.onLine !== false) {
         params.delete('launch');
+        params.delete('shared');
         var rest = params.toString();
         var target = PORTAL_URL + (rest ? '?' + rest : '');
         if (epfIsAppWindow()) { epfRunAsApp(target); return; }

@@ -357,6 +357,7 @@
       '<label class="b drop">Choose the receipt<small>JPG, PNG or PDF, up to 5 MB</small><input type="file" accept="image/*,application/pdf" aria-label="Choose the receipt"></label>' + FOOT +
       '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: choose });
     const input = body.querySelector('input[type=file]');
+    setTimeout(function () { giveShared(input); }, 0);
     input.addEventListener('change', function () {
       const file = input.files && input.files[0]; if (!file) return;
       body.querySelector('.err').textContent = '';
@@ -472,6 +473,46 @@
     });
   }
 
+  /* ---------------- Receipt shared from another app ---------------- */
+  // Android, app icon installed: "Share" in the UPI app lists Sahakari. The
+  // launcher page (GitHub Pages) takes the picture and hands it over here.
+  // Nothing is recorded by sharing: it only fills the receipt box.
+  const LAUNCHER = 'https://namadevbadiger-221126.github.io';
+  let shared = null;
+  const tellLauncher = function (type) { if (window.top !== window) { try { window.top.postMessage({ type: type }, LAUNCHER); } catch (ignore) {} } };
+  const signedIn = function () { return currentPortal === 'MEMBER' && !isPreviewMode && !!memberSessionToken && !document.getElementById('login-screen').classList.contains('is-active'); };
+  function dropShared() { shared = null; tellLauncher('epf-share-used'); }
+  // Puts the shared receipt into a receipt box, as if it had been chosen there.
+  function giveShared(input) {
+    if (!shared || !input || !input.isConnected || input.disabled) return;
+    try { const t = new DataTransfer(); t.items.add(shared); input.files = t.files; } catch (e) { return; }
+    dropShared();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function useShared() { if (shared && signedIn()) { if (box.open) box.close(); showPage('upload-payment', 'Upload a Payment'); } }
+  function askShared() {
+    const picture = /^image\//.test(shared.type) ? URL.createObjectURL(shared) : '';
+    page('Receipt received from your phone', 'ಫೋನ್‌ನಿಂದ ಬಂದ ರಸೀದಿ', (picture ? '<button class="shot" type="button" data-act="shot" aria-label="Your receipt. Press to see it larger"><img src="' + picture + '" alt="The receipt you shared"></button>' : '<p>Your file: <b>' + esc(shared.name) + '</b></p>') +
+      '<p>Nothing is sent yet. Log in, or go on with the mobile number only. The receipt is then put in by itself.</p>' + FOOT +
+      btn('login', 'Log in and upload it', true) + btn('plain', 'Upload it without login') + btn('no', 'Do not use this receipt'), {
+      shot: larger, plain: function () { open(); }, no: function () { dropShared(); box.close(); },
+      login: function () { box.close(); if (window.epfGateStart_) window.epfGateStart_(); }
+    });
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== LAUNCHER || e.source !== window.top || !e.data || e.data.type !== 'epf-shared-receipt' || !(e.data.file instanceof Blob)) return;
+    const f = e.data.file;
+    if (!/^image\/|^application\/pdf$/.test(f.type) || f.size > 20 * 1024 * 1024) { tellLauncher('epf-share-used'); return; }
+    shared = new File([f], String(e.data.name || 'receipt').slice(0, 120), { type: f.type });
+    if (signedIn()) { useShared(); return; }
+    // A reload may still be bringing the member's own sign-in back.
+    let kept = ''; try { kept = sessionStorage.getItem(MEMBER_TAB_SESSION_KEY_) || ''; } catch (ignore) {}
+    setTimeout(function () { if (shared && !signedIn() && !box.open) askShared(); }, kept ? 12000 : 300);
+  });
+  // Called when a sign-in has opened the portal (loadPortalDashboard).
+  window.epfSharedAfterLogin_ = function () { if (shared) setTimeout(useShared, 700); };
+  window.addEventListener('load', function () { tellLauncher('epf-share-ready'); });
+
   // colours = the window's colours when the floating Society QR button opens it
   // (SocietyQrUI.html): that button's own window colours, for as long as it is open.
   const lent = [];
@@ -482,6 +523,6 @@
     heading = opts && opts.heading || HEADING;
     start();
   }
-  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, payRef: payRef, saveQr: saveQr, close: function () { box.close(); } };
+  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, payRef: payRef, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

@@ -775,6 +775,7 @@ function hubPayState_(state, options) {
   line.hidden = !hubPay_.expected;
   line.innerHTML = hubPay_.expected ? 'The receipt must show <strong>' + hubMoney_(hubPay_.expected) + '</strong>, the amount you chose to pay. <button class="hub-btn" type="button">I paid another amount</button>' : '';
   if (hubPay_.expected) line.querySelector('button').onclick = function () { hubPay_.expected = 0; line.hidden = true; };
+  if (state === 'PAID') window.epfPay.giveShared(content.querySelector('[data-drop] input')); // shared from the UPI app
   if (state !== 'DUE' || (body.dataset.loaded && !options)) return;
   body.dataset.loaded = '1';
   if (options) hubPayNowForm_(body, options, hubPay_.hint); else hubPayNow_(body, hubPay_.hint);

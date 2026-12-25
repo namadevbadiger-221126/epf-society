@@ -1081,6 +1081,7 @@
     showScreen('portal-screen');
     if (currentPortal === 'ADMIN' && !isPreviewMode && adminIsAuditor_) showPage('admin-audit-review', 'Audit of Accounted Records');
     if (window.epfEasyLoanAfterLogin_) window.epfEasyLoanAfterLogin_();
+    if (window.epfSharedAfterLogin_) window.epfSharedAfterLogin_();
   }
 
   function loadRoleSpecificLegacyAlertsWhenReady_() {

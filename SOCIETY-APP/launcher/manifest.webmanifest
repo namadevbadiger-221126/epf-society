@@ -10,6 +10,21 @@
     "fullscreen",
     "standalone"
   ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [
+        {
+          "name": "receipt",
+          "accept": ["image/*", ".jpg", ".jpeg", ".png", ".webp", "application/pdf", ".pdf"]
+        }
+      ]
+    }
+  },
   "background_color": "#0B1826",
   "theme_color": "#0B1826",
   "icons": [

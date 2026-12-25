@@ -2133,6 +2133,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   as PNG, to choose in the UPI app under Scan, gallery). If links are still refused, do
   not change the QR: it works. iPhone addresses come from payment companies' lists, not
   tried on a phone.
+  Same day (owner: "make option with the app to direct share with Sahakari"): **receipt
+  shared straight from the UPI app** (Android, installed ಸಹಕಾರಿ icon). `share_target` in
+  both launchers' manifests; `sw.js` keeps the file on the phone (cache `epf-shared-…`, at
+  most 30 minutes); `index.html` hands it to the portal frame by `postMessage` (only to
+  `*-script.googleusercontent.com`); `MemberPayUI.html` accepts it only from
+  `LAUNCHER` and puts it into the receipt box (`giveShared`), signed in or without
+  login. **LAUNCHER must change if the GitHub Pages address changes.** Nothing is recorded
+  before Submit. iPhone has no such thing for home-screen apps (WebKit bug 194593 open).
+  The launcher files are live as soon as they are on `main`; the portal part needs the
+  Apps Script update. Run end to end in Chromium with made-up data, both apps, not on a
+  phone.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

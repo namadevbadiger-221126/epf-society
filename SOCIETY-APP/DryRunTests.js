@@ -4161,7 +4161,7 @@ function epfDryScEasyLoan_(t) {
     t.check('₹200 becomes fee income, ₹100 stays kept', accounts(letter)['Loan Processing Fee Income'] === -200 && cell(app(APA), 'Application Status') === 'PROCESSING_FEE_RECEIVED' && epfPaymentCreditBalance_(A, 'Loan Processing Fee', APA) === 100, JSON.stringify(accounts(letter)));
 
     // 7. Second administrator.
-    const out = function (tk, id, ref) { epfCacheDirty_(); return epfDisburseLoan(tk, id, { fundAccount: 'Punjab National Bank', transferReference: ref, disbursementDate: epfDryIso_(now), balancesConfirmed: 'true' }); };
+    const out = function (tk, id, ref, fund) { epfCacheDirty_(); return epfDisburseLoan(tk, id, { fundAccount: fund || 'Punjab National Bank', transferReference: ref, disbursementDate: epfDryIso_(now), balancesConfirmed: 'true' }); };
     const same = t.step('The same administrator tries to pay it out', function () { return out(t.token, APA, 'DRYRUN-EZ-1'); });
     t.check('refused: a second administrator is needed', same.result.success === false && /second administrator/.test(same.result.message) && !t.added(same, S.LOANS).length, same.result.message);
     const go = t.step('The second administrator pays it out', function () { return out(token2, APA, 'DRYRUN-EZ-2'); });
@@ -4261,8 +4261,18 @@ function epfDryScEasyLoan_(t) {
     const APF = v.id;
     t.check('second administrator only after the first verified it', /first administrator verifies/.test(out(token2, APF, 'DRYRUN-EZ-4').message));
     t.ok(t.step('First administrator verifies the festival loan', function () { epfCacheDirty_(); return epfUpdateLoanApplicationReview(t.token, APF, 'VERIFIED', 'Made-up pension paper seen'); }));
-    const goF = t.step('Second administrator pays it out', function () { return out(token2, APF, 'DRYRUN-EZ-5'); });
-    t.ok(goF);
+    // Only from the KCC Bank account fund (owner, 25-12-2026).
+    ['Punjab National Bank', 'Cash in Hand', 'Transfer of Loan Account'].forEach(function (fund) {
+      const no = t.step('Festival loan from ' + fund, function () { return out(token2, APF, 'DRYRUN-EZ-5X', fund); });
+      t.refused(no, /only from the KCC Bank Account fund/);
+      t.check('nothing is recorded', !t.added(no, S.LOANS).length && !t.added(no, J).length && !t.added(no, S.LOAN_FUND_REGISTER).length);
+    });
+    t.refused(t.step('KCC Bank Account without enough money', function () { return out(token2, APF, 'DRYRUN-EZ-5Y', 'KCC Bank Account'); }), /KCC Bank Account fund balance is insufficient/);
+    epfDrySeed_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-2', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'KCC Bank Account', 'Entry Type': 'Opening', 'Amount In': 50000, 'Amount Out': 0, 'Particulars': 'Made-up festival fund', 'Accounting Status': 'MEMO' });
+    epfDrySnapshot_();
+    const goF = t.step('Second administrator pays it out', function () { return out(token2, APF, 'DRYRUN-EZ-5', 'KCC Bank Account'); });
+    t.ok(goF); t.balanced(goF);
+    t.check('the money leaves KCC Bank only', accounts(goF)['KCC Bank Account'] === -23456 && !accounts(goF)['Punjab National Bank'], JSON.stringify(accounts(goF)));
 
     // 11. The loan against deposit is not repaid: adjusted with the deposit after a second approval.
     epfCacheDirty_();

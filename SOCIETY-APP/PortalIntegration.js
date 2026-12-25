@@ -744,6 +744,13 @@ function epfLoanDisbursementAccounts_() {
   return ['Punjab National Bank', 'KCC Bank Account', 'Transfer of Loan Account', 'Cash in Hand'];
 }
 
+// The festival advance is paid out of the KCC Bank account fund only (owner, 25-12-2026).
+const EPF_FESTIVAL_FUND_ACCOUNT_ = 'KCC Bank Account';
+function epfFestivalFundCheck_(fundAccount) {
+  if (epfNormalize_(fundAccount) === epfNormalize_(EPF_FESTIVAL_FUND_ACCOUNT_)) return;
+  throw new Error('A Festival Advance is paid only from the KCC Bank Account fund, not from ' + fundAccount + '. Choose KCC Bank Account. If its balance is too low, record the money received there under Loan Disbursement Funds first.');
+}
+
 function epfLoanFundAccounts_() {
   return epfLoanDisbursementAccounts_();
 }
@@ -8505,6 +8512,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       if (!application) throw new Error('Loan application not found.');
       epfEzCheckDisburser_(application, admin);
       festivalAdvance = epfIsFestivalLoan_(application);
+      if (festivalAdvance) epfFestivalFundCheck_(fundAccount);
       const appStatus = epfNormalize_(epfReadCell_(application, 'Application Status'));
       memberId = String(epfReadCell_(application, 'Member ID')).trim();
       existingLoan = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); }) || null;

@@ -5980,8 +5980,11 @@
       if (!fundsResult.success) { showLoadError('Could not load fund balances: ' + (fundsResult.message || 'Please check the fund register.')); return; }
       if (!bankResult.success) { showLoadError('Could not load member bank details: ' + (bankResult.message || 'Please check the application and member record.')); return; }
       try {
-        const balances = Array.isArray(fundsResult.accounts) ? fundsResult.accounts : [];
         const festivalAdvance = String(bankResult.loanType || loanType || '').replace(/\s+/g, ' ').trim().toLowerCase() === 'festival advance';
+        // A festival advance is paid from the KCC Bank account fund only; the server checks it again.
+        const balances = (Array.isArray(fundsResult.accounts) ? fundsResult.accounts : []).filter(function (item) {
+          return !festivalAdvance || String(item && item.account || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'kccbankaccount';
+        });
         const amount = festivalAdvance ? 23456 : Number(bankResult.disbursementAmount || bankResult.sanctionedAmount) || 0;
         if (!(amount > 0)) { showLoadError('The sanctioned loan amount is missing or invalid. Check the saved sanction terms before disbursing.'); return; }
         const eligibleAccounts = balances.filter(function (item) { return Number(item.available || 0) >= amount && amount > 0; });
@@ -5990,7 +5993,7 @@
           const bCash = String(b && b.account || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'cashinhand';
           return aCash === bCash ? 0 : (aCash ? -1 : 1);
         });
-        const options = '<option value="">Select a payout source</option>' + sourceAccounts.map(function (item) {
+        const options = (festivalAdvance ? '' : '<option value="">Select a payout source</option>') + sourceAccounts.map(function (item) {
           const account = String(item.account || '');
           const available = Number(item.available || 0);
           const sourceEnough = available >= amount && amount > 0;
@@ -6007,7 +6010,7 @@
           : blockedSecondSpell
           ? '<p class="inline-message is-error" role="alert">The second spell is not available yet. It may be recorded on or after ' + escapeHtml(eligibleDateText || 'the 30-day eligibility date') + '.</p>'
           : noEligibleFunds
-            ? '<p class="inline-message is-error" role="alert">No bank, transfer, or cash fund has enough recorded balance for this ₹' + Number(amount || 0).toLocaleString('en-IN') + ' disbursement. Record or reconcile the correct fund balance first.</p>'
+            ? '<p class="inline-message is-error" role="alert">' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund, and that fund does not have enough' : 'No bank, transfer, or cash fund has enough') + ' recorded balance for this ₹' + Number(amount || 0).toLocaleString('en-IN') + ' disbursement. Record or reconcile the correct fund balance first.</p>'
             : '';
         const localNow = new Date();
         const defaultDate = localNow.getFullYear() + '-' + String(localNow.getMonth() + 1).padStart(2, '0') + '-' + String(localNow.getDate()).padStart(2, '0');
@@ -6019,7 +6022,7 @@
           ((noEligibleFunds && !blockedSecondSpell) ? '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Open fund balance entry</button>' : '') +
             (blockedSecondSpell ? '' :
             '<form id="loan-disbursement-form" class="portal-form">' +
-            '<label class="portal-field"><span>Disbursement payout source</span><select name="fundAccount" required>' + options + '</select><small>Cash in Hand appears as Cash box. A source must have enough recorded balance for this spell.</small></label>' +
+            '<label class="portal-field"><span>Disbursement payout source</span><select name="fundAccount" required>' + options + '</select><small>' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund.' : 'Cash in Hand appears as Cash box. A source must have enough recorded balance for this spell.') + '</small></label>' +
             '<div id="loan-disbursement-bank-fields" class="loan-disbursement-bank-fields" hidden>' +
             '<label class="portal-field"><span>Member bank name</span><input name="bankName" maxlength="120" value="' + escapeHtml(bankResult.bankName || '') + '"></label>' +
             '<label class="portal-field"><span>Member bank account number</span><input name="accountNumber" inputmode="numeric" maxlength="30" value="' + escapeHtml(bankResult.accountNumber || '') + '"><small>Confirm the account number carefully before disbursement.</small></label>' +

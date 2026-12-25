@@ -154,7 +154,7 @@
     const plain = function () {
       show.innerHTML = '<img src="' + url + '" alt="QR code to pay the Society ' + money(amount) + '" style="display:block;width:100%;height:auto;-webkit-touch-callout:default">';
       if (!onIphone()) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-      tell(onIphone() ? 'Press and hold the QR picture above, then choose “Save to Photos”.' : 'The QR picture is saved in Downloads. If you cannot find it, press and hold the picture above and save it.');
+      tell(onIphone() ? 'Press and hold the QR picture above, then choose “Save to Photos”.' : onPhone() ? 'The QR picture is saved in Downloads. If you cannot find it, press and hold the picture above and save it.' : 'The QR picture is saved in Downloads. Send it to the phone; there open the UPI app, press Scan, then the gallery (photos) sign, and choose it.');
       show.scrollIntoView({ block: 'nearest' });
     };
     let file = null;
@@ -162,7 +162,7 @@
       const raw = atob(url.split(',')[1]), bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
       file = new File([bytes], name, { type: 'image/png' });
-      if (!navigator.canShare || !navigator.canShare({ files: [file] })) file = null;
+      if (!onPhone() || !navigator.canShare || !navigator.canShare({ files: [file] })) file = null;
     } catch (e) { file = null; }
     if (!file) { plain(); return; }
     navigator.share({ files: [file] }).then(function () { tell('Now open your UPI app, press Scan, then the gallery (photos) sign, and choose the QR picture.'); },
@@ -211,7 +211,8 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { end(true); }, function () { end(done); }); else end(done);
   }
   // The amount, its QR, the UPI ID and, on a phone, the button for the UPI app.
-  const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone(); };
+  // An Android phone set to "Desktop site" calls itself a Linux computer.
+  const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches); };
   let paying = null;
   body.addEventListener('click', function (e) {
     const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]');
@@ -227,11 +228,13 @@
     return '<p class="big">' + money(amount) + '</p>' +
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
-      '<p class="dim">' + (phone ? 'The amount is filled in by itself.' : 'Scan this QR with any UPI app. The amount is filled in by itself.') + ' Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
+      '<p class="dim">' + (phone ? 'The amount is filled in by itself.' : 'You are on a computer: open Google Pay, PhonePe, BHIM, CRED, Paytm or any UPI app on your phone, press Scan and point it at this QR. The amount is filled in by itself.') + ' Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
       (phone ? '<h3>1. Pay with the app on this phone</h3><div class="apps">' + UPI_APPS.map(function (a) { return '<a class="b" target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note, '04'))) + '">' + a[1] + '</a>'; }).join('') + '</div>' +
         (onIphone() ? '<p class="dim">“Another UPI app”: the iPhone chooses the app by itself, often WhatsApp.</p>' : '') +
         '<h3>2. App did not open, or payment refused?</h3><p class="dim">Save the QR picture. Then open your UPI app, press Scan, press the gallery (photos) sign and choose the picture.</p>' +
-        '<button class="b go" type="button" data-save-qr>Save the QR picture</button><p class="n good" data-pay-say role="status" hidden></p>' : '');
+        '<button class="b go" type="button" data-save-qr>Save the QR picture</button><p class="n good" data-pay-say role="status" hidden></p>' :
+        '<p class="dim">To see a button for each UPI app, open Sahakari on the phone itself: a computer has no UPI app to open.</p>' +
+        '<button class="b" type="button" data-save-qr>Save the QR picture, to send it to a phone</button><p class="n good" data-pay-say role="status" hidden></p>');
   }
   // opts: amount, title, kn, note, back(), paid(), paidText
   function showQr(opts) {

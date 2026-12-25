@@ -71,6 +71,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunEasyLoan', title: 'Smart Loan: slip read, fee with the application, surety and nominee by email, submitted by code; second administrator pays out; fee after a smaller sanction or a rejection; loan against deposit, festival loan', run: function (t) { epfDryScEasyLoan_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunLoanTracking', title: 'Track Loan Application: the answer reaches the browser at every stage; lost or old codes of the nominee and surety are sent again', run: function (t) { epfDryScLoanTracking_(t); } },
+  { fn: 'epfDryRunLegacyRevisionDates', title: 'Historical loan revisions with a date that may be one day early: list to look at (read only)', run: function (t) { epfDryScLegacyRevisionDates_(t); } },
   { fn: 'epfDryRunMemberEnquiry', title: 'Enquiry / Grievance: a member writes and reads the reply; the office answers and decides a nominee withdrawal', run: function (t) { epfDryScMemberEnquiry_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
@@ -3251,6 +3252,49 @@ function epfDryScAuditAll_(t) {
 // Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.
 // google.script.run gives the browser an empty answer when a Date is anywhere
 // inside it, so every answer the member's screens read is checked for dates.
+function epfDryRunLegacyRevisionDates() { return epfDryRunOne_('epfDryRunLegacyRevisionDates'); }
+function epfDryScLegacyRevisionDates_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, D = 'CS9000000004', S = EPF_PORTAL_SHEETS, day = epfDryDate_;
+  const REVISED = 'Revised by Society administrator; awaiting member review and signature.';
+  const kase = function (id, member, name, x) {
+    epfDrySeed_(EPF_LEGACY_LOAN_CASES_, Object.assign({ 'Case ID': id, 'Source Type': 'LOAN_ROW', 'Source Row Number': 2, 'Member ID': member, 'Member Name': name, 'Proposed Loan Account ID': 'LA-' + id,
+      'Source Balance Key': JSON.stringify([120000, 120000, 100000, 0, 0, '2026-09-30', '2026-03-05']), 'Loan Availed Date': day(2026, 3, 5), 'Outstanding As Of Date': day(2026, 9, 30),
+      'Legacy Interest Through Date': day(2026, 7, 31), 'Outstanding Principal': 100000, 'Annual Interest Rate': 8, 'Case Status': 'PENDING_MEMBER_REVIEW', 'Review Remarks': '' }, x || {}));
+  };
+  epfDrySetup_(t, function () {
+    epfLegacyLoanCaseSheet_();
+    [[A, 'ALPHA'], [B, 'BETA'], [C, 'GAMMA'], [D, 'DELTA']].forEach(function (m) {
+      epfDryMember_(m[0], 'DRYRUN ' + m[1] + ' MADEUP');
+      epfDryBridgeRow_('Portal Voucher Import', { 'Date': day(2026, 7, 31), 'Voucher Type': 'Interest_on_advance', 'Invoice Number': 'I-' + m[0], 'Ledger Name': 'L DRYRUN ' + m[0], 'Member ID': m[0], 'Ledger Amt': 2000, 'DrCr': 'DR', _group: 'Loans & Advances (Asset)' });
+    });
+    // Revised once: all three dates a day early. Revised twice, then signed: two days early, no mark left.
+    kase('LLR-DRYRUN-1', A, 'DRYRUN ALPHA MADEUP', { 'Loan Availed Date': day(2026, 3, 4), 'Outstanding As Of Date': day(2026, 9, 29), 'Legacy Interest Through Date': day(2026, 7, 30), 'Review Remarks': REVISED });
+    kase('LLR-DRYRUN-2', B, 'DRYRUN BETA MADEUP', { 'Loan Availed Date': day(2026, 3, 3), 'Outstanding As Of Date': day(2026, 9, 30), 'Case Status': 'SIGNED_PENDING_ADMIN_REVIEW' });
+    // Accepted: the loan holds the early dates; another one was corrected in the loan since.
+    kase('LLR-DRYRUN-3', C, 'DRYRUN GAMMA MADEUP', { 'Outstanding As Of Date': day(2026, 9, 29), 'Case Status': 'ACCEPTED' });
+    epfDryPortalLoan_(C, { 'Legacy Loan Confirmation Case ID': 'LLR-DRYRUN-3', 'Opening Balance Date': day(2026, 9, 30), 'Legacy Interest Through Date': day(2026, 7, 31) });
+    kase('LLR-DRYRUN-4', D, 'DRYRUN DELTA MADEUP', { 'Outstanding As Of Date': day(2026, 9, 29), 'Case Status': 'ACCEPTED' });
+    epfDryPortalLoan_(D, { 'Legacy Loan Confirmation Case ID': 'LLR-DRYRUN-4', 'Legacy Interest Through Date': day(2026, 7, 31) });
+    // Revised with the right dates; revised with nothing to compare the loan date with; far from any record; could not be revised.
+    kase('LLR-DRYRUN-5', A, 'DRYRUN ALPHA MADEUP', { 'Review Remarks': REVISED });
+    kase('LLR-DRYRUN-6', A, 'DRYRUN ALPHA MADEUP', { 'Review Remarks': REVISED, 'Source Balance Key': '' });
+    kase('LLR-DRYRUN-7', B, 'DRYRUN BETA MADEUP', { 'Loan Availed Date': day(2026, 1, 10) });
+    kase('LLR-DRYRUN-8', B, 'DRYRUN BETA MADEUP', { 'Source Type': 'MEMBER_SNAPSHOT', 'Outstanding As Of Date': day(2026, 9, 29) });
+  });
+  const got = t.step('List of the revised dates', function () { return epfAdminLegacyRevisionDates(t.token); }); t.ok(got);
+  const r = got.result, find = function (n) { return (r.rows || []).find(function (x) { return x.caseId === 'LLR-DRYRUN-' + n; }); };
+  const early = function (n) { const x = find(n); return x ? x.dates.map(function (d) { return d.early || 0; }).join() : 'not listed'; };
+  t.check('revised once: loan, balance and interest date one day early, with the date in the records', early(1) === '1,1,1' && find(1).revised && find(1).dates[1].saved === '29-Sep-2026' && find(1).dates[1].record === '30-Sep-2026' && find(1).dates[2].record === '31-Jul-2026', JSON.stringify(find(1)));
+  t.check('it comes first, because it is marked as revised', r.rows[0].caseId === 'LLR-DRYRUN-1');
+  t.check('two days early is found, without the mark', early(2) === '2,0,0' && !find(2).revised, JSON.stringify(find(2)));
+  t.check('accepted: the date in the loan counts', early(3) === '0,1,0' && find(3).inLoan && find(3).loanAccountId === 'PLAN-' + C.replace(/^CS/, ''), JSON.stringify(find(3)));
+  t.check('accepted and right in the loan: not listed', early(4) === 'not listed');
+  t.check('right dates, a far date and a case that could not be revised are not listed', [5, 6, 7, 8].every(function (n) { return early(n) === 'not listed'; }) && r.rows.length === 3 && r.checked === 7, JSON.stringify([r.checked, r.rows.length]));
+  t.check('revised and right / revised and nothing to compare with are named', r.agree.map(function (x) { return x.caseId; }).join() === 'LLR-DRYRUN-5' && r.notCompared.map(function (x) { return x.caseId; }).join() === 'LLR-DRYRUN-6', JSON.stringify([r.agree, r.notCompared]));
+  t.check('one day’s interest is shown', Math.abs(find(1).dayInterest - 21.92) < 0.005, String(find(1).dayInterest));
+  t.check('nothing is written, no email, and the answer reaches the browser', !got.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }) && !EPF_DRY_RUN_.emails.length && !epfDryDatesIn_(r, '').length);
+  t.check('administrators only', epfAdminLegacyRevisionDates('DRYRUN-NOT-SIGNED-IN').success === false);
+}
 function epfDryRunMemberEnquiry() { return epfDryRunOne_('epfDryRunMemberEnquiry'); }
 function epfDryRunLoanTracking() { return epfDryRunOne_('epfDryRunLoanTracking'); }
 function epfDryRunLoanApplicationForm() { return epfDryRunOne_('epfDryRunLoanApplicationForm'); }

@@ -61,6 +61,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
 | `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ; "Easy Loan" until 25-12-2026): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
+| `SOCIETY-APP/LegacyDateCheck.js`, `LegacyDateCheckUI.html` | List of historical loan revisions whose dates may be one day early; look only (both apps, same files). |
 | `SOCIETY-APP/MemberEnquiry.js`, `MemberEnquiryUI.html` | Enquiry / Grievance: member writes to the Society and reads the reply; office answers and decides nominee withdrawals (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
@@ -2180,6 +2181,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Tally account setup is written to the Audit Log.
   Dry run `epfDryRunMemberEnquiry` (29 checks; all 1,596 pass in both apps). Not yet tested
   in Apps Script. Not pressed to the end: real files read by Google, real emails, Tally import.
+  Same day: **list of the revisions that may hold such an early date** (both apps,
+  `LegacyDateCheck.js`, `LegacyDateCheckUI.html`; fold at the top of Legacy loan account
+  review). The case keeps neither the earlier dates nor how often it was revised, so each
+  loan date, balance date and interest date is compared with the loan row when the case was
+  made (Source Balance Key), Tally vouchers, PLAN Loan History and 30-09-2026; 1 to 5 days
+  early is listed. After acceptance the dates of the Loans row count. **Look only**: there is
+  no screen yet to correct an accepted loan; the owner first says which dates are wrong. Dry
+  run `epfDryRunLegacyRevisionDates` (11 checks; all 1,607 pass in both apps). Not yet
+  tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

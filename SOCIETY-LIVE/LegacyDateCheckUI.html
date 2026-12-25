@@ -1,0 +1,56 @@
+<script>
+// Legacy loan account review: revisions whose dates may be one day early (LegacyDateCheck.js). Look only.
+function ldcMount_() {
+  const status = document.getElementById('legacy-loan-admin-status');
+  if (!status || document.getElementById('legacy-date-check')) return;
+  const box = document.createElement('details');
+  box.id = 'legacy-date-check'; box.className = 'ap-fold';
+  box.innerHTML = '<summary>Revised loans to check: dates that may be one day early</summary><div data-ldc></div>';
+  status.insertAdjacentElement('beforebegin', box);
+  box.addEventListener('toggle', function () { if (box.open && !box.dataset.read) ldcLoad_(box); });
+}
+
+function ldcLoad_(box) {
+  const area = box.querySelector('[data-ldc]');
+  const fail = function (message) {
+    delete box.dataset.read;
+    area.innerHTML = '<p class="inline-message is-error">' + escapeHtml(message || 'The list could not be loaded.') + '</p><button type="button" class="secondary-action-button">Try again</button>';
+    area.querySelector('button').onclick = function () { ldcLoad_(box); };
+  };
+  box.dataset.read = '1';
+  area.innerHTML = '<p class="inline-message">Checking the saved dates…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!area.isConnected) return;
+    if (!r || !r.success) { fail(r && r.message); return; }
+    area.innerHTML = ldcHtml_(r);
+  }).withFailureHandler(function (e) { if (area.isConnected) fail(e && e.message); }).epfAdminLegacyRevisionDates(adminSessionToken);
+}
+
+function ldcHtml_(r) {
+  const esc = escapeHtml, rows = r.rows || [];
+  const names = function (title, list) {
+    return list && list.length ? '<p><strong>' + title + ' (' + list.length + '):</strong> ' + list.map(function (x) { return esc(x.memberName + ' · ' + x.loanAccountId); }).join('; ') + '</p>' : '';
+  };
+  const where = function (x) {
+    if (x.accepted) return x.inLoan ? 'Accepted: these dates are in the loan' : 'Accepted, but the loan of this case was not found. Dates are from the case';
+    return ({ PENDING_MEMBER_REVIEW: 'Waiting for the member', SIGNED_PENDING_ADMIN_REVIEW: 'Signed, waiting for the Society', CORRECTION_REQUESTED: 'Correction asked', EMAIL_FAILED: 'Email failed' })[x.status] || x.status;
+  };
+  return '<p>Before 25-12-2026 the page “Revise historical loan record” filled its dates one day early. Here every saved date is compared with the records. This is a list to look at: <strong>nothing has been changed</strong>.</p>' +
+    (r.notes || []).map(function (n) { return '<p class="inline-message is-error">' + esc(n) + '</p>'; }).join('') +
+    (rows.length
+      ? '<p><strong>' + rows.length + '</strong> of ' + r.checked + ' historical loan case(s) have a date 1 to 5 days before the date in the records.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member / loan</th><th>Date</th><th>Saved</th><th>In the records</th><th>Days early</th><th>Where it stands</th></tr></thead><tbody>' +
+        rows.map(function (x) {
+          const early = x.dates.filter(function (d) { return d.early; });
+          return early.map(function (d, i) {
+            const span = i ? '' : ' rowspan="' + early.length + '"';
+            return '<tr>' + (i ? '' : '<td' + span + '>' + esc(x.memberName) + '<br>' + esc(x.memberId) + '<br>' + esc(x.loanAccountId) + '<br>' + esc(x.caseId) + '</td>') +
+              '<td>' + esc(d.label) + '</td><td>' + esc(d.saved) + '</td><td>' + esc(d.record) + '<br>' + esc(d.source) + '</td><td>' + d.early + '</td>' +
+              (i ? '' : '<td' + span + '>' + esc(where(x)) + '<br>' + (x.revised ? 'Marked as revised' : 'No mark of a revision (the mark goes when the member signs)') +
+                '<br>One day’s interest: ₹' + Number(x.dayInterest || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '</td>') + '</tr>';
+          }).join('');
+        }).join('') + '</tbody></table></div>' +
+        '<p><strong>What to do:</strong> compare each line with the sanction paper. A date may also have been typed like this on purpose. Loan not yet accepted: a signed one needs Request edit first; one waiting for the member needs the member’s correction note first; then press Edit and reissue and correct the date. Loan already accepted: note the member and the right date; it is corrected only after you approve it.</p>'
+      : '<p><strong>No early date found</strong> in ' + Number(r.checked || 0) + ' historical loan case(s).</p>') +
+    names('Revised, and the dates agree with the records', r.agree) + names('Revised, but a date has nothing to be compared with: check by hand', r.notCompared);
+}
+</script>

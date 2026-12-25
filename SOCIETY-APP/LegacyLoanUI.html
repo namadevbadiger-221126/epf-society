@@ -516,6 +516,7 @@ function renderLegacyLoanSelectedSource_(summary,item){
 function loadLegacyLoanAdmin_(){
   const content=document.getElementById('app-content');
   content.innerHTML='<h2>Legacy loan account review</h2><p>Select a member, review the mapped Tally data, complete only verified missing details, then preview and submit the historical confirmation by email or WhatsApp. Existing account corrections are in a separate tab.</p><div id="legacy-loan-admin-status" class="inline-message" role="status">Loading member loan records…</div><div id="legacy-loan-admin-body"></div>';
+  ldcMount_();
   google.script.run.withSuccessHandler(function(r){
     const status=document.getElementById('legacy-loan-admin-status'),body=document.getElementById('legacy-loan-admin-body');if(!status||!body)return;
     if(!r||!r.success){status.textContent=r&&r.message||'Historical loan records could not load.';status.classList.add('is-error');addCloseToHomeButton_('admin-legacy-loans');scrollDetailContentIntoView_('admin-legacy-loans');return;}

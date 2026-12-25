@@ -337,7 +337,7 @@
       server('intakeSubmitEmailRequest', [num, email, byBirth ? { birth: extra, employee: (ui.getElementById('x2') || { value: '' }).value.trim(), notEmployee: VIEW.noid } : { employee: extra }], function (reply) { show(/accepted provisionally/i.test(String(reply)) ? 'emailok' : 'emailsent'); });
     }
   };
-  // Easy Loan button (EasyLoanButtonUI): from the first page straight to the member login.
+  // Smart Loan button (EasyLoanButtonUI): from the first page straight to the member login.
   window.epfGateStart_ = function () { if (step === 'gate') DO.yes(); };
   ui.addEventListener('click', function (event) {
     const target = event.target.closest && event.target.closest('[data-do]');

@@ -58,8 +58,8 @@ function epfAdminPendingQueues_() {
     { label: 'Loan applications for verification', cases: loanVerify, action: 'admin-verify-loans', title: 'Verify Loan Applications' },
     { label: 'Loan sanction, processing and disbursement', cases: loanProcess, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan consent follow-up', cases: loanConsent, action: 'admin-process-loans', title: 'Process Loan Applications' },
-    { label: 'Easy Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Easy Loan: Fee Refunds' },
-    { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Easy Loan: Deposit Loans' },
+    { label: 'Smart Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Smart Loan: Fee Refunds' },
+    { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Smart Loan: Deposit Loans' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },
     { label: 'Membership / nominee review', cases: memberships, action: 'admin-member-application', title: 'Membership Applications' },
     { label: 'Historical Tally loan confirmations', cases: legacy, action: 'admin-legacy-loans', title: 'Complete Tally Loan Details' }

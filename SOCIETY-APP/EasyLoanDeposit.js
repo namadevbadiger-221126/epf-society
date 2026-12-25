@@ -9,7 +9,7 @@
  * true for these loans, so interest is worked out to the day of payment and
  * no EMI is overdue.
  *
- * The adjustment is prepared by one administrator (Easy Loan: Deposit Loans)
+ * The adjustment is prepared by one administrator (Smart Loan: Deposit Loans)
  * and approved by another one or the Audit Cell (Member Cleanup Requests,
  * action DEPOSIT_ADJUST). No bank or cash: Dr Member Fixed Deposits,
  * Cr Interest Income and Loans Receivable. Tally's own figures stay; the

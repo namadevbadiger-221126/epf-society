@@ -59,7 +59,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
-| `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Easy Loan** (ಸುಲಭ ಸಾಲ): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
+| `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ; "Easy Loan" until 25-12-2026): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
@@ -2113,6 +2113,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   were run in a browser on the dry-run books in both apps, to submission, refund
   and festival verification. Reading by Google Drive, emails and the sanction
   letter are not covered. Not yet tested in Apps Script.
+- 25-12-2026 (owner: "Smart Loan I prefer and option icon is quick loan"): **Easy
+  Loan is now called Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ) with a lightning and rupee icon, both
+  apps: button, screens, administrator options, emails, Help and search (the old
+  name still finds it). **Kept on purpose**, so saved applications go on working:
+  file and function names, action `easy-loan`, `Applied Through` = EASY_LOAN, sheet
+  Easy Loan Drafts, columns `Easy Loan Payments` / `Easy Loan Details Key`, Journal
+  source types. Older entries in this file say Easy Loan. Not yet tested in Apps
+  Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

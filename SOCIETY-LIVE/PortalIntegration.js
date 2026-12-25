@@ -564,7 +564,7 @@ function epfRecordPaymentCredit_(memberId, category, intimationId, amount, origi
 }
 
 function epfApplyLoanProcessingFeeCredits_(memberId, applicationId, adminUser) {
-  // Fee paid with an Easy Loan before it is submitted: kept for the member until the sanction.
+  // Fee paid with a Smart Loan before it is submitted: kept for the member until the sanction.
   if (epfEzRow_(applicationId) && !epfEzApplication_(applicationId)) return { applied: 0, remainingDue: 0 };
   const appTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Application ID', 'Member ID', 'Application Status', 'Processing Fee Due', 'Processing Fee Status', 'Processing Fee Receipt Number', 'Processing Fee Received Date', 'Processing Fee Verified By', 'Processing Fee Credit Applied', 'Processing Fee Credit Reference']);
   const app = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
@@ -1521,7 +1521,7 @@ function epfLoanEmailConsentState_(applicationId, memberId, consentRecords) {
   ['member', 'nominee', 'surety'].forEach(function (type) {
     const roleRows = rows.filter(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Type')) === type; });
     const latest = roleRows.length ? roleRows[roleRows.length - 1] : null;
-    const notNeeded = roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'notrequired'; }); // Easy Loan without surety
+    const notNeeded = roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'notrequired'; }); // Smart Loan without surety
     const confirmed = notNeeded || roleRows.some(function (row) { return epfNormalize_(epfReadCell_(row, 'Consent Link Status')) === 'consentverified'; });
     const otpVerified = roleRows.some(function (row) { return ['otpverified', 'consentverified'].indexOf(epfNormalize_(epfReadCell_(row, 'Consent Status'))) >= 0; });
     result[type] = { confirmed: confirmed, otpVerified: otpVerified, status: notNeeded ? 'NOT REQUIRED' : confirmed ? 'CONFIRMED' : !latest ? 'NOT SENT' : epfNormalize_(epfReadCell_(latest, 'Consent Link Status')) === 'pending' ? 'AWAITING CLICK' : otpVerified ? 'OTP VERIFIED' : 'PENDING' };
@@ -4734,7 +4734,7 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
   const loanApplicationId = applicationLinkedPayment ? epfRequired_(payload.loanApplicationId, 'Loan application ID') : '';
   let processingFeeDue = 0;
   let processingFeeDeadline = null;
-  // The fee paid together with an Easy Loan (EasyLoan.js), before any sanction.
+  // The fee paid together with a Smart Loan (EasyLoan.js), before any sanction.
   const easyLoanFee = paymentType === 'Loan Processing Fee' ? epfEzFeeTarget_(loanApplicationId, member.memberId) : null;
   if (easyLoanFee) {
     processingFeeDue = easyLoanFee.amount;

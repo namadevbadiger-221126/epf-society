@@ -10,7 +10,7 @@ function doGet(e) {
   }
   const consentToken = e && e.parameter ? String(e.parameter.loanConsent || '') : '';
   if (consentToken) return epfRenderLoanEmailConsentPage_(consentToken);
-  // Consent of the surety or nominee for an Easy Loan (EasyLoan.js).
+  // Consent of the surety or nominee for a Smart Loan (EasyLoan.js).
   const easyLoanKey = e && e.parameter ? String(e.parameter.easyLoan || '') : '';
   if (easyLoanKey) return epfRenderEasyLoanConsentPage_(easyLoanKey);
   const loanFeeToken = e && e.parameter ? String(e.parameter.loanFee || '') : '';
@@ -1851,7 +1851,7 @@ function epfCreateLoanApplicationConsentPdf_(application, member, nominee, suret
   body.appendParagraph('Nominee: ' + String(nominee.name || '') + (nominee.relationship ? ' (' + nominee.relationship + ')' : '') + ' · ' + String(nominee.email || ''));
   body.appendParagraph('Surety: ' + String(surety.name || '') + ' (' + String(surety.memberId || '') + ') · ' + String(surety.email || ''));
   body.appendParagraph('Consent process').setHeading(DocumentApp.ParagraphHeading.HEADING3);
-  body.appendParagraph(epfEzIs_(application) ? 'Easy Loan: the member submitted this application with an email code' + (surety.memberId ? ', after the surety confirmed by email and the nominee was informed' : nominee.email ? ', after the nominee was informed by email' : '') + '. This copy is not a sanction or promise of a loan.' : 'This copy is being sent to the member, nominee and surety for review. Each recipient must use the individual consent link in their email and affirm consent. The application will be sent for Society scrutiny only after all three confirmations. This copy is not a sanction or promise of a loan.');
+  body.appendParagraph(epfEzIs_(application) ? 'Smart Loan: the member submitted this application with an email code' + (surety.memberId ? ', after the surety confirmed by email and the nominee was informed' : nominee.email ? ', after the nominee was informed by email' : '') + '. This copy is not a sanction or promise of a loan.' : 'This copy is being sent to the member, nominee and surety for review. Each recipient must use the individual consent link in their email and affirm consent. The application will be sent for Society scrutiny only after all three confirmations. This copy is not a sanction or promise of a loan.');
   body.appendParagraph('The EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025');
   epfJustifyDocument_(doc);
   doc.saveAndClose();
@@ -2147,7 +2147,7 @@ function epfEmailIncompleteLoanNotice_(member, applicationId, missing, pdfUrl) {
 
 function epfDetermineLoanRequestType_(memberId, eligibility, loanType) {
   const key=epfLoanTypeKey_(loanType);
-  if(key==='loanagainstdeposit'){ // Easy Loan: secured by the deposit, never joined to PLAN
+  if(key==='loanagainstdeposit'){ // Smart Loan: secured by the deposit, never joined to PLAN
     if(eligibility)Object.assign(eligibility,{existingSameTypePrincipal:0,existingSameTypeInterest:0,existingSameTypePenalty:0,loanBalanceMappingIssue:''});
     return {type:'Fresh loan',withinSixMonths:false,latestLoanDate:null,reason:'Loan against the member’s own deposit.',existingOutstanding:0};
   }

@@ -469,7 +469,7 @@
     if (name !== 'gate') { var r = card.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.5) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   }
   window.epfSocietyLoginStep_ = show;
-  // Easy Loan button (EasyLoanButtonUI): from the first page straight to the member login.
+  // Smart Loan button (EasyLoanButtonUI): from the first page straight to the member login.
   window.epfGateStart_ = function () { if (step === 'gate') DO.member(); };
   function err(text) { var e = panel.querySelector('#sxErr'); if (e) { e.textContent = text; e.hidden = !text; } else if (typeof setLoginMessage === 'function') setLoginMessage(text, true); }
   function server(name, args, done, label) {

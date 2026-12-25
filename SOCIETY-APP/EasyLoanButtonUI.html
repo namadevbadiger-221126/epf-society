@@ -1,9 +1,11 @@
-<!-- Floating "Easy Loan" button (owner, 24-12-2026: "like same tile which is
+<!-- Floating "Smart Loan" button (owner, 24-12-2026: "like same tile which is
      created for QR code... floating style only"). Same file in both apps: its
      colours and font are taken from the Society QR button (SocietyQrUI.html), so
-     it always looks like it. On the login page it stands above that button;
-     after sign-in it stays on a member's home and option pages. Pressed before
-     sign-in it starts the login, and Easy Loan opens by itself afterwards. -->
+     it always looks like it. Called "Easy Loan" until 25-12-2026; the owner chose
+     "Smart Loan" with the lightning and rupee icon. File names, the action
+     easy-loan and the saved marks (EASY_LOAN, "Easy Loan ..." columns) stay.
+     On the login page it stands above the QR button; after sign-in it stays on a member's home and option pages. Pressed before
+     sign-in it starts the login, and Smart Loan opens by itself afterwards. -->
 <style>
 html body #elBtn{position:fixed;left:18px;bottom:var(--el-up,18px);z-index:2147480890;display:flex;align-items:center;gap:11px;width:auto;min-width:0;max-width:calc(100vw - 110px);min-height:54px;margin:0;padding:8px 20px 8px 14px;border:2px solid #FFF0BE!important;border-radius:18px;color:#241804!important;-webkit-text-fill-color:#241804!important;text-align:left;text-shadow:none!important;font-weight:700;font-size:16px;line-height:1.2;box-shadow:0 10px 24px rgba(0,0,0,.4);cursor:pointer;animation:elFloat 2.6s ease-in-out -1.3s infinite}
 html body #elBtn[hidden]{display:none!important}
@@ -20,6 +22,8 @@ html body #elBtn:focus-visible{outline:3px solid #141012;outline-offset:3px}
 /* Personal portal, first page on a phone: beside the QR button, so that it
    covers no option (the Help button is at the top there). */
 @media(min-width:356px) and (max-width:640px){html:has(#login-screen.is-active #epfGate[data-step="gate"]) body #elBtn{left:auto;right:12px;bottom:14px}}
+/* Narrow phones: a little less room inside, so the two buttons do not touch. */
+@media(min-width:356px) and (max-width:374px){html:has(#login-screen.is-active #epfGate[data-step="gate"]) body #elBtn{gap:8px;padding:8px 12px 8px 10px}}
 /* Society app, first page on a phone: a round button beside the round QR. */
 @media(max-width:560px){
  html:has(#login-screen.is-active .auth-card[data-sx-step="gate"]) body #elBtn{left:auto;right:98px;bottom:auto;top:calc(var(--sx-head,110px) - 42px);min-height:0;width:38px;height:38px;padding:6px;border-radius:50%}
@@ -34,8 +38,8 @@ html body #elBtn:focus-visible{outline:3px solid #141012;outline-offset:3px}
   const button = document.createElement('button');
   button.id = 'elBtn'; button.type = 'button'; button.hidden = true;
   button.innerHTML = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M11 3h10M11 7h10M12 3c7 0 7 8 0 8h-1l8 8"/><path d="M3 21h5l4 2h5a2 2 0 0 1 0 4h-5M17 25l8-4a2.4 2.4 0 0 1 2.4 4L19 30H8l-5-2"/></svg>' +
-    '<span><span lang="kn">ಸುಲಭ ಸಾಲ</span>Easy Loan<span class="el-note" role="status"></span></span>';
+    '<path d="M11 2 2.5 17.5h7L7.5 30 18 13.5h-6.5L14.5 2z"/><path d="M21 9.6h8M21 12.8h8M21.8 9.6c5.6 0 5.6 6.4 0 6.4h-.8l6.4 6.4" stroke-width="2.3"/></svg>' +
+    '<span><span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span>Smart Loan<span class="el-note" role="status"></span></span>';
   if (qr) {
     const look = getComputedStyle(qr);
     button.style.setProperty('background', look.backgroundImage, 'important');
@@ -73,7 +77,7 @@ html body #elBtn:focus-visible{outline:3px solid #141012;outline-offset:3px}
   place();
 
   button.addEventListener('click', function () {
-    if (!login.classList.contains('is-active')) { showPage('easy-loan', 'Easy Loan'); return; }
+    if (!login.classList.contains('is-active')) { showPage('easy-loan', 'Smart Loan'); return; }
     wanted = true;
     note.textContent = 'Log in: it opens by itself';
     if (window.epfGateStart_) window.epfGateStart_();
@@ -82,7 +86,7 @@ html body #elBtn:focus-visible{outline:3px solid #141012;outline-offset:3px}
   window.epfEasyLoanAfterLogin_ = function () {
     const go = wanted && currentPortal === 'MEMBER' && !isPreviewMode;
     wanted = false; place();
-    if (go) showPage('easy-loan', 'Easy Loan');
+    if (go) showPage('easy-loan', 'Smart Loan');
   };
 })();
 </script>

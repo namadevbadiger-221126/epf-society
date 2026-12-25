@@ -1,5 +1,5 @@
 /*
- * Easy Loan (ಸುಲಭ ಸಾಲ): applying for a loan by choosing, not typing (owner, 24-12-2026).
+ * Smart Loan (ಸ್ಮಾರ್ಟ್ ಸಾಲ): applying for a loan by choosing, not typing (owner, 24-12-2026).
  *
  * A separate option. "Apply for New Loan" and its applications are untouched:
  * every rule here acts only on an application whose 'Applied Through' is EASY_LOAN.
@@ -32,7 +32,7 @@ const EPF_EZ_REASONS_ = {
 };
 const EPF_EZ_RELAX_ = { EPFO_TENURE: 'Two years of government service', SOCIETY_TENURE: 'One year of Society membership', REGULAR_ACCOUNT_LIMIT: 'Not more than three running loans', RETIREMENT_LIMIT: 'Limit for members near retirement' };
 
-// The fee of a draft is offered by the payment screens only while Easy Loan itself pays it.
+// The fee of a draft is offered by the payment screens only while Smart Loan itself pays it.
 let EPF_EZ_PAYING_ = null;
 
 /* ---------------- small helpers ---------------- */
@@ -74,7 +74,7 @@ function epfEzApplication_(applicationId) {
 function epfEzWrite_(applicationId, changes) {
   const table = epfEzTable_();
   const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Application ID')).trim() === String(applicationId).trim(); });
-  if (!row) throw new Error('This application could not be found. Open Easy Loan again.');
+  if (!row) throw new Error('This application could not be found. Open Smart Loan again.');
   epfSetRecordFields_(table, row, Object.assign({ 'Updated At': new Date() }, changes));
 }
 
@@ -290,7 +290,7 @@ function epfEzFeeCredits_(applicationId, memberId) {
 }
 function epfEzSum_(list) { return epfEzRound_(list.reduce(function (s, x) { return s + x.amount; }, 0)); }
 
-// Fee money paid with one Easy Loan is not used for another application.
+// Fee money paid with one Smart Loan is not used for another application.
 function epfEzCreditFree_(credit, applicationId) {
   if (epfNormalize_(epfReadCell_(credit, 'Payment Category')) !== epfNormalize_(EPF_EZ_FEE_HEAD_) || !epfEzRows_().length) return true;
   const pi = String(epfReadCell_(credit, 'Source Intimation ID') || '').trim();
@@ -299,7 +299,7 @@ function epfEzCreditFree_(credit, applicationId) {
   return !owner || owner === String(applicationId || '').trim() || !epfEzRow_(owner);
 }
 
-// The fee as one more line for the payment screens: only while Easy Loan pays it,
+// The fee as one more line for the payment screens: only while Smart Loan pays it,
 // or while the office asked the member to correct that payment.
 function epfEzFeeOptions_(memberId) {
   const line = function (id, kind, amount) { return { applicationId: id, loanType: EPF_EZ_TYPES_[kind] || 'Loan', sanctioned: 0, amount: amount, deadline: '', alreadySubmitted: false }; };
@@ -312,7 +312,7 @@ function epfEzFeeOptions_(memberId) {
   });
   return out;
 }
-// Is this payment the fee of an Easy Loan? Then what must it be?
+// Is this payment the fee of a Smart Loan? Then what must it be?
 function epfEzFeeTarget_(applicationId, memberId) {
   if (!epfEzRow_(applicationId)) return null;
   const line = epfEzFeeOptions_(memberId).find(function (f) { return f.applicationId === String(applicationId).trim(); });
@@ -403,7 +403,7 @@ function epfEasyLoanSendConsents(token, again) {
   let locked = false;
   try {
     const s = epfEzContext_(token);
-    if (!s.draft) throw new Error('Open Easy Loan again and choose your loan first.');
+    if (!s.draft) throw new Error('Open Smart Loan again and choose your loan first.');
     const v = epfEzView_(s.memberId), stop = v.missing.filter(function (m) { return ['consent', 'fee'].indexOf(m.step) < 0; });
     if (stop.length) throw new Error('Complete this first: ' + stop[0].text);
     const url = ScriptApp.getService().getUrl();
@@ -485,8 +485,8 @@ function epfEasyLoanConsentAnswer(key, agree, reason) {
       : { 'Consent Link Status': 'DECLINED', 'Consent Status': 'DECLINED', 'Consent Link Verified At': now, 'Decline Reason': epfEzText_(reason, 300, 'Reason') });
     const member = epfGetMemberRecord_(c.memberId), email = String(member && epfReadCell_(member, 'Email ID') || '').trim();
     if (email) epfSafeCall_(function () {
-      epfSendSocietyEmail_({ to: email, subject: 'Easy Loan ' + c.id + ': your ' + role + (!yes ? ' did not agree' : c.type === 'SURETY' ? ' confirmed' : ' has read the information'), body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + name + ', your ' + role + ', ' +
-        (yes ? (c.type === 'SURETY' ? 'confirmed to stand surety for your loan.' : 'has read the information about your loan.') + ' Open Easy Loan in the portal to continue. When nothing is missing any more, check the preview and submit it with the code sent to your email.' : 'did not agree to stand surety for your loan. Open Easy Loan in the portal and choose another surety.') });
+      epfSendSocietyEmail_({ to: email, subject: 'Smart Loan ' + c.id + ': your ' + role + (!yes ? ' did not agree' : c.type === 'SURETY' ? ' confirmed' : ' has read the information'), body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + name + ', your ' + role + ', ' +
+        (yes ? (c.type === 'SURETY' ? 'confirmed to stand surety for your loan.' : 'has read the information about your loan.') + ' Open Smart Loan in the portal to continue. When nothing is missing any more, check the preview and submit it with the code sent to your email.' : 'did not agree to stand surety for your loan. Open Smart Loan in the portal and choose another surety.') });
     }, null);
     return { success: true, message: yes ? (c.type === 'SURETY' ? 'Your confirmation is recorded. Thank you.' : 'It is recorded that you have read the information. Thank you.') : 'Your answer is recorded. You are not a party to this loan.' };
   } catch (error) { return { success: false, message: error.message || 'Your answer could not be recorded.' }; }
@@ -534,7 +534,7 @@ function epfEzMask_(email) { const m = String(email || '').match(/^([^@]+)@(.+)$
 
 function epfEzView_(memberId) {
   const member = epfGetMemberRecord_(memberId);
-  if (!member || epfNormalize_(epfReadCell_(member, 'Membership Status')) !== 'active') throw new Error('Easy Loan is open to active members. The Society still has to confirm your membership.');
+  if (!member || epfNormalize_(epfReadCell_(member, 'Membership Status')) !== 'active') throw new Error('Smart Loan is open to active members. The Society still has to confirm your membership.');
   const row = epfEzOpenDraft_(memberId), d = row ? epfEzDetails_(row) : {}, id = row ? String(epfReadCell_(row, 'Application ID')).trim() : '';
   const e = epfCalculateLoanEligibility_(memberId, d.slip && Number(d.slip.basic) || null), numbers = epfMemberAccountNumbers_(memberId), deposit = epfEzDeposit_(memberId);
   const loans = epfGetMemberLoans_(memberId).map(function (l) {
@@ -610,7 +610,7 @@ function epfEzView_(memberId) {
 
 function epfEasyLoanOpen(token) {
   try { return epfEzView_(epfRequireMember_(token).memberId); }
-  catch (error) { return { success: false, message: error.message || 'Easy Loan could not be opened.' }; }
+  catch (error) { return { success: false, message: error.message || 'Smart Loan could not be opened.' }; }
 }
 
 // What the member may set, one by one; anything else sent is ignored.
@@ -701,7 +701,7 @@ function epfEasyLoanSalarySlip(token, file) {
 
 function epfEzPayingFee_(token, run) {
   const s = epfEzContext_(token);
-  if (!s.draft) throw new Error('Open Easy Loan again and choose your loan first.');
+  if (!s.draft) throw new Error('Open Smart Loan again and choose your loan first.');
   const v = epfEzView_(s.memberId);
   if (!v.fee || !(v.fee.due > 0)) throw new Error('No processing fee is due now.');
   EPF_EZ_PAYING_ = { id: s.id, memberId: s.memberId, kind: s.d.kind, amount: v.fee.due };
@@ -790,7 +790,7 @@ function epfEasyLoanSubmit(token, code) {
       'Eligibility Relaxation Requested': relax ? 'Yes' : 'No', 'Eligibility Relaxation Categories': relax ? d.relax.join('; ') : '', 'Eligibility Relaxation Reason': relax ? epfEzReason_(d.relaxReason, d.relaxText) : '', 'Eligibility Relaxation Status': relax ? 'PENDING_ADMIN_REVIEW' : 'NOT_REQUESTED',
       'Eligibility Amount': e.eligibleAmount, 'Gross Eligibility at Application': e.grossEligibleAmount, 'Net Eligibility at Application': e.eligibleAmount, 'Existing Loan Outstanding at Application': f.owed || 0, 'Share Credit at Application': e.shareCredit, 'Existing Open Loans': e.openLoanCount,
       'Surety Member ID': parties.surety ? parties.surety.memberId : '', 'Surety Name': parties.surety ? parties.surety.name : none, 'Nominee Updated During Application': 'No', 'Processing Fee Paid With Application': festival ? 0 : paid.paid, 'Easy Loan Payments': paid.items.map(function (x) { return x.pi; }).join(', '),
-      'Review Notes': 'Easy Loan: submitted with the email code' + (parties.surety ? ' after the surety confirmed and the nominee was informed.' : parties.nominee ? ' after the nominee was informed.' : '.') + (special ? ' Special provision asked.' : '') + (relax ? ' Relaxation asked.' : '') + (prior && d.kind === 'REGULAR' ? ' Check the proof of earlier service.' : '') });
+      'Review Notes': 'Smart Loan: submitted with the email code' + (parties.surety ? ' after the surety confirmed and the nominee was informed.' : parties.nominee ? ' after the nominee was informed.' : '.') + (special ? ' Special provision asked.' : '') + (relax ? ' Relaxation asked.' : '') + (prior && d.kind === 'REGULAR' ? ' Check the proof of earlier service.' : '') });
     epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, Object.keys(values).concat(['Verification Remarks', 'Application PDF URL', 'Incomplete Details']));
     const consents = epfEnsureColumns_(APP_CONFIG.SHEETS.LOAN_CONSENTS, ['Consent Link Status', 'Consent Link Verified At', 'Consent Link Dispatch Status', 'Easy Loan Details Key']);
     const party = function (type, name, email, state, more) {
@@ -817,7 +817,7 @@ function epfEasyLoanSubmit(token, code) {
   epfSafeCall_(function () {
     const member = epfGetMemberRecord_(memberId);
     epfSendSocietyEmail_({ to: String(epfReadCell_(member, 'Email ID')), subject: 'Loan application ' + id + ' submitted', body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\nYour loan application ' + id + ' is with the Society.\n\n' +
-      JSON.parse(String(epfReadCell_(epfEzRow_(id), 'Consent Summary') || '[]')).map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + '\n\nFollow it under Easy Loan or Track Loan Application. The Society writes to you when it is decided.' });
+      JSON.parse(String(epfReadCell_(epfEzRow_(id), 'Consent Summary') || '[]')).map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + '\n\nFollow it under Smart Loan or Track Loan Application. The Society writes to you when it is decided.' });
   }, null);
   return epfEzAnswer_(memberId, 'Application ' + id + ' is submitted. The Society now checks it.');
 }
@@ -952,13 +952,13 @@ function epfAdminEasyLoanService(token, applicationId, note) {
   } catch (error) { return { success: false, message: error.message || 'This could not be saved.' }; }
 }
 
-// An Easy Loan is paid out by another administrator than the one who sanctioned it.
+// A Smart Loan is paid out by another administrator than the one who sanctioned it.
 function epfEzCheckDisburser_(application, admin) {
   if (!epfEzIs_(application)) return;
   const by = String(epfReadCell_(application, 'Processed By') || epfReadCell_(application, 'Verified By') || '').trim(), first = String(epfReadCell_(application, 'Verified By') || '').trim();
-  if (!first) throw new Error('Easy Loan: the first administrator verifies this application, then a second administrator pays it out.');
+  if (!first) throw new Error('Smart Loan: the first administrator verifies this application, then a second administrator pays it out.');
   const me = epfNormalize_(admin.userId);
-  if (me === epfNormalize_(first) || me === epfNormalize_(by)) throw new Error('Easy Loan: you verified or sanctioned this application. A second administrator reviews it and pays it out.');
+  if (me === epfNormalize_(first) || me === epfNormalize_(by)) throw new Error('Smart Loan: you verified or sanctioned this application. A second administrator reviews it and pays it out.');
 }
 
 // Fee paid on a larger request than the one sanctioned: the rest goes into the new loan account.
@@ -976,7 +976,7 @@ function epfEzExcessFee_(applicationId, memberId, loanAccountId, date, userId) {
 function epfEzRejectText_(applicationId, memberId) {
   const app = epfEzApplication_(applicationId);
   if (!app || !epfEzIs_(app) || !epfEzFeePaid_(applicationId).items.length) return '';
-  return '\n\nProcessing fee\nYou paid ' + epfPayRupees_(epfEzFeePaid_(applicationId).paid || 0) + ' with this application. Open Easy Loan in the portal and choose what happens with it: keep it for shares, ' + (epfEzRunningLoan_(memberId) ? 'pay it into your running loan, ' : '') + 'or have it paid back to your bank account.';
+  return '\n\nProcessing fee\nYou paid ' + epfPayRupees_(epfEzFeePaid_(applicationId).paid || 0) + ' with this application. Open Smart Loan in the portal and choose what happens with it: keep it for shares, ' + (epfEzRunningLoan_(memberId) ? 'pay it into your running loan, ' : '') + 'or have it paid back to your bank account.';
 }
 
 // Opened again for a second look: a refund that was only asked for is called off.

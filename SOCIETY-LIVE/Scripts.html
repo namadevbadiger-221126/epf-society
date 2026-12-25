@@ -439,8 +439,8 @@
       icon: '📝', title: 'Loans and Advances Management', children: [
         { icon: '📝', title: 'Process Loan Applications', action: 'admin-process-loans' },
         { icon: '🧾', title: 'Complete Tally Loan Details', action: 'admin-legacy-loans' },
-        { icon: '💱', title: 'Easy Loan: Fee Refunds', action: 'admin-easy-refunds' },
-        { icon: '🏦', title: 'Easy Loan: Deposit Loans', action: 'admin-deposit-loans' },
+        { icon: '💱', title: 'Smart Loan: Fee Refunds', action: 'admin-easy-refunds' },
+        { icon: '🏦', title: 'Smart Loan: Deposit Loans', action: 'admin-deposit-loans' },
         { icon: '🏦', title: 'Loan Disbursement Funds', action: 'admin-loan-funds' },
         { icon: '⚖️', title: 'Recovery Review', action: 'admin-recovery-review' }
       ]
@@ -3095,7 +3095,7 @@
           const canReject = ['PENDING_SOCIETY_SCRUTINY', 'INCOMPLETE_DETAILS'].indexOf(status) >= 0;
           const legacyReconsiderations = (String(row['Reconsideration History'] || '').match(/\| Reopened by /g) || []).length;
           const reconsiderationCount = Math.max(0, Number(row['Reconsideration Count']) || 0, legacyReconsiderations);
-          // Easy Loan: one administrator verifies a festival loan, another pays it out.
+          // Smart Loan: one administrator verifies a festival loan, another pays it out.
           const verifyFestivalFirst = !!row._easy && isFestivalAdvance && canVerify;
           const canDirectFestival = isFestivalAdvance && !verifyFestivalFirst && ['PENDING_SOCIETY_SCRUTINY', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED'].indexOf(status) >= 0;
           const canStartSanction = !isFestivalAdvance && status === 'VERIFIED';

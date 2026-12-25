@@ -1,4 +1,4 @@
-<!-- Easy Loan (ಸುಲಭ ಸಾಲ): applying for a loan by choosing, not typing (owner,
+<!-- Smart Loan (ಸ್ಮಾರ್ಟ್ ಸಾಲ): applying for a loan by choosing, not typing (owner,
      24-12-2026). Same file in both apps. Opened by the floating button
      (EasyLoanButtonUI.html), the search box and the Help box, action easy-loan.
      The existing "Apply for New Loan" is another screen and is not touched.
@@ -233,7 +233,7 @@
       const s = v.surety, n = v.nominee, ready = n && (d.kind !== 'REGULAR' || (s && s.ok)), all = v.consents.every(function (x) { return x.state === 'AGREED'; });
       h += '<section class="hub-card"><h3>Their answers</h3><ul class="hub-checks">' + (c.surety ? line('surety', 'Surety', s ? s.name || s.id : 'not chosen', s && s.email) : '') + line('nominee', 'Nominee', n ? n.name + (n.relationship ? ', ' + n.relationship : '') : 'not recorded', n && n.email) + '</ul></section>';
       if (!n) h += note('is-care', 'No nominee on record', 'Add your nominee under Update My Details, then come back. Your choices here are kept.');
-      if (ready && !all) h += btn(v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'again' : 'send', v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'Send the email again' : 'Send the email', !v.consents.some(function (x) { return x.state === 'WAITING'; })) + (v.consents.some(function (x) { return x.state === 'WAITING'; }) ? btn('look', 'Check for answers now') + '<p class="hub-dim">You may close the portal. You get an email when they answer; open Easy Loan then to submit.</p>' : '');
+      if (ready && !all) h += btn(v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'again' : 'send', v.consents.some(function (x) { return x.state === 'WAITING'; }) ? 'Send the email again' : 'Send the email', !v.consents.some(function (x) { return x.state === 'WAITING'; })) + (v.consents.some(function (x) { return x.state === 'WAITING'; }) ? btn('look', 'Check for answers now') + '<p class="hub-dim">You may close the portal. You get an email when they answer; open Smart Loan then to submit.</p>' : '');
       return h + foot(all ? 'next' : '');
     },
     submit: function () {
@@ -262,7 +262,7 @@
   function past() {
     const WORDS = { PENDING_SOCIETY_SCRUTINY: 'With the Society, being checked', VERIFIED: 'Verified', PROCESSING: 'Verified, sanction being prepared', SANCTIONED_PENDING_PROCESSING_FEE: 'Sanctioned', PROCESSING_FEE_RECEIVED: 'Sanctioned, to be paid out', DISBURSED: 'Paid out', REJECTED: 'Not approved', CANCELLED: 'Cancelled by you', INCOMPLETE_DETAILS: 'The office asks for more details: open Track Loan Application' };
     if (!v.applications.length) return '';
-    return '<section class="hub-card"><h3>Your Easy Loan applications</h3><ul class="hub-list">' + v.applications.map(function (x) {
+    return '<section class="hub-card"><h3>Your Smart Loan applications</h3><ul class="hub-list">' + v.applications.map(function (x) {
       const r = x.refund, s = r.shares;
       let h = '<li><div class="hub-loan-head"><strong>' + esc(x.kind) + ' · ' + esc(x.id) + '</strong><span class="hub-chip ' + (x.status === 'REJECTED' ? 'is-bad' : x.status === 'DISBURSED' ? 'is-good' : 'is-dim') + '">' + esc(WORDS[x.status] || x.status.replace(/_/g, ' ').toLowerCase()) + '</span></div>' + (x.flag ? epfFlagHtml(x.flag) : '') + (x.reason ? '<p>Reason: ' + esc(x.reason) + '</p>' : '');
       if (r.open) h += '<fieldset class="ez-q"><legend>What should happen with your fee of ' + money(r.amount) + '?</legend><div class="ez-opts">' +
@@ -280,7 +280,7 @@
     clearTimeout(poll);
     if (!reach(at)) at = steps().slice().reverse().find(reach) || 'type';
     const here = steps(), i = here.indexOf(at);
-    c.innerHTML = '<h2>Easy Loan · <span lang="kn">ಸುಲಭ ಸಾಲ</span></h2><div class="hub ez">' +
+    c.innerHTML = '<h2>Smart Loan · <span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span></h2><div class="hub ez">' +
       (d.kind ? '<ol class="ez-steps" aria-label="Steps">' + here.map(function (s, n) { return '<li><button type="button" data-step="' + s + '"' + (s === at ? ' aria-current="step"' : '') + (reach(s) ? '' : ' disabled') + '>' + (done(s) && s !== at ? '<b aria-hidden="true">✓</b>' : (n + 1) + '.') + ' ' + STEPS[s][0] + '</button></li>'; }).join('') + '</ol>' : '<p>Choose, do not type. Pay the fee with the application, your surety confirms and your nominee is informed by email.</p>') +
       '<h3 class="ez-title">' + (d.kind ? 'Step ' + (i + 1) + ' of ' + here.length + ': ' : '') + STEPS[at][0] + ' · <span lang="kn">' + STEPS[at][1] + '</span></h3>' +
       '<p class="hub-status ez-say' + (bad ? ' is-error' : '') + '" role="status">' + esc(say) + '</p><div class="ez-body">' + VIEW[at]() + '</div>' + (v.id ? '<p>' + btn('cancel', 'Cancel this application') + '</p>' : '') + '</div>';
@@ -410,7 +410,7 @@
   window.openEasyLoan_ = function () {
     const c = root(); if (!c) return;
     v = null; d = {}; dirty = {}; at = 'type'; busy = false; paid = null; edit = false; way = ''; codeSent = false; more = false; say = ''; bad = false; clearTimeout(poll); clearTimeout(timer);
-    c.innerHTML = '<h2>Easy Loan · <span lang="kn">ಸುಲಭ ಸಾಲ</span></h2><div class="hub ez"><p class="hub-status ez-say" role="status">Loading your accounts…</p></div>';
+    c.innerHTML = '<h2>Smart Loan · <span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span></h2><div class="hub ez"><p class="hub-status ez-say" role="status">Loading your accounts…</p></div>';
     ask('epfEasyLoanOpen', [], 'Loading your accounts…', function (r) {
       take(r); say = '';
       if (d.kind) at = steps().find(function (s) { return !done(s); }) || 'submit';
@@ -423,7 +423,7 @@
   // Extra lines on a loan application card; '' for every other application.
   window.epfEasyLoanCard_ = function (row) {
     const x = row && row._easy; if (!x) return '';
-    return '<section class="hub hub-card" style="margin:10px 0"><h3>Easy Loan</h3>' + hubRows_(x.rows) + (x.checkService ? '<div><button class="hub-btn is-primary" type="button" onclick="epfEasyLoanServiceCheck_(\'' + esc(row['Application ID']) + '\',this)">Earlier service checked</button></div>' : '') +
+    return '<section class="hub hub-card" style="margin:10px 0"><h3>Smart Loan</h3>' + hubRows_(x.rows) + (x.checkService ? '<div><button class="hub-btn is-primary" type="button" onclick="epfEasyLoanServiceCheck_(\'' + esc(row['Application ID']) + '\',this)">Earlier service checked</button></div>' : '') +
       (x.verifiedBy ? '<p class="hub-dim">Verified by ' + esc(x.verifiedBy) + '. Another administrator reviews it and pays it out.</p>' : '<p class="hub-dim">The first administrator verifies it' + (x.kind === 'FESTIVAL' ? '' : ' and issues the sanction letter') + '; a second administrator pays it out.</p>') + '</section>';
   };
   window.epfEasyLoanServiceCheck_ = function (id, button) {
@@ -436,14 +436,14 @@
 
   window.loadEasyLoanRefunds_ = function () {
     const c = root(); if (!c) return;
-    const page = function (html) { c.innerHTML = '<h2>Easy Loan: Fee Refunds</h2><div class="hub ez">' + html + '</div>'; };
+    const page = function (html) { c.innerHTML = '<h2>Smart Loan: Fee Refunds</h2><div class="hub ez">' + html + '</div>'; };
     page('<p class="hub-status">Loading the refunds…</p>');
     const STATE = { TO_PAY: ['To be paid', 'is-warn'], DONE: ['Done', 'is-good'], CHECK: ['Stopped part-way, check it', 'is-bad'], IN_PROGRESS: ['Not finished, check it', 'is-bad'] };
     google.script.run.withSuccessHandler(function (r) {
       if (!c.querySelector('.ez') || activeTileAction !== 'admin-easy-refunds') return;
       if (!r || !r.success) { page('<p class="hub-status is-error">' + esc(r && r.message || 'The refunds could not be loaded.') + '</p>'); return; }
       const today = new Date(), day = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
-      page('<p>Processing fees paid with an Easy Loan application that was rejected or cancelled. The member chose what happens with the money. Pay from PNB first, then record it here.</p>' + (r.rows.length ? r.rows.map(function (x) {
+      page('<p>Processing fees paid with a Smart Loan application that was rejected or cancelled. The member chose what happens with the money. Pay from PNB first, then record it here.</p>' + (r.rows.length ? r.rows.map(function (x) {
         const s = STATE[x.status] || [x.status, 'is-dim'];
         return '<section class="hub-card hub" data-id="' + esc(x.id) + '"><div class="hub-loan-head"><strong>' + esc(x.name) + ' · ' + money(x.amount) + '</strong><span class="hub-chip ' + s[1] + '">' + esc(s[0]) + '</span></div>' + hubRows_([['Member', x.memberId], ['Application', x.id], ['Why it ended', x.reason], ['Chosen on', x.chosen], ['What was chosen', x.note], x.status === 'TO_PAY' ? ['Member’s bank account', x.bank || 'Not recorded: ask the member'] : null]) +
           (x.status !== 'TO_PAY' ? '' : x.mine ? '<p class="hub-dim">You rejected this application. A second administrator pays the refund.</p>' : '<div class="hub-fields"><label class="hub-field"><span>Date paid</span><input type="date" max="' + day + '" value="' + day + '"></label><label class="hub-field"><span>Bank or cheque reference</span><input data-ref maxlength="80" autocomplete="off"></label></div><button class="hub-btn is-primary" type="button">Record the refund of ' + money(x.amount) + '</button>') + '<p class="hub-status ez-say" role="status"></p></section>';
@@ -460,7 +460,7 @@
 
   window.loadDepositLoans_ = function () {
     const c = root(); if (!c) return;
-    const page = function (html) { c.innerHTML = '<h2>Easy Loan: Deposit Loans</h2><div class="hub ez">' + html + '</div>'; };
+    const page = function (html) { c.innerHTML = '<h2>Smart Loan: Deposit Loans</h2><div class="hub ez">' + html + '</div>'; };
     page('<p class="hub-status">Loading the loans…</p>');
     google.script.run.withSuccessHandler(function (r) {
       if (!c.querySelector('.ez') || activeTileAction !== 'admin-deposit-loans') return;

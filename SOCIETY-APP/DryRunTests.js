@@ -68,7 +68,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunAuditApproves', title: 'Audit Cell gives the second approval (prepared changes, special provision loans); a second administrator still can', run: function (t) { epfDryScAuditApproves_(t); } },
   { fn: 'epfDryRunAuditCorrectsAll', title: 'Audit Cell corrects email, mobile number, admission date, nominee shares and the Member ID (every record, Tally left as it is)', run: function (t) { epfDryScAuditAll_(t); } },
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
-  { fn: 'epfDryRunEasyLoan', title: 'Easy Loan: slip read, fee with the application, surety and nominee by email, submitted by code; second administrator pays out; fee after a smaller sanction or a rejection; loan against deposit, festival loan', run: function (t) { epfDryScEasyLoan_(t); } },
+  { fn: 'epfDryRunEasyLoan', title: 'Smart Loan: slip read, fee with the application, surety and nominee by email, submitted by code; second administrator pays out; fee after a smaller sanction or a rejection; loan against deposit, festival loan', run: function (t) { epfDryScEasyLoan_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
@@ -3856,7 +3856,7 @@ function epfDryScPendingCases_(t) {
   t.check('nothing is changed by looking', still(sum) && still(old) && still(map));
 }
 
-/* ---------------- Easy Loan (24-12-2026) ---------------- */
+/* ---------------- Smart Loan (24-12-2026) ---------------- */
 
 function epfDryRunEasyLoan() { return epfDryRunOne_('epfDryRunEasyLoan'); }
 
@@ -3906,7 +3906,7 @@ function epfDryScEasyLoan_(t) {
   epfReadProofText_ = function () { return receipt; };
   try {
     // 2. Alpha, first look.
-    const open = t.step('Alpha opens Easy Loan', function () { return epfEasyLoanOpen(tok[A]); });
+    const open = t.step('Alpha opens Smart Loan', function () { return epfEasyLoanOpen(tok[A]); });
     t.ok(open);
     const v0 = open.result, type = function (v, k) { return v.types.find(function (x) { return x.kind === k; }); };
     t.check('looking creates nothing and carries no date object', !t.added(open, EPF_EZ_DRAFTS_).length && noDates(v0));
@@ -3987,7 +3987,7 @@ function epfDryScEasyLoan_(t) {
     const sub = t.step('Alpha submits with the email code', function () { return epfEasyLoanSubmit(tok[A], code); });
     t.ok(sub);
     const a1 = app(APA);
-    t.check('now it is with the office, marked Easy Loan, with slip reading and fee', cell(a1, 'Application Status') === 'PENDING_SOCIETY_SCRUTINY' && cell(a1, 'Applied Through') === 'EASY_LOAN' && Number(cell(a1, 'Requested Loan Amount')) === 240000 && /SSSA/.test(cell(a1, 'Slip Reading')) && Number(cell(a1, 'Processing Fee Paid With Application')) === 300 && epfLoanPolicyRecord_(a1), JSON.stringify(a1).slice(0, 900));
+    t.check('now it is with the office, marked Smart Loan, with slip reading and fee', cell(a1, 'Application Status') === 'PENDING_SOCIETY_SCRUTINY' && cell(a1, 'Applied Through') === 'EASY_LOAN' && Number(cell(a1, 'Requested Loan Amount')) === 240000 && /SSSA/.test(cell(a1, 'Slip Reading')) && Number(cell(a1, 'Processing Fee Paid With Application')) === 300 && epfLoanPolicyRecord_(a1), JSON.stringify(a1).slice(0, 900));
     t.check('the member’s screen is ready for the next application', !sub.result.id && sub.result.applications.some(function (x) { return x.id === APA; }), JSON.stringify(sub.result.applications));
     t.check('consent of all three is complete for the office', epfLoanEmailConsentState_(APA, A).complete, JSON.stringify(epfLoanEmailConsentState_(APA, A)));
 

@@ -2311,6 +2311,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`epfCaseLists_`, called at the end of `renderPortalData`). **A new pending list must use them.** Not changed: ledgers and
   registers such as Member-wise Transactions, which still scroll sideways on a phone. No server code changed. Checked in
   a browser at 390 and 1300 px with made-up data; not yet tested in Apps Script.
+  26-12-2026 (owner's screenshot: remarks unreadable, a tall block, top line lost on scrolling): the "possible earlier
+  payment" note had a fixed pale background under the dark look's light text; it now uses `.payment-member-note`
+  (**no fixed colours in notes**). In case lists a remarks cell takes the whole width, one payment on a line, at most
+  about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
+  scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
+  390 and 1300 px with made-up data.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

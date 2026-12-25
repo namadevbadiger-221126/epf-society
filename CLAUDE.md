@@ -2242,6 +2242,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   UPI ID; the button's link of versions up to 2.6.0 is back in both apps**: `appLink` = the QR's request with `mode=04`, plain
   `upi://`, no `tr`; button "Open my UPI app" first, app names (same request) under it. Replaces the 2.11.5 link and the
   "scanning only" explanation above. Google Pay and Amazon Pay have not been tried with exactly this link.
+  Owner after updating to 2.15.1: **CRED pays, the other apps do not** (which button, phone and message not yet known). Every
+  button sends the same request, so the bank accepts it; the refusal is likely each app's own check (not proven). Next: ₹5 in
+  PhonePe with Open my UPI app, as on 24-12. Keep the link as it is: CRED works with it.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

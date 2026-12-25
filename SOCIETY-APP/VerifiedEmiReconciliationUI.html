@@ -10,7 +10,7 @@ function openVerifiedEmiReconciliation_() {
   const result=dialog.querySelector('[data-result]'),error=dialog.querySelector('[data-error]'),esc=escapeHtml;
   const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
   let member='',account='',sequence=0,preview=null;
-  function fail(e){error.textContent=e&&e.message||String(e||'Unable to load the receipt.');}
+  function fail(e){if(/^Loading/.test(result.textContent))result.textContent='';error.textContent=e&&e.message||String(e||'Unable to load the receipt.');}
   function request(id,done){const seq=++sequence;error.textContent='';
     google.script.run.withSuccessHandler(r=>{if(seq!==sequence||!dialog.isConnected)return;if(!r||!r.success){fail(r&&r.message);return;}done(r);})
       .withFailureHandler(fail).epfAdminGetVerifiedEmiReconciliation(adminSessionToken,member,account,id||'');}

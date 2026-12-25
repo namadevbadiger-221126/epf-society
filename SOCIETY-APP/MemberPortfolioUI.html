@@ -72,6 +72,9 @@ function loadMemberPortfolio_(mode) {
       const list = document.getElementById('pf-member-list');
       if (!list || !r || !r.members) return;
       r.members.forEach(function (m) { const o = document.createElement('option'); const label = (m.name || m.id) + (m.closed ? ' (closed)' : ''); o.value = m.id; o.label = label; o.textContent = label; list.appendChild(o); });
+    }).withFailureHandler(function () {
+      const msg = document.getElementById('pf-message');
+      if (msg && !msg.textContent) msg.textContent = 'The list of names could not be loaded. Type the full Member ID, or open this page again.';
     }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
     pfLoadRegister_();
   } else {

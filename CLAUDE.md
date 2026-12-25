@@ -61,6 +61,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
 | `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ; "Easy Loan" until 25-12-2026): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
+| `SOCIETY-APP/MemberEnquiry.js`, `MemberEnquiryUI.html` | Enquiry / Grievance: member writes to the Society and reads the reply; office answers and decides nominee withdrawals (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
@@ -2162,6 +2163,23 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (owner: "everything should be fixed in help box").
   Dry run `epfDryRunLoanTracking` (25 checks; all 1,567 pass in both apps); screens run to
   the end in a browser with made-up data. Not yet tested in Apps Script.
+  Same day (owner: "some more others are tobe checked"): every button of every option was
+  pressed once in both apps with made-up data. Corrected from it (both apps):
+  - **Revise historical loan record** filled its dates one day too early (`toISOString` on an
+    Indian date), so saving a revision could shift the loan date, balance date or legacy
+    interest date by a day. **Never use `toISOString()` for a date shown or saved.**
+    Revisions saved before are not checked or changed; the owner has to look at them.
+  - **Enquiry / Grievance had no place to write**, although Help and several notices send
+    members there, and a **nominee withdrawal** could be sent but the office had no button.
+    `MemberEnquiry.js`, `MemberEnquiryUI.html`: Write to the Society (action
+    `member-enquiry`), reply in Requests & Grievances by email and on the member's page;
+    withdrawal accepted (nominee INACTIVE, never deleted; the only nominee cannot be
+    withdrawn, Claude's choice) or not accepted with a reason.
+  - Payout, member lists, corrections and historical revision show a message when no answer
+    comes; reminder subjects in plain words; a completed meeting has no notice button; the
+    Tally account setup is written to the Audit Log.
+  Dry run `epfDryRunMemberEnquiry` (29 checks; all 1,596 pass in both apps). Not yet tested
+  in Apps Script. Not pressed to the end: real files read by Google, real emails, Tally import.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

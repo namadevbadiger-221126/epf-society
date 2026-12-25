@@ -71,6 +71,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunEasyLoan', title: 'Smart Loan: slip read, fee with the application, surety and nominee by email, submitted by code; second administrator pays out; fee after a smaller sanction or a rejection; loan against deposit, festival loan', run: function (t) { epfDryScEasyLoan_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
   { fn: 'epfDryRunLoanTracking', title: 'Track Loan Application: the answer reaches the browser at every stage; lost or old codes of the nominee and surety are sent again', run: function (t) { epfDryScLoanTracking_(t); } },
+  { fn: 'epfDryRunMemberEnquiry', title: 'Enquiry / Grievance: a member writes and reads the reply; the office answers and decides a nominee withdrawal', run: function (t) { epfDryScMemberEnquiry_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
@@ -3250,6 +3251,7 @@ function epfDryScAuditAll_(t) {
 // Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.
 // google.script.run gives the browser an empty answer when a Date is anywhere
 // inside it, so every answer the member's screens read is checked for dates.
+function epfDryRunMemberEnquiry() { return epfDryRunOne_('epfDryRunMemberEnquiry'); }
 function epfDryRunLoanTracking() { return epfDryRunOne_('epfDryRunLoanTracking'); }
 function epfDryRunLoanApplicationForm() { return epfDryRunOne_('epfDryRunLoanApplicationForm'); }
 function epfDryDatesIn_(value, path) {
@@ -3257,6 +3259,43 @@ function epfDryDatesIn_(value, path) {
   if (!value || typeof value !== 'object') return [];
   return Object.keys(value).reduce(function (all, k) { return all.concat(epfDryDatesIn_(value[k], (path ? path + '.' : '') + k)); }, []);
 }
+function epfDryScMemberEnquiry_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, REQ = EPF_PORTAL_SHEETS.MEMBER_REQUESTS, NOM = EPF_PORTAL_SHEETS.NOMINEES, token = 'DRYRUN-ENQ-A', tokenB = 'DRYRUN-ENQ-B';
+  const nominee = function (name, share) { epfDrySeed_(NOM, { 'Member ID': A, 'Nominee ID': 'NOM-' + name.replace(/ /g, '-'), 'Nominee Name': name, 'Relationship': 'Child', 'Nominee Status': 'Active', 'Nominee Share Percentage': share }); epfCacheDirty_(); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    nominee('DRYRUN FIRST MADEUP', 60);
+    epfDrySeed_(REQ, { 'Request ID': 'MR-DRYRUN-0', 'Member ID': 'CS9000000009', 'Request Type': 'ENQUIRY', 'Request Date': new Date(), 'Request Details': '{}', 'Eligibility Status': 'DECIDED', 'Request Status': 'ANSWERED', 'Decision Date': new Date(), 'Decision By': 'DRYRUN', 'Remarks': 'Made-up' });
+    [[token, A], [tokenB, B]].forEach(function (x) { CacheService.getScriptCache().put('MEMBER_SESSION_' + x[0], x[1], 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+  });
+  const list = function (tk) { epfCacheDirty_(); const r = epfMemberEnquiries(tk); t.check('the member’s list reaches the browser', r.success === true && !epfDryDatesIn_(r, '').length, JSON.stringify(r)); return r.rows || []; };
+  const state = function (name) { epfCacheDirty_(); const r = epfReadTable_(NOM, true).records.find(function (x) { return epfReadCell_(x, 'Nominee Name') === name; }); return [epfReadCell_(r, 'Nominee Status'), Number(epfReadCell_(r, 'Nominee Share Percentage'))].join(' '); };
+  t.refused(t.step('Refused: message too short', function () { return epfMemberSendEnquiry(token, { subject: 'Loan', message: 'short' }); }), /at least 10/);
+  const sent = t.step('Member writes to the Society', function () { return epfMemberSendEnquiry(token, { subject: 'Loan', message: 'Made-up question about my loan' }); });
+  t.ok(sent); const id = String(sent.result && sent.result.recordId || '');
+  t.refused(t.step('Refused: the same message again', function () { return epfMemberSendEnquiry(token, { subject: 'Loan', message: 'Made-up question about my loan' }); }), /already with the Society/);
+  t.check('the member sees it with the red flag', list(token).some(function (x) { return x.id === id && x.open && x.flag === 'PROVISIONAL'; }));
+  t.check('another member does not see it', !list(tokenB).length);
+  t.refused(t.step('Refused: a reply without words', function () { return epfAdminAnswerMemberRequest(t.token, id, 'ANSWER', '', null); }), /Write the reply/);
+  t.refused(t.step('Refused: a member cannot answer', function () { return epfAdminAnswerMemberRequest(token, id, 'ANSWER', 'Made-up reply', null); }), /./);
+  const from = EPF_DRY_RUN_.emails.length;
+  t.ok(t.step('The office replies', function () { return epfAdminAnswerMemberRequest(t.token, id, 'ANSWER', 'Made-up reply', null); }));
+  t.check('the member gets one email with the reply', EPF_DRY_RUN_.emails.length === from + 1 && /Made-up reply/.test(EPF_DRY_RUN_.emails[from].body));
+  t.check('…and reads it in the portal', list(token).some(function (x) { return x.id === id && !x.open && x.reply === 'Made-up reply' && x.status === 'Answered'; }));
+  t.refused(t.step('Refused: answered twice', function () { return epfAdminAnswerMemberRequest(t.token, id, 'ANSWER', 'Made-up reply', null); }), /already answered/);
+
+  const ask = function () { return t.step('Member asks to withdraw a nominee', function () { return epfSubmitPortalAction(token, 'MEMBER', 'nominee-withdrawal', { nomineeName: 'dryrun first madeup', details: 'Made-up reason' }); }); };
+  const one = ask(); t.ok(one); const wid = String(one.result && one.result.recordId || '');
+  const seen = epfAdminMemberRequest(t.token, wid);
+  t.check('the office sees the nominee already chosen', seen.success && seen.nominees.length === 1 && seen.chosen === seen.nominees[0].row, JSON.stringify(seen));
+  t.refused(t.step('Refused: the only nominee', function () { return epfAdminAnswerMemberRequest(t.token, wid, 'ACCEPT', '', seen.nominees[0]); }), /only nominee/);
+  epfDrySetup_(t, function () { nominee('DRYRUN SECOND MADEUP', 40); });
+  t.refused(t.step('Refused: not accepted without a reason', function () { return epfAdminAnswerMemberRequest(t.token, wid, 'REJECT', '', null); }), /reason/);
+  t.ok(t.step('Accepted once another nominee is there', function () { return epfAdminAnswerMemberRequest(t.token, wid, 'ACCEPT', '', seen.nominees[0]); }));
+  t.check('the nominee is inactive, not deleted; the other has 100 %', state('DRYRUN FIRST MADEUP') === 'INACTIVE 60' && state('DRYRUN SECOND MADEUP') === 'Active 100', state('DRYRUN FIRST MADEUP') + ' / ' + state('DRYRUN SECOND MADEUP'));
+  t.check('the member sees “Accepted” with the yellow flag', list(token).some(function (x) { return x.id === wid && x.status === 'Accepted' && x.flag === 'ADMIN1'; }));
+}
+
 function epfDryScLoanTracking_(t) {
   const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, CONS = APP_CONFIG.SHEETS.LOAN_CONSENTS, ID = 'LA-DRYRUN-TRACK-1';
   const token = 'DRYRUN-TRACK-A', tokenB = 'DRYRUN-TRACK-B', cell = epfReadCell_;

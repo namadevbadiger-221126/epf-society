@@ -62,6 +62,14 @@ function epfReminderMonthKey_(date) {
   return Utilities.formatDate(date, EPF_LOAN_REMINDER_TZ, 'yyyy-MM');
 }
 
+// The subject of a reminder in plain words (never the category code).
+const EPF_REMINDER_WORDS_ = {
+  MEMBER_DETAILS: 'please complete your member details', NOMINEE_DETAILS: 'please complete your nominee details', EMAIL_REGISTRATION: 'please register your email address',
+  LOAN_DETAILS: 'your loan application needs your action', PROCESSING_FEE: 'loan processing fee to be paid', EMI: 'loan EMI due', FESTIVAL_ADVANCE_DUE: 'Festival Advance due',
+  SHARE_CONTRIBUTION: 'share contribution due', PAYMENT_CORRECTION: 'please correct your payment details', PAYMENT_DUPLICATE_NOTICE: 'a payment recorded twice', PAYMENT_VOID_NOTICE: 'a payment that was removed',
+  PAYMENT_PENDING_VERIFICATION: 'your payment is being checked', EMI_PENDING_VERIFICATION: 'your EMI payment is being checked', LEGACY_LOAN_CONFIRMATION: 'please confirm your historical loan', LEGACY_LOAN_REFRESH_NOTICE: 'your loan statement'
+};
+
 function epfReminderEmail_(key, type, memberId, loanAccountId, dueDate, amount, email, subject, body, details) {
   const log = epfReminderLog_();
   const old = log.records.find(function (row) { return String(epfReadCell_(row, 'Reminder Key')) === key && epfNormalize_(epfReadCell_(row, 'Status')) === 'sent'; });
@@ -675,7 +683,7 @@ function epfAdminPrepareReminder(token, input) {
       'Message Body':channel === 'EMAIL' ? epfApplySocietyAdminSignature_(body) : whatsappBody
     });
     if (channel === 'EMAIL') {
-      const subject = 'Society reminder – action requested for ' + item.category;
+      const subject = 'Society reminder – ' + (EPF_REMINDER_WORDS_[item.category] || 'action requested');
       CacheService.getScriptCache().put('EPF_ADMIN_REMINDER_DRAFT_' + reminderId, JSON.stringify({ adminUserId:admin.userId, to:item.email, subject:subject, body:epfApplySocietyAdminSignature_(body) }), 1800);
       return { success:true, channel:channel, recipient:item.email, message:'Review the email preview below. It will be sent only after you choose Send email.', emailSubject:subject, emailPreview:epfApplySocietyAdminSignature_(body), reminderId:reminderId };
     }

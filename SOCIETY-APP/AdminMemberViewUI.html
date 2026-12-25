@@ -24,6 +24,9 @@ function loadAdminViewMember_() {
     const list = document.getElementById('epf-view-list');
     if (!list || !r || !r.members) return;
     r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = m.name || m.id; o.textContent = (m.name || '') + ' ' + m.id + (m.closed ? ' (closed)' : ''); list.appendChild(o); });
+  }).withFailureHandler(function () {
+    const msg = document.getElementById('epf-view-msg');
+    if (msg && !msg.textContent) msg.textContent = 'The list of names could not be loaded. Type the full Member ID, or open this page again.';
   }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
   document.getElementById('epf-view-open').onclick = function () {
     const raw = document.getElementById('epf-view-member').value.trim(), msg = document.getElementById('epf-view-msg');

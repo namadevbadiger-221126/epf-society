@@ -372,6 +372,9 @@ function hubLoadAccountChanges_() {
           (c.amount ? '<p>' + hubMoney_(c.amount) + (c.loan ? ' · ' + hubEsc_(c.loan) : '') + '</p>' : (c.loan ? '<p>' + hubEsc_(c.loan) + '</p>' : '')) +
           '<p class="hub-dim">' + hubEsc_(c.detail) + '</p><p class="hub-dim">Reference ' + hubEsc_(c.ref) + '</p></li>';
       }).join('') + '</ul>';
+  }).withFailureHandler(function () {
+    box.hidden = false;
+    box.innerHTML = '<p class="hub-dim">Corrections made in your account could not be loaded now. Open this page again to see them.</p>';
   }).epfGetMyAccountChanges(memberSessionToken);
 }
 

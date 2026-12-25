@@ -197,6 +197,7 @@
     },
     {
       icon: '🎧', title: 'Enquiry / Grievance', children: [
+        { icon: '✉️', title: 'Write to the Society', action: 'member-enquiry' },
         { icon: '📋', title: 'Status of Membership Withdrawal', action: 'membership-withdrawal-status' },
         { icon: '🔎', title: 'Status of Loan Foreclosure', action: 'loan-foreclosure-status' },
         { icon: '👨‍👩‍👧', title: 'Withdrawal of Nominee', action: 'nominee-withdrawal' }
@@ -1771,6 +1772,7 @@
     else if (action === 'easy-loan') openEasyLoan_();
     else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
     else if (action === 'admin-deposit-loans') loadDepositLoans_();
+    else if (action === 'member-enquiry') loadMemberEnquiry_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
     else if (currentPortal === 'MEMBER' && HUB_PAY_ENTRY_[action]) openPaymentFor_(action, title, payload);
@@ -2502,7 +2504,7 @@
       const meetingCards = meetings.map(function (meeting) {
         const details = '<p><strong>' + escapeHtml(meeting.meetingDateDisplay) + (meeting.meetingTime ? ' · ' + escapeHtml(meeting.meetingTime) : '') + '</strong>' + (meeting.venue ? ' · ' + escapeHtml(meeting.venue) : '') + '</p>' + (meeting.agenda ? '<p><strong>Agenda</strong><br>' + meetingText(meeting.agenda) + '</p>' : '') + (meeting.notice ? '<p><strong>Notice</strong><br>' + meetingText(meeting.notice) + '</p>' : '');
         const delivery = '<p>Audience: ' + escapeHtml(meeting.recipientScope.replace(/_/g, ' ')) + ' · Notice: ' + escapeHtml(meeting.noticeStatus || 'DRAFT') + ' · Status: ' + escapeHtml(meeting.status) + '</p>';
-        const send = ['SENT','PARTIAL'].indexOf(meeting.noticeStatus.toUpperCase()) >= 0 ? '<button class="secondary-action-button" type="button" onclick="sendSocietyMeetingNotice(\'' + escapeHtml(meeting.meetingId) + '\')">Retry failed notice emails</button>' : '<button class="action-button" type="button" onclick="sendSocietyMeetingNotice(\'' + escapeHtml(meeting.meetingId) + '\')">Send notice by email</button>';
+        const send = ['SENT','PARTIAL'].indexOf(meeting.noticeStatus.toUpperCase()) >= 0 ? (['CANCELLED','COMPLETED'].indexOf(String(meeting.status || meeting.meetingStatus || '').toUpperCase()) >= 0 ? '' : '<button class="secondary-action-button" type="button" onclick="sendSocietyMeetingNotice(\'' + escapeHtml(meeting.meetingId) + '\')">' + (meeting.noticeStatus.toUpperCase() === 'SENT' ? 'Send to members not yet sent' : 'Retry failed notice emails') + '</button>') : '<button class="action-button" type="button" onclick="sendSocietyMeetingNotice(\'' + escapeHtml(meeting.meetingId) + '\')">Send notice by email</button>';
         return '<article class="data-record"><h3>' + escapeHtml(meeting.meetingType) + ': ' + escapeHtml(meeting.title) + '</h3>' + details + delivery + (meeting.meetingId ? '<small>Meeting ID: ' + escapeHtml(meeting.meetingId) + '</small>' : '') + '<label class="portal-field"><span>Approved minutes / proceedings</span><textarea id="meeting-minutes-' + escapeHtml(meeting.meetingId) + '" maxlength="10000">' + escapeHtml(meeting.minutes || '') + '</textarea></label><label><input type="checkbox" id="meeting-complete-' + escapeHtml(meeting.meetingId) + '"' + (meeting.status.toUpperCase() === 'COMPLETED' ? ' checked' : '') + '> Mark meeting completed</label><div class="record-actions">' + send + '<button class="secondary-action-button" type="button" onclick="saveSocietyMeetingMinutes(\'' + escapeHtml(meeting.meetingId) + '\')">Save minutes</button></div></article>';
       }).join('') || '<p class="data-record">No meetings or notices have been created yet.</p>';
       const resolutionCards = resolutions.map(function (resolution) {
@@ -3285,6 +3287,7 @@
           const safeRequestId = String(row['Request ID'] || '').replace(/[^A-Za-z0-9_-]/g, '_');
           html += '<div class="record-actions"><button class="action-button" type="button" onclick="openMemberDetailsRequestReview(\'' + escapeHtml(row['Request ID']) + '\')">Compare, edit, or request selected fields</button><button class="secondary-action-button" type="button" onclick="reviewMemberDetailsUpdate(\'' + escapeHtml(row['Request ID']) + '\',\'REJECT\')">Reject with reason</button></div><div id="member-details-review-' + escapeHtml(safeRequestId) + '"></div>';
         }
+        if (action === 'admin-requests') html += meAdminButtonHtml_(row);
         if (action === 'admin-requests' && String(row['Request Type'] || '').toUpperCase() === 'PORTAL_SUBMISSION_REVIEW' && String(row['Request Status'] || '').toUpperCase() === 'PENDING') {
           html += '<div class="record-actions"><button class="action-button" type="button" onclick="reviewFlaggedMemberSubmission(\'' + escapeHtml(row['Request ID']) + '\',\'REQUEST_EDIT\')">Request member correction</button><button class="secondary-action-button" type="button" onclick="reviewFlaggedMemberSubmission(\'' + escapeHtml(row['Request ID']) + '\',\'CLOSE\')">Close review note (do not post)</button></div>';
         }
@@ -6117,6 +6120,8 @@
               content.innerHTML = '<h2>Loan disbursement recorded</h2><p class="' + (followUpIssue ? 'inline-message is-error' : 'success-note') + '" role="' + (followUpIssue ? 'alert' : 'status') + '">' + escapeHtml(response.message || 'Disbursement recorded.') + '</p>' +
                 '<div class="profile-details">' + profileRow('Loan account', response.loanAccountId || 'Recorded') + profileRow(festivalAdvance ? 'One-time repayment' : 'Monthly EMI', festivalAdvance ? '₹24,000' : '₹' + Number(response.emiAmount || 0).toLocaleString('en-IN')) + '</div>' + scheduleLinks +
                 '<button class="action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
+            }).withFailureHandler(function (error) {
+              showResult('No answer came from the server (' + (error && error.message || 'connection lost') + '). The payout may already be recorded: open Process Loan Applications again and look at this application before you press again.', true);
             }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate,
               confirmConsolidationBalances: data.confirmConsolidationBalances, consolidationSignature: data.consolidationSignature });
           }

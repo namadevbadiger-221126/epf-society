@@ -261,7 +261,7 @@ function epfAdminApplyTallyAccountSetup(token, memberIds) {
       const fresh = out.filter(function (row) { if (existing[row[0]]) return false; existing[row[0]] = true; return true; });
       if (fresh.length) sheet.getRange(sheet.getLastRow() + 1, 1, fresh.length, EPF_PLAN_HISTORY_HEADERS_.length).setValues(fresh);
       history = fresh.length;
-      if (typeof epfAuditLog_ === 'function') { try { epfAuditLog_(admin.userId, 'TALLY_ACCOUNT_SETUP', createdIds.join(', '), created + ' loan account(s), ' + history + ' history row(s)'); } catch (ignore) {} }
+      try { epfAppendRecord_('Audit Log', { 'Log ID': epfNewId_('LOG'), 'Date & Time': new Date(), 'User ID': admin.userId, 'Action Performed': 'Tally account setup applied: ' + created + ' loan account(s), ' + history + ' history row(s)', 'Module': 'Member Accounts', 'Record ID': createdIds.join(', ').slice(0, 500) }); } catch (ignore) {}
       return { success: true, created: created, history: history, numbers: numbers,
         message: created + ' PLAN loan account(s) opened from Tally, ' + history + ' Tally loan payment(s) recorded in "' + EPF_PLAN_HISTORY_SHEET_ + '". ' +
           numbers.assigned + ' member(s) received missing account numbers. ' + ledgersFilled + ' Tally ledger name(s) registered on the Members sheet. Members who already had a loan row were not changed.' };

@@ -1,0 +1,77 @@
+<!-- Enquiry / Grievance: write to the Society and read the reply; the office answers it, and decides a
+     nominee withdrawal, in Requests & Grievances (server: MemberEnquiry.js). Same file in both apps.
+     No colours of its own: only the portal's existing classes. -->
+<script>
+function loadMemberEnquiry_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<h2>Write to the Society</h2><p class="inline-message" role="status">Loading your messages…</p>';
+  const page = content.firstChild, fail = function (text) { if (page.isConnected) showDataError(content, 'Write to the Society', text); };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!page.isConnected) return;
+    if (!r || !r.success) { fail(r && r.message); return; }
+    content.innerHTML = '<h2>Write to the Society</h2><p>Ask a question, report something that is wrong, or send a complaint. The Society replies to your registered email, and the reply is shown below.</p>' +
+      '<form class="portal-form" id="me-form"><label class="portal-field"><span>What is it about?</span><select name="subject" required><option value="">Select…</option>' +
+      r.subjects.map(function (s) { return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="portal-field"><span>Your message</span><textarea name="message" rows="5" minlength="10" maxlength="1500" required placeholder="Write the payment, loan or request number if you have one."></textarea></label>' +
+      '<button class="action-button" type="submit">Send to the Society</button><p class="inline-message" id="me-note" role="status" aria-live="polite"></p></form>' +
+      '<h3>Your messages and requests</h3><div id="me-list">' + meListHtml_(r.rows) + '</div>';
+    document.getElementById('me-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      const form = event.currentTarget, button = form.querySelector('button[type="submit"]'), note = document.getElementById('me-note');
+      const say = function (text, bad) { button.disabled = false; note.textContent = text; note.classList.toggle('is-error', !!bad); };
+      button.disabled = true; note.classList.remove('is-error'); note.textContent = 'Sending your message…';
+      google.script.run.withSuccessHandler(function (x) {
+        if (!x || !x.success) { say(x && x.message || 'Your message could not be sent.', true); return; }
+        form.reset(); say(x.message);
+        google.script.run.withSuccessHandler(function (y) { const list = document.getElementById('me-list'); if (list && y && y.success) list.innerHTML = meListHtml_(y.rows); }).withFailureHandler(function () {}).epfMemberEnquiries(memberSessionToken);
+      }).withFailureHandler(function (error) { say('No answer came from the server (' + (error && error.message || 'connection lost') + '). Open this page again and look below before you send it once more.', true); })
+        .epfMemberSendEnquiry(memberSessionToken, { subject: form.elements.subject.value, message: form.elements.message.value });
+    });
+  }).withFailureHandler(function (error) { fail(error && error.message); }).epfMemberEnquiries(memberSessionToken);
+}
+
+function meListHtml_(rows) { return rows.length ? rows.map(meRowHtml_).join('') : '<p>You have not sent a message yet.</p>'; }
+
+function meRowHtml_(x) {
+  return '<article class="data-record"><h4>' + escapeHtml(x.title + (x.subject ? ': ' + x.subject : '')) + '</h4>' + (x.flag ? epfFlagHtml(x.flag) : '') +
+    '<p>' + escapeHtml(x.date) + ' · ' + escapeHtml(x.id) + ' · <strong>' + escapeHtml(x.status) + '</strong></p><p style="white-space:pre-wrap">' + escapeHtml(x.message) + '</p>' +
+    (x.reply ? '<p style="white-space:pre-wrap"><strong>Reply of the Society' + (x.answered ? ' (' + escapeHtml(x.answered) + ')' : '') + ':</strong> ' + escapeHtml(x.reply) + '</p>' : '') + '</article>';
+}
+
+/* Office: the button on the case, and the box it opens. */
+function meAdminButtonHtml_(row) {
+  const type = String(row['Request Type'] || '').toUpperCase();
+  if (['ENQUIRY', 'NOMINEE_WITHDRAWAL'].indexOf(type) < 0 || String(row['Request Status'] || '').toUpperCase() !== 'PENDING') return '';
+  return '<div class="record-actions"><button class="action-button" type="button" onclick="openMemberRequest_(this,\'' + escapeHtml(row['Request ID']) + '\')">' + (type === 'ENQUIRY' ? 'Reply to the member' : 'Decide the nominee withdrawal') + '</button></div><div></div>';
+}
+
+function openMemberRequest_(button, requestId) {
+  const box = button.parentElement.nextElementSibling;
+  if (box.firstChild) { box.innerHTML = ''; return; }
+  const bad = function (text) { box.innerHTML = '<p class="inline-message is-error" role="alert">' + escapeHtml(text || 'The request could not be opened.') + '</p>'; };
+  box.innerHTML = '<p class="inline-message" role="status">Opening the request…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { bad(r && r.message); return; }
+    const q = r.request, withdrawal = q.type === 'NOMINEE_WITHDRAWAL';
+    box.innerHTML = '<div class="portal-form"><p><strong>' + escapeHtml(r.memberName || r.memberId) + '</strong> (' + escapeHtml(r.memberId) + ') wrote on ' + escapeHtml(q.date) + (q.subject ? ' · ' + escapeHtml(q.subject) : '') + ':</p><p style="white-space:pre-wrap">' + escapeHtml(q.message) + '</p>' +
+      (withdrawal ? '<label class="portal-field"><span>Nominee to withdraw</span><select data-nominee><option value="">Select…</option>' + r.nominees.map(function (n) {
+        return '<option value="' + n.row + '"' + (n.row === r.chosen ? ' selected' : '') + '>' + escapeHtml(n.name + (n.relationship ? ' · ' + n.relationship : '') + (n.share !== '' ? ' · ' + n.share + ' %' : '')) + '</option>';
+      }).join('') + '</select><small>The nominee stays in the records as inactive. The member’s only nominee cannot be withdrawn: a new one is added first.</small></label>' : '') +
+      '<label class="portal-field"><span>' + (withdrawal ? 'Note to the member (needed when you do not accept)' : 'Reply to the member') + '</span><textarea data-reply rows="4" maxlength="1500"></textarea></label>' +
+      '<div class="record-actions">' + (withdrawal ? '<button class="action-button" type="button" data-do="ACCEPT">Accept and withdraw this nominee</button><button class="secondary-action-button" type="button" data-do="REJECT">Do not accept</button>' :
+        '<button class="action-button" type="button" data-do="ANSWER">Send reply and close</button>') + '</div><p class="inline-message" data-note role="status" aria-live="polite">' + (r.email ? '' : 'The member has no registered email; the reply is shown in the portal only.') + '</p></div>';
+    const note = box.querySelector('[data-note]'), buttons = box.querySelectorAll('[data-do]');
+    const say = function (text, wrong) { buttons.forEach(function (b) { b.disabled = false; }); note.textContent = text; note.classList.toggle('is-error', !!wrong); };
+    buttons.forEach(function (b) { b.addEventListener('click', function () {
+      const list = box.querySelector('[data-nominee]'), pick = list && r.nominees.find(function (n) { return String(n.row) === list.value; });
+      if (b.dataset.do === 'ACCEPT' && !pick) { say('Choose the nominee to withdraw from the list.', true); return; }
+      buttons.forEach(function (x) { x.disabled = true; }); note.classList.remove('is-error'); note.textContent = 'Saving and informing the member…';
+      google.script.run.withSuccessHandler(function (x) {
+        if (!x || !x.success) { say(x && x.message || 'The answer could not be recorded.', true); return; }
+        box.innerHTML = '<p class="success-note" role="status">' + escapeHtml(x.message) + '</p>'; button.remove();
+      }).withFailureHandler(function (error) { say('No answer came from the server (' + (error && error.message || 'connection lost') + '). Open Requests & Grievances again: an answered request is no longer in the list.', true); })
+        .epfAdminAnswerMemberRequest(adminSessionToken, requestId, b.dataset.do, box.querySelector('[data-reply]').value, pick || null);
+    }); });
+  }).withFailureHandler(function (error) { bad(error && error.message); }).epfAdminMemberRequest(adminSessionToken, requestId);
+}
+</script>

@@ -76,6 +76,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/AdminPendingCases.js`, `AdminPendingUI.html` | Pending work on Administrator Home: folded lines, a radio button for each case (both apps, same files). |
+| `SOCIETY-APP/AdminLevel.js`, `AdminLevelUI.html` | Office sign-ins: level signed in as on every page, whose turn each waiting case is, "Before you press" above the buttons (both apps, same files). |
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
@@ -2240,6 +2241,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   sign-in, Society Settings `FIRST_PASSWORD` = NO switches it off. Login without an email on
   record is now possible with it. Dry run `epfDryRunFirstPassword` (11 checks). Not yet tested
   in Apps Script.
+- 25-12-2026 (owner: "nowhere it is shown which level I have logged in", "what effect will happen after
+  processing", "whether it is needed to attend at admin-1 level or 2"): **levels shown** (both apps,
+  `AdminLevel.js`, `AdminLevelUI.html`). It only tells; **no right was changed**.
+  - Line "Signed in as Admin-1 / Admin-2 / Admin-2 (Audit Cell) / Loan Follow-up Officer" at the top of
+    every page. Admin-2 = User ID (or User Role / Access Level) ending in ADMIN-2; Audit Cell = User Role
+    "Auditor"; every other administrator is Admin-1. Both have equal rights as before; what the portal
+    enforces is that the second step is done by another person.
+  - Society actions on Home stand in three parts: for you, for the other level, waiting for the member. Two
+    new queues: changes waiting for the second approval (opens the request), loan notices to sign. The same
+    mark (`_Level`) is on the loan, payment, request and membership lists. **A new queue or stage needs its
+    turn: `epfLvTurn_` / `epfLvLoan_`.** Paying out ordinary loans is marked Admin-2 (owner's rule of
+    24-12-2026) but the portal still lets any administrator do it; only Smart Loan refuses the same person.
+  - "Before you press" above the buttons: what is recorded, whether the member gets an email, what is next.
+    **A new button that decides something needs its line in `EPF_LEVEL_ACTIONS_`.**
+  Dry run `epfDryRunAdminLevels` (24 checks; all 1,673 pass in both apps); screens looked at in a browser
+  with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

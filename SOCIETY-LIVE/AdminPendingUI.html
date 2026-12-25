@@ -46,7 +46,7 @@ function epfPendingCases_(key, title, cases, after) {
 }
 function epfPendingCaseHtml_(key, c, i) {
   return '<label class="ap-case"><input type="radio" class="ap-radio" name="pending-' + key + '" data-case="' + i + '"><span><b>' + escapeHtml(c.name || c.member || c.id || 'Case ' + (i + 1)) + (c.flag ? memberFlag_(c.flag) : '') + '</b><small>' +
-    escapeHtml([c.name ? c.member : '', c.what, c.date, c.id].filter(Boolean).join(' · ')) + '</small></span></label>';
+    escapeHtml([c.name ? c.member : '', c.what, c.date, c.id].filter(Boolean).join(' · ')) + '</small>' + (c.level ? '<small>' + epfLevelTag_(c.level) + escapeHtml(c.level.why || '') + '</small>' : '') + '</span></label>';
 }
 
 /* A radio button opens its case when it is pressed. The arrow keys only move between cases; Enter or Space opens. */
@@ -93,6 +93,8 @@ document.addEventListener('toggle', function (event) {
 
 /* Opens the screen of a case and, when its list has arrived, the case itself. */
 function epfPendingOpen_(action, title, c) {
+  // A change waiting for the second approval opens in its own window.
+  if (c.request) { mtOpenRequest_(c.id, function () { loadAdminAllPendingActionsAlert_(); }); return; }
   if (epfPendingWait_) { epfPendingWait_.disconnect(); epfPendingWait_ = null; }
   epfPendingFocus_ = { action: action, id: String(c.id || '').trim(), member: String(c.member || '').trim() };
   showPage(action, title);
@@ -159,7 +161,7 @@ function epfPendingIntakeList_(content, rows) {
   list.innerHTML = '<h3>Cases (' + cards.length + ')</h3><p>Press the radio button of a case to open it.</p>' + (cards.length > 8 ? '<input type="search" class="ap-search" aria-label="Search the cases" placeholder="Search: name, Member ID…">' : '') +
     '<fieldset class="ap-list" aria-label="Cases">' + rows.map(function (r, i) {
       const d = r.details || {};
-      return epfPendingCaseHtml_('intake-list', { id: r.id, member: r.member, name: d.name || r.email, what: r.stage, date: String(r.updated || '').slice(0, 10), flag: r.flag }, i);
+      return epfPendingCaseHtml_('intake-list', { id: r.id, member: r.member, name: d.name || r.email, what: r.stage, date: String(r.updated || '').slice(0, 10), flag: r.flag, level: epfLevelTurn_(/^(awaiting email confirmation|correction requested)$/i.test(r.stage || '') ? 'M' : '1') }, i);
     }).join('') + '</fieldset>';
   const show = function (index, move) {
     cards.forEach(function (card, i) { card.style.display = i === index ? '' : 'none'; });

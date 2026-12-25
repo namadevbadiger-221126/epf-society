@@ -78,6 +78,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
+  { fn: 'epfDryRunAdminLevels', title: 'Level of the office sign-in and whose turn each waiting case is: Admin-1, Admin-2 / Audit Cell or the member (read only)', run: function (t) { epfDryScAdminLevels_(t); } },
   { fn: 'epfDryRunPendingCases', title: 'Administrator Home, pending work: each count is the number of cases listed, with number, member and date; historical loans and mapping cases (read only)', run: function (t) { epfDryScPendingCases_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
@@ -4213,7 +4214,7 @@ function epfDryScEasyLoan_(t) {
     const c2 = cancelWithFee('650000000005');
     t.ok(t.step('Fee of another one asked back to the bank', function () { return epfEasyLoanRefund(tok[B], c2, 'BANK'); })); epfCacheDirty_();
     const wait = epfAdminEasyLoanRefunds(token2);
-    t.check('it waits for the second administrator, also on Administrator Home', wait.rows.some(function (r) { return r.id === c2 && r.status === 'TO_PAY'; }) && epfAdminPendingQueues_().some(function (q) { return q.action === 'admin-easy-refunds' && q.cases.length === 1; }), JSON.stringify(wait).slice(0, 400));
+    t.check('it waits for the second administrator, also on Administrator Home', wait.rows.some(function (r) { return r.id === c2 && r.status === 'TO_PAY'; }) && epfAdminPendingQueues_({ userId: 'DRYRUN-ADMIN', role: 'ADMIN' }).some(function (q) { return q.action === 'admin-easy-refunds' && q.cases.length === 1; }), JSON.stringify(wait).slice(0, 400));
     const back = t.step('Refund paid from PNB', function () { return epfAdminEasyLoanRefundPaid(token2, c2, { date: epfDryIso_(now), reference: 'DRYRUN-REF-1' }); });
     t.ok(back); t.balanced(back);
     t.check('PNB pays ₹300, once', accounts(back)['Punjab National Bank'] === -300 && epfAdminEasyLoanRefundPaid(token2, c2, { date: epfDryIso_(now), reference: 'DRYRUN-REF-1' }).success === false, JSON.stringify(accounts(back)));
@@ -4288,7 +4289,7 @@ function epfDryScEasyLoan_(t) {
     t.check('one email with the amount, only once', remind.result.sent === 1 && /in one payment by/.test(mails(mark)[0].body) && epfEzDepositReminders_() === 0, JSON.stringify([remind.result, mails(mark)]).slice(0, 500));
     back60(S.LOANS, { 'Repay By Date': days(-1) }); epfDrySnapshot_();
     const listD = epfAdminDepositLoans(t.token), rowD = (listD.rows || []).find(function (r) { return r.id === depId; }) || {};
-    t.check('the last day is over: listed to be adjusted, also on Administrator Home', rowD.due && rowD.deposit === 100000 && Math.abs(rowD.payoff - 81052.05) < 0.02 && noDates(listD) && epfAdminPendingQueues_().some(function (q) { return q.action === 'admin-deposit-loans' && q.cases.length === 1; }), JSON.stringify(listD).slice(0, 500));
+    t.check('the last day is over: listed to be adjusted, also on Administrator Home', rowD.due && rowD.deposit === 100000 && Math.abs(rowD.payoff - 81052.05) < 0.02 && noDates(listD) && epfAdminPendingQueues_({ userId: 'DRYRUN-ADMIN', role: 'ADMIN' }).some(function (q) { return q.action === 'admin-deposit-loans' && q.cases.length === 1; }), JSON.stringify(listD).slice(0, 500));
     const prepD = t.step('First administrator prepares the adjustment', function () { return epfAdminPrepareCleanup(t.token, Object.assign({}, prep)); });
     t.ok(prepD); epfCacheDirty_();
     t.check('nothing is posted yet; a second preparation is refused', !t.added(prepD, J).length && epfAdminPrepareCleanup(t.token, Object.assign({}, prep)).success === false && epfAdminDecideCleanup(t.token, prepD.result.requestId, 'APPROVE', 'Made-up note').success === false);
@@ -4383,4 +4384,49 @@ function epfDryScFirstPassword_(t) {
     epfDrySeed_(S.SETTINGS, { 'Setting Name': 'FIRST_PASSWORD', 'Setting Value': 'NO', 'Status': 'Active' }); epfCacheDirty_();
     t.check('FIRST_PASSWORD = NO switches it off', getMemberPasswordChallenge(B).code === 'PASSWORD_NOT_SET');
   } finally { props.deleteProperty(keyA); props.deleteProperty(keyB); }
+}
+
+// ---------------------------------------------------------------------------
+// Which level an office sign-in has, and whose turn each waiting case is (AdminLevel.js; look only).
+function epfDryRunAdminLevels() { return epfDryRunOne_('epfDryRunAdminLevels'); }
+function epfDryScAdminLevels_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_;
+  let two, aud;
+  epfDrySetup_(t, function () {
+    two = epfDryAdminToken_('DRYRUN-ADMIN-2'); aud = epfDryAuditorToken_();
+    // Three different people: the made-up administrators otherwise share one email address.
+    const users = epfAdminRows_();
+    users.records.forEach(function (r) { const id = String(epfReadCell_(r, 'User ID')); if (/^DRYRUN-/.test(id)) epfSetRecordFields_(users, r, { 'Email ID': id.toLowerCase() + '@example.invalid', 'Full Name': 'MADEUP ' + id }); });
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    const loan = function (id, status, more) { epfDrySeed_(S.LOAN_APPLICATIONS, Object.assign({ 'Application ID': id, 'Member ID': B, 'Loan Type': 'Regular Loan', 'Application Status': status, 'Requested Loan Amount': 50000, 'Application Date': epfDryDate_(2026, 11, 3) }, more || {})); };
+    loan('LA-DRYLV-NEW', 'PENDING_SOCIETY_SCRUTINY'); loan('LA-DRYLV-MORE', 'INCOMPLETE_DETAILS'); loan('LA-DRYLV-LETTER', 'PROCESSING');
+    loan('LA-DRYLV-FEE', 'SANCTIONED_PENDING_PROCESSING_FEE', { 'Processing Fee Status': 'PENDING' });
+    loan('LA-DRYLV-PAY', 'PROCESSING_FEE_RECEIVED');
+    loan('LA-DRYLV-SMART', 'PROCESSING_FEE_RECEIVED', { 'Applied Through': EPF_EZ_VIA_, 'Verified By': 'DRYRUN-ADMIN-2', 'Processed By': 'DRYRUN-ADMIN-2' });
+    loan('LA-DRYLV-SPEC', 'PENDING_SOCIETY_SCRUTINY', { 'Special Approvals Needed': 2, 'Special First Approved By': 'DRYRUN-ADMIN', 'Special Loan Status': 'PENDING_ADMIN_REVIEW' });
+    loan('LA-DRYLV-FEST', 'VERIFIED', { 'Loan Type': 'Festival Advance', 'Applied Through': EPF_EZ_VIA_, 'Verified By': 'DRYRUN-ADMIN' });
+    epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYLV-1', 'Member ID': B, 'Payment Date': epfDryDate_(2026, 11, 20), 'Total Amount': 525, 'Verification Status': 'PENDING' });
+    epfDrySeed_('Member Detail Intake', { 'Request': 'MD-DRYLV-1', 'Member ID': A, 'Email': 'alpha@example.invalid', 'Stage': 'Correction requested', 'Updated': epfDryDate_(2026, 11, 22), 'Revision': 1, 'Details': '{}' });
+    epfMtReqTable_();
+    epfDrySeed_(EPF_MT_REQ_SHEET_, { 'Request ID': 'MCR-DRYLV-1', 'Prepared At': epfDryDate_(2026, 11, 23), 'Prepared By': 'DRYRUN-ADMIN', 'Member ID': A, 'Action': 'REORDER_EMI', 'Status': 'PENDING_APPROVAL', 'Details': '{}' });
+    epfDrySeed_(EPF_MT_REQ_SHEET_, { 'Request ID': 'MCR-DRYLV-2', 'Prepared At': epfDryDate_(2026, 11, 23), 'Prepared By': 'DRYRUN-ADMIN-2', 'Member ID': B, 'Action': 'REORDER_EMI', 'Status': 'PENDING_APPROVAL', 'Details': '{}' });
+    epfDrySeed_(EPF_MT_REQ_SHEET_, { 'Request ID': 'MCR-DRYLV-3', 'Prepared At': epfDryDate_(2026, 11, 23), 'Prepared By': 'DRYRUN-ADMIN', 'Member ID': B, 'Action': 'REORDER_EMI', 'Status': 'DONE', 'Details': '{}' });
+  });
+  const who = t.step('Level of three sign-ins, and of a wrong one', function () { return { success: true, all: [epfMyLevel(t.token, 'ADMIN'), epfMyLevel(two, 'ADMIN'), epfMyLevel(aud, 'ADMIN'), epfMyLevel('not-a-session', 'ADMIN')] }; }); t.ok(who);
+  t.check('Admin-1, Admin-2 and Audit Cell are told apart; a wrong sign-in gets nothing', who.result.all.map(function (r) { return r.success ? r.label : 'none'; }).join('|') === 'Admin-1|Admin-2|Admin-2 (Audit Cell)|none', JSON.stringify(who.result));
+  t.check('the name and User ID are shown', who.result.all[0].name === 'MADEUP DRYRUN-ADMIN' && who.result.all[0].userId === 'DRYRUN-ADMIN', JSON.stringify(who.result.all[0]));
+  const look = function (token, name) { const s = t.step('Pending work seen by ' + name, function () { return epfGetAdminPendingActionSummary(token); }); t.ok(s); return s; };
+  const one = look(t.token, 'Admin-1'), sec = look(two, 'Admin-2');
+  const turn = function (s, id) { let c; (s.result.items || []).forEach(function (x) { c = c || x.cases.find(function (y) { return y.id === id; }); }); return c && c.level ? c.level.to + (c.level.mine ? '*' : '') + (c.level.can ? '' : '-') : 'missing'; };
+  const table = { 'LA-DRYLV-NEW': ['1*', '1'], 'LA-DRYLV-MORE': ['M-', 'M-'], 'LA-DRYLV-LETTER': ['1*', '1'], 'LA-DRYLV-FEE': ['M-', 'M-'], 'LA-DRYLV-PAY': ['2', '2*'],
+    'LA-DRYLV-SMART': ['2*', '2-'], 'LA-DRYLV-SPEC': ['2-', '2*'], 'LA-DRYLV-FEST': ['2-', '2*'], 'PI-DRYLV-1': ['1*', '1'], 'MD-DRYLV-1': ['M-', 'M-'], 'MCR-DRYLV-1': ['2-', '2*'], 'MCR-DRYLV-2': ['2*', '2-'], 'MCR-DRYLV-3': ['missing', 'missing'] };
+  Object.keys(table).forEach(function (id) { const got = [turn(one, id), turn(sec, id)]; t.check(id + ': turn for Admin-1 / Admin-2 (* own step, - may not)', got.join() === table[id].join(), got.join() + ' expected ' + table[id].join()); });
+  t.check('every case has its level and a reason', [one, sec].every(function (s) { return s.result.items.every(function (x) { return x.count === x.cases.length && x.cases.every(function (c) { return c.level && c.level.why; }); }); }));
+  const list = t.step('The same mark on the loan list and the payment list', function () { return { success: true, loans: epfRunPortalAction(two, 'ADMIN', 'admin-process-loans', {}), pays: epfRunPortalAction(t.token, 'ADMIN', 'admin-payment-verification', {}) }; }); t.ok(list);
+  const row = function (r, field, id) { return ((r.rows || []).find(function (x) { return x[field] === id; }) || {})._Level; };
+  t.check('loan list agrees with Administrator Home', (row(list.result.loans, 'Application ID', 'LA-DRYLV-PAY') || {}).mine === true && (row(list.result.loans, 'Application ID', 'LA-DRYLV-SMART') || {}).can === false, JSON.stringify(list.result.loans).slice(0, 500));
+  t.check('payment list too', (row(list.result.pays, 'Intimation ID', 'PI-DRYLV-1') || {}).mine === true, JSON.stringify(list.result.pays).slice(0, 500));
+  const really = t.step('What it says is what the portal does: the preparer is refused', function () { return epfAdminDecideCleanup(two, 'MCR-DRYLV-2', 'APPROVE', 'Made-up check'); });
+  t.check('Admin-2 cannot approve what Admin-2 prepared', really.result.success === false, JSON.stringify(really.result));
+  t.check('nothing is changed by looking', [who, one, sec, list].every(function (s) { return !s.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }); }));
 }

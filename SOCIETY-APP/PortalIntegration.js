@@ -3478,7 +3478,8 @@ function epfRunPortalAction(token, role, action, payload) {
       );
     }
     // Red / yellow / green / blue status flags on what members gave (StatusFlag.js).
-    if (portalRole === 'ADMIN') return epfFlagResult_(epfAdminAction_(epfRequireAdmin_(token), action, data), action, '');
+    // Whose turn each case is: Admin-1, Admin-2 or the member (AdminLevel.js).
+    if (portalRole === 'ADMIN') { const admin = epfRequireAdmin_(token); return epfLvResult_(epfFlagResult_(epfAdminAction_(admin, action, data), action, ''), action, admin); }
     const signedIn = epfRequireMember_(token);
     return epfFlagResult_(epfMemberAction_(signedIn, action, data), action, signedIn.memberId);
   } catch (error) {

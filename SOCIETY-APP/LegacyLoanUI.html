@@ -30,6 +30,7 @@ function loadLegacyLoanAdminAlert_(){
     if(!n&&!s.awaitingMember)return;
     targets.filter(function(t){return t.isConnected;}).forEach(function(target){
       const g=r.groups||{};
+      [['prepare','1','Prepare it and send it to the member.'],['society','1','Compare it with Tally, then accept or ask for a correction.'],['member','M','The member has to confirm the loan.']].forEach(function(x){(g[x[0]]||[]).forEach(function(c){c.level=epfLevelTurn_(x[1],x[2]);});});
       target.innerHTML=epfPendingFold_('legacy',n?n+' historical loan action'+(n===1?'':'s')+' pending':'Historical loan confirmations in progress',
         [s.toPrepare?s.toPrepare+' to prepare':'',s.signed+s.corrections+s.deliveryFailed?(s.signed+s.corrections+s.deliveryFailed)+' for the Society':'',s.awaitingMember?s.awaitingMember+' waiting for the member':''].filter(Boolean).join(' · '),
         '<p>Old loans taken over from Tally whose terms the member has not yet confirmed. The loan balance does not change while this waits.</p>'+
@@ -60,12 +61,12 @@ function loadAdminAllPendingActionsAlert_(){
     if(currentPortal!=='ADMIN')return;
     if(!r||!r.success){failure(r&&r.message);return;}
     const items=r.items||[];if(!items.length)return;
-    const html=epfPendingFold_('summary',Number(r.total||0)+' Society actions awaiting attention',items.map(function(x){return x.label+' '+Number(x.count||0);}).join(' · '),items.map(function(x,q){
-      return epfPendingCases_('queue-'+q,x.label,x.cases,'<button type="button" class="secondary-action-button" data-admin-pending-action="'+escapeHtml(x.action)+'" data-admin-pending-title="'+escapeHtml(x.title)+'" data-pending-label="'+escapeHtml(x.label)+'" data-pending-count="'+Number(x.count||0)+'">Open the whole queue</button>');
-    }).join(''));
+    // Own turn first, then the other level, then the member (AdminLevelUI.html).
+    const parts=epfLevelPending_(items,r.me);
+    const html=epfPendingFold_('summary',Number(r.total||0)+' Society actions awaiting attention',parts.line,parts.html);
     targets.filter(function(t){return t.isConnected;}).forEach(function(t){
       t.innerHTML=html;t.querySelectorAll('[data-admin-pending-action]').forEach(function(b){b.onclick=function(){showPage(b.dataset.adminPendingAction,b.dataset.adminPendingTitle);};});
-      epfPendingWire_(t,function(id,i){return (items[Number(id.slice(6))].cases||[])[i];},function(id){const x=items[Number(id.slice(6))];return [x.action,x.title];});t.hidden=false;
+      epfPendingWire_(t,parts.find,parts.screen);t.hidden=false;
     });
   }).withFailureHandler(function(e){failure(e&&e.message);}).epfGetAdminPendingActionSummary(adminSessionToken);
 }

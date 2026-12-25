@@ -2221,6 +2221,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `mc=5021`, `mode=02`. Settings `PAYMENT_UPI_APP_LINKS` = NO shows steps instead. `upi-test/`
   (GitHub Pages; UPI ID typed by the tester, not kept) tries four links with ₹1: delete it when
   the owner confirms. **Never change a payment link or QR that works without a ₹1 test first.**
+  Later the same day (owner, after updating): the payment "with amount is failed in both apps", so
+  the restored link is refused too. Refused so far: the plain link, `mc` + `mode=04`, and the same
+  with `tr`; accepted: scanned QR only (`mc=5021`, `mode=02`). App's message not seen. Not tried:
+  `mc` without `mode` (tests 2 and 3 of `upi-test/`), saved QR, typed UPI ID. No further link change
+  without a paid ₹1 test, or the sample intent link from PNB.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

@@ -22,6 +22,8 @@ const EPF_DRY_MEMBER_B_ = 'CS9000000002';
 const EPF_DRY_MEMBER_C_ = 'CS9000000003';
 
 const EPF_DRY_SCENARIOS_ = [
+  { fn: 'epfDryRunTestMembers', title: 'Test members: made and removed in one press, the Society’s own books unchanged', run: function (t) { epfDryScTestMembers_(t); } },
+  { fn: 'epfDryRunFirstPassword', title: 'First password (Member ID): works until an own password is set, then never again', run: function (t) { epfDryScFirstPassword_(t); } },
   { fn: 'epfDryRunCashBankQuickEntry', title: 'Cash & Bank: record bank lines with Quick entry (ledger, Tally-style loan + shares, two members, expense)', run: function (t) { epfDryScCashBankQuickEntry_(t); } },
   { fn: 'epfDryRunCashBankLinkDifference', title: 'Cash & Bank: "Already in the portal – link…" and record the difference (bank ₹14,525, portal ₹14,000)', run: function (t) { epfDryScLinkDifference_(t); } },
   { fn: 'epfDryRunCashBankRepeatUpload', title: 'Cash & Bank: same bank line uploaded twice – refuse the copy, then set it aside', run: function (t) { epfDryScRepeatUpload_(t); } },
@@ -958,7 +960,7 @@ function epfDryScDocumentPenalty_(t) {
   epfDrySetup_(t, function () {
     epfDryMember_(A, 'DRYRUN ALPHA MADEUP');
     loan('LA-DRYRUN-DOC-1', '', 500); loan('LA-DRYRUN-DOC-2', 'Made-up: was in hospital', 500); loan('LA-DRYRUN-DOC-OLD', '', 0);
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    epfCache_().put('MEMBER_SESSION_' + token, A, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
     EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + token);
   });
   const app = function (y, m, d) { return { 'Disbursement Date': epfDryDate_(y, m, d) }; };
@@ -2169,7 +2171,7 @@ function epfDryScOnePaymentScreen_(t) {
   epfDrySetup_(t, function () {
     epfDryMember_(A, 'DRYRUN ALPHA MADEUP');
     plan = epfDryPortalLoan_(A);
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    epfCache_().put('MEMBER_SESSION_' + token, A, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
     EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + token);
   });
 
@@ -2234,7 +2236,7 @@ function epfDryScOnePaymentScreen_(t) {
   const noAmount = t.step('Without login: a receipt without the amount entered first', function () { return epfPublicPaymentUpload({ mobile: '9000000001', purpose: 'LOAN', file: {} }); });
   t.check('refused before the receipt is stored', noAmount.result.success === false && /Enter the amount you paid first/.test(noAmount.result.message) && !t.added(noAmount, EPF_PAYMENT_UPLOADS_SHEET_).length, JSON.stringify(noAmount.result));
   const open1 = epfDryUpload_(A, 'zzz'), key = 'DRYRUN-' + Utilities.getUuid();
-  CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: A, pi: open1.pi, purpose: 'LOAN', expected: 1600 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + key);
+  epfCache_().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: A, pi: open1.pi, purpose: 'LOAN', expected: 1600 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + key);
   const publicSend = function (amount, more) { return epfPublicPaymentSubmit(Object.assign({ key: key, consent: 'true', purpose: 'LOAN', amount: amount, paymentDate: '2026-11-19', reference: '642100000910' }, more || {})); };
   const wrong = t.step('Without login: unread receipt, another amount typed, also for the office', function () { return [publicSend(1500), publicSend(1500, { askOffice: 'true' })]; });
   t.check('both refused, nothing recorded', wrong.result.every(function (r) { return r.success === false && /amount does not match/.test(r.message); }) && !t.added(wrong, PI).length, JSON.stringify(wrong.result));
@@ -2274,7 +2276,7 @@ function epfDryScOnePaymentScreen_(t) {
   // The same amount a few days apart: another 12-digit UPI reference = another payment; otherwise the tick is offered.
   const pay525 = function (ref, day, more) {
     const u = epfDryUpload_(A, 'zzz'), k = 'DRYRUN-' + Utilities.getUuid();
-    CacheService.getScriptCache().put('PAY_UPLOAD_' + k, JSON.stringify({ memberId: A, pi: u.pi, purpose: 'SHARES', expected: 525 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + k);
+    epfCache_().put('PAY_UPLOAD_' + k, JSON.stringify({ memberId: A, pi: u.pi, purpose: 'SHARES', expected: 525 }), 900); EPF_DRY_RUN_.cacheKeys.push('PAY_UPLOAD_' + k);
     return function (again) { return epfPublicPaymentSubmit(Object.assign({ key: k, consent: 'true', purpose: 'SHARES', amount: 525, paymentDate: day, reference: ref }, again || {})); };
   };
   t.ok(t.step('₹525 for shares', function () { return pay525('642200000911', '2026-11-17')(); }));
@@ -2435,7 +2437,7 @@ function epfDryScRecovery_(t) {
   const officerToken = function (id) {
     epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': id, 'Email ID': id.toLowerCase() + '@example.invalid', 'User Name': 'Dry Run Officer', 'User Role': 'Recovery Officer', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Recovery' });
     const token = 'DRYRUN-' + Utilities.getUuid(), key = 'EPF_RECOVERY_SESSION_' + token;
-    CacheService.getScriptCache().put(key, JSON.stringify({ userId: id }), 900); EPF_DRY_RUN_.cacheKeys.push(key);
+    epfCache_().put(key, JSON.stringify({ userId: id }), 900); EPF_DRY_RUN_.cacheKeys.push(key);
     return token;
   };
   const row = function () { epfCacheDirty_(); return epfRecoveryCase_(caseId).row; };
@@ -2896,7 +2898,7 @@ function epfDryScMemberUpdates_(t) {
   const requests = function (id) { return epfReadTable_(S.MEMBER_REQUESTS, false).records.filter(function (r) { return epfReadCell_(r, 'Member ID') === id; }); };
   const mails = function () { return (EPF_DRY_RUN_.emails || []).length; };
   const token = 'dryrun-member-' + Date.now(), other = token + '-c';
-  const signIn = function (tk, id) { CacheService.getScriptCache().put('MEMBER_SESSION_' + tk, id, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + id); epfPuSessionStart_(tk); };
+  const signIn = function (tk, id) { epfCache_().put('MEMBER_SESSION_' + tk, id, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + id); epfPuSessionStart_(tk); };
   const update = function (tk, data) { return epfSubmitPortalAction(tk, 'MEMBER', 'member-details-update', Object.assign({ detailsUpdateConfirmation: 'true' }, data)); };
   const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeGender: 'Male', nomineeDob: '1955-02-03', nomineeRelationship: 'Father', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeShare: '100', nomineeTermsAccepted: 'true' };
   const mother = Object.assign({}, father, { nomineeName: 'DRYRUN MOTHER MADEUP', nomineeGender: 'Female', nomineeRelationship: 'Mother', nomineeEmail: 'mother@example.invalid', nomineeUpdateReason: 'Correction to Society record' });
@@ -3039,7 +3041,7 @@ function epfDryScFlags_(t) {
   const audit = function (key, d) { epfAuditWrite_({ userId: 'DRYRUN-AUDITOR' }, { key: key, date: now, memberId: B, amount: 525, recordedAs: 'Shares', journalIds: [], bankLines: [] }, { 'Decision': d }); };
   epfDrySetup_(t, function () {
     epfDryMember_(C, 'DRYRUN MEMBER C MADEUP', { 'Marital Status': 'Single', 'Residential Address': 'Old made-up address' }); epfDryMember_(B, 'DRYRUN BETA MADEUP');
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
+    epfCache_().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
     aud = epfDryAuditorToken_();
     const old = epfDryDate_(2026, 11, 10);
     epfDrySeed_(S.NOMINEES, { 'Member ID': C, 'Nominee ID': 'NOM-DRY-1', 'Nominee Name': 'DRYRUN MOTHER MADEUP', 'Gender': 'Female', 'Date of Birth': old, 'Relationship': 'Mother', 'Mobile Number': '9000000092', 'Email ID': 'mother@example.invalid', 'Nominee Share Percentage': 100, 'Nominee Status': 'ACTIVE', 'Remarks': 'Made-up earlier nominee' });
@@ -3175,7 +3177,7 @@ function epfDryScAuditApproves_(t) {
 function epfDryRunAuditCorrectsAll() { return epfDryRunOne_('epfDryRunAuditCorrectsAll'); }
 function epfDryScAuditAll_(t) {
   const S = EPF_PORTAL_SHEETS, C = EPF_DRY_MEMBER_C_, B = EPF_DRY_MEMBER_B_, NEW = 'CS9000000077', token = 'dryrun-all-' + Date.now(), old = epfDryDate_(2026, 11, 10);
-  const props = PropertiesService.getScriptProperties(), pass = function (id) { return props.getProperty(epfMemberPasswordPropertyKey_(id)); };
+  const props = epfProps_(), pass = function (id) { return props.getProperty(epfMemberPasswordPropertyKey_(id)); };
   let aud;
   const read = function (name) { epfCacheDirty_(); return epfReadTable_(name, false).records; };
   const row = function (id) { epfCacheDirty_(); return epfGetMemberRecord_(id); };
@@ -3188,7 +3190,7 @@ function epfDryScAuditAll_(t) {
     nominee('NOM-DRY-B', 'DRYRUN OTHER MADEUP', 100, B);
     epfDrySeed_(S.SHARE_TRANSACTIONS || 'Share Transactions', { 'Transaction ID': 'SHR-DRY-1', 'Member ID': C, 'Transaction Date': old, 'Number of Shares': 5 });
     epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRY-B', 'Member ID': B, 'Surety Member ID': C, 'Application Date': old, 'Application Status': 'SANCTIONED' });
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
+    epfCache_().put('MEMBER_SESSION_' + token, C, 900); epfPuSessionStart_(token);
     aud = epfDryAuditorToken_();
   });
   let r = t.step('The member sends a new address', function () { return epfSubmitPortalAction(token, 'MEMBER', 'member-details-update', { detailsUpdateConfirmation: 'true', residentialAddress: 'New made-up address' }); }); t.ok(r);
@@ -3250,7 +3252,7 @@ function epfDryScAuditAll_(t) {
     t.check('the member has the first ID again, and the Tally rows with it', !!row(C) && !row(NEW) && tally(C) === C, tally(C));
   } finally {
     [[C, keptPass], [NEW, keptNew]].forEach(function (p) { const key = epfMemberPasswordPropertyKey_(p[0]); if (p[1]) props.setProperty(key, p[1]); else props.deleteProperty(key); });
-    CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + C); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + NEW);
+    epfCache_().remove('MEMBER_SESSION_STOP_' + C); epfCache_().remove('MEMBER_SESSION_STOP_' + NEW);
   }
 }
 
@@ -3315,7 +3317,7 @@ function epfDryScMemberEnquiry_(t) {
     epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
     nominee('DRYRUN FIRST MADEUP', 60);
     epfDrySeed_(REQ, { 'Request ID': 'MR-DRYRUN-0', 'Member ID': 'CS9000000009', 'Request Type': 'ENQUIRY', 'Request Date': new Date(), 'Request Details': '{}', 'Eligibility Status': 'DECIDED', 'Request Status': 'ANSWERED', 'Decision Date': new Date(), 'Decision By': 'DRYRUN', 'Remarks': 'Made-up' });
-    [[token, A], [tokenB, B]].forEach(function (x) { CacheService.getScriptCache().put('MEMBER_SESSION_' + x[0], x[1], 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+    [[token, A], [tokenB, B]].forEach(function (x) { epfCache_().put('MEMBER_SESSION_' + x[0], x[1], 900); epfCache_().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
   });
   const list = function (tk) { epfCacheDirty_(); const r = epfMemberEnquiries(tk); t.check('the member’s list reaches the browser', r.success === true && !epfDryDatesIn_(r, '').length, JSON.stringify(r)); return r.rows || []; };
   const state = function (name) { epfCacheDirty_(); const r = epfReadTable_(NOM, true).records.find(function (x) { return epfReadCell_(x, 'Nominee Name') === name; }); return [epfReadCell_(r, 'Nominee Status'), Number(epfReadCell_(r, 'Nominee Share Percentage'))].join(' '); };
@@ -3353,7 +3355,7 @@ function epfDryScLoanTracking_(t) {
     epfDrySeed_(APP_CONFIG.SHEETS.NOMINEES, { 'Member ID': A, 'Nominee ID': 'NOM-DRYRUN-T', 'Nominee Name': 'DRYRUN NOMINEE MADEUP', 'Relationship': 'Spouse', 'Date of Birth': epfDryDate_(1990, 1, 1), 'Mobile Number': '9000000091', 'Email ID': 'nominee@example.invalid', 'Nominee Status': 'Active' });
     epfDrySeed_(CONS, { 'Consent ID': 'CON-DRYRUN-0', 'Application ID': 'LA-DRYRUN-0', 'Applicant Member ID': C, 'Consent Type': 'MEMBER' });
     epfDrySeed_(APPS, { 'Application ID': ID, 'Member ID': A, 'Loan Type': 'Salaried Secured Loan', 'Loan Purpose': 'Housing needs – Flat purchase', 'Application Date': epfDryDate_(2026, 12, 1), 'Requested Loan Amount': 100000, 'Application Status': 'PENDING_CONSENT', 'Surety Member ID': C, 'Salary Month at Application': epfDryDate_(2026, 11, 1), 'Review Notes': 'Made-up office note' });
-    [[token, A], [tokenB, B]].forEach(function (x) { CacheService.getScriptCache().put('MEMBER_SESSION_' + x[0], x[1], 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+    [[token, A], [tokenB, B]].forEach(function (x) { epfCache_().put('MEMBER_SESSION_' + x[0], x[1], 900); epfCache_().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
   });
   const track = function (label) {
     epfCacheDirty_();
@@ -3407,8 +3409,8 @@ function epfDryScLoanForm_(t) {
       epfDrySeed_(APP_CONFIG.SHEETS.NOMINEES, { 'Member ID': id, 'Nominee ID': 'NOM-DRYRUN-' + i, 'Nominee Name': 'DRYRUN NOMINEE ' + i + ' MADEUP', 'Relationship': 'Spouse', 'Date of Birth': epfDryDate_(1990, 1, 1), 'Mobile Number': '900000009' + i, 'Email ID': 'nominee' + i + '@example.invalid', 'Nominee Status': 'Active', 'Nominee Share Percentage': 100 });
     });
     epfDryPortalLoan_(B, { 'Loan Type': 'Salaried Secured Loan' });
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + token, A, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
-    CacheService.getScriptCache().put('MEMBER_SESSION_' + tokenB, B, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + B); epfPuSessionStart_(tokenB);
+    epfCache_().put('MEMBER_SESSION_' + token, A, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token);
+    epfCache_().put('MEMBER_SESSION_' + tokenB, B, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + B); epfPuSessionStart_(tokenB);
   });
   const reaches = function (label, r) {
     const dates = epfDryDatesIn_(r, '');
@@ -3551,7 +3553,7 @@ function epfDryScTallySplit_(t) {
   t.ok(charged);
   t.check('interest on ₹250 for 61 days is on the loan', near(epfReadCell_(epfLpTargetLoan_(A).row, 'Outstanding Interest'), 250 * 0.08 * 61 / 365));
   t.check('shares are 110 again', near(epfShareBalance_(A).shares, 110));
-  const signed = 'dryrun-member-' + Date.now(); CacheService.getScriptCache().put('MEMBER_SESSION_' + signed, A, 900); epfPuSessionStart_(signed);
+  const signed = 'dryrun-member-' + Date.now(); epfCache_().put('MEMBER_SESSION_' + signed, A, 900); epfPuSessionStart_(signed);
   t.check('the member sees the corrections in My Permanent Accounts', epfGetMyAccountChanges(signed).changes.filter(function (c) { return /divided correctly/.test(c.title); }).length === 3);
 }
 
@@ -3674,7 +3676,7 @@ function epfDryScLoanToShares_(t) {
   t.check('ledger row ₹525, 55 shares', near(num(epfReadTable_(S.LOAN_ACCOUNT_LEDGER, false).records.find(function (r) { return epfReadCell_(r, 'Receipt Number') === c1.id; }), 'Principal Repaid'), 525) && epfShareBalance_(C).shares === 55, JSON.stringify(t.journal(c)));
 
   // 4. The member sees it; Tally Download has it; the PNB reset takes it along.
-  const signed = 'dryrun-member-' + Date.now(); CacheService.getScriptCache().put('MEMBER_SESSION_' + signed, A, 900); epfPuSessionStart_(signed);
+  const signed = 'dryrun-member-' + Date.now(); epfCache_().put('MEMBER_SESSION_' + signed, A, 900); epfPuSessionStart_(signed);
   t.check('ALPHA sees the corrections in My Permanent Accounts', epfGetMyAccountChanges(signed).changes.filter(function (x) { return /divided correctly/.test(x.title); }).length === 3);
   const xml = epfTallyExportBuild_('2026-10-10', '2026-10-10', {});
   t.check('Tally Download has balanced Journal vouchers for the moves', xml.vouchers.filter(function (v) { return v.type === 'Journal'; }).length >= 1 && xml.vouchers.every(function (v) { return near(v.lines.reduce(function (s, l) { return s + l.dr - l.cr; }, 0), 0); }), JSON.stringify(xml.vouchers).slice(0, 800));
@@ -3732,7 +3734,7 @@ function epfDryScNewMember_(t) {
   const mails = function () { return EPF_DRY_RUN_.emails; }, last = function () { return mails()[mails().length - 1] || {}; };
   const refer = function (name, mobile, more) { return epfCreateMembershipApplication_({ memberId: A }, Object.assign({ applicantName: name, mobile: mobile, email: 'n' + intakeDigits_(mobile) + '@example.invalid', declaration: 'true', previousDepartment: 'No', previousMembership: 'No' }, more || {}), 'referral'); };
   const accept = function (id) { return epfReviewMembershipApplication(t.token, id, 'APPROVE', ''); };
-  const signIn = function (mobile) { const found = epfGatewayAcceptedApplication_(mobile); CacheService.getScriptCache().remove('EPF_NEW_MEMBER_OTP_' + epfHash_(found.id.toLowerCase() + '|' + found.email.toLowerCase()) + '_SENT'); CacheService.getScriptCache().remove(epfOtpGuardKey_('SEND_NEW_MEMBER', found.email) + '_C'); epfGatewayStartNewMember(mobile); const code = (String(last().body).match(/code is: (\d{6})/) || [])[1]; return epfGatewayVerifyNewMember(mobile, code); };
+  const signIn = function (mobile) { const found = epfGatewayAcceptedApplication_(mobile); epfCache_().remove('EPF_NEW_MEMBER_OTP_' + epfHash_(found.id.toLowerCase() + '|' + found.email.toLowerCase()) + '_SENT'); epfCache_().remove(epfOtpGuardKey_('SEND_NEW_MEMBER', found.email) + '_C'); epfGatewayStartNewMember(mobile); const code = (String(last().body).match(/code is: (\d{6})/) || [])[1]; return epfGatewayVerifyNewMember(mobile, code); };
   const noDates = function (v) { return JSON.stringify(v, function (k, x) { return x; }) && !(function deep(x) { return x && typeof x === 'object' && (Object.prototype.toString.call(x) === '[object Date]' || Object.keys(x).some(function (k) { return deep(x[k]); })); })(v); };
   const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeRelationship: 'Father', nomineeGender: 'Male', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeTermsAccepted: 'true' };
   try {
@@ -3827,7 +3829,7 @@ function epfDryScProvisionalMember_(t) {
   const last = function () { return EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1] || {}; };
   const refer = function (name, mobile, more) { return epfCreateMembershipApplication_({ memberId: A }, Object.assign({ applicantName: name, mobile: mobile, email: 'n' + mobile + '@example.invalid', declaration: 'true', previousDepartment: 'No', previousMembership: 'No' }, more || {}), 'referral'); };
   const accept = function (id) { return epfReviewMembershipApplication(t.token, id, 'APPROVE', ''); };
-  const signIn = function (mobile) { const f = epfGatewayAcceptedApplication_(mobile); CacheService.getScriptCache().remove('EPF_NEW_MEMBER_OTP_' + epfHash_(f.id.toLowerCase() + '|' + f.email.toLowerCase()) + '_SENT'); CacheService.getScriptCache().remove(epfOtpGuardKey_('SEND_NEW_MEMBER', f.email) + '_C'); epfGatewayStartNewMember(mobile); const code = (String(last().body).match(/code is: (\d{6})/) || [])[1]; return epfGatewayVerifyNewMember(mobile, code); };
+  const signIn = function (mobile) { const f = epfGatewayAcceptedApplication_(mobile); epfCache_().remove('EPF_NEW_MEMBER_OTP_' + epfHash_(f.id.toLowerCase() + '|' + f.email.toLowerCase()) + '_SENT'); epfCache_().remove(epfOtpGuardKey_('SEND_NEW_MEMBER', f.email) + '_C'); epfGatewayStartNewMember(mobile); const code = (String(last().body).match(/code is: (\d{6})/) || [])[1]; return epfGatewayVerifyNewMember(mobile, code); };
   const file = function (amount, day, ref, to) { return { text: 'Payment successful\n₹' + amount + '\nTo: ' + (to || 'EPF EMPLOYEES CO OP CREDIT SOCIETY') + '\nFrom: DRYRUN JOINER MADEUP\n' + day + ' Nov 2026, 10:15 am\nUPI transaction ID\n' + ref + '\nGoogle Pay' }; };
   const own = { name: 'DRYRUN JOINER MADEUP', birth: '1996-04-12', marital: 'Single', employee: '', designation: 'SSA', office: 'Hubballi', joined: '2026-01-05', hubli: 'Yes' };
   const father = { nomineeName: 'DRYRUN FATHER MADEUP', nomineeRelationship: 'Father', nomineeDob: '1960-02-29', nomineeGender: 'Male', nomineeMobile: '9000000091', nomineeEmail: 'father@example.invalid', nomineeAddress: 'Made-up street 1', nomineeTermsAccepted: 'true' };
@@ -3900,7 +3902,7 @@ function epfDryScProvisionalMember_(t) {
     const end = epfPmState_(M);
     t.check('badge: confirmed; loan date one year later or two years of EPFO service; shares counted once', end && !end.provisional && end.flag === 'ADMIN1' && epfFlagFields_(M).nominees[0] === 'ADMIN1' && /05-01-2028/.test(end.loan) && !epfPvView_(M).items.length, JSON.stringify(end));
     t.check('the member’s password still works', !!epfMemberPasswordRecord_(M));
-    PropertiesService.getScriptProperties().deleteProperty(epfMemberPasswordPropertyKey_(M));
+    epfProps_().deleteProperty(epfMemberPasswordPropertyKey_(M));
 
     /* outside Hubballi jurisdiction: the committee */
     const id2 = refer('DRYRUN OUTSIDE MADEUP', '9000000032').recordId; accept(id2);
@@ -3931,7 +3933,7 @@ function epfDryScProvisionalMember_(t) {
     t.check('kept as it was', row(id4)['Applicant Nominee Terms Accepted'] === 'TRUE' && row(id4)['Applicant Name'] === 'DRYRUN SHORT MADEUP');
 
     /* an existing member: remark first, then as it is */
-    const mk = 'dryrun-alpha-' + Date.now(); CacheService.getScriptCache().put('MEMBER_SESSION_' + mk, A, 900); epfPuSessionStart_(mk);
+    const mk = 'dryrun-alpha-' + Date.now(); epfCache_().put('MEMBER_SESSION_' + mk, A, 900); epfPuSessionStart_(mk);
     const upd = { detailsUpdateConfirmation: 'true', residentialAddress: 'New made-up address', nomineeName: 'DRYRUN WIFE MADEUP', nomineeRelationship: 'Spouse', nomineeTermsAccepted: 'true' };
     r = t.step('ALPHA updates address and nominee, nominee not complete', function () { return epfSubmitPortalAction(mk, 'MEMBER', 'member-details-update', Object.assign({ askRemarks: 'true' }, upd)); });
     t.check('the remark comes first, nothing is recorded', r.result.success === false && r.result.canSubmitAsIs === true && !t.added(r, S.MEMBER_REQUESTS).length, JSON.stringify(r.result));
@@ -4020,7 +4022,7 @@ function epfDryScEasyLoan_(t) {
     [A, B, C].forEach(function (id, i) {
       nominee(id, i + 1);
       tok[id] = 'DRYRUN-EZ-' + Utilities.getUuid();
-      CacheService.getScriptCache().put('MEMBER_SESSION_' + tok[id], id, 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + id); epfPuSessionStart_(tok[id]);
+      epfCache_().put('MEMBER_SESSION_' + tok[id], id, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + id); epfPuSessionStart_(tok[id]);
       EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + tok[id]);
     });
     epfDrySeed_(CONS, { 'Consent ID': 'CON-DRYRUN-0', 'Application ID': 'LA-DRYRUN-0', 'Applicant Member ID': C, 'Consent Type': 'MEMBER' });
@@ -4125,7 +4127,7 @@ function epfDryScEasyLoan_(t) {
     t.check('everyone agreed: nothing is missing', v.missing.length === 0, JSON.stringify(v.missing));
 
     // 5. Code and submission.
-    const codeFor = function (id) { CacheService.getScriptCache().remove(epfOtpGuardKey_('SEND_EASY_LOAN', id) + '_C'); const at = EPF_DRY_RUN_.emails.length, r = epfEasyLoanCode(tok[id]); return r.success ? (mails(at)[0].body.match(/ is (\d{4,8})\./) || [])[1] : r.message; };
+    const codeFor = function (id) { epfCache_().remove(epfOtpGuardKey_('SEND_EASY_LOAN', id) + '_C'); const at = EPF_DRY_RUN_.emails.length, r = epfEasyLoanCode(tok[id]); return r.success ? (mails(at)[0].body.match(/ is (\d{4,8})\./) || [])[1] : r.message; };
     const code = codeFor(A);
     t.check('a wrong code submits nothing', epfEasyLoanSubmit(tok[A], '000').success === false && !app(APA));
     const sub = t.step('Alpha submits with the email code', function () { return epfEasyLoanSubmit(tok[A], code); });
@@ -4296,4 +4298,79 @@ function epfDryScEasyLoan_(t) {
     epfDryLoanApplication_('LA-DRYRUN-OLD-1', A, 40000); epfCacheDirty_();
     t.check('an application of the existing form is not touched by any of this', epfEzEligibility_({ x: 1 }, 'LA-DRYRUN-OLD-1').x === 1 && Object.keys(epfEzEligibility_({ x: 1 }, 'LA-DRYRUN-OLD-1')).length === 1 && epfEzAdminInfo_(epfEzApplication_('LA-DRYRUN-OLD-1')) === null && epfEzRejectText_('LA-DRYRUN-OLD-1', A) === '' && epfEzFeeTarget_('LA-DRYRUN-OLD-1', A) === null && epfEzExcessFee_('LA-DRYRUN-OLD-1', A, 'X', now, 'X') === '');
   } finally { epfOcrProofFileText_ = ocr; epfSaveLoanSalarySlip_ = store; epfSavePaymentProof_ = proof; epfReadProofText_ = read; }
+}
+
+/* Test members: made and removed in one press, on books of their own. */
+function epfDryRunTestMembers() { return epfDryRunOne_('epfDryRunTestMembers'); }
+function epfDryScTestMembers_(t) {
+  const A = EPF_DRY_MEMBER_A_, S = EPF_PORTAL_SHEETS, props = PropertiesService.getScriptProperties();
+  if (epfTestState_()) { t.check('left out: test members are there just now, and this check must not touch them', true); return; }
+  epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); });   // a member of the Society with the same number as a test member
+  const real = function () {
+    return JSON.stringify([epfGetSpreadsheet_(), epfTallyBridgeSpreadsheet_()].map(function (b) {
+      return b.getSheets().map(function (s) { return [s.getName(), s.getLastRow() ? s.getDataRange().getValues() : []]; });
+    }));
+  };
+  const before = real(), names = Object.keys(props.getProperties()).length;
+  const made = t.step('Create the test members', function () { return epfAdminTestMembersCreate(t.token); }).result;
+  t.check('three members, two administrators, one Audit Cell, each with a link of its own', made.success && made.exists && made.members.map(function (m) { return m.code; }).join() === 'TEST001,TEST002,TEST003' && made.office.length === 3 && made.members.every(function (m) { return /[?]epfTest=[0-9a-f]{64}&as=TEST00/.test(m.url); }), JSON.stringify(made));
+  if (!made.success) return;
+  t.check('a second press makes nothing new', epfAdminTestMembersCreate(t.token).createdAt === made.createdAt);
+  const key = made.members[0].url.match(/epfTest=([0-9a-f]{64})/)[1];
+  t.check('the Society’s own books are unchanged', real() === before);
+  const call = function (name) { return epfTestCall(key, name, Array.prototype.slice.call(arguments, 1)); };
+  const suresh = epfTestSignIn(key, 'TEST001'), girija = epfTestSignIn(key, 'TEST002'), office = epfTestSignIn(key, 'ADMIN1'), audit = epfTestSignIn(key, 'AUDIT');
+  t.check('sign-in without typing, as member, administrator and Audit Cell', suresh.portal === 'MEMBER' && suresh.displayName === 'Suresh Kamble' && office.role === 'ADMIN' && audit.role === 'AUDITOR', JSON.stringify([suresh, office, audit]));
+  t.check('a test sign-in opens nothing in the Society’s portal', (function () { try { epfRequireMember_(suresh.token); return false; } catch (refused) {} try { epfRequireAdmin_(office.token); return false; } catch (refused) { return true; } })());
+  t.check('nor does a Society sign-in open the test records', (function () { try { const r = call('epfAdminGetAllMemberAccounts', t.token); return !r || r.success === false; } catch (refused) { return true; } })());
+  t.check('another key opens nothing', (function () { try { epfTestCall(new Array(65).join('a'), 'epfGatewayCheckMobile', ['9000000001']); return false; } catch (refused) { return true; } })());
+  t.check('private and test routines cannot be called from the test page', ['epfTestFill_', 'epfAdminTestMembersRemove', 'epfDryRunAll', 'doGet', 'eval', 'Function'].every(function (n) { try { call(n, t.token); return false; } catch (refused) { return true; } }));
+  const all = call('epfAdminGetAllMemberAccounts', office.token), text = JSON.stringify(all);
+  t.check('the test administrator sees the three test members and nobody of the Society', text.indexOf('Girija Hegde') >= 0 && text.indexOf('Manjunath Patil') >= 0 && text.indexOf('DRYRUN ALPHA') < 0, text.slice(0, 600));
+  const pay = call('epfGetMemberPayScreen', suresh.token);
+  t.check('Suresh has a running loan to pay', JSON.stringify(pay).indexOf('PLAN-9000000001') >= 0, JSON.stringify(pay).slice(0, 500));
+  const eligible = call('epfGetLoanEligibilityPreview', girija.token, '7', 2, 'Regular Loan');
+  t.check('the loan form answers for Girija', !!eligible && eligible.success !== false, JSON.stringify(eligible).slice(0, 400));
+  call('generateMemberEmailOTP', '9000000001');
+  const mails = epfTestEmails(key).emails;
+  t.check('the code is under Emails and was not sent', mails.length > 0 && /^\d{6}$/.test(mails[0].code) && mails[0].to === 'suresh.test@example.com' && !EPF_DRY_RUN_.emails.length, JSON.stringify([mails[0], EPF_DRY_RUN_.emails.length]));
+  t.check('Manjunath can be made junior', /now joined on/.test(epfTestMakeJunior(key).message));
+  t.check('after all that the Society’s books are still unchanged', real() === before);
+  t.check('administrators only', epfAdminTestMembersCreate('DRYRUN-NOT-SIGNED-IN').success === false && epfAdminTestMembersRemove('DRYRUN-NOT-SIGNED-IN').success === false);
+  const gone = t.step('Remove the test members', function () { return epfAdminTestMembersRemove(t.token); }).result;
+  t.check('removed; the page is closed, nothing is left in the settings', gone.success && !gone.exists && epfTestSignIn(key, 'TEST001').success === false && Object.keys(props.getProperties()).length === names, JSON.stringify([gone.message, Object.keys(props.getProperties()).length, names]));
+  t.check('the Society’s books are unchanged at the end', real() === before);
+  t.check('they can be made again, with another key', (function () { const again = epfAdminTestMembersCreate(t.token); const ok = again.success && again.members[0].url.indexOf(key) < 0; epfAdminTestMembersRemove(t.token); return ok; })());
+}
+
+/* First password = Member ID, until the member has an own password. */
+function epfDryRunFirstPassword() { return epfDryRunOne_('epfDryRunFirstPassword'); }
+function epfDryScFirstPassword_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, S = EPF_PORTAL_SHEETS, props = epfProps_(), keyA = epfMemberPasswordPropertyKey_(A), keyB = epfMemberPasswordPropertyKey_(B);
+  if (props.getProperty(keyA) || props.getProperty(keyB)) { t.check('the made-up numbers have no password in this portal', false); return; }
+  epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDrySeed_(S.MEMBERS, { 'Member ID': 'CLM-0001', 'Full Name': 'DRYRUN CLOSED MADEUP', 'Membership Status': 'Closed' }); });
+  // What the browser does with the typed password when one round is asked.
+  const tryIt = function (id, typed) {
+    const c = getMemberPasswordChallenge(id);
+    if (!c.success) return c;
+    const proof = epfMemberPasswordHmac_(epfFirstPasswordVerifier_(typed, c.salt), c.nonce + ':' + c.challengeId + ':' + c.memberId);
+    return createMemberPasswordLoginSession(id, c.challengeId, proof);
+  };
+  const own = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature('made-up', 'verifier')).replace(/=+$/, '');
+  try {
+    t.check('a wrong password is refused', tryIt(A, 'CS9000000009').success === false);
+    const got = t.step('Sign in with the Member ID', function () { return tryIt('9000000001', A); }), ok = got.result;
+    t.check('the Member ID opens the portal of that member', ok.success && epfRequireMember_(ok.token).memberId === A, JSON.stringify(ok));
+    t.check('the Audit Log keeps a line', JSON.stringify(got.changes).indexOf('first password (Member ID)') >= 0);
+    t.check('it works again next time, nothing is forced', tryIt(A, A).success === true && !props.getProperty(keyA));
+    t.check('own password saved', epfStoreMemberPassword_(A, 'AAAAAAAAAAAAAAAAAAAAAA', own, 600000).success);
+    t.check('from now on the Member ID is refused', getMemberPasswordChallenge(A).iterations === 600000 && tryIt(A, A).success === false);
+    t.check('a closed member has none', epfFirstPassword_('CLM-0001') === '');
+    t.check('an administrator has none', (function () { try { return getAdminPasswordChallenge('9000000002').success === false; } catch (refused) { return true; } })());
+    for (let i = 0; i < 8; i++) tryIt(B, 'CS9000000009');
+    t.check('after eight wrong tries it pauses, also for the right one', /paused/.test(tryIt(B, B).message || ''));
+    epfCache_().remove(epfMemberPasswordFailureKey_(B));
+    epfDrySeed_(S.SETTINGS, { 'Setting Name': 'FIRST_PASSWORD', 'Setting Value': 'NO', 'Status': 'Active' }); epfCacheDirty_();
+    t.check('FIRST_PASSWORD = NO switches it off', getMemberPasswordChallenge(B).code === 'PASSWORD_NOT_SET');
+  } finally { props.deleteProperty(keyA); props.deleteProperty(keyB); }
 }

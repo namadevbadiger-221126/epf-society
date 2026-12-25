@@ -28,11 +28,13 @@ let EPF_DRY_RUN_ = null;
 const EPF_DRY_KEEP_ROWS_ = ['Society Settings', 'Tally Export Ledger Map'];
 
 function epfOpenById_(id) {
+  if (EPF_TEST_) id = epfTestId_(id);   // test members (TestMembers.js): their own copy
   if (EPF_DRY_RUN_) return epfDryBook_(String(id || '').trim()).api;
   return SpreadsheetApp.openById(id);
 }
 
 function epfCreateSpreadsheet_(name) {
+  if (EPF_TEST_) { const state = EPF_TEST_; EPF_TEST_ = null; try { const made = epfCreateSpreadsheet_(name); epfTestRegister_(state, '', made); epfTestSaveState_(state); return made; } finally { EPF_TEST_ = state; } }
   if (EPF_DRY_RUN_) {
     const id = 'DRYRUN-NEW-' + (++EPF_DRY_RUN_.seq);
     const book = new EpfDryBook_(id, String(name || 'Untitled'), null, true);
@@ -53,10 +55,10 @@ function epfDryRefuse_(what) {
   EPF_DRY_RUN_.blocked.push(what);
   throw new Error('Dry run: would ' + what + ' (not done in a dry run).');
 }
-function epfDocumentCreate_(name) { epfDryRefuse_('make the Google Doc "' + name + '"'); return DocumentApp.create(name); }
-function epfDriveCreateFolder_(name) { epfDryRefuse_('make the Drive folder "' + name + '"'); return DriveApp.createFolder(name); }
-function epfDriveFoldersByName_(name) { epfDryRefuse_('save a file in the Drive folder "' + name + '"'); return DriveApp.getFoldersByName(name); }
-function epfDriveFilesCreate_(resource, blob, options) { epfDryRefuse_('convert a file in Drive (' + String(resource && resource.name || '') + ')'); return Drive.Files.create(resource, blob, options); }
+function epfDocumentCreate_(name) { epfDryRefuse_('make the Google Doc "' + name + '"'); const doc = DocumentApp.create(name); if (EPF_TEST_) DriveApp.getFileById(doc.getId()).moveTo(epfTestFolder_()); return doc; }
+function epfDriveCreateFolder_(name) { epfDryRefuse_('make the Drive folder "' + name + '"'); return EPF_TEST_ ? epfTestFolder_() : DriveApp.createFolder(name); }
+function epfDriveFoldersByName_(name) { epfDryRefuse_('save a file in the Drive folder "' + name + '"'); return EPF_TEST_ ? epfTestFolders_() : DriveApp.getFoldersByName(name); }
+function epfDriveFilesCreate_(resource, blob, options) { epfDryRefuse_('convert a file in Drive (' + String(resource && resource.name || '') + ')'); return Drive.Files.create(EPF_TEST_ ? Object.assign({}, resource, { parents: [EPF_TEST_.folder] }) : resource, blob, options); }
 
 function epfDryRunStart_(options) {
   const opts = options || {};
@@ -67,7 +69,7 @@ function epfDryRunStart_(options) {
 
 function epfDryRunEnd_() {
   if (EPF_DRY_RUN_) {
-    try { const cache = CacheService.getScriptCache(); EPF_DRY_RUN_.cacheKeys.forEach(function (k) { cache.remove(k); }); } catch (ignore) {}
+    try { const cache = epfCache_(); EPF_DRY_RUN_.cacheKeys.forEach(function (k) { cache.remove(k); }); } catch (ignore) {}
   }
   EPF_DRY_RUN_ = null;
   epfDryResetCaches_();
@@ -431,7 +433,7 @@ function epfDryAuditorToken_() {
   epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': userId, 'Email ID': 'dryrun.auditor@example.invalid', 'User Name': 'Dry Run Audit Cell', 'User Role': 'Auditor', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Audit' });
   const token = 'DRYRUN-' + Utilities.getUuid();
   const key = 'EPF_ADMIN_SESSION_' + token;
-  CacheService.getScriptCache().put(key, JSON.stringify({ userId: userId }), 900);
+  epfCache_().put(key, JSON.stringify({ userId: userId }), 900);
   EPF_DRY_RUN_.cacheKeys.push(key);
   return token;
 }
@@ -442,7 +444,7 @@ function epfDryAdminToken_(otherUserId) {
   epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': userId, 'Email ID': 'dryrun.admin@example.invalid', 'User Name': 'Dry Run Administrator', 'User Role': 'Admin', 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': 'Admin' });
   const token = 'DRYRUN-' + Utilities.getUuid();
   const key = 'EPF_ADMIN_SESSION_' + token;
-  CacheService.getScriptCache().put(key, JSON.stringify({ userId: userId }), 900);
+  epfCache_().put(key, JSON.stringify({ userId: userId }), 900);
   EPF_DRY_RUN_.cacheKeys.push(key);
   return token;
 }

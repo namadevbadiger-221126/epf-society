@@ -934,7 +934,7 @@ function epfGetSanctionEmailPreview(token, applicationId) {
       feePaymentLinkHash: feePaymentLink ? feePaymentLink.hash : '',
       pdfUrl: pdfUrl, fingerprint: epfSanctionPreviewFingerprint_(row, checklist, app)
     };
-    CacheService.getUserCache().put('EPF_SANCTION_PREVIEW_' + app.applicationId, JSON.stringify(snapshot), 1800);
+    epfUserCache_().put('EPF_SANCTION_PREVIEW_' + app.applicationId, JSON.stringify(snapshot), 1800);
     return { success: true, previewId: previewId, applicationId: app.applicationId, recipient: app.email, sanctionNumber: sanctionNo, subject: content.subject, body: content.body, feeDeadline: content.feeDeadlineText, dispatchAt: Utilities.formatDate(previewAt, EPF_SANCTION_CFG.TZ, 'dd MMMM yyyy HH:mm'), pdfUrl: pdfUrl, expiresInMinutes: 30 };
   } catch (error) { return { success: false, message: error.message || 'Sanction email preview could not be prepared.' }; }
 }
@@ -943,7 +943,7 @@ function epfCancelSanctionEmailPreview(token, applicationId, previewId) {
   try {
     epfRequireAdmin_(token);
     const key = 'EPF_SANCTION_PREVIEW_' + String(applicationId || '').trim();
-    const cache = CacheService.getUserCache();
+    const cache = epfUserCache_();
     const saved = cache.get(key);
     if (saved) {
       const preview = JSON.parse(saved);
@@ -960,7 +960,7 @@ function epfCancelSanctionEmailPreview(token, applicationId, previewId) {
 function epfSendSanctionLetter(token, applicationId, previewId) {
   const admin = epfRequireAdmin_(token);
   const app = epfSanctionApp_(applicationId), sh = epfSanctionRegister_(), lock = LockService.getScriptLock();
-  const cache = CacheService.getUserCache();
+  const cache = epfUserCache_();
   const cacheKey = 'EPF_SANCTION_PREVIEW_' + app.applicationId;
   const cachedPreview = cache.get(cacheKey);
   if (!cachedPreview) throw new Error('The email preview expired. Prepare and review a new preview before sending.');

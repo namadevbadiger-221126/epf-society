@@ -96,7 +96,7 @@ function epfAssignAccountNumbersBulk_() {
   });
   if (changed) range.setValues(values);
   report.loanRowsLinked = epfLinkLoanRowsToPlan_(memberPlans);
-  PropertiesService.getScriptProperties().setProperty(EPF_ACCOUNT_BULK_FLAG_, new Date().toISOString());
+  epfProps_().setProperty(EPF_ACCOUNT_BULK_FLAG_, new Date().toISOString());
   return report;
 }
 
@@ -122,11 +122,11 @@ function epfLinkLoanRowsToPlan_(memberPlans) {
 }
 
 function epfEnsureAccountNumbersOnce_() {
-  if (PropertiesService.getScriptProperties().getProperty(EPF_ACCOUNT_BULK_FLAG_)) return;
+  if (epfProps_().getProperty(EPF_ACCOUNT_BULK_FLAG_)) return;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   try {
-    if (!PropertiesService.getScriptProperties().getProperty(EPF_ACCOUNT_BULK_FLAG_)) epfAssignAccountNumbersBulk_();
+    if (!epfProps_().getProperty(EPF_ACCOUNT_BULK_FLAG_)) epfAssignAccountNumbersBulk_();
   } finally { lock.releaseLock(); }
 }
 

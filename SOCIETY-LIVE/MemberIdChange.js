@@ -111,7 +111,7 @@ function epfMidPlan_(member, typed) {
 }
 
 function epfMidMovePassword_(from, to) {
-  const props = PropertiesService.getScriptProperties(), a = epfMemberPasswordPropertyKey_(from), b = epfMemberPasswordPropertyKey_(to), saved = props.getProperty(a);
+  const props = epfProps_(), a = epfMemberPasswordPropertyKey_(from), b = epfMemberPasswordPropertyKey_(to), saved = props.getProperty(a);
   if (!saved || a === b) return;
   props.setProperty(b, saved); props.deleteProperty(a);
 }

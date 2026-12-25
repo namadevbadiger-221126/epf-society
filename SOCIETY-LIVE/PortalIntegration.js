@@ -2496,7 +2496,7 @@ function generateAdminEmailOTP(identifier) {
     const otp = epfNewOtpCode_();
     const salt = Utilities.getUuid();
     const data = { hash: epfHash_(otp + salt), salt: salt, attempts: 0 };
-    CacheService.getScriptCache().put(epfAdminIdentifierKey_(identifier), JSON.stringify(data), 600);
+    epfCache_().put(epfAdminIdentifierKey_(identifier), JSON.stringify(data), 600);
     epfSendSocietyEmail_({
       to: email,
       subject: 'EPF Society administrator sign-in OTP',
@@ -2545,7 +2545,7 @@ function generateAdminMobileOTP(identifier) {
     if (code < 200 || code >= 300 || rejected) throw new Error('The SMS provider did not accept the OTP. Use email OTP or contact the Society office.');
 
     const salt = Utilities.getUuid();
-    CacheService.getScriptCache().put(epfAdminSmsOtpCacheKey_(userId), JSON.stringify({ hash: epfHash_(otp + salt), salt: salt, attempts: 0 }), 600);
+    epfCache_().put(epfAdminSmsOtpCacheKey_(userId), JSON.stringify({ hash: epfHash_(otp + salt), salt: salt, attempts: 0 }), 600);
     return { success: true, message: 'Administrator SMS OTP sent to the registered mobile. It expires in 10 minutes.' };
   } catch (error) {
     return { success: false, message: error.message || 'Administrator SMS OTP could not be sent.' };
@@ -2556,7 +2556,7 @@ function createAdminLoginSession(identifier, enteredOtp) {
   try {
     epfOtpCheckAttempts_('ADMIN_EMAIL', identifier);
     const key = epfAdminIdentifierKey_(identifier);
-    const cache = CacheService.getScriptCache();
+    const cache = epfCache_();
     const cached = cache.get(key);
     if (!cached) return { success: false, message: 'The OTP has expired. Request a new code.' };
     const data = JSON.parse(cached);
@@ -2588,7 +2588,7 @@ function createAdminMobileLoginSession(identifier, enteredOtp) {
     if (!match) return { success: false, message: 'This administrator account is no longer active.' };
     const userId = String(epfReadCell_(match.record, 'User ID') || epfReadCell_(match.record, 'Email ID') || '').trim();
     epfOtpCheckAttempts_('ADMIN_SMS', userId);
-    const key = epfAdminSmsOtpCacheKey_(userId), cache = CacheService.getScriptCache(), cached = cache.get(key);
+    const key = epfAdminSmsOtpCacheKey_(userId), cache = epfCache_(), cached = cache.get(key);
     if (!cached) return { success: false, message: 'The administrator SMS OTP expired or was not found. Request another code or use email OTP.' };
     const data = JSON.parse(cached);
     if (Number(data.attempts || 0) >= 5) { cache.remove(key); return { success: false, message: 'Too many incorrect SMS codes. Request another code or use email OTP.' }; }
@@ -2628,7 +2628,7 @@ function epfAdminPasswordFailureKey_(userId) {
 }
 
 function epfAdminPasswordRecord_(userId) {
-  const raw = PropertiesService.getScriptProperties().getProperty(epfAdminPasswordPropertyKey_(userId));
+  const raw = epfProps_().getProperty(epfAdminPasswordPropertyKey_(userId));
   if (!raw) return null;
   try {
     const record = JSON.parse(raw);
@@ -2644,7 +2644,7 @@ function getAdminPasswordChallenge(identifier) {
   const match = epfFindAdmin_(identifier);
   if (!match) return { success: false, message: 'This email or mobile number is not an active administrator in Users & Access. Go back, check the email or 10-digit mobile number you entered, or use administrator Email OTP.' };
   const userId = epfAdminPasswordUserId_(match);
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   if (Number(cache.get(epfAdminPasswordFailureKey_(userId)) || 0) >= 8) {
     return { success: false, message: 'Administrator password sign-in is paused after repeated failures. Wait 15 minutes or use Email OTP.' };
   }
@@ -2660,7 +2660,7 @@ function createAdminPasswordLoginSession(identifier, challengeId, proof) {
   const match = epfFindAdmin_(identifier);
   if (!match) return { success: false, message: 'Administrator access is no longer active.' };
   const userId = epfAdminPasswordUserId_(match);
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const failureKey = epfAdminPasswordFailureKey_(userId);
   if (Number(cache.get(failureKey) || 0) >= 8) {
     return { success: false, message: 'Administrator password sign-in is paused after repeated failures. Wait 15 minutes or use Email OTP.' };
@@ -2714,7 +2714,7 @@ function setAdminPasswordWithEmailOTP(identifier, enteredOTP, salt, verifier, it
   if (!lock.tryLock(5000)) return { success: false, message: 'Administrator password setup is busy. Please try again.' };
   try {
     const identifierKey = epfAdminIdentifierKey_(identifier);
-    const cache = CacheService.getScriptCache();
+    const cache = epfCache_();
     try { epfOtpCheckAttempts_('ADMIN_EMAIL', identifier); }
     catch (attemptError) { return { success: false, message: attemptError.message || 'Too many incorrect codes. Please try again later.' }; }
     const cached = cache.get(identifierKey);
@@ -2740,7 +2740,7 @@ function setAdminPasswordWithEmailOTP(identifier, enteredOTP, salt, verifier, it
       verifier: verifier,
       updatedAt: new Date().toISOString()
     };
-    PropertiesService.getScriptProperties().setProperty(epfAdminPasswordPropertyKey_(userId), JSON.stringify(record));
+    epfProps_().setProperty(epfAdminPasswordPropertyKey_(userId), JSON.stringify(record));
     cache.remove(identifierKey);
     cache.remove(epfAdminPasswordFailureKey_(userId));
     epfOtpSucceeded_('ADMIN_EMAIL', identifier);
@@ -2752,7 +2752,7 @@ function epfRequireAdmin_(token) {
   // Automatic acceptance after a correct bank match (MemberPay.js): a one-time value made inside this same run.
   if (token && typeof EPF_PAY_SYSTEM_TOKEN_ !== 'undefined' && EPF_PAY_SYSTEM_TOKEN_ && token === EPF_PAY_SYSTEM_TOKEN_) return { userId: 'PORTAL-AUTO', role: 'ADMIN' };
   if (!token) throw new Error('Administrator session not found. Please sign in again.');
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const cached = cache.get('EPF_ADMIN_SESSION_' + token);
   if (!cached) throw new Error('Administrator session expired. Please sign in again.');
   const session = JSON.parse(cached);
@@ -3619,7 +3619,7 @@ function epfAdmin1SubmissionAlert_(notice) {
     const dedupeKey = String(notice && notice.dedupeKey || reference);
     epfPruneExpiredAuthProperties_();
     const propertyKey = 'EPF_ADMIN1_NOTICE_' + epfHash_(category + '|' + dedupeKey).slice(0, 48);
-    const properties = PropertiesService.getScriptProperties();
+    const properties = epfProps_();
     if (properties.getProperty(propertyKey)) return { sent:true, duplicate:true };
 
     const summaryLines = [];
@@ -3746,7 +3746,7 @@ function epfStartNewMemberPaymentAccess(applicationId, email) {
     const found = epfAcceptedMembership_(id, email);
     const address = epfRequired_(epfReadCell_(found.application, 'Email ID'), 'Email address');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('Enter a valid email address.');
-    const cache = CacheService.getScriptCache();
+    const cache = epfCache_();
     const key = 'EPF_NEW_MEMBER_OTP_' + epfHash_(id.toLowerCase() + '|' + address.toLowerCase());
     epfReserveOtpRequest_('NEW_MEMBER', address);
     const throttleKey = key + '_SENT';
@@ -3770,7 +3770,7 @@ function epfVerifyNewMemberPaymentAccess(applicationId, email, enteredOtp) {
     const id = epfRequired_(applicationId, 'Application ID');
     const found = epfAcceptedMembership_(id, email);
     const address = epfRequired_(epfReadCell_(found.application, 'Email ID'), 'Email address');
-    const cache = CacheService.getScriptCache();
+    const cache = epfCache_();
     const key = 'EPF_NEW_MEMBER_OTP_' + epfHash_(id.toLowerCase() + '|' + address.toLowerCase());
     epfOtpCheckAttempts_('NEW_MEMBER', address);
     const raw = cache.get(key);
@@ -3795,7 +3795,7 @@ function epfVerifyNewMemberPaymentAccess(applicationId, email, enteredOtp) {
 }
 
 function epfRequireNewMemberSession_(token) {
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const key = 'EPF_NEW_MEMBER_SESSION_' + epfHash_(String(token || ''));
   const raw = cache.get(key);
   if (!raw) {
@@ -3921,7 +3921,7 @@ function epfShareSocietyFile_(file, memberEmail) {
   } catch (ignore) {}
   const result = { shared: [], failed: [] };
   recipients.forEach(function (email) {
-    try { file.addViewer(email); result.shared.push(email); }
+    try { epfAddViewer_(file, email); result.shared.push(email); }
     catch (error) { result.failed.push(email); }
   });
   return result;

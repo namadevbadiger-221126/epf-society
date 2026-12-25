@@ -34,7 +34,7 @@ function epfPaymentUploadsTable_() {
 // Call only while holding the script lock.
 function epfNextPiNumber_() {
   const ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyMM');
-  const props = PropertiesService.getScriptProperties();
+  const props = epfProps_();
   const key = 'EPF_PI_SEQ_' + ym;
   const next = (Number(props.getProperty(key)) || 0) + 1;
   props.setProperty(key, String(next));

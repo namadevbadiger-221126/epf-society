@@ -46,7 +46,7 @@ function epfRdSendOtp_(scope, identity, bind, email, subject, purpose) {
   epfOtpCheckAttempts_(scope, identity);
   epfReserveOtpRequest_(scope, identity);
   const otp = epfNewOtpCode_(), salt = Utilities.getUuid();
-  CacheService.getScriptCache().put('EPF_RD_OTP_' + epfHash_(scope + '|' + identity).slice(0, 40), JSON.stringify({ hash: epfHash_(otp + salt + bind), salt: salt }), 600);
+  epfCache_().put('EPF_RD_OTP_' + epfHash_(scope + '|' + identity).slice(0, 40), JSON.stringify({ hash: epfHash_(otp + salt + bind), salt: salt }), 600);
   if (EPF_DRY_RUN_) EPF_DRY_RUN_.lastOtp = otp; // tests only: no email is sent in a dry run
   epfSendSocietyEmail_({ to: email, subject: subject, includePortalLink: false,
     body: 'Your one-time code is ' + otp + '. Use it to ' + purpose + '. It works for 10 minutes.\n\nDo not share this code with anyone. The Society never asks for it by phone. If you did not ask for it, ignore this email.' });
@@ -54,7 +54,7 @@ function epfRdSendOtp_(scope, identity, bind, email, subject, purpose) {
 
 function epfRdUseOtp_(scope, identity, bind, entered) {
   epfOtpCheckAttempts_(scope, identity);
-  const cache = CacheService.getScriptCache(), key = 'EPF_RD_OTP_' + epfHash_(scope + '|' + identity).slice(0, 40), saved = cache.get(key);
+  const cache = epfCache_(), key = 'EPF_RD_OTP_' + epfHash_(scope + '|' + identity).slice(0, 40), saved = cache.get(key);
   if (!saved) throw new Error('The code has expired. Ask for a new code.');
   const d = JSON.parse(saved);
   if (epfHash_(String(entered || '').trim() + d.salt + bind) !== d.hash) {
@@ -386,7 +386,7 @@ function epfRecoverySignSendCode(linkToken, purpose, session) {
 }
 
 function epfRdSession_(x, session) {
-  if (!session || CacheService.getScriptCache().get('EPF_RD_SESSION_' + session) !== x.id) throw new Error('This page was open too long. Open the link again and enter a new code.');
+  if (!session || epfCache_().get('EPF_RD_SESSION_' + session) !== x.id) throw new Error('This page was open too long. Open the link again and enter a new code.');
 }
 
 function epfRdCanDecide_(x) {
@@ -399,7 +399,7 @@ function epfRecoverySignOpen(linkToken, otp) {
     const x = epfRdByLink_(linkToken), now = new Date();
     epfRdUseOtp_('RD_OPEN', x.id, x.sha, otp);
     const session = Utilities.getUuid(), first = !epfReadCell_(x.rec, 'First Opened At'), status = String(epfReadCell_(x.rec, 'Status'));
-    CacheService.getScriptCache().put('EPF_RD_SESSION_' + session, x.id, 3600);
+    epfCache_().put('EPF_RD_SESSION_' + session, x.id, 3600);
     const up = { 'Last Opened At': now }; if (first) up['First Opened At'] = now; if (status === 'SENT') up.Status = 'OPENED';
     epfSetRecordFields_(x.table, x.rec, up);
     if (first) {

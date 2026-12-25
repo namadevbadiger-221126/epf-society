@@ -522,16 +522,16 @@ function epfPuTryEmail_(row, mobile, email, proof, refusedBefore) {
 }
 
 function epfPuSessionStopped_(token, memberId) {
-  const cache = CacheService.getScriptCache(), stop = Number(cache.get('MEMBER_SESSION_STOP_' + String(memberId).trim())) || 0;
+  const cache = epfCache_(), stop = Number(cache.get('MEMBER_SESSION_STOP_' + String(memberId).trim())) || 0;
   return !!stop && (Number(cache.get('MEMBER_SESSION_AT_' + token)) || 0) <= stop;
 }
-function epfPuSessionStart_(token) { CacheService.getScriptCache().put('MEMBER_SESSION_AT_' + token, String(Date.now()), 21600); }
+function epfPuSessionStart_(token) { epfCache_().put('MEMBER_SESSION_AT_' + token, String(Date.now()), 21600); }
 function epfPuSignOut_(memberId, since) {
-  CacheService.getScriptCache().put('MEMBER_SESSION_STOP_' + String(memberId).trim(), String(Date.now()), 21600);
+  epfCache_().put('MEMBER_SESSION_STOP_' + String(memberId).trim(), String(Date.now()), 21600);
   // A password made while the refused email was in use must not open the account.
   const saved = epfMemberPasswordRecord_(memberId);
   const at = saved ? new Date(saved.updatedAt || saved.createdAt || 0).getTime() : 0;
-  if (saved && since && (!at || at >= since)) PropertiesService.getScriptProperties().deleteProperty(epfMemberPasswordPropertyKey_(memberId));
+  if (saved && since && (!at || at >= since)) epfProps_().deleteProperty(epfMemberPasswordPropertyKey_(memberId));
 }
 
 // An email that is not accepted: taken back, its sign-ins ended, and the details

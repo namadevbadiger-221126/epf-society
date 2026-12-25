@@ -174,14 +174,14 @@ function epfMemberReviewEmailBodyForSend_(body) {
 function epfMemberReviewCachePreview_(kind, id, snapshot, data) {
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   const entry = Object.assign({kind:kind, requestId:id, fingerprint:snapshot.fingerprint, createdAt:new Date().getTime()}, data || {});
-  CacheService.getScriptCache().put('epf-member-review-preview:' + token, JSON.stringify(entry), 300);
+  epfCache_().put('epf-member-review-preview:' + token, JSON.stringify(entry), 300);
   return token;
 }
 
 function epfMemberReviewReadPreview_(adminToken, requestId, token, kind) {
   epfRequireAdmin_(adminToken);
   const key = String(token || '').trim();
-  const cached = key ? CacheService.getScriptCache().get('epf-member-review-preview:' + key) : '';
+  const cached = key ? epfCache_().get('epf-member-review-preview:' + key) : '';
   if (!cached) throw new Error('This email preview expired. Prepare a fresh preview before sending.');
   let preview;
   try { preview = JSON.parse(cached); } catch (ignore) { throw new Error('The email preview could not be validated. Prepare a fresh preview.'); }
@@ -232,7 +232,7 @@ function epfSendMemberDetailsClarification(adminToken, requestId, previewToken) 
       epfSetRecordFields_(table, row, {'Member Clarification Email Status':'FAILED','Member Clarification Email Error':String(emailError.message || emailError).slice(0,1000)});
       throw new Error('The clarification email could not be sent: ' + (emailError.message || 'email service error'));
     }
-    CacheService.getScriptCache().remove(prepared.key);
+    epfCache_().remove(prepared.key);
     return {success:true, message:'The member update email was sent for the selected fields only.'};
   } catch (error) { return {success:false, message:error.message || 'The member update email could not be sent.'}; }
 }
@@ -596,10 +596,10 @@ function epfCompleteMemberDetailsUpdate(adminToken, requestId, previewToken, rem
       epfSetRecordFields_(requestWrite.requestTable, requestWrite.request, {'Accepted Email Status':'SENT','Accepted Email Sent At':new Date(),'Accepted Email Error':''});
     } catch (emailError) {
       epfSetRecordFields_(requestWrite.requestTable, requestWrite.request, {'Accepted Email Status':'FAILED','Accepted Email Error':String(emailError.message || emailError).slice(0,1000)});
-      CacheService.getScriptCache().remove(prepared.key);
+      epfCache_().remove(prepared.key);
       return {success:true, emailSent:false, followUpFields:requestWrite.followUpFields, nomineeRegisterUpdated:!!requestWrite.nomineeResult, message:'The administrator decision was recorded and the verified member values were saved, but the email could not be sent: ' + (emailError.message || 'email service error') + '. Contact the member with the request reference.'};
     }
-    CacheService.getScriptCache().remove(prepared.key);
+    epfCache_().remove(prepared.key);
     const savedMessage = requestWrite.followUpFields.length
       ? 'The administrator decision was recorded and verified member values were saved. ' + (requestWrite.nomineeResult && requestWrite.nomineeResult.partial ? 'Verified nonblank corrections were saved in the existing nominee record; blank required fields were preserved for later member follow-up.' : 'The nominee record was left unchanged because required fields are missing.') + ' The exact follow-up columns were saved and included in the email.'
       : (requestWrite.nomineeResult ? 'The administrator decision and verified member/nominee values were saved.' : 'The administrator decision was recorded; verified member values were saved and any existing nominee record was retained.');

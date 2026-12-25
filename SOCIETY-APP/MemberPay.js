@@ -473,7 +473,7 @@ function epfPayBalanceLines_(memberId, details) {
 /* --------------------------------- No login --------------------------------- */
 
 function epfPayRateLimit_(digits, forDues) {
-  const cache = CacheService.getScriptCache(), key = forDues ? 'PAY_DUES_' : 'PAY_NOLOGIN_';
+  const cache = epfCache_(), key = forDues ? 'PAY_DUES_' : 'PAY_NOLOGIN_';
   [[key + digits, forDues ? EPF_PAY_DUES_PER_HOUR_ : EPF_PAY_NO_LOGIN_PER_HOUR_], [key + 'ALL', forDues ? EPF_PAY_DUES_ALL_PER_HOUR_ : EPF_PAY_NO_LOGIN_ALL_PER_HOUR_]].forEach(function (x) {
     const n = Number(cache.get(x[0])) || 0;
     if (n >= x[1]) throw new Error(forDues ? 'The dues were asked for too many times in the last hour. Please try again later, or log in to see them.' : 'Too many receipts were sent in the last hour. Please try again later, or log in to upload the receipt.');
@@ -530,7 +530,7 @@ function epfPublicPaymentUpload(input) {
     if (!r.success) return r;
     if (r.referenceUsed) return { success: false, duplicate: true, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
     const key = Utilities.getUuid() + Utilities.getUuid();
-    CacheService.getScriptCache().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected }), 3600);
+    epfCache_().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected }), 3600);
     return { success: true, key: key, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date ? epfPayDay_(r.read.date) : '', reference: r.read.reference },
       payee: r.payee, payeeName: r.payeeName, checks: r.checks, similar: epfPayPublicSimilar_(r.similar), refused: !!r.refused, reason: r.reason || '', title: r.title || '', text: r.text || '', payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be uploaded.' }; }
@@ -544,7 +544,7 @@ function epfPayPublicSimilar_(list) {
 function epfPublicPaymentSubmit(input) {
   try {
     const data = input || {};
-    const saved = CacheService.getScriptCache().get('PAY_UPLOAD_' + String(data.key || ''));
+    const saved = epfCache_().get('PAY_UPLOAD_' + String(data.key || ''));
     if (!saved) throw new Error('This upload has expired. Upload the receipt again.');
     const up = JSON.parse(saved);
     if (String(data.consent) !== 'true') throw new Error('Confirm that the Society may store this receipt.');
@@ -562,7 +562,7 @@ function epfPublicPaymentSubmit(input) {
       reference: String(epfReadCell_(draft, 'Read Reference') || data.reference || ''), paymentMode: String(epfReadCell_(draft, 'Read Mode') || 'UPI'), notRead: !readDate };
     const result = epfPaySubmit_({ memberId: up.memberId }, Object.assign(req, epfPayGuessParts_(up.memberId, purpose, amount, req.paymentDate)), purpose);
     if (!result.success) return { success: false, message: result.message, similar: epfPayPublicSimilar_(result.similar) };
-    CacheService.getScriptCache().remove('PAY_UPLOAD_' + data.key);
+    epfCache_().remove('PAY_UPLOAD_' + data.key);
     return { success: true, pi: result.pi, office: !!result.office, accepted: !!result.accepted, provisional: !!result.provisional, mailedTo: result.mailedTo, amount: amount, date: readDate ? epfPayDay_(readDate) : '', reference: req.reference };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be sent.' }; }
 }

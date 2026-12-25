@@ -112,7 +112,7 @@ const context = {
     base64Decode: s => Array.from(Buffer.from(String(s), 'base64')),
     base64DecodeWebSafe: s => Array.from(Buffer.from(String(s), 'base64url')),
     computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s)).digest()).map(x => x > 127 ? x - 256 : x),
-    computeHmacSha256Signature: (v, k) => Array.from(crypto.createHmac('sha256', String(k)).update(String(v)).digest()).map(x => x > 127 ? x - 256 : x),
+    computeHmacSha256Signature: (v, k) => Array.from(crypto.createHmac('sha256', Array.isArray(k) ? Buffer.from(k) : String(k)).update(Array.isArray(v) ? Buffer.from(v) : String(v)).digest()).map(x => x > 127 ? x - 256 : x),
     parseCsv: s => String(s).split(/\r?\n/).filter(Boolean).map(l => l.split(',')),
     DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5' }, Charset: { UTF_8: 'UTF-8' }
   },

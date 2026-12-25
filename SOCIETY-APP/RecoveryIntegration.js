@@ -78,7 +78,7 @@ function epfGenerateRecoveryOfficerOTP(identifier) {
     epfReserveOtpRequest_('RECOVERY_EMAIL', email);
     const otp = epfNewOtpCode_();
     const salt = Utilities.getUuid();
-    CacheService.getScriptCache().put(epfRecoveryOfficerIdentifierKey_(identifier), JSON.stringify({ hash:epfHash_(otp + salt), salt:salt, attempts:0 }), 600);
+    epfCache_().put(epfRecoveryOfficerIdentifierKey_(identifier), JSON.stringify({ hash:epfHash_(otp + salt), salt:salt, attempts:0 }), 600);
     epfSendSocietyEmail_({ to:email, subject:'EPF Society Loan Follow-up Officer sign-in OTP', includePortalLink:false, body:'Your Loan Follow-up Officer sign-in code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.' });
     return { success:true, message:'OTP sent to the email registered for this Loan Follow-up Officer account.' };
   } catch (error) { return { success:false, message:error.message || 'Loan Follow-up Officer OTP could not be sent.' }; }
@@ -87,7 +87,7 @@ function epfGenerateRecoveryOfficerOTP(identifier) {
 function epfCreateRecoveryOfficerSession(identifier, enteredOtp) {
   try {
     epfOtpCheckAttempts_('RECOVERY_EMAIL', identifier);
-    const cache = CacheService.getScriptCache();
+    const cache = epfCache_();
     const key = epfRecoveryOfficerIdentifierKey_(identifier);
     const cached = cache.get(key);
     if (!cached) return { success:false, message:'The OTP has expired. Request a new code.' };
@@ -112,7 +112,7 @@ function epfCreateRecoveryOfficerSession(identifier, enteredOtp) {
 
 function epfRequireRecoveryOfficer_(token) {
   if (!token) throw new Error('Loan Follow-up Officer session not found. Please sign in again.');
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const cached = cache.get('EPF_RECOVERY_SESSION_' + token);
   if (!cached) throw new Error('Loan Follow-up Officer session expired. Please sign in again.');
   const session = JSON.parse(cached);
@@ -464,8 +464,8 @@ function epfCreateRecoveryArrearsStatement_(row, officer) {
   const pdf=folder.createFile(source.getAs(MimeType.PDF).setName('Verified Arrears Statement - ' + caseId + '.pdf'));
   folder.addFile(source); DriveApp.getRootFolder().removeFile(source);
   const societySetting=epfSettingRecord_(['SOCIETY_EMAIL','SECRETARY_EMAIL']);
-  if (societySetting && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(societySetting.value||'').trim())) pdf.addViewer(String(societySetting.value).trim());
-  if (officer.email) pdf.addViewer(officer.email);
+  if (societySetting && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(societySetting.value||'').trim())) epfAddViewer_(pdf, String(societySetting.value).trim());
+  if (officer.email) epfAddViewer_(pdf, officer.email);
   return pdf;
 }
 

@@ -245,7 +245,7 @@ function epfNewMemberReadReceipt(token, file) {
 function epfNmKeepOpen_(access) {
   if (!access.key) return;           // signed in as a (provisional) member: that session has its own time
   access.session.expiry = Date.now() + 30 * 60 * 1000;
-  CacheService.getScriptCache().put(access.key, JSON.stringify(access.session), 1800);
+  epfCache_().put(access.key, JSON.stringify(access.session), 1800);
 }
 
 /* ---------------- the one form ---------------- */

@@ -752,7 +752,7 @@ function epfEasyLoanCode(token) {
     const member = epfGetMemberRecord_(s.memberId), email = String(epfReadCell_(member, 'Email ID') || '').trim();
     epfReserveOtpRequest_('EASY_LOAN', s.memberId);
     const code = epfNewOtpCode_(), salt = Utilities.getUuid();
-    CacheService.getScriptCache().put(epfEzSubmitKey_(s), salt + ':' + epfHash_(salt + code), 600);
+    epfCache_().put(epfEzSubmitKey_(s), salt + ':' + epfHash_(salt + code), 600);
     epfSendSocietyEmail_({ to: email, subject: 'Code to submit your loan application ' + s.id, includePortalLink: false,
       body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\nYour code to submit loan application ' + s.id + ' is ' + code + '. It works for 10 minutes.\n\nBy entering it you confirm the loan details shown on the preview and agree to repay the loan as shown there. Do not give this code to anyone.' });
     return { success: true, message: 'A code was sent to ' + epfEzMask_(email) + '.' };
@@ -766,7 +766,7 @@ function epfEasyLoanSubmit(token, code) {
     lock.waitLock(20000); locked = true;
     const s = epfEzContext_(token); epfEzReady_(s); id = s.id; memberId = s.memberId;
     epfOtpCheckAttempts_('EASY_LOAN', memberId);
-    const cache = CacheService.getScriptCache(), key = epfEzSubmitKey_(s), saved = String(cache.get(key) || '').split(':');
+    const cache = epfCache_(), key = epfEzSubmitKey_(s), saved = String(cache.get(key) || '').split(':');
     if (saved.length !== 2) throw new Error('The code has ended, or something was changed after it. Ask for a new code.');
     if (epfHash_(saved[0] + String(code || '').trim()) !== saved[1]) { epfOtpFailed_('EASY_LOAN', memberId); throw new Error('This is not the code from the email. Check it and enter it again.'); }
     if (epfEzApplication_(id)) throw new Error('This application was already submitted.');

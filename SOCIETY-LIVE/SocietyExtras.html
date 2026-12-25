@@ -428,7 +428,7 @@
         '<input type="email" class="sx-input" id="sxEmail" autocomplete="email" placeholder="name@example.com" aria-label="Your email address" value="' + esc(VIEW.mail || '') + '">' +
         (VIEW.noid || VIEW.ask !== 'employee' ? '<label for="sxExtra">Your date of birth</label><input type="date" class="sx-input" id="sxExtra">' + (VIEW.ask === 'birth-id' ? '<label for="sxExtra2">Your EPF Employee ID (not in our records yet; leave blank if you have none)</label><input type="text" class="sx-input" id="sxExtra2" autocapitalize="characters" autocomplete="off" maxlength="40">' : '') : '<label for="sxExtra">Your EPF Employee ID</label><input type="text" class="sx-input" id="sxExtra" autocapitalize="characters" autocomplete="off" maxlength="40">') +
         '<p class="sx-err" id="sxErr" hidden></p>' +
-        btn('sendemail', 'Send to the Society') + (VIEW.ask !== 'employee' ? '' : btn('sendnoid', VIEW.noid ? 'I am an EPFO employee' : 'I am not an EPFO employee', 'sx-back')) + btn('id', 'Change mobile number', 'sx-back');
+        btn('sendemail', 'Send to the Society') + (VIEW.ask !== 'employee' ? '' : btn('sendnoid', VIEW.noid ? 'I am an EPFO employee' : 'I am not an EPFO employee', 'sx-back')) + btn('pass', 'Log in with a password instead', 'sx-back') + btn('id', 'Change mobile number', 'sx-back');
     },
     emailok: function () {
       return '<h3>Your email is accepted</h3><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + btn('method', 'Continue to log in') + btn('who', 'Back to the first step', 'sx-back');
@@ -452,7 +452,7 @@
       return '<h3>We could not find this number</h3><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number with <b>Register my email and nominee</b> below. To join, ask a present member to refer you.</p>' +
         btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back');
     },
-    notice: function () { return '<h3>' + esc(VIEW.title) + '</h3><p>' + esc(VIEW.text) + '</p>' + btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back'); }
+    notice: function () { return '<h3>' + esc(VIEW.title) + '</h3><p>' + esc(VIEW.text) + '</p>' + (VIEW.pass ? btn('pass', 'Log in with a password') : '') + btn('id', 'Try another number') + btn('who', 'Back to the first step', 'sx-back'); }
   };
   var tail = document.createElement('div'); tail.className = 'sx-step-tail';
   var msg = document.getElementById('loginMessage');
@@ -507,7 +507,7 @@
         else if (status === 'invalid') { show('id'); setLoginMessage(reply.message || 'Enter your 10-digit mobile number.', true); }
         else if (status === 'noemail') { VIEW.ask = reply.ask; VIEW.noid = false; VIEW.mail = ''; show('noemail'); }
         else if (status === 'unknown') show('newask');
-        else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; show('notice'); }
+        else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; VIEW.pass = reply && reply.password; show('notice'); }
       });
     },
     email: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('EMAIL'); show('code'); sendLoginOTP(); },

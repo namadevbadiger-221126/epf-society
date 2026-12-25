@@ -1,5 +1,7 @@
 
 function doGet(e) {
+  // Test members (TestMembers.js): the same page on their own made-up records.
+  if (e && e.parameter && e.parameter.epfTest) return epfTestPage_(e);
   // ?guide=1 (old links to the removed User Guide) now opens the portal itself.
   if (e && e.parameter.intake === '1') {
     const intakeOutput = HtmlService.createHtmlOutputFromFile('MembersIntake').setTitle('Update member details').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -76,6 +78,8 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   const options = toOrOptions && typeof toOrOptions === 'object'
     ? Object.assign({}, toOrOptions)
     : { to:toOrOptions, subject:subject, body:body };
+  // Test members (TestMembers.js): kept in "Test Emails", never sent.
+  if (EPF_TEST_) return epfTestEmailSent_(options);
   // Dry run (DryRun.js): the email is listed in the report, never sent.
   if (typeof EPF_DRY_RUN_ !== 'undefined' && EPF_DRY_RUN_) return epfDryEmailSent_(options);
   const includePortalLink = options.includePortalLink !== false;
@@ -477,10 +481,10 @@ function generateMemberEmailOTP(memberId, purpose) {
     expiry: expiry.getTime(),
     attempts: 0
   };
-  const properties = PropertiesService.getScriptProperties();
+  const properties = epfProps_();
   properties.setProperty(key, JSON.stringify(otpRecord));
   // Remove any OTP written by an older deployed version that used CacheService.
-  CacheService.getScriptCache().remove(key);
+  epfCache_().remove(key);
 
   try {
     epfSendSocietyEmail_({
@@ -516,7 +520,7 @@ function generateMemberPasswordSetupOTP(memberId) {
 // SMS OTP stays optional. Nothing is sent until the Society explicitly adds
 // all MSG91 Script Properties and the member selects SMS OTP.
 function epfMemberSmsOtpConfig_() {
-  const props = PropertiesService.getScriptProperties();
+  const props = epfProps_();
   const provider = String(props.getProperty('EPF_SMS_PROVIDER') || '').trim().toUpperCase();
   const authKey = String(props.getProperty('EPF_MSG91_AUTHKEY') || '').trim();
   const flowId = String(props.getProperty('EPF_MSG91_FLOW_ID') || '').trim();
@@ -553,7 +557,7 @@ function epfMemberSmsOtpHash_(salt, otp) {
 }
 
 function epfReserveMemberSmsOtp_(memberId) {
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw Error('Please wait a moment and request your OTP again.');
   try {
@@ -603,7 +607,7 @@ function generateMemberMobileOTP(memberId) {
       muteHttpExceptions: true
     });
   } catch (err) {
-    CacheService.getScriptCache().remove('SMS_OTP_COOLDOWN_' + String(memberId).trim());
+    epfCache_().remove('SMS_OTP_COOLDOWN_' + String(memberId).trim());
     throw Error('SMS delivery could not be reached. Use Email OTP or try again later.');
   }
 
@@ -612,13 +616,13 @@ function generateMemberMobileOTP(memberId) {
   try { result = JSON.parse(response.getContentText() || '{}'); } catch (ignore) {}
   const rejected = result && (String(result.type || '').toLowerCase() === 'error' || result.hasError === true || String(result.status || '').toLowerCase() === 'error');
   if (httpCode < 200 || httpCode >= 300 || rejected) {
-    CacheService.getScriptCache().remove('SMS_OTP_COOLDOWN_' + String(memberId).trim());
+    epfCache_().remove('SMS_OTP_COOLDOWN_' + String(memberId).trim());
     throw Error('The SMS provider did not accept the OTP request. Use Email OTP or contact the Society office.');
   }
 
   const salt = Utilities.getUuid();
   const expiry = Date.now() + 10 * 60 * 1000;
-  CacheService.getScriptCache().put(
+  epfCache_().put(
     'SMS_OTP_' + String(memberId).trim(),
     JSON.stringify({ hash: epfMemberSmsOtpHash_(salt, otp), salt: salt, expiry: expiry, attempts: 0 }),
     600
@@ -634,7 +638,7 @@ function verifyMemberSmsOTP(memberId, enteredOTP) {
 
 function epfVerifyMemberSmsOtpRecord_(memberId, enteredOTP) {
   epfOtpCheckAttempts_('MEMBER_SMS', memberId);
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const key = 'SMS_OTP_' + String(memberId).trim();
   const stored = cache.get(key);
   if (!stored) return { success: false, message: 'SMS OTP expired or not found. Request a new OTP or use Email OTP.' };
@@ -661,7 +665,7 @@ function epfVerifyMemberSmsOtpRecord_(memberId, enteredOTP) {
 function verifyMemberEmailOTP(memberId, enteredOTP) {
   epfOtpCheckAttempts_('MEMBER_EMAIL', memberId);
   const key = 'EMAIL_OTP_' + String(memberId).trim();
-  const properties = PropertiesService.getScriptProperties();
+  const properties = epfProps_();
   const storedData = properties.getProperty(key);
 
   if (!storedData) {
@@ -707,7 +711,7 @@ function verifyMemberEmailOTP(memberId, enteredOTP) {
   }
 
   properties.deleteProperty(key);
-  CacheService.getScriptCache().remove(key);
+  epfCache_().remove(key);
   epfOtpSucceeded_('MEMBER_EMAIL', memberId);
 
   return {
@@ -733,7 +737,7 @@ function createMemberLoginSession(memberId, enteredOTP, otpMethod) {
 
   const token = Utilities.getUuid();
 
-  CacheService.getScriptCache().put(
+  epfCache_().put(
     'MEMBER_SESSION_' + token,
     String(memberId).trim(),
     21600
@@ -784,11 +788,11 @@ function epfMemberPasswordHmac_(verifier, message) {
 }
 
 function epfMemberPasswordFailureCount_(memberId) {
-  return Number(CacheService.getScriptCache().get(epfMemberPasswordFailureKey_(memberId)) || 0);
+  return Number(epfCache_().get(epfMemberPasswordFailureKey_(memberId)) || 0);
 }
 
 function epfMemberPasswordRecord_(memberId) {
-  const raw = PropertiesService.getScriptProperties().getProperty(epfMemberPasswordPropertyKey_(memberId));
+  const raw = epfProps_().getProperty(epfMemberPasswordPropertyKey_(memberId));
   if (!raw) return null;
   try {
     const record = JSON.parse(raw);
@@ -809,15 +813,18 @@ function getMemberPasswordChallenge(memberId) {
   if (epfMemberPasswordFailureCount_(memberId) >= 8) {
     return { success: false, message: 'Password sign-in is temporarily paused after repeated failures. Wait 15 minutes or sign in with Email OTP.' };
   }
-  const record = epfMemberPasswordRecord_(memberId);
+  let record = epfMemberPasswordRecord_(memberId);
+  // No password yet: the Member ID is the first password (FirstPassword.js).
+  const first = !record && !!epfFirstPassword_(memberId);
+  if (first) record = { salt: epfFirstPasswordSalt_(), iterations: 1 };
   if (!record) {
     return { success: false, code: 'PASSWORD_NOT_SET', message: 'No member password is set yet. Choose “Set or reset password using email OTP”, or sign in with Email OTP.' };
   }
   const challengeId = Utilities.getUuid();
   const nonce = Utilities.getUuid() + Utilities.getUuid();
-  CacheService.getScriptCache().put(
+  epfCache_().put(
     'MEMBER_PASSWORD_CHALLENGE_' + challengeId,
-    JSON.stringify({ memberId: String(memberId).trim(), nonce: nonce }),
+    JSON.stringify({ memberId: String(memberId).trim(), nonce: nonce, first: first ? record.salt : '' }),
     180
   );
   return {
@@ -837,7 +844,7 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
   if (epfMemberPasswordFailureCount_(memberId) >= 8) {
     return { success: false, message: 'Password sign-in is temporarily paused after repeated failures. Wait 15 minutes or sign in with Email OTP.' };
   }
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const challengeKey = 'MEMBER_PASSWORD_CHALLENGE_' + String(challengeId || '').trim();
   const rawChallenge = cache.get(challengeKey);
   cache.remove(challengeKey);
@@ -846,7 +853,9 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
   if (!challenge || String(challenge.memberId || '').trim() !== String(memberId).trim()) {
     return { success: false, message: 'Password check expired. Try signing in again or use Email OTP.' };
   }
-  const record = epfMemberPasswordRecord_(memberId);
+  let record = epfMemberPasswordRecord_(memberId);
+  const first = !record && challenge.first ? epfFirstPassword_(memberId) : '';
+  if (first) record = { verifier: epfFirstPasswordVerifier_(first, challenge.first) };
   const suppliedProof = epfMemberPasswordNormalizeBase64Url_(proof);
   let valid = false;
   if (record && /^[A-Za-z0-9_-]{43}$/.test(suppliedProof)) {
@@ -865,6 +874,7 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
     };
   }
   cache.remove(failureKey);
+  if (first) epfFirstPasswordUsed_(memberId);
   const token = Utilities.getUuid();
   cache.put('MEMBER_SESSION_' + token, String(memberId).trim(), 21600);
   epfPuSessionStart_(token);
@@ -921,8 +931,8 @@ function epfStoreMemberPassword_(memberId, salt, verifier, iterations, prove) {
       verifier: verifier,
       updatedAt: new Date().toISOString()
     };
-    PropertiesService.getScriptProperties().setProperty(epfMemberPasswordPropertyKey_(memberId), JSON.stringify(record));
-    CacheService.getScriptCache().remove(epfMemberPasswordFailureKey_(memberId));
+    epfProps_().setProperty(epfMemberPasswordPropertyKey_(memberId), JSON.stringify(record));
+    epfCache_().remove(epfMemberPasswordFailureKey_(memberId));
     return { success: true, message: 'Password saved. You may now use it as an alternative to Email OTP.' };
   } finally {
     lock.releaseLock();
@@ -942,7 +952,7 @@ function validateMemberSession(token) {
     };
   }
 
-  const memberId = CacheService.getScriptCache()
+  const memberId = epfCache_()
     .get('MEMBER_SESSION_' + token);
 
   if (!memberId) {
@@ -2111,7 +2121,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
   const refreshedApp = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === String(applicationId).trim(); });
   const dispatchFailures = [];
   outgoing.forEach(function (item) {
-    try { pdfFile.addViewer(item.party.email); } catch (ignore) {}
+    try { epfAddViewer_(pdfFile, item.party.email); } catch (ignore) {}
     const body = 'Dear ' + item.party.name + ',\n\n' +
       'The attached loan application is submitted by ' + String(epfReadCell_(member, 'Full Name') || session.memberId) + ' (' + session.memberId + '). Please review the application.\n\n' +
       'Application ID: ' + applicationId + '\n' +
@@ -2556,7 +2566,7 @@ function epfOtpGuardKey_(scope, identity) {
   return 'EPF_OTP_GUARD_' + epfHash_(String(scope) + '|' + String(identity || '').trim().toLowerCase()).slice(0, 40);
 }
 function epfReserveOtpRequest_(scope, identity) {
-  const cache = CacheService.getScriptCache(), key = epfOtpGuardKey_('SEND_' + scope, identity);
+  const cache = epfCache_(), key = epfOtpGuardKey_('SEND_' + scope, identity);
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw new Error('Please wait before requesting another code.');
   try {
@@ -2571,18 +2581,18 @@ function epfReserveOtpRequest_(scope, identity) {
 }
 function epfOtpCheckAttempts_(scope, identity) {
   const key = epfOtpGuardKey_('FAIL_' + scope, identity);
-  if (Number(CacheService.getScriptCache().get(key) || 0) >= 5) throw new Error('Too many incorrect codes. Please try again in 10 minutes.');
+  if (Number(epfCache_().get(key) || 0) >= 5) throw new Error('Too many incorrect codes. Please try again in 10 minutes.');
 }
 function epfOtpFailed_(scope, identity) {
-  const cache = CacheService.getScriptCache(), key = epfOtpGuardKey_('FAIL_' + scope, identity);
+  const cache = epfCache_(), key = epfOtpGuardKey_('FAIL_' + scope, identity);
   cache.put(key, String(Number(cache.get(key) || 0) + 1), 600);
 }
 function epfOtpSucceeded_(scope, identity) {
-  CacheService.getScriptCache().remove(epfOtpGuardKey_('FAIL_' + scope, identity));
+  epfCache_().remove(epfOtpGuardKey_('FAIL_' + scope, identity));
 }
 // Bound transient property growth while keeping password verifiers intact.
 function epfPruneExpiredAuthProperties_() {
-  const props = PropertiesService.getScriptProperties(), now = Date.now();
+  const props = epfProps_(), now = Date.now();
   if (now - Number(props.getProperty('EPF_AUTH_PRUNE_AT') || 0) < 86400000) return;
   const all = props.getProperties();
   Object.keys(all).forEach(function(key) {
@@ -2597,10 +2607,10 @@ function epfPruneExpiredAuthProperties_() {
 }
 
 function epfRememberMemberSessionRow_(token, member) {
-  if (member && Number(member._rowNumber) >= 2) CacheService.getScriptCache().put('MEMBER_SESSION_ROW_' + token, String(member._rowNumber), 21600);
+  if (member && Number(member._rowNumber) >= 2) epfCache_().put('MEMBER_SESSION_ROW_' + token, String(member._rowNumber), 21600);
 }
 function epfMemberSessionRecordActive_(token, memberId) {
-  const cache=CacheService.getScriptCache(), key='MEMBER_SESSION_ROW_' + token, row=Number(cache.get(key));
+  const cache=epfCache_(), key='MEMBER_SESSION_ROW_' + token, row=Number(cache.get(key));
   if (row >= 2) {
     const sheet=epfFindSheet_(EPF_PORTAL_SHEETS.MEMBERS);
     if (sheet && row<=sheet.getLastRow()) {

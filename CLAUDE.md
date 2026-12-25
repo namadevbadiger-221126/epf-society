@@ -59,6 +59,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/backup-v12-before-merge/` | Old copy of the code; Git history makes it unnecessary. |
 | `SOCIETY-APP/NewMember.js`, `NewMemberUI.html` | New member registration on one form (receipt read by itself; three short steps still offered); membership card on Home; administrator's page to correct and confirm the membership (both apps, same files). |
 | `SOCIETY-APP/ProvisionalMember.js` | Provisional membership: opened when the form is sent, sign-in, first password, card, committee rule (both apps). |
+| `SOCIETY-APP/TestMembers.js`, `TestMembersUI.html`, `TestPageUI.html` | **Test members**: three made-up members with test administrators, made and removed in one press, on Google Sheets of their own; "Fill this page" (both apps, same files). |
+| `SOCIETY-APP/FirstPassword.js` | First password of a member without one = Member ID (CS + mobile) (both apps). |
 | `SOCIETY-APP/EasyLoan.js`, `EasyLoanUI.html`, `EasyLoanButtonUI.html`, `EasyLoanConsentPage.html` | **Smart Loan** (ಸ್ಮಾರ್ಟ್ ಸಾಲ; "Easy Loan" until 25-12-2026): loan application by choosing, fee paid with it; floating button; surety / nominee page; fee refunds (both apps, same files). |
 | `SOCIETY-APP/EasyLoanDeposit.js` | Loan against deposit: one payment within 1 to 3 months, reminders, adjustment with the deposit after a second approval (both apps, same file). |
 | `SOCIETY-APP/LegacyDateCheck.js`, `LegacyDateCheckUI.html` | List of historical loan revisions whose dates may be one day early; look only (both apps, same files). |
@@ -2213,6 +2215,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   `mc=5021`, `mode=02`. Settings `PAYMENT_UPI_APP_LINKS` = NO shows steps instead. `upi-test/`
   (GitHub Pages; UPI ID typed by the tester, not kept) tries four links with ₹1: delete it when
   the owner confirms. **Never change a payment link or QR that works without a ₹1 test first.**
+- 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
+  Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
+  Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never
+  in the Society's sheets**: Create makes separate spreadsheets (headings, settings and Tally
+  ledger map only) in the Drive folder "EPF TEST RECORDS…"; the page `?epfTest=<key>` sends
+  every call through `epfTestCall`, and while `EPF_TEST_` is set `epfOpenById_` opens the test
+  copy, emails go to the sheet Test Emails, cache and properties have a prefix and files go to
+  the test folder. Remove bins only that folder. **New code must use `epfCache_`, `epfUserCache_`,
+  `epfProps_`, `epfAddViewer_`, `epfOpenById_` and the Drive helpers, never the Google services
+  directly**, or a test would touch real data. Each app has its own test book. The bar's "Fill
+  this page" fills empty boxes and makes receipt / salary slip pictures marked TEST. Manjunath
+  joined 25-11-2024, so his two years are already over (button "Under 2 years’ service" in his bar makes him join half a year ago).
+  Dry run `epfDryRunTestMembers` (18 checks). Not yet tested in Apps Script.
+- 25-12-2026 (owner: "make a default password for all who have not yet generated the password
+  as his member id i.e prefix with CS"; asked about the risk: "there is no chance to misuse
+  that"): **first password = Member ID** (both apps, `FirstPassword.js`), for members without a
+  password only; no change is forced; it ends when the member sets an own password. Not for
+  administrators, Audit Cell or closed members. 8 wrong tries pause it, the Audit Log keeps each
+  sign-in, Society Settings `FIRST_PASSWORD` = NO switches it off. Login without an email on
+  record is now possible with it. Dry run `epfDryRunFirstPassword` (11 checks). Not yet tested
+  in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -207,7 +207,7 @@
     newid: function () { return '<slot name="newmember"></slot>' + back('gate', 'Back to the first page'); },
     newform: function () { return '<slot name="newmember"></slot>' + back('gate', 'Stop now, continue later'); },
     noemail: function () {
-      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com" value="' + esc(VIEW.mail || '') + '"').replace('</label>', '</label>' + (VIEW.noid || VIEW.ask !== 'employee' ? '<label>Your date of birth<input id="x" type="date"></label>' + (VIEW.ask === 'birth-id' ? '<label>Your EPF Employee ID (not in our records yet; leave blank if you have none)<input id="x2" type="text" autocapitalize="characters" autocomplete="off" maxlength="40"></label>' : '') : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + (VIEW.ask !== 'employee' ? '' : back('sendnoid', VIEW.noid ? 'I am an EPFO employee' : 'I am not an EPFO employee')) + back('mobile', 'Change mobile number');
+      return '<h2>Add your email address</h2><p>You are a member, but no email is registered for <b>' + esc(num) + '</b>. Your login codes will come to this email.</p>' + field('Your email address', 'type="email" autocomplete="email" placeholder="name@example.com" value="' + esc(VIEW.mail || '') + '"').replace('</label>', '</label>' + (VIEW.noid || VIEW.ask !== 'employee' ? '<label>Your date of birth<input id="x" type="date"></label>' + (VIEW.ask === 'birth-id' ? '<label>Your EPF Employee ID (not in our records yet; leave blank if you have none)<input id="x2" type="text" autocapitalize="characters" autocomplete="off" maxlength="40"></label>' : '') : '<label>Your EPF Employee ID<input id="x" type="text" autocapitalize="characters" autocomplete="off" maxlength="40" data-enter="sendemail"></label>')) + go_('sendemail', 'Send to the Society') + (VIEW.ask !== 'employee' ? '' : back('sendnoid', VIEW.noid ? 'I am an EPFO employee' : 'I am not an EPFO employee')) + back('pass', 'Log in with a password instead') + back('mobile', 'Change mobile number');
     },
     emailok: function () {
       return '<h2>Your email is accepted</h2><p>It is accepted provisionally and you can log in now. The Society will check it and give the final acceptance.</p>' + go_('method', 'Continue to log in') + back('gate', 'Back to the first page');
@@ -215,7 +215,7 @@
     emailsent: function () {
       return '<h2>Your email is with the Society</h2><p>The details could not be matched by the portal, so the Society checks that this email is yours before login opens.</p><ul class="todo"><li class="ok"><i>✓</i><span><b>Email address sent</b></span></li><li><i>2</i><span><b>Society checks it</b><small>You will get an email when it is approved</small></span></li><li><i>3</i><span><b>Set up your login</b><small>Use email OTP, and set a password if you like</small></span></li></ul>' + go_('gate', 'Back to the first page');
     },
-    notice: function () { return '<h2>' + esc(VIEW.title) + '</h2><p>' + esc(VIEW.text) + '</p>' + go_('mobile', 'Try another number') + back('gate', 'Back to the first page'); },
+    notice: function () { return '<h2>' + esc(VIEW.title) + '</h2><p>' + esc(VIEW.text) + '</p>' + (VIEW.pass ? go_('pass', 'Log in with a password') : '') + go_('mobile', 'Try another number') + back('gate', 'Back to the first page'); },
     unknown: function () {
       return '<h2>We could not find this number</h2><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number. To join, ask a present member to refer you.</p>' + go_('mobile', 'Try another number') + '<a class="alt" href="' + esc(intakeUrl) + '" target="_top">Ask the Society to check</a>' + back('gate', 'Back to the first page');
     }
@@ -303,7 +303,7 @@
         else if (status === 'unknown') show('newask');
         else if (status === 'waiting' || status === 'contact') {
           VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society';
-          VIEW.text = reply.message; show('notice');
+          VIEW.text = reply.message; VIEW.pass = reply.password; show('notice');
         } else problem('Enter a 10-digit mobile number.');
       });
     },

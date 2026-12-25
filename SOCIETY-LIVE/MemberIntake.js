@@ -130,7 +130,7 @@ function intakeLookupLink_(token) {
     return {table:table,record:record,mobile:mobile,email:email,legacy:false};
   }
   // Accept links issued by the previous 15-minute implementation during migration.
-  const raw=CacheService.getScriptCache().get('lookup:'+hash);
+  const raw=epfCache_().get('lookup:'+hash);
   if(!raw)throw Error('This private link is no longer active. Open the Society registration page and request a new private link.');
   const legacy=JSON.parse(raw), mobile=String(legacy.mobile||'').trim(), email=String(legacy.email||'').trim().toLowerCase();
   const superseded=table.records.some(r=>String(epfReadCell_(r,'Status')||'').toUpperCase()==='ACTIVE'&&String(epfReadCell_(r,'Mobile Number')||'').trim()===mobile&&String(epfReadCell_(r,'Email')||'').trim().toLowerCase()===email);
@@ -147,7 +147,7 @@ function intakeMarkLookupSubmitted_(token) {
     epfSetRecordFields_(links,record,{Status:'SUBMITTED','Submitted At':new Date()});
     return;
   }
-  CacheService.getScriptCache().remove('lookup:'+hash);
+  epfCache_().remove('lookup:'+hash);
 }
 function intakeView_(r) {
   const raw=JSON.parse(r[9]||'{}'),provisional=epfPuIntakeRecord_(raw);
@@ -601,7 +601,7 @@ function intakeRegisteredEmail_(row) {
   return emails[0]||'';
 }
 function intakeSendLookup_(mobile,email) {
-  const cache=CacheService.getScriptCache(), sent='lookup-sent:'+epfHash_(mobile+email);
+  const cache=epfCache_(), sent='lookup-sent:'+epfHash_(mobile+email);
   if(cache.get(sent))return 'A private link was recently sent. Check your registered inbox.';
   const member=intakeLookupRecord_(mobile);
   if(!member)throw Error('Contact the Society to verify the mobile number.');

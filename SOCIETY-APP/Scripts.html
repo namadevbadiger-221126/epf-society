@@ -229,6 +229,7 @@
         { icon: '👥', title: 'Member Directory', action: 'admin-directory' },
         { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
         { icon: '👁', title: 'View Member Portal', action: 'admin-view-member' },
+        { icon: '🧪', title: 'Test Members', action: 'admin-test-members' },
         { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' },
         { icon: '💵', title: 'Bulk Repayment Loans (no monthly EMI)', action: 'admin-bulk-repayment' }
       ]
@@ -408,7 +409,7 @@
     setLoginMessage(memberAuthMethod === 'PASSWORD'
       ? (currentPortal === 'ADMIN'
         ? 'Enter your administrator password. If you have not set one, choose “Set or reset administrator password using email OTP”.'
-        : 'Enter your portal password. If you have not set one, choose “Set or reset password using email OTP”.')
+        : 'Enter your portal password. If you have not set one, enter the first password given by the Society office, or choose “Set or reset password using email OTP”.')
       : (memberOtpMethod === 'SMS' ? 'A one-time code will be sent by SMS.' : 'A one-time code will be sent to your registered email.'));
   }
 
@@ -618,7 +619,9 @@
         memberPasswordChallenge_ = challenge;
         setLoginMessage('Checking your password securely…');
         try {
-          const verifier = await deriveMemberPasswordVerifier_(password, challenge.salt, challenge.iterations);
+          // First password = the Member ID; small letters, spaces and hyphens do not matter.
+          const typed = challenge.iterations === 1 ? password.toUpperCase().replace(/[\s-]/g, '') : password;
+          const verifier = await deriveMemberPasswordVerifier_(typed, challenge.salt, challenge.iterations);
           const proof = await createMemberPasswordProof_(verifier, challenge.nonce + ':' + challenge.challengeId + ':' + challenge.memberId);
           setLoginBusy(true, 'VERIFYING PASSWORD…');
           google.script.run
@@ -733,6 +736,7 @@
     if (!identity) { setLoginMessage(adminMode ? 'Enter your registered administrator email or mobile number first.' : 'Enter your registered mobile number first.', true); return; }
     if (!/^\d{6}$/.test(otp)) { setLoginMessage('Enter the six-digit email OTP.', true); document.getElementById('passwordSetupOTP').focus(); return; }
     if (password.length < 12 || password.length > 128) { setLoginMessage('Choose a password between 12 and 128 characters. A memorable passphrase is suitable.', true); document.getElementById('newMemberPassword').focus(); return; }
+    if (!adminMode && password.toUpperCase().replace(/[\s-]/g, '') === 'CS' + identity.replace(/\D/g, '').slice(-10)) { setLoginMessage('Your Member ID cannot be your own password, because others may know it. Choose another one.', true); document.getElementById('newMemberPassword').focus(); return; }
     if (password !== confirmation) { setLoginMessage('The password entries do not match.', true); document.getElementById('confirmMemberPassword').focus(); return; }
     if (!memberPasswordCryptoAvailable_()) { setLoginMessage('Secure password setup is unavailable in this browser. Use Email OTP.', true); return; }
     button.disabled = true;
@@ -1749,6 +1753,7 @@
     else if (action === 'member-portfolio') loadMemberPortfolio_('MEMBER');
     else if (action === 'admin-member-portfolio') loadMemberPortfolio_('ADMIN');
     else if (action === 'admin-view-member') loadAdminViewMember_();
+    else if (action === 'admin-test-members') loadAdminTestMembers_();
     else if (action === 'admin-tally-history') showTallyHistory_('ADMIN');
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();

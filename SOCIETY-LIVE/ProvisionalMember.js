@@ -84,10 +84,10 @@ function epfPmOpen_(found) {
 // The new member proved the email with the one-time code: signed in as the member.
 function epfPmSignIn_(memberId) {
   const token = Utilities.getUuid();
-  CacheService.getScriptCache().put('MEMBER_SESSION_' + token, memberId, 21600);
+  epfCache_().put('MEMBER_SESSION_' + token, memberId, 21600);
   epfPuSessionStart_(token);
   epfRememberMemberSessionRow_(token, epfGetMemberRecord_(memberId));
-  CacheService.getScriptCache().put('EPF_PM_FIRST_PASSWORD_' + token, memberId, 1800);
+  epfCache_().put('EPF_PM_FIRST_PASSWORD_' + token, memberId, 1800);
   return token;
 }
 
@@ -96,10 +96,10 @@ function epfPmSignIn_(memberId) {
 function epfNewMemberSetPassword(token, salt, verifier, iterations) {
   try {
     const memberId = epfRequireMember_(token).memberId, key = 'EPF_PM_FIRST_PASSWORD_' + token;
-    if (CacheService.getScriptCache().get(key) !== memberId) throw new Error('The time to set the password here is over. Log out, enter your mobile number and choose Password to set it with a code from your email.');
+    if (epfCache_().get(key) !== memberId) throw new Error('The time to set the password here is over. Log out, enter your mobile number and choose Password to set it with a code from your email.');
     if (epfMemberPasswordRecord_(memberId)) throw new Error('A password is already set. Log out and choose Password to change it.');
     const saved = epfStoreMemberPassword_(memberId, salt, verifier, iterations);
-    if (saved.success) CacheService.getScriptCache().remove(key);
+    if (saved.success) epfCache_().remove(key);
     return saved;
   } catch (error) { return { success: false, message: error && error.message || 'The password could not be saved.' }; }
 }

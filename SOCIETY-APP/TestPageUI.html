@@ -1,0 +1,272 @@
+<!-- Test page (TestMembers.js, epfTestPage_): added at the top of a page opened with ?epfTest=<key> and
+     nowhere else. Every server call goes through epfTestCall, so only the made-up records can be reached.
+     If that cannot be arranged the page is stopped. Its bar uses the colours of the "Viewing …" bar. -->
+<style>
+  #epfTestBar { position:fixed; left:0; right:0; top:0; z-index:2147483000; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; justify-content:center; box-sizing:border-box;
+    padding:6px 10px; background:#111; color:#fff; font:600 13px/1.3 system-ui, sans-serif; box-shadow:0 2px 10px #0006; }
+  #epfTestBar button, #epfTestBar select, #epfTestBar input { font:inherit; border:0; border-radius:999px; padding:6px 12px; margin:0; min-height:32px; width:auto; background:#fff; color:#111; }
+  #epfTestBar button { cursor:pointer; } #epfTestBar [hidden] { display:none !important; } #epfTestBar button.go { background:#F0C768; }
+  #epfTestBar input { width:84px; } #epfTestBar select { max-width:190px; }
+  #epfTestBar .say { flex-basis:100%; text-align:center; font-weight:400; } #epfTestBar .say:empty { display:none; }
+  #epfTestMails { position:fixed; right:8px; z-index:2147483000; width:min(440px, calc(100vw - 16px)); max-height:70vh; overflow:auto; box-sizing:border-box; padding:12px; background:#fff; color:#111; border:2px solid #111; border-radius:12px; font:14px/1.45 system-ui, sans-serif; }
+  #epfTestMails[hidden] { display:none; }
+  #epfTestMails article { border-top:1px solid #ccc; padding:8px 0; } #epfTestMails pre { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.4 system-ui, sans-serif; margin:6px 0; color:#111; background:none; }
+  #epfTestMails a { color:#0B3D6B; font-weight:700; } #epfTestMails b.code { font-size:20px; letter-spacing:2px; }
+</style>
+<script>
+(function () {
+  const T = window.EPF_TEST_PAGE, real = window.google && google.script && google.script.run;
+
+  /* ---- every call goes to the test records ---- */
+  function runner(state) {
+    return new Proxy({}, { get: function (_, name) {
+      if (name === 'withSuccessHandler') return function (f) { return runner(Object.assign({}, state, { ok: f })); };
+      if (name === 'withFailureHandler') return function (f) { return runner(Object.assign({}, state, { bad: f })); };
+      if (name === 'withUserObject') return function (u) { return runner(Object.assign({}, state, { user: u, given: true })); };
+      if (typeof name !== 'string' || name === 'then') return undefined;
+      return function () { send(state, 'epfTestCall', [T.key, name, Array.prototype.slice.call(arguments)]); };
+    } });
+  }
+  function send(state, name, args) {
+    let run = real;
+    if (state.ok) run = run.withSuccessHandler(state.ok);
+    if (state.bad) run = run.withFailureHandler(state.bad);
+    if (state.given) run = run.withUserObject(state.user);
+    run[name].apply(run, args);
+  }
+  const mine = runner({}), set = function () { return !!(window.google && google.script && google.script.run === mine); };
+  if (real) {
+    try { google.script.run = mine; } catch (ignore) {}
+    if (!set()) try { Object.defineProperty(google.script, 'run', { value: mine, configurable: true, writable: true }); } catch (ignore) {}
+    if (!set()) try { const script = google.script; window.google = Object.assign({}, google, { script: { run: mine, host: script.host, url: script.url, history: script.history } }); } catch (ignore) {}
+  }
+  if (!set()) {   // never go on with calls that could reach the Society's own records
+    document.write('<p style="font:18px/1.5 sans-serif;margin:32px">The test page could not be opened safely in this browser, so it was stopped. Please try Chrome.</p><plaintext style="display:none">');
+    return;
+  }
+
+  /* ---- links of the portal stay on the test page ---- */
+  const inTest = function (url) {
+    const u = String(url || '');
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[^/]+\/(exec|dev)/.test(u) || /[?&]epfTest=/.test(u)) return u;
+    const cut = u.split('#');
+    return cut[0] + (cut[0].indexOf('?') < 0 ? '?' : '&') + 'epfTest=' + T.key + (cut[1] ? '#' + cut[1] : '');
+  };
+  window.addEventListener('click', function (e) {
+    const a = (e.composedPath ? e.composedPath() : [e.target]).find(function (x) { return x && x.tagName === 'A' && x.href; });
+    if (a && inTest(a.href) !== a.href) a.href = inTest(a.href);
+  }, true);
+  const open = window.open;
+  window.open = function (url) { return open.apply(window, [url ? inTest(url) : url].concat(Array.prototype.slice.call(arguments, 1))); };
+
+  let who = null, bar = null, mails = null;
+  const el = function (tag, text, cls) { const x = document.createElement(tag); if (text) x.textContent = text; if (cls) x.className = cls; return x; };
+  const say = function (text) { bar.querySelector('.say').textContent = text || ''; room(); };
+  const room = function () { if (bar) document.body.style.setProperty('padding-top', bar.offsetHeight + 'px', 'important'); };
+
+  /* ---- who is using the portal ---- */
+  function enter(code) {
+    const main = typeof logout === 'function' && typeof loadPortalDashboard === 'function';
+    who = T.people.find(function (p) { return p.code === code; }) || null;
+    if (!main) return;
+    bar.querySelector('[data-junior]').hidden = code !== 'TEST003';
+    logout();
+    if (!who) { say('Logged out. Log in, register or pay like anybody else; the code is under "Emails".'); return; }
+    say('Opening as ' + who.name + '…');
+    send({ ok: function (r) {
+      if (!r || !r.success) { say(r && r.message || 'The sign-in did not work.'); return; }
+      say('');
+      if (r.portal === 'ADMIN') completeAdminPasswordLogin_(r); else completeMemberLogin_(r);
+    }, bad: function (e) { say(e && e.message || 'The sign-in did not work.'); } }, 'epfTestSignIn', [T.key, code]);
+  }
+
+  /* ---- the emails that were not sent ---- */
+  function getMails(done) { send({ ok: function (r) { done(r && r.emails || []); }, bad: function (e) { say(e && e.message || 'The emails could not be read.'); done([]); } }, 'epfTestEmails', [T.key]); }
+  function showMails() {
+    if (!mails.hidden) { mails.hidden = true; return; }
+    mails.hidden = false; mails.style.top = (bar.offsetHeight + 6) + 'px'; mails.textContent = 'Reading the emails…';
+    getMails(function (list) {
+      mails.textContent = '';
+      mails.appendChild(el('strong', 'Emails the portal would have sent (nothing was sent)'));
+      if (!list.length) mails.appendChild(el('p', 'None yet.'));
+      list.forEach(function (m) {
+        const box = el('article'); box.appendChild(el('div', m.at + ' · to ' + m.to)); box.appendChild(el('strong', m.subject));
+        if (m.code) { const p = el('p', 'Code: '); p.appendChild(el('b', m.code, 'code')); box.appendChild(p); }
+        m.links.forEach(function (u) { const p = el('p'), a = el('a', 'Open the link of this email'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; p.appendChild(a); box.appendChild(p); });
+        const more = el('details'); more.appendChild(el('summary', 'Read the email')); more.appendChild(el('pre', m.body)); box.appendChild(more);
+        mails.appendChild(box);
+      });
+    });
+  }
+
+  /* ---- "Fill this page" ---- */
+  const two = function (n) { return ('0' + n).slice(-2); };
+  const digits = function (n) { let s = ''; while (s.length < n) s += Math.floor(Math.random() * 10); return s; };
+  const seen = function (x) { const r = x.getBoundingClientRect(), s = getComputedStyle(x); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; };
+  function controls(root, out) {
+    root.querySelectorAll('*').forEach(function (x) {
+      if (bar.contains(x) || mails.contains(x)) return;
+      if (x.shadowRoot) controls(x.shadowRoot, out);
+      if (!/^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName) || x.disabled || x.readOnly) return;
+      const face = x.type === 'file' || x.type === 'radio' || x.type === 'checkbox' ? x.closest('label') || x.parentElement : x;
+      if (seen(x) || (face && seen(face))) out.push(x);
+    });
+    return out;
+  }
+  function words(x) {
+    const label = x.labels && x.labels[0] || x.closest('label'), field = x.closest('.portal-field, .field, fieldset');
+    let text = [x.getAttribute('aria-label'), x.placeholder, x.name, x.id, label && label.textContent].join(' ');
+    if (!label && field) text += ' ' + field.textContent.slice(0, 160);
+    return text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().slice(0, 400);
+  }
+  function put(x, value) {
+    const type = x.tagName === 'SELECT' ? HTMLSelectElement : x.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+    let v = String(value);
+    if (x.maxLength > 0) v = v.slice(0, x.maxLength);
+    Object.getOwnPropertyDescriptor(type.prototype, 'value').set.call(x, v);
+    x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const NEW = { mobile: '90000' + digits(5), name: 'Asha Kulkarni', birth: '1990-05-15', id: 'KN150590' + digits(9) };
+  function dateFor(w) {
+    const n = new Date(), child = /nominee|minor|guardian/.test(w);
+    return /birth|dob/.test(w) ? (child ? '1992-04-10' : NEW.birth) : /retire/.test(w) ? '2048-06-30' : /join/.test(w) ? '2018-06-12' : n.getFullYear() + '-' + two(n.getMonth() + 1) + '-' + two(n.getDate());
+  }
+  function textFor(x, w, code, alone) {
+    const nominee = /nominee/.test(w), max = Number(x.max) || 0, min = Number(x.min) || 0, inside = function (v) { return max && v > max ? max : v < min ? min : v; };
+    if (x.type === 'date') { const d = dateFor(w); return x.max && d > x.max ? x.max : x.min && d < x.min ? x.min : d; }
+    if (x.type === 'month') { const n = new Date(); n.setDate(0); return n.getFullYear() + '-' + two(n.getMonth() + 1); }
+    if (x.type === 'time') return '10:30';
+    if (x.type === 'password') return x.id === 'loginPassword' ? 'CS' + String((document.getElementById('loginId') || {}).value || '').replace(/\D/g, '').slice(-10) : 'made up test password';
+    if (x.type === 'email') return nominee ? 'nominee.test@example.com' : 'asha.test@example.com';
+    if (/otp|one-time|\bcode\b/.test(w) && !/ifsc|pin/.test(w)) return code || '';
+    if (/ifsc/.test(w)) return 'TEST0000001';
+    if (/pin ?code/.test(w)) return '580025';
+    if (/upi id|vpa/.test(w)) return 'madeup@testbank';
+    if (/account/.test(w) && /number|no\b/.test(w)) return '1000' + digits(10);
+    if (/reference|utr|transaction (id|number)|cheque|receipt n/.test(w)) return digits(12);
+    if (x.id === 'loginId' && who) return who.mobile;
+    if (/e-?mail/.test(w)) return nominee ? 'nominee.test@example.com' : 'asha.test@example.com';
+    if (x.type === 'tel' || /mobile|phone|whatsapp/.test(w)) return nominee ? '9000000099' : alone ? (who && who.mobile || (NEW.used ? NEW.mobile : T.people[0].mobile)) : (NEW.used = true, NEW.mobile);
+    if (/surety/.test(w)) return 'CS9000000002';
+    if (/employee id/.test(w)) return NEW.id;
+    if (/member id/.test(w)) return who && who.code.indexOf('TEST') === 0 ? 'CS' + who.mobile : 'CS9000000001';
+    if (/\bpan\b/.test(w)) return 'TESTP1234M';
+    if (/aadhaar/.test(w)) return '900000000000';
+    if (/percent|share \(?%|%/.test(w)) return 100;
+    if (/basic/.test(w) && who && who.basic) return who.basic;
+    if (/gross|total payment/.test(w)) return 71729;
+    if (/deduction/.test(w)) return 6330;
+    if (/net (salary|pay)/.test(w)) return 65399;
+    if (/year|month|period|instal/.test(w) && x.type === 'number') return inside(12);
+    if (/amount|₹|rupee/.test(w)) return inside(/loan|request/.test(w) ? 50000 : 1000);
+    if (x.type === 'number' || x.type === 'range') return inside(1);
+    if (/name/.test(w)) return nominee ? 'Ravi Kulkarni' : /bank/.test(w) ? 'Test Bank' : /father|husband|guardian/.test(w) ? 'Mohan Kulkarni' : NEW.name;
+    if (/designation|post held/.test(w)) return 'Assistant';
+    if (/relation/.test(w)) return 'Brother';
+    if (/address|place|city/.test(w)) return 'Made-up address, Hubballi 580025';
+    if (/office|department|branch/.test(w)) return 'Test office, Hubballi';
+    return 'Test entry, made-up';
+  }
+  function pick(x, w) {
+    const all = Array.prototype.filter.call(x.options, function (o) { return o.value !== '' && !o.disabled; }), day = dateFor(w).split('-');
+    const like = function (re) { return all.find(function (o) { return re.test(o.textContent.trim()); }); };
+    const birth = /birth|dob|join/.test(w + ' ' + ((x.closest('fieldset, .portal-field, .field, label, div') || {}).textContent || '').slice(0, 200).toLowerCase());
+    const year = all.length > 20 && all.every(function (o) { return /^\d{4}$/.test(o.value); });
+    return (year && all.find(function (o) { return o.value === (birth ? day[0] : String(new Date().getFullYear())); })) || (/gender/.test(w) && like(/nominee/.test(w) ? /^male/i : /^female/i)) || (/marital/.test(w) && like(/^married/i)) || (/jurisdiction|hubballi/.test(w) && like(/^yes/i)) || (/societ|service|withdrawn/.test(w) && like(/^no\b/i)) || (/relation/.test(w) && like(/^(husband|spouse)/i)) || all[0];
+  }
+
+  // The amount a receipt has to show: the box in the bar, else what the page asks for.
+  function amountFor(x) {
+    const typed = Number(bar.querySelector('input').value);
+    if (typed > 0) return typed;
+    try { if (hubPay_ && hubPay_.expected > 0) return Number(hubPay_.expected); } catch (ignore) {}
+    const box = x.closest('form, dialog, section, .hub') || x.getRootNode(), inputs = Array.prototype.filter.call(box.querySelectorAll('input'), function (i) { return /amount/.test(words(i)) && Number(i.value) > 0; });
+    if (inputs.length) return Number(inputs[0].value);
+    let node = x.parentElement;
+    for (let i = 0; node && i < 8; i++, node = node.parentElement || (node.getRootNode() || {}).host) {
+      const found = String(node.textContent).match(/(?:pay|show|fee|amount|total)[^₹]{0,60}₹\s?([\d,]+(?:\.\d{2})?)/i) || String(node.textContent).match(/₹\s?([\d,]+(?:\.\d{2})?)/);
+      if (found && Number(found[1].replace(/,/g, '')) > 0) return Number(found[1].replace(/,/g, ''));
+    }
+    return 525;
+  }
+  function paper(lines, name, done) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1000; c.height = 160 + lines.length * 74;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#111';
+    lines.forEach(function (t, i) { g.font = (i ? '' : 'bold ') + '38px Arial, sans-serif'; g.fillText(t, 50, 100 + i * 74); });
+    g.fillStyle = '#777'; g.font = '24px Arial, sans-serif'; g.fillText('TEST PICTURE, NOT A REAL PAPER', 50, c.height - 30);
+    c.toBlob(function (b) { done(new File([b], name, { type: 'image/png' })); }, 'image/png');
+  }
+  function fileFor(x, w, upi, done) {
+    const accept = String(x.accept || '').toLowerCase(), near = w + ' ' + ((x.closest('form, section, .hub') || {}).textContent || '').slice(0, 300).toLowerCase(), now = new Date();
+    if (accept && !/image|png|jpe?g/.test(accept)) return false;   // a statement or a spreadsheet: not made up here
+    if (/salary|slip/.test(w)) {
+      const last = new Date(now.getFullYear(), now.getMonth(), 0), p = who && who.basic ? who : T.people[0], basic = Number(p.basic), gross = Math.round(basic * 1.9), cut = Math.round(basic * 0.18), rs = function (v) { return v.toLocaleString('en-IN') + '.00'; };
+      paper(['SALARY SLIP FOR ' + last.toLocaleString('en-GB', { month: 'long' }).toUpperCase() + ' ' + last.getFullYear(), 'NAME : ' + p.name.toUpperCase() + ' [' + p.code + ']', 'DESIGNATION : ' + p.post, 'Level : ' + p.level + ' ~ ' + p.cell, 'BASIC PAY ' + rs(basic), 'TOTAL PAYMENT ' + rs(gross), 'TOTAL DEDUCTIONS ' + rs(cut), 'NET SALARY ' + rs(gross - cut)], 'test-salary-slip.png', done);
+    } else if (/receipt|screenshot|payment|paid/.test(near)) {
+      paper(['Payment successful', 'Rs. ' + amountFor(x).toLocaleString('en-IN') + '.00', 'Paid to', 'EPF Employees Co-operative Credit Society', upi ? 'UPI ID: ' + upi : 'Society account', 'Date: ' + now.getDate() + ' ' + now.toLocaleString('en-GB', { month: 'short' }) + ' ' + now.getFullYear() + ', 10:30 am', 'UPI Ref No: ' + digits(12)], 'test-receipt.png', done);
+    } else paper(['TEST DOCUMENT', 'Made-up paper for trying the portal'], 'test-document.png', done);
+    return true;
+  }
+
+  function fill() {
+    say('Filling this page…');
+    getMails(function (list) {
+      const code = (list.find(function (m) { return m.code; }) || {}).code || '';
+      let count = 0;
+      const pass = function (again) {
+        const dialogs = document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden])'), top = Array.prototype.filter.call(dialogs, seen).pop();
+        const all = controls(top || document, []), alone = all.length === 1, radios = {}, files = [];
+        all.forEach(function (x) {
+          const w = words(x);
+          if (x.type === 'hidden' || x.type === 'search' || x.type === 'submit' || x.type === 'button' || /search|filter/.test(w)) return;
+          if (x.type === 'file') { if (!x.files.length) files.push(x); return; }
+          if (x.type === 'radio') { const g = x.name || 'one'; (radios[g] = radios[g] || []).push(x); return; }
+          if (x.type === 'checkbox') { if (!x.checked && (x.required || /agree|accept|confirm|declare|have read|undertake|consent|correct|true/.test(w))) { x.click(); count++; } return; }
+          if (x.tagName === 'SELECT') { if (!x.value) { const o = pick(x, w); if (o) { put(x, o.value); count++; } } return; }
+          if (String(x.value).trim()) return;
+          const v = textFor(x, w, code, alone);
+          if (v !== '') { put(x, v); count++; }
+        });
+        Object.keys(radios).forEach(function (g) { if (!radios[g].some(function (r) { return r.checked; })) {
+          const no = radios[g].length === 2 && radios[g].find(function (r) { return /^no\b/i.test(((r.labels && r.labels[0] || {}).textContent || r.value).trim()); });
+          (no || radios[g][0]).click(); count++;
+        } });
+        if (again) { setTimeout(function () { pass(false); }, 500); return; }   // boxes opened by the first answers
+        const end = function () { say(count ? 'Filled with made-up details. Look through them, then press the button of the page. If new boxes open, press Fill this page again.' + (files.length ? ' The picture is being read.' : '') : 'There is nothing empty to fill on this page.'); };
+        if (!files.length) { end(); return; }
+        send({ ok: function (r) { files.forEach(function (x) { if (fileFor(x, words(x), r && r.upi, function (f) { const d = new DataTransfer(); d.items.add(f); x.files = d.files; x.dispatchEvent(new Event('change', { bubbles: true })); })) count++; }); end(); }, bad: end }, 'epfTestPayee', [T.key]);
+      };
+      pass(true);
+    });
+  }
+
+  const start = function () {
+    if (bar || !document.body) return;
+    bar = el('div'); bar.id = 'epfTestBar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Test page');
+    bar.appendChild(el('span', 'TEST · made-up records'));
+    const main = typeof loadPortalDashboard === 'function';
+    if (main) {
+      const pickWho = el('select'); pickWho.setAttribute('aria-label', 'Use the portal as');
+      pickWho.appendChild(new Option('Nobody (login page)', 'LOGIN'));
+      T.people.forEach(function (p) { pickWho.appendChild(new Option(p.name, p.code)); });
+      pickWho.value = T.as || 'LOGIN'; pickWho.onchange = function () { enter(pickWho.value); };
+      bar.appendChild(pickWho);
+    }
+    const go = el('button', 'Fill this page', 'go'); go.type = 'button'; go.onclick = fill; bar.appendChild(go);
+    const amount = el('input'); amount.type = 'number'; amount.min = 0; amount.placeholder = 'Receipt ₹'; amount.setAttribute('aria-label', 'Amount on the made-up receipt, if the page does not say it'); bar.appendChild(amount);
+    const post = el('button', 'Emails'); post.type = 'button'; post.onclick = showMails; bar.appendChild(post);
+    if (main) {
+      const junior = el('button', 'Under 2 years’ service'); junior.type = 'button'; junior.hidden = true; junior.setAttribute('data-junior', '');
+      junior.onclick = function () { const told = function (r) { say(r && r.message || 'The date could not be changed.'); }; send({ ok: told, bad: told }, 'epfTestMakeJunior', [T.key]); };
+      bar.appendChild(junior);
+    }
+    const line = el('span', '', 'say'); line.setAttribute('role', 'status'); bar.appendChild(line);
+    mails = el('div'); mails.id = 'epfTestMails'; mails.hidden = true;
+    document.body.appendChild(bar); document.body.appendChild(mails);
+    room(); window.addEventListener('resize', room);
+    if (main && T.as && T.as !== 'LOGIN') setTimeout(function () { enter(T.as); }, 0);
+  };
+  document.addEventListener('DOMContentLoaded', start);
+  window.addEventListener('load', start);
+})();
+</script>

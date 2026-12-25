@@ -1,0 +1,40 @@
+<!-- Member Records → Test Members (server: TestMembers.js). Uses the portal's own styles. -->
+<script>
+function loadAdminTestMembers_() {
+  document.getElementById('app-content').innerHTML = '<h2>Test Members</h2><div class="hub" id="epf-test-members"><p class="inline-message">Loading the test members…</p></div>';
+  epfTestMembersCall_('epfAdminTestMembers', null);
+}
+
+function epfTestMembersCall_(name, button) {
+  const box = document.getElementById('epf-test-members');
+  const old = button && button.textContent;
+  if (button) { button.disabled = true; button.textContent = name === 'epfAdminTestMembersCreate' ? 'Making them… please wait, up to 2 minutes' : 'Removing… please wait'; }
+  const problem = function (message) {
+    if (!box.isConnected) return;
+    if (button) { button.disabled = false; button.textContent = old; }
+    let line = box.querySelector('[data-line]');
+    if (!line) { box.innerHTML = ''; line = document.createElement('p'); line.setAttribute('data-line', ''); box.appendChild(line); }
+    line.className = 'inline-message is-error'; line.textContent = message;
+  };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { problem(r && r.message || 'No answer came. Open this page again.'); return; }
+    if (box.isConnected) epfTestMembersShow_(box, r);
+  }).withFailureHandler(function (e) { problem(e && e.message || 'It did not work. Please try again.'); })[name](adminSessionToken);
+}
+
+function epfTestMembersShow_(box, r) {
+  const open = function (url, text) { return url ? '<a class="action-button" style="display:inline-block;margin:4px 0" target="_blank" rel="noopener" href="' + escapeHtml(url) + '">' + escapeHtml(text) + '</a>' : ''; };
+  box.innerHTML = '<section class="hub-card"><p>Three made-up members to try registration, payments, loans, surety and nominee without typing. ' + (r.exists ? 'Made on ' + escapeHtml(r.createdAt) + '.' : 'They are not there now.') + '</p>' +
+    '<p>' + (r.exists ? '<button class="action-button" type="button" data-remove>Remove the test members</button>' : '<button class="action-button" type="button" data-create>Create the test members</button>') + '</p>' +
+    '<p data-line class="inline-message" role="status">' + escapeHtml(r.message || '') + '</p>' +
+    '<p class="hub-dim">They are kept in separate Google Sheets of their own. The Society’s members, loans, accounts and Tally records are not read into the test and never changed, and no email or SMS is sent. Removing them puts only the test folder in the Google Drive bin.</p></section>' +
+    r.members.map(function (m) {
+      return '<section class="hub-card" data-test-person="' + m.code + '"><h3>' + escapeHtml(m.name) + ' · ' + m.code + '</h3><p>' + escapeHtml(m.post) + ', joined ' + m.joined + '; ' + escapeHtml(m.note) + '.<br>Member ID ' + m.id + ' · mobile ' + m.mobile + ' · ' + escapeHtml(m.email) + '<br>Nominee: ' + escapeHtml(m.nominees) + '</p><p>' + open(m.url, 'Open as ' + m.name) + '</p></section>';
+    }).join('') +
+    (r.exists ? '<section class="hub-card"><h3>Office and login page of the test</h3><p class="hub-dim">What the test members send is accepted here, by the test administrators and the test Audit Cell.</p><p>' + r.office.map(function (o) { return open(o.url, 'Open as ' + o.name); }).join(' ') + ' ' + open(r.loginUrl, 'Open the login page') + '</p></section>' +
+      '<section class="hub-card"><h3>How to use it</h3><ol><li>Press an “Open as” button. The portal opens in a new tab with a black TEST bar at the top.</li><li>Open any option and press <strong>Fill this page</strong> in the bar: empty boxes get made-up details, and a receipt or salary slip picture is made.</li><li>Press the page’s own button. Codes and links that would come by email are under <strong>Emails</strong> in the bar.</li><li>Choose another person in the bar to go on as the surety, the administrator or the Audit Cell.</li></ol></section>' : '');
+  const create = box.querySelector('[data-create]'), remove = box.querySelector('[data-remove]');
+  if (create) create.onclick = function () { epfTestMembersCall_('epfAdminTestMembersCreate', create); };
+  if (remove) remove.onclick = function () { epfTestMembersCall_('epfAdminTestMembersRemove', remove); };
+}
+</script>

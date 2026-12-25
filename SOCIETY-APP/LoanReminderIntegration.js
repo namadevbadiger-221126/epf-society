@@ -10,6 +10,7 @@ function epfInstallLoanReminderTrigger(token) {
   return epfInstallLoanReminderTrigger_();
 }
 function epfInstallLoanReminderTrigger_() {
+  if (EPF_TEST_) return 'Test page: the daily reminder is not installed from here.';
   const handler = 'epfRunDailyLoanAndShareReminders_';
   ScriptApp.getProjectTriggers().filter(function (trigger) { return [handler,'epfRunDailyLoanAndShareReminders'].indexOf(trigger.getHandlerFunction()) >= 0; }).forEach(function (trigger) { ScriptApp.deleteTrigger(trigger); });
   ScriptApp.newTrigger(handler).timeBased().atHour(8).everyDays(1).inTimezone(EPF_LOAN_REMINDER_TZ).create();
@@ -684,7 +685,7 @@ function epfAdminPrepareReminder(token, input) {
     });
     if (channel === 'EMAIL') {
       const subject = 'Society reminder – ' + (EPF_REMINDER_WORDS_[item.category] || 'action requested');
-      CacheService.getScriptCache().put('EPF_ADMIN_REMINDER_DRAFT_' + reminderId, JSON.stringify({ adminUserId:admin.userId, to:item.email, subject:subject, body:epfApplySocietyAdminSignature_(body) }), 1800);
+      epfCache_().put('EPF_ADMIN_REMINDER_DRAFT_' + reminderId, JSON.stringify({ adminUserId:admin.userId, to:item.email, subject:subject, body:epfApplySocietyAdminSignature_(body) }), 1800);
       return { success:true, channel:channel, recipient:item.email, message:'Review the email preview below. It will be sent only after you choose Send email.', emailSubject:subject, emailPreview:epfApplySocietyAdminSignature_(body), reminderId:reminderId };
     }
     return {
@@ -701,7 +702,7 @@ function epfAdminPrepareReminder(token, input) {
 function epfAdminSendPreparedReminder(token, reminderId, editedBody) {
   const admin = epfRequireAdmin_(token);
   const id = epfRequired_(reminderId, 'Reminder ID');
-  const cache = CacheService.getScriptCache();
+  const cache = epfCache_();
   const key = 'EPF_ADMIN_REMINDER_DRAFT_' + id;
   const cached = cache.get(key);
   if (!cached) throw new Error('This email preview expired. Prepare the reminder again.');

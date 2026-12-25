@@ -1262,7 +1262,7 @@ function getMyLoanApplications(token) {
 
   const applications = data.slice(1)
     .filter(row =>
-      String(row[memberIdCol]).trim() === session.memberId
+      epfMemberIdMatches_(row[memberIdCol], session.memberId)
     )
     .map(row => {
       const application = {};
@@ -1270,6 +1270,8 @@ function getMyLoanApplications(token) {
       headers.forEach((header, index) => {
         application[header] = row[index];
       });
+      delete application['Review Notes']; // the office's own notes
+      if (application['Salary Month at Application'] instanceof Date) application['Salary Month at Application'] = Utilities.formatDate(application['Salary Month at Application'], Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM');
 
       const reply = typeof epfLoanReplyAdmin_ === 'function' ? epfLoanReplyAdmin_(String(application['Application ID'] || '').trim()) : null;
       application['Member Reply Status'] = reply && reply.status || 'NOT SUBMITTED';
@@ -1286,7 +1288,7 @@ function getMyLoanApplications(token) {
       application['Post-Disbursement Documents URL'] = application['Post-Disbursement Documents URL'] || '';
       application['Post-Disbursement Documents Status'] = application['Post-Disbursement Documents Status'] || '';
       application['Post-Disbursement Deadline'] = '';
-      const disbursedOn = application['Disbursement Date'] instanceof Date ? application['Disbursement Date'] : new Date(application['Disbursement Date']);
+      const disbursedOn = new Date(application['Disbursement Date'] || NaN);
       if (requiredDocs.length && !isNaN(disbursedOn.getTime())) {
         disbursedOn.setDate(disbursedOn.getDate() + 30);
         application['Post-Disbursement Deadline'] = Utilities.formatDate(disbursedOn, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MMM-yyyy');
@@ -1301,7 +1303,7 @@ function getMyLoanApplications(token) {
       return application;
     })
     .filter(application => {
-      const status = String(application['Application Status'] || '').trim().toUpperCase();
+      const status = application['Application Status'] = epfLoanApplicationStatusCanonical_(application['Application Status']);
       const activeStatuses = ['PENDING_CONSENT', 'PENDING_THREE_PARTY_CONSENT', 'PENDING_SOCIETY_SCRUTINY', 'INCOMPLETE_DETAILS', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED', 'DISBURSEMENT_IN_PROGRESS'];
       if (activeStatuses.indexOf(status) >= 0) return true;
       if (status !== 'DISBURSED') return false;
@@ -1312,11 +1314,13 @@ function getMyLoanApplications(token) {
       return hasPendingDocuments || (penaltyDue > 0 && penaltyStatus !== 'VERIFIED') || hasGeneratedLoanDocuments;
     });
 
-  return {
+  epfFlagResult_({ success: true, rows: applications }, 'tracking', session.memberId);
+  // Dates become text: one Date inside the answer and the browser gets nothing.
+  return epfClientSafe_({
     success: true,
     applications: applications,
     activeOnly: true
-  };
+  });
 }
 
 
@@ -1634,44 +1638,9 @@ function startLoanConsentOtp(token, applicationId, nominee, surety) {
   const memberEmail = memberRecord ? String(memberRecord[memberCol('Email ID')] || '').trim() : '';
   if (!memberEmail || memberEmail.indexOf('@') < 1) return { success:false, message:'Applicant member email address is missing from the Society register.' };
 
-  function createConsent(type, name, memberId, email, relationship) {
-    const otp = epfNewOtpCode_();
-    const salt = Utilities.getUuid();
-    const hash = Utilities.computeDigest(
-      Utilities.DigestAlgorithm.SHA_256,
-      otp + salt
-    ).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
-
-    const now = new Date();
-    const expiry = new Date(now.getTime() + 10 * 60 * 1000);
-
-    epfAppendRecord_(APP_CONFIG.SHEETS.LOAN_CONSENTS, {
-      'Consent ID':Utilities.getUuid(), 'Application ID':applicationId, 'Applicant Member ID':session.memberId,
-      'Consent Type':type, 'Contact Name':name, 'Relationship':relationship || '', 'Society Member ID':memberId || '',
-      'Contact Email':email, 'Member Match Status':'MATCHED', 'OTP Hash':hash + ':' + salt,
-      'OTP Sent At':now, 'OTP Expiry At':expiry, 'OTP Attempts':0, 'Consent Status':'OTP_SENT',
-      'Consent Method':'EMAIL', 'Created At':now, 'OTP Verified At':'', 'Consent Link Hash':'',
-      'Consent Link Expires At':'', 'Consent Link Status':'', 'Consent Link Verified At':'',
-      'Consent Link Recipient Email':'', 'Consent Link Sent At':'', 'Remarks':''
-    });
-
-    epfSendSocietyEmail_({
-      to: email,
-      subject: 'Loan Application – Consent Verification',
-      body:
-        'Dear ' + name + ',\n\n' +
-        'An OTP has been generated to verify your consent for a loan application submitted to ' +
-        APP_CONFIG.SOCIETY_NAME + '.\n\n' +
-        'Your OTP is: ' + otp + '\n\n' +
-        'This OTP is valid for 10 minutes and can be used only once.\n' +
-        'After OTP verification, you will receive a copy of the application and a separate link to record your consent. Provide the OTP to the applicant only if you are willing to review that application. Do not share it with anyone else.\n\n' +
-        'If you did not expect this request, please contact the Society.'
-    });
-  }
-
   try {
-    createConsent('NOMINEE', nominee.name, '', nomineeEmail, nominee.relationship);
-    createConsent('SURETY', surety.name, surety.memberId, suretyEmail, 'Surety');
+    epfSendLoanConsentCode_(session.memberId, applicationId, 'NOMINEE', nominee.name, '', nomineeEmail, nominee.relationship);
+    epfSendLoanConsentCode_(session.memberId, applicationId, 'SURETY', surety.name, surety.memberId, suretyEmail, 'Surety');
     epfAppendRecord_(APP_CONFIG.SHEETS.LOAN_CONSENTS, {
       'Consent ID':Utilities.getUuid(), 'Application ID':applicationId, 'Applicant Member ID':session.memberId,
       'Consent Type':'MEMBER', 'Contact Name':String(memberRecord[memberCol('Full Name')] || ''),
@@ -1691,6 +1660,88 @@ function startLoanConsentOtp(token, applicationId, nominee, surety) {
       message: 'OTP notification could not be completed: ' + error.message
     };
   }
+}
+
+// One row in Loan Consents and one email with a fresh code (valid 10 minutes).
+function epfSendLoanConsentCode_(applicantId, applicationId, type, name, memberId, email, relationship) {
+  const otp = epfNewOtpCode_();
+  const salt = Utilities.getUuid();
+  const hash = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    otp + salt
+  ).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+
+  const now = new Date();
+  const expiry = new Date(now.getTime() + 10 * 60 * 1000);
+
+  epfAppendRecord_(APP_CONFIG.SHEETS.LOAN_CONSENTS, {
+    'Consent ID':Utilities.getUuid(), 'Application ID':applicationId, 'Applicant Member ID':applicantId,
+    'Consent Type':type, 'Contact Name':name, 'Relationship':relationship || '', 'Society Member ID':memberId || '',
+    'Contact Email':email, 'Member Match Status':'MATCHED', 'OTP Hash':hash + ':' + salt,
+    'OTP Sent At':now, 'OTP Expiry At':expiry, 'OTP Attempts':0, 'Consent Status':'OTP_SENT',
+    'Consent Method':'EMAIL', 'Created At':now, 'OTP Verified At':'', 'Consent Link Hash':'',
+    'Consent Link Expires At':'', 'Consent Link Status':'', 'Consent Link Verified At':'',
+    'Consent Link Recipient Email':'', 'Consent Link Sent At':'', 'Remarks':''
+  });
+
+  epfSendSocietyEmail_({
+    to: email,
+    subject: 'Loan Application – Consent Verification',
+    body:
+      'Dear ' + name + ',\n\n' +
+      'An OTP has been generated to verify your consent for a loan application submitted to ' +
+      APP_CONFIG.SOCIETY_NAME + '.\n\n' +
+      'Your OTP is: ' + otp + '\n\n' +
+      'This OTP is valid for 10 minutes and can be used only once.\n' +
+      'After OTP verification, you will receive a copy of the application and a separate link to record your consent. Provide the OTP to the applicant only if you are willing to review that application. Do not share it with anyone else.\n\n' +
+      'If you did not expect this request, please contact the Society.'
+  });
+}
+
+// The member's own application that still waits for the nominee's and surety's codes.
+function epfLoanWaitingForCodes_(memberId, applicationId) {
+  const id = String(applicationId || '').trim();
+  const row = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, true).records.find(function (r) {
+    return String(epfReadCell_(r, 'Application ID') || '').trim() === id && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId);
+  });
+  if (!row) throw new Error('This application was not found for your member account.');
+  if (epfNormalize_(epfReadCell_(row, 'Application Status')) !== 'pendingconsent') throw new Error('This application no longer waits for the nominee and surety codes. Open Track Loan Application to see its stage.');
+  return row;
+}
+
+// Track Loan Application -> "Send new codes": the earlier codes were lost or are
+// over. Only the person whose code is not yet verified gets a new one, and the
+// new code replaces the earlier one.
+function epfMemberResendLoanConsentCodes(token, applicationId) {
+  const session = validateMemberSession(token);
+  if (!session.success) return session;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const row = epfLoanWaitingForCodes_(session.memberId, applicationId), id = String(epfReadCell_(row, 'Application ID') || '').trim();
+    const rows = epfReadTable_(APP_CONFIG.SHEETS.LOAN_CONSENTS, true).records.filter(function (r) {
+      return String(epfReadCell_(r, 'Application ID') || '').trim() === id && ['nominee', 'surety'].indexOf(epfNormalize_(epfReadCell_(r, 'Consent Type'))) >= 0;
+    });
+    const sent = rows.map(function (r) { return new Date(epfReadCell_(r, 'OTP Sent At')).getTime(); }).filter(function (n) { return n > 0; }), now = Date.now();
+    if (sent.some(function (n) { return now - n < 60000; })) return { success:false, message:'Codes were sent less than a minute ago. Please wait one minute, then try again.' };
+    if (sent.filter(function (n) { return now - n < 24 * 60 * 60000; }).length >= 12) return { success:false, message:'Too many codes were sent for this application today. Please try again tomorrow, or contact the Society office.' };
+    const verified = checkLoanConsentCompletion(token, id);
+    if (verified.nomineeConsent && verified.suretyConsent) return { success:true, nomineeConsent:true, suretyConsent:true, message:'Both codes are already verified. Send the consent links now.' };
+    const contacts = epfGetRegisteredLoanConsentDetails_(session.memberId, epfReadCell_(row, 'Surety Member ID'));
+    if (!rows.length) {
+      const first = startLoanConsentOtp(token, id, contacts.nominee, contacts.surety);
+      return Object.assign({ nomineeConsent:false, suretyConsent:false }, first);
+    }
+    const valid = validateLoanConsentDetails(token, contacts.nominee, contacts.surety);
+    if (!valid.success) return valid;
+    const to = [];
+    if (!verified.nomineeConsent) { epfSendLoanConsentCode_(session.memberId, id, 'NOMINEE', contacts.nominee.name, '', contacts.nominee.email, contacts.nominee.relationship); to.push('nominee'); }
+    if (!verified.suretyConsent) { epfSendLoanConsentCode_(session.memberId, id, 'SURETY', contacts.surety.name, contacts.surety.memberId, contacts.surety.email, 'Surety'); to.push('surety'); }
+    return { success:true, nomineeConsent:verified.nomineeConsent, suretyConsent:verified.suretyConsent,
+      message:'A new code was sent to the registered email of the ' + to.join(' and the ') + '. It is valid for 10 minutes. The earlier code no longer works.' };
+  } catch (error) {
+    return { success:false, message:error && error.message || 'New codes could not be sent.' };
+  } finally { lock.releaseLock(); }
 }
 
 function verifyLoanConsentOtp(token, applicationId, consentType, enteredOtp) {

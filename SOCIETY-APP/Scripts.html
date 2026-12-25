@@ -1767,6 +1767,7 @@
     else if (action === 'member-email-registration') renderMemberEmailRegistrationPage_(payload && payload.mobile, payload && payload.memberId);
     else if (action === 'admin-test-cleanup') loadTestDataCleanup();
     else if (action === 'my-loan') openLoanHub_();
+    else if (action === 'tracking' && currentPortal === 'MEMBER') loadApplicationTracking(payload && payload.applicationId);
     else if (action === 'easy-loan') openEasyLoan_();
     else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
     else if (action === 'admin-deposit-loans') loadDepositLoans_();
@@ -2668,15 +2669,15 @@
     content.innerHTML = html;
     rdWireAdmin_(content);
     content.querySelectorAll('.recovery-assign-form').forEach(function (form) { form.addEventListener('submit', function (event) {
-      event.preventDefault(); const button = form.querySelector('button'); const data = new FormData(form); button.disabled = true; recoveryActionMessage(form, 'Saving ledger confirmation and assignment…', false);
+      event.preventDefault(); const button = form.querySelector('button[type="submit"]'); const data = new FormData(form); button.disabled = true; recoveryActionMessage(form, 'Saving ledger confirmation and assignment…', false);
       google.script.run.withSuccessHandler(function (result) { if (result && result.success) loadAdminRecoveryReview(result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Case could not be assigned.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Case could not be assigned.', true); }).epfAdminAssignRecoveryCase(adminSessionToken, form.dataset.loanAccount, data.get('confirmedAmount'), data.get('officerUserId'), data.get('ledgerConfirmed') ? 'true' : '', data.get('reviewRemarks'));
     }); });
     content.querySelectorAll('.recovery-refresh-form').forEach(function (form) { form.addEventListener('submit', function (event) {
-      event.preventDefault(); const button = form.querySelector('button'); const data = new FormData(form); button.disabled = true; recoveryActionMessage(form, 'Rechecking current ledger…', false);
+      event.preventDefault(); const button = form.querySelector('button[type="submit"]'); const data = new FormData(form); button.disabled = true; recoveryActionMessage(form, 'Rechecking current ledger…', false);
       google.script.run.withSuccessHandler(function (result) { if (result && result.success) loadAdminRecoveryReview(result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Ledger could not be reconfirmed.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Ledger could not be reconfirmed.', true); }).epfAdminRefreshRecoveryCase(adminSessionToken, form.dataset.caseId, data.get('confirmedAmount'), data.get('ledgerConfirmed') ? 'true' : '', data.get('reviewRemarks'), data.get('disputeAnswer') || '');
     }); });
     content.querySelectorAll('.recovery-close-form').forEach(function (form) { form.addEventListener('submit', function (event) {
-      event.preventDefault(); const data = new FormData(form); if (!window.confirm('Close this recovery case and record the supplied resolution reason?')) return; const button = form.querySelector('button'); button.disabled = true;
+      event.preventDefault(); const data = new FormData(form); if (!window.confirm('Close this recovery case and record the supplied resolution reason?')) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true;
       google.script.run.withSuccessHandler(function (result) { if (result && result.success) loadAdminRecoveryReview(result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Case could not be closed.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Case could not be closed.', true); }).epfAdminCloseRecoveryCase(adminSessionToken, form.dataset.caseId, data.get('reason'));
     }); });
   }
@@ -5080,16 +5081,17 @@
     }).epfReviewFlaggedMemberSubmission(adminSessionToken, requestId, decision, remarks);
   }
 
-  function renderLoanConsentOtpForm(applicationId, notice) {
+  function renderLoanConsentOtpForm(applicationId, notice, done) {
+    done = done || {};
     const content = document.getElementById('app-content');
-    content.innerHTML = '<h2>Nominee and surety email verification</h2><p>Application ID: <strong>' + escapeHtml(applicationId) + '</strong></p><p>' + escapeHtml(notice || 'Separate OTPs were sent to the registered email addresses of the nominee and surety.') + '</p><p>Enter the OTPs provided by the nominee and surety. After verification, the application PDF and individual consent links will be emailed to the member, nominee and surety. Final consent is recorded only when all three click their own link. OTPs expire after 10 minutes.</p><form id="loan-consent-otp-form" class="portal-form"><label class="portal-field"><span>Nominee email OTP</span><input name="nomineeOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label><label class="portal-field"><span>Surety email OTP</span><input name="suretyOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label><button class="action-button" type="submit">Verify email OTPs</button><p id="loan-consent-message" class="inline-message"></p></form>';
+    content.innerHTML = '<h2>Nominee and surety email verification</h2><p>Application ID: <strong>' + escapeHtml(applicationId) + '</strong></p><p>' + escapeHtml(notice || 'Separate OTPs were sent to the registered email addresses of the nominee and surety.') + '</p><p>Enter the OTPs provided by the nominee and surety. After verification, the application PDF and individual consent links will be emailed to the member, nominee and surety. Final consent is recorded only when all three click their own link. OTPs expire after 10 minutes.</p><form id="loan-consent-otp-form" class="portal-form">' + (done.nomineeConsent ? '<p>✓ The nominee’s code is already verified.</p>' : '<label class="portal-field"><span>Nominee email OTP</span><input name="nomineeOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>') + (done.suretyConsent ? '<p>✓ The surety’s code is already verified.</p>' : '<label class="portal-field"><span>Surety email OTP</span><input name="suretyOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>') + '<button class="action-button" type="submit">Verify email OTPs</button><p id="loan-consent-message" class="inline-message"></p></form>';
     document.getElementById('loan-consent-otp-form').addEventListener('submit', function (event) {
       event.preventDefault();
       const form = event.currentTarget, note = document.getElementById('loan-consent-message');
-      const nomineeOtp = form.querySelector('[name="nomineeOtp"]').value.trim();
-      const suretyOtp = form.querySelector('[name="suretyOtp"]').value.trim();
-      if (!/^\d{6}$/.test(nomineeOtp) || !/^\d{6}$/.test(suretyOtp)) { note.textContent = 'Enter both six-digit OTPs from the registered email accounts.'; note.classList.add('is-error'); return; }
-      note.textContent = 'Checking consent status…';
+      const nomineeOtp = done.nomineeConsent ? '' : form.querySelector('[name="nomineeOtp"]').value.trim();
+      const suretyOtp = done.suretyConsent ? '' : form.querySelector('[name="suretyOtp"]').value.trim();
+      if ((!done.nomineeConsent && !/^\d{6}$/.test(nomineeOtp)) || (!done.suretyConsent && !/^\d{6}$/.test(suretyOtp))) { note.textContent = 'Enter the six-digit code from each registered email account.'; note.classList.add('is-error'); return; }
+      note.classList.remove('is-error'); note.textContent = 'Checking consent status…';
       google.script.run.withSuccessHandler(function (state) {
         if (!state || !state.success) { note.textContent = state && state.message ? state.message : 'Could not check the consent status.'; note.classList.add('is-error'); return; }
         const verify = function (type, otp, done) {
@@ -5106,6 +5108,40 @@
         else verify('NOMINEE', nomineeOtp, verifySurety);
       }).withFailureHandler(function (error) { note.textContent = error && error.message ? error.message : 'Could not check the consent status.'; note.classList.add('is-error'); }).checkLoanConsentCompletion(memberSessionToken, applicationId);
     });
+    // The codes can be asked for again here, and later from Track Loan Application.
+    const again = document.createElement('div');
+    again.className = 'record-actions';
+    again.innerHTML = '<button class="secondary-action-button" type="button">Send new codes</button><button class="secondary-action-button" type="button">Back to Track Loan Application</button>';
+    document.getElementById('loan-consent-otp-form').after(again);
+    again.children[0].addEventListener('click', function () { sendNewLoanCodes_(applicationId, again.children[0], document.getElementById('loan-consent-message')); });
+    again.children[1].addEventListener('click', function () { showPage('tracking', 'Track Loan Application'); });
+  }
+
+  // New codes for the nominee and surety (only the one not yet verified); then the box to enter them.
+  function sendNewLoanCodes_(applicationId, button, note) {
+    const fail = function (text) { button.disabled = false; note.textContent = text || 'New codes could not be sent.'; note.classList.add('is-error'); };
+    button.disabled = true; note.classList.remove('is-error'); note.textContent = 'Sending new codes…';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { fail(r && r.message); return; }
+      if (r.nomineeConsent && r.suretyConsent) { openLoanCodes_(applicationId); return; }
+      renderLoanConsentOtpForm(applicationId, r.message, r);
+    }).withFailureHandler(function (error) { fail(error && error.message); }).epfMemberResendLoanConsentCodes(memberSessionToken, applicationId);
+  }
+
+  // From Track Loan Application: enter the codes later, or send the consent links when both are verified.
+  function openLoanCodes_(applicationId, sendAgain) {
+    const content = document.getElementById('app-content'), title = 'Nominee and surety email verification';
+    content.innerHTML = '<h2>' + title + '</h2><p>Checking what is still needed…</p>';
+    google.script.run.withSuccessHandler(function (state) {
+      if (!state || !state.success) { showDataError(content, title, state && state.message); return; }
+      if (state.nomineeConsent && state.suretyConsent) {
+        content.innerHTML = '<h2>' + title + '</h2><p>Application ID: <strong>' + escapeHtml(applicationId) + '</strong></p><p id="loan-consent-message" class="inline-message" role="status"></p><div class="record-actions"><button class="secondary-action-button" type="button" onclick="showPage(\'tracking\', \'Track Loan Application\')">Back to Track Loan Application</button></div>';
+        if (sendAgain) resendLoanConsentLinks(applicationId);
+        else finishLoanConsent(applicationId, document.getElementById('loan-consent-message'));
+        return;
+      }
+      renderLoanConsentOtpForm(applicationId, 'Enter the codes sent to the registered email addresses of the nominee and surety. If they are lost or older than 10 minutes, press “Send new codes”.', state);
+    }).withFailureHandler(function (error) { showDataError(content, title, error && error.message); }).checkLoanConsentCompletion(memberSessionToken, applicationId);
   }
 
   function finishLoanConsent(applicationId, note) {
@@ -6265,7 +6301,7 @@
       .getMyNominee(memberSessionToken);
   }
 
-  function loadApplicationTracking() {
+  function loadApplicationTracking(onlyId) {
     const content = document.getElementById('app-content');
     content.innerHTML = '<h2>Track Loan Application</h2><p>Loading your applications…</p>';
     google.script.run
@@ -6276,7 +6312,8 @@
         }
         if (!response.applications.length) { content.innerHTML = '<h2>Track Loan Application</h2><p class="empty-state">No active loan applications or pending post-disbursement document tasks were found.</p><p>Rejected and completed applications are hidden from this active view.</p>'; return; }
         const fields = ['Application ID', 'Application Date', 'Loan Type', 'Loan Purpose', 'Requested Loan Amount', 'Repayment Period (Months)', 'Application Status', 'Sanction Letter Dispatch Status', 'MEMBER Email Consent', 'NOMINEE Email Consent', 'SURETY Email Consent', 'Incomplete Details', 'Sanctioned Amount', 'Processing Fee Due', 'Processing Fee Due Date', 'Processing Fee Status', 'Disbursement Status', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Loan Account ID', 'Rejection Reason', 'Verification Remarks', 'Remarks', 'Post-Disbursement Required Documents', 'Post-Disbursement Documents Status', 'Post-Disbursement Deadline', 'Post-Disbursement Delay Days', 'Post-Disbursement Delay Penalty Due', 'Post-Disbursement Penalty Status', 'Post-Disbursement Penalty Receipt Number'];
-        const cards = response.applications.map(function (application) {
+        const wanted = response.applications.filter(function (a) { return onlyId && String(a['Application ID'] || '').trim() === String(onlyId).trim(); });
+        const cards = (wanted.length ? wanted : response.applications).map(function (application) {
           const rows = fields.filter(function (field) { return application[field] != null && application[field] !== ''; })
             .map(function (field) { return profileRow(field, field === 'Processing Fee Due' && String(application['Loan Type'] || '').trim() === 'Festival Advance' ? 'Not applicable' : application[field]); }).join('');
           const status = String(application['Application Status'] || '').toUpperCase();
@@ -6284,6 +6321,7 @@
           const festivalAwaitingAdmin = festivalAdvance && ['PENDING_SOCIETY_SCRUTINY', 'VERIFIED', 'PROCESSING', 'SANCTIONED_PENDING_PROCESSING_FEE', 'PROCESSING_FEE_RECEIVED'].indexOf(status) >= 0;
           const stage = festivalAwaitingAdmin ? 'Festival Advance submitted; waiting for the Society to disburse it or reject it with a reason.'
             : status === 'INCOMPLETE_DETAILS' ? 'Application registered; provide the details listed in the PDF before the Society can verify it.'
+            : status === 'PENDING_CONSENT' ? 'Waiting for the nominee’s and surety’s codes. The application goes on only after you enter them.'
             : status === 'PENDING_THREE_PARTY_CONSENT' ? 'Application emailed to you, the nominee and surety; all three must click their own consent link.'
             : status === 'REJECTED' ? 'Application rejected; see the recorded reason.'
             : status === 'DISBURSED' ? (festivalAdvance ? 'Festival Advance disbursed. Repay ₹24,000 between day 45 and day 48 as stated in the Society notice.' : 'Disbursed. Repay according to the EMI schedule sent by the Society.')
@@ -6307,11 +6345,18 @@
           ].filter(function (item) { return !!item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">Open ' + escapeHtml(item[0]) + '</a></p>'; }).join('');
           const loanAcknowledgements = status === 'DISBURSED' && disbursementPdfLinks
             ? '<div class="data-record"><h3>Disbursement documents and member consent</h3>' + disbursementPdfLinks + '<p>Choose ECS / auto-debit or UPI / netbanking. ECS is not active until its signed mandate and bank acknowledgement are reviewed. For manual payments, submit a payment intimation for each payment. Download the Department form, submit it to your office, and upload the signed copy or receipt here.</p><div class="record-actions"><button class="action-button" type="button" onclick="openLoanDisbursementAcknowledgements(\'' + escapeHtml(application['Application ID']) + '\')">Complete disbursement documents</button></div></div>' : '';
+          const appId = escapeHtml(application['Application ID']);
+          const consentActions = status === 'PENDING_CONSENT'
+            ? '<div class="record-actions"><button class="action-button" type="button" onclick="openLoanCodes_(\'' + appId + '\')">Enter or resend the codes</button></div>'
+            : status === 'PENDING_THREE_PARTY_CONSENT' ? '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openLoanCodes_(\'' + appId + '\', true)">Send consent links again</button></div>' : '';
+          const housing = status === 'DISBURSED' && String(application['Loan Purpose'] || '').indexOf('Housing needs') === 0
+            ? (application['Utilisation Certificate URL'] ? '<p><strong>Housing utilisation certificate:</strong> ' + escapeHtml(application['Utilisation Certificate Status'] || 'Submitted') + '</p>'
+              : '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openHousingCertificateUpload(\'' + appId + '\')">Submit housing utilisation certificate</button></div>') : '';
           const feeDue = Number(application['Processing Fee Due']) || 0;
           const feePaymentAction = !festivalAdvance && status === 'SANCTIONED_PENDING_PROCESSING_FEE' && feeDue > 0
             ? '<div class="record-actions"><button class="action-button" type="button" onclick="openLoanProcessingFeePayment(\'' + escapeHtml(application['Application ID']) + '\',' + feeDue + ')">Submit processing-fee payment</button></div>' : '';
           const incompletePdf = (application['Application PDF URL'] || status === 'INCOMPLETE_DETAILS') ? '<div class="record-actions">' + (application['Application PDF URL'] ? '<a class="action-button" href="' + escapeHtml(application['Application PDF URL']) + '" target="_blank" rel="noopener">Open application PDF</a>' : '') + (status === 'INCOMPLETE_DETAILS' ? '<button type="button" class="action-button" data-edit-application="' + escapeHtml(application['Application ID']) + '">Edit and continue this application</button>' : '') + '</div>' : '';
-          return '<div class="data-record"><h3>' + escapeHtml(stage) + '</h3>' + reply + replyGateNote + '<div class="profile-details">' + (rows || profileRow('Application', 'Submitted')) + '</div>' + incompletePdf + feePaymentAction + loanAcknowledgements + postDisbursementDocs + '</div>';
+          return '<div class="data-record"><h3>' + escapeHtml(stage) + '</h3>' + (application._Flag ? epfFlagHtml(application._Flag) : '') + consentActions + reply + replyGateNote + '<div class="profile-details">' + (rows || profileRow('Application', 'Submitted')) + '</div>' + incompletePdf + feePaymentAction + loanAcknowledgements + postDisbursementDocs + housing + '</div>';
         }).join('');
         content.innerHTML = '<h2>Track Loan Application</h2><p>Showing active applications and disbursed loans with generated documents or pending Society tasks. Rejected applications are hidden.</p><div class="data-record"><h3>Loan application steps</h3><p>1. Submit your application and salary slip. The nominee and surety receive separate OTPs for verification.</p><p>2. After all three email consents, regular loans go through Society review and sanction. Pay the processing fee within 7 days of the sanction email; Admin disburses after the Society verifies the receipt. The member undertaking and repayment preference are completed after disbursement. For Festival Advance, the administrator directly chooses disbursement or rejection with a reason; no processing fee applies.</p><p>3. After disbursement, open the generated member undertaking with its EMI schedule, choose ECS/auto-debit or manual UPI/netbanking, and upload the signed undertaking. ECS requires a signed mandate and bank acknowledgement and stays pending until verified. Manual payments require payment intimation for each payment. The member and nominee can each upload a short awareness video; upload the department intimation after submitting it to your office.</p><p>4. Any additional documents separately marked in the Society checklist continue to use the existing checklist submission. Standard-loan instalments are due by the 5th. Festival Advance principal is ₹23,456, with ₹24,000 due once between day 45 and day 48. Only one active Festival Advance is allowed per member.</p></div>' + cards;
         content.querySelectorAll('[data-edit-application]').forEach(function (button) {

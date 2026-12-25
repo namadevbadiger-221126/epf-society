@@ -2144,6 +2144,24 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   The launcher files are live as soon as they are on `main`; the portal part needs the
   Apps Script update. Run end to end in Chromium with made-up data, both apps, not on a
   phone.
+- 25-12-2026 (owner: "some options are not reach the complete action format"; chose
+  the three that stop work): **options finished to the end** (both apps).
+  - **Track Loan Application** opened the general list, which has no buttons, and
+    `getMyLoanApplications` lost its answer on dates. Now `showPage('tracking')` =
+    `loadApplicationTracking` for members: undertaking and repayment choice, checklist
+    papers, late-documents waiver, housing utilisation certificate (had no button),
+    incomplete application edited and sent again, consent codes and links.
+  - **Codes of the nominee and surety** could be entered only right after Submit. Now
+    "Enter or resend the codes" → "Send new codes" (`epfMemberResendLoanConsentCodes`:
+    only the person not yet verified, once a minute, 12 a day; the old code stops), and
+    "Send consent links again" while the three consents are awaited.
+  - **Recovery Review** stayed empty as soon as one loan had three missed EMIs (dates in
+    the answer); the assign, reconfirm and close buttons are off while they work.
+  - **An option is finished only when its answer has no Date (`epfClientSafe_`), every
+    stage has its button, and Help says the same.** Help topics were changed with it
+    (owner: "everything should be fixed in help box").
+  Dry run `epfDryRunLoanTracking` (25 checks; all 1,567 pass in both apps); screens run to
+  the end in a browser with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

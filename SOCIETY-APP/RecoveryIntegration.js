@@ -262,12 +262,12 @@ function epfGetAdminRecoveryReview(token) {
       result.nextStep = epfRdNextStep_(row); result.notice = epfRdAdminNotice_(row); result.digital = epfRdForClient_(epfReadCell_(row,'Case ID'));
       return result;
     });
-    return { success:true, asOf:Utilities.formatDate(asOf,EPF_RECOVERY_TZ,'dd-MMM-yyyy'), candidates:candidates.map(function (candidate) {
+    return epfClientSafe_({ success:true, asOf:Utilities.formatDate(asOf,EPF_RECOVERY_TZ,'dd-MMM-yyyy'), candidates:candidates.map(function (candidate) {
       const data = Object.assign({}, candidate);
       data.oldestUnpaid = candidate.oldestUnpaid ? Utilities.formatDate(candidate.oldestUnpaid,EPF_RECOVERY_TZ,'dd-MMM-yyyy') : '';
       data.latestDue = candidate.latestDue ? Utilities.formatDate(candidate.latestDue,EPF_RECOVERY_TZ,'dd-MMM-yyyy') : '';
       return data;
-    }), holds:holds, early:early, cases:cases, officers:epfRecoveryActiveOfficers_(), message:candidates.length ? '' : 'No scheduled regular loans currently meet the three-consecutive-unpaid-instalment review threshold.' };
+    }), holds:holds, early:early, cases:cases, officers:epfRecoveryActiveOfficers_(), message:candidates.length ? '' : 'No scheduled regular loans currently meet the three-consecutive-unpaid-instalment review threshold.' });
   } catch (error) { return { success:false, message:error.message || 'Recovery review could not be loaded.' }; }
 }
 

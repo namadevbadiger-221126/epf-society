@@ -70,6 +70,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunMemberUpdates', title: 'Email, profile and nominee updates accepted provisionally: in use at once, final acceptance, not accepted = earlier values back; a new email needs the date of birth or Employee ID to match', run: function (t) { epfDryScMemberUpdates_(t); } },
   { fn: 'epfDryRunEasyLoan', title: 'Smart Loan: slip read, fee with the application, surety and nominee by email, submitted by code; second administrator pays out; fee after a smaller sanction or a rejection; loan against deposit, festival loan', run: function (t) { epfDryScEasyLoan_(t); } },
   { fn: 'epfDryRunLoanApplicationForm', title: 'Apply for New Loan: the eligibility, the amount check and the surety reach the browser (no dates inside the answers), and the application is submitted', run: function (t) { epfDryScLoanForm_(t); } },
+  { fn: 'epfDryRunLoanTracking', title: 'Track Loan Application: the answer reaches the browser at every stage; lost or old codes of the nominee and surety are sent again', run: function (t) { epfDryScLoanTracking_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
@@ -2453,6 +2454,7 @@ function epfDryScRecovery_(t) {
   const list = t.step('Recovery Review opens', function () { return epfGetAdminRecoveryReview(t.token); });
   t.ok(list);
   const cand = (list.result.candidates || []).find(function (c) { return c.memberId === A; });
+  t.check('the list reaches the browser (no dates inside)', !epfDryDatesIn_(list.result, '').length, epfDryDatesIn_(list.result, '').slice(0, 4).join(', '));
   t.check('three missed EMIs listed', !!cand && cand.consecutive >= 3, JSON.stringify(list.result.candidates));
   t.check('bulk repayment loan is not in any list', JSON.stringify([list.result.candidates, list.result.holds, list.result.early]).indexOf(B) < 0);
   t.check('one or two missed EMIs listed early', (list.result.early || []).some(function (e) { return e.memberId === D && e.missed < 3; }), JSON.stringify(list.result.early));
@@ -3248,12 +3250,66 @@ function epfDryScAuditAll_(t) {
 // Owner, 23-12-2026: "Eligibility details could not be loaded" and no submit.
 // google.script.run gives the browser an empty answer when a Date is anywhere
 // inside it, so every answer the member's screens read is checked for dates.
+function epfDryRunLoanTracking() { return epfDryRunOne_('epfDryRunLoanTracking'); }
 function epfDryRunLoanApplicationForm() { return epfDryRunOne_('epfDryRunLoanApplicationForm'); }
 function epfDryDatesIn_(value, path) {
   if (Object.prototype.toString.call(value) === '[object Date]') return [path || 'answer'];
   if (!value || typeof value !== 'object') return [];
   return Object.keys(value).reduce(function (all, k) { return all.concat(epfDryDatesIn_(value[k], (path ? path + '.' : '') + k)); }, []);
 }
+function epfDryScLoanTracking_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, CONS = APP_CONFIG.SHEETS.LOAN_CONSENTS, ID = 'LA-DRYRUN-TRACK-1';
+  const token = 'DRYRUN-TRACK-A', tokenB = 'DRYRUN-TRACK-B', cell = epfReadCell_;
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDryMember_(C, 'DRYRUN GAMMA MADEUP');
+    epfDrySeed_(APP_CONFIG.SHEETS.NOMINEES, { 'Member ID': A, 'Nominee ID': 'NOM-DRYRUN-T', 'Nominee Name': 'DRYRUN NOMINEE MADEUP', 'Relationship': 'Spouse', 'Date of Birth': epfDryDate_(1990, 1, 1), 'Mobile Number': '9000000091', 'Email ID': 'nominee@example.invalid', 'Nominee Status': 'Active' });
+    epfDrySeed_(CONS, { 'Consent ID': 'CON-DRYRUN-0', 'Application ID': 'LA-DRYRUN-0', 'Applicant Member ID': C, 'Consent Type': 'MEMBER' });
+    epfDrySeed_(APPS, { 'Application ID': ID, 'Member ID': A, 'Loan Type': 'Salaried Secured Loan', 'Loan Purpose': 'Housing needs – Flat purchase', 'Application Date': epfDryDate_(2026, 12, 1), 'Requested Loan Amount': 100000, 'Application Status': 'PENDING_CONSENT', 'Surety Member ID': C, 'Salary Month at Application': epfDryDate_(2026, 11, 1), 'Review Notes': 'Made-up office note' });
+    [[token, A], [tokenB, B]].forEach(function (x) { CacheService.getScriptCache().put('MEMBER_SESSION_' + x[0], x[1], 900); CacheService.getScriptCache().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+  });
+  const track = function (label) {
+    epfCacheDirty_();
+    const r = getMyLoanApplications(token), dates = epfDryDatesIn_(r, '');
+    t.check('Track Loan Application, ' + label + ': reaches the browser', !!(r && r.success) && !dates.length, r && r.success ? 'dates in ' + dates.slice(0, 4).join(', ') : JSON.stringify(r));
+    return (r.applications || []).find(function (a) { return a['Application ID'] === ID; }) || {};
+  };
+  const setApp = function (values) { epfDrySetup_(t, function () { epfCacheDirty_(); const table = epfEnsureColumns_(APPS, Object.keys(values)); epfSetRecordFields_(table, table.records.find(function (r) { return cell(r, 'Application ID') === ID; }), values); }); };
+  const older = function (minutes) { epfDrySetup_(t, function () { epfCacheDirty_(); const table = epfReadTable_(CONS, true); table.records.forEach(function (r) { epfSetRecordFields_(table, r, { 'OTP Sent At': new Date(Date.now() - minutes * 60000), 'OTP Expiry At': new Date(Date.now() - (minutes - 10) * 60000) }); }); }); };
+  const codes = function (from) { const out = {}; EPF_DRY_RUN_.emails.slice(from).forEach(function (m) { const c = /Your OTP is: (\d{6})/.exec(m.body || ''); if (c) out[m.to] = c[1]; }); return out; };
+  const resend = function (label, who) { epfCacheDirty_(); const from = EPF_DRY_RUN_.emails.length, step = t.step(label, function () { return epfMemberResendLoanConsentCodes(who || token, ID); }); step.codes = codes(from); return step; };
+
+  const one = track('waiting for the codes');
+  t.check('the stage, the salary month as text, no office note', one['Application Status'] === 'PENDING_CONSENT' && one['Salary Month at Application'] === '2026-11' && !('Review Notes' in one), JSON.stringify([one['Application Status'], one['Salary Month at Application']]));
+  const first = resend('Codes that were never sent are sent');
+  t.ok(first); t.check('one code to the nominee, one to the surety', Object.keys(first.codes).length === 2 && !!first.codes['nominee@example.invalid'], JSON.stringify(Object.keys(first.codes)));
+  t.refused(resend('Refused: again within a minute'), /less than a minute/);
+  t.refused(resend('Refused: another member', tokenB), /not found for your member account/);
+  older(20);
+  const old = t.step('An old code is used', function () { epfCacheDirty_(); return verifyLoanConsentOtp(token, ID, 'NOMINEE', first.codes['nominee@example.invalid']); });
+  t.check('it is refused as expired', !!old.result && !old.result.success && /expired/.test(old.result.message), JSON.stringify(old.result));
+  const second = resend('New codes after the old ones are over');
+  t.ok(second); t.check('both get a new code', Object.keys(second.codes).length === 2);
+  t.ok(t.step('Nominee code accepted', function () { epfCacheDirty_(); return verifyLoanConsentOtp(token, ID, 'NOMINEE', second.codes['nominee@example.invalid']); }));
+  older(20);
+  const third = resend('New code only for the surety');
+  const suretyMail = Object.keys(third.codes)[0];
+  t.ok(third); t.check('the nominee is not asked again', Object.keys(third.codes).length === 1 && suretyMail !== 'nominee@example.invalid' && third.result.nomineeConsent === true && third.result.suretyConsent === false, JSON.stringify(third.result));
+  t.ok(t.step('Surety code accepted', function () { epfCacheDirty_(); return verifyLoanConsentOtp(token, ID, 'SURETY', third.codes[suretyMail]); }));
+  epfCacheDirty_(); const both = checkLoanConsentCompletion(token, ID);
+  t.check('both codes are verified', both.nomineeConsent && both.suretyConsent, JSON.stringify(both));
+  older(20);
+  const none = resend('Nothing more to send'); t.ok(none); t.check('no email goes out', !Object.keys(none.codes).length && /already verified/.test(none.result.message));
+
+  setApp({ 'Application Status': 'Incomplete Details', 'Incomplete Details': 'Made-up: salary slip' });
+  t.check('an incomplete application is shown with what is missing', track('incomplete')['Application Status'] === 'INCOMPLETE_DETAILS');
+  t.refused(resend('Refused: the application no longer waits for codes'), /no longer waits/);
+  const paid = epfDryDate_(2026, 12, 23);
+  setApp({ 'Application Status': 'DISBURSED', 'Disbursement Date': paid, 'EMI Schedule PDF URL': 'https://drive.google.com/made-up' });
+  epfDrySetup_(t, function () { epfSanctionSaveChecklist_(ID, { agreement: true, ecs: true }); });
+  const done = track('paid out');
+  t.check('the paid-out loan stays with its papers and the last date', done['Application Status'] === 'DISBURSED' && /ECS/.test(done['Post-Disbursement Required Documents']) && done['Post-Disbursement Deadline'] === '22-Jan-2027' && done['Disbursement Date'] === '23-Dec-2026', JSON.stringify([done['Post-Disbursement Required Documents'], done['Post-Disbursement Deadline'], done['Disbursement Date']]));
+}
+
 function epfDryScLoanForm_(t) {
   const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, token = 'DRYRUN-LOAN-FORM', tokenB = 'DRYRUN-LOAN-FORM-B';
   epfDrySetup_(t, function () {

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>UPI link test, ₹1</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:34rem;margin:0 auto;padding:16px;color:#222;background:#fff}h1{font-size:1.35rem}h2{font-size:1.1rem;margin:0 0 4px}section{border:1px solid #bbb;border-radius:10px;padding:14px;margin:14px 0}input,select,button,.go{font:inherit;box-sizing:border-box;width:100%;min-height:48px;padding:10px;margin:6px 0;border:1px solid #777;border-radius:8px;background:#fff;color:#222}.go,button{display:block;text-align:center;text-decoration:none;background:#222;color:#fff;font-weight:600}.off{opacity:.4;pointer-events:none}label{display:block;margin-top:8px}</style></head>
+<body>
+<h1>UPI link test, ₹1 each</h1>
+<p>For the Society office. Open this page on the phone. Each test opens your UPI app with ₹1 for the Society. This page records nothing in the portal and sends nothing anywhere.</p>
+<label>Society UPI ID<input id="pa" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the Society UPI ID"></label>
+<label>UPI app<select id="app"></select></label>
+<div id="tests"></div>
+<button id="copy" type="button">Copy my results</button><p id="said" role="status"></p>
+<script>
+// Names, Android packages and iPhone addresses as in MemberPayUI.html.
+const APPS = [
+  ['Amazon Pay', 'in.amazon.mShop.android.shopping', 'amazonpay://upi/pay'],
+  ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay://upi/pay'],
+  ['PhonePe', 'com.phonepe.app', 'phonepe://pay'],
+  ['BHIM', 'in.org.npci.upiapp', 'bhim://upi/pay'],
+  ['CRED', 'com.dreamplug.androidapp', 'credpay://upi/pay']
+];
+// What each test sends besides the UPI ID, the name, ₹1 and INR.
+const TESTS = [
+  ['Merchant code and reference', { note: 1, mc: 1, tr: 1 }],
+  ['Merchant code only', { mc: 1 }],
+  ['The older link, before 22-12-2026', { note: 1 }],
+  ['The link of version 2.6.1, which was refused', { note: 1, mc: 1, tr: 1, mode: 1 }]
+];
+const $ = function (id) { return document.getElementById(id); };
+const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const okId = function () { return /^[\w.-]+@[\w.-]+$/.test($('pa').value.trim()); };
+function link(has) {
+  const p = ['pa=' + $('pa').value.trim(), 'pn=' + encodeURIComponent('The EPF Employees Co-operative Credit Society Limited'), 'am=1.00', 'cu=INR'];
+  if (has.note) p.push('tn=' + encodeURIComponent('Society Payment'));
+  if (has.mc) p.push('mc=5021');
+  if (has.mode) p.push('mode=04');
+  if (has.tr) p.push('tr=EPFS' + Date.now().toString(36).toUpperCase());
+  const app = APPS[$('app').value];
+  return iphone ? app[2] + '?' + p.join('&') : 'intent://pay?' + p.join('&') + '#Intent;scheme=upi;package=' + app[1] + ';end';
+}
+$('app').innerHTML = APPS.map(function (a, i) { return '<option value="' + i + '">' + a[0] + '</option>'; }).join('');
+$('tests').innerHTML = TESTS.map(function (t, i) {
+  return '<section><h2>Test ' + (i + 1) + '</h2>' + t[0] + '<a class="go off" data-i="' + i + '" href="#">Pay ₹1, test ' + (i + 1) + '</a>' +
+    '<label>Result<select data-r="' + i + '"><option value="">Not tried</option><option>Paid</option><option>Refused</option><option>App did not open</option></select></label>' +
+    '<label>Message shown by the app<input data-m="' + i + '" autocomplete="off"></label></section>';
+}).join('');
+$('pa').addEventListener('input', function () { document.querySelectorAll('.go').forEach(function (a) { a.classList.toggle('off', !okId()); }); });
+$('tests').addEventListener('click', function (e) {
+  const a = e.target.closest('.go');
+  if (!a) return;
+  if (!okId()) { e.preventDefault(); return; }
+  a.href = link(TESTS[a.dataset.i][1]); // a new reference for every try
+});
+$('copy').onclick = function () {
+  const text = (iphone ? 'iPhone' : 'Android') + ', ' + APPS[$('app').value][0] + '\n' + TESTS.map(function (t, i) {
+    const m = document.querySelector('[data-m="' + i + '"]').value.trim();
+    return 'Test ' + (i + 1) + ': ' + (document.querySelector('[data-r="' + i + '"]').value || 'Not tried') + (m ? ' (' + m + ')' : '');
+  }).join('\n');
+  const show = function (note) { $('said').style.whiteSpace = 'pre-line'; $('said').textContent = note + '\n' + text; };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { show('Copied. Paste it in the chat:'); }, function () { show('Copy this into the chat:'); }); else show('Copy this into the chat:');
+};
+</script></body></html>

@@ -235,6 +235,7 @@ function epfTestFill_() {
   openings.push(['L ' + a.name, 'Loans & Advances (Asset)', a.id, 100000, 0]);
   openings.push(['FD ' + b.name, 'Fixed Deposits', b.id, 0, 100000]);
   epfTestPut_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-TEST-1', 'Entry Date': new Date(2026, 9, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Test loan fund', 'Accounting Status': 'MEMO' });
+  epfTestPut_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-TEST-2', 'Entry Date': new Date(2026, 9, 1), 'Fund Account': 'KCC Bank Account', 'Entry Type': 'Opening', 'Amount In': 200000, 'Amount Out': 0, 'Particulars': 'Test loan fund', 'Accounting Status': 'MEMO' });
   const book = bridge.getSheetByName('Portal Opening Import');
   if (book && book.getLastColumn()) {
     const heads = book.getRange(1, 1, 1, book.getLastColumn()).getValues()[0].map(epfNormalize_), keys = ['Ledger Name', 'Group Name', 'Member ID', 'Opening Dr', 'Opening Cr'].map(epfNormalize_);

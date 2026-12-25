@@ -2091,6 +2091,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Not sanctioned or cancelled: the member chooses shares (rest now or later), the
     running loan, or the bank (Loans and Advances Management → **Easy Loan: Fee
     Refunds**, recorded by an administrator who did not reject it).
+  - **Festival advance only from the KCC Bank Account fund** (owner, 25-12-2026;
+    also for applications made with Apply for New Loan): `epfFestivalFundCheck_` in
+    `epfDisburseLoan`; the payout page offers only that fund. Other loans and
+    advances already paid are unchanged.
   - **Payout by a second administrator** than the one who verified / sanctioned
     (festival too: Verify first); the Audit Cell confirms afterwards.
   - The slip reader (`epfEzParseSlip_`) knows the HR portal's slip. **A real slip

@@ -2231,6 +2231,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   All four had sent the `@` as `%40` and another payee name than the bank's QR. The page now has tests 5 and 6
   with plain `@` and the bank's name, and a typed UPI ID check. The 2.6.1 link had plain `@` and was refused
   too, so PNB allowing this ID for scanning only stays the likelier cause; the owner is to ask PNB.
+  Then the owner said more exactly: the first test "upi not available", the others "transaction failed due to
+  some technical error" (read as tests 1 to 4). So with `mc` the UPI ID is found, also with `%40`, and the payment
+  is refused later. Tests 5 and 6 are therefore unlikely to help; PNB has to say why, from the UPI reference.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

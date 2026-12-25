@@ -2149,6 +2149,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   names stay and show steps (`appSteps`): saved QR up to ₹2,000, copied UPI ID above it, or scan
   from another screen. Settings row `PAYMENT_UPI_APP_LINKS` = YES turns the links on once PNB has
   enabled UPI intent (online merchant). Copied UPI ID and saved QR are not yet tried by the owner.
+  Four apps show at a time, the rest under "More apps" (owner: "dont show many payment agency").
   Same day (owner: "make option with the app to direct share with Sahakari"): **receipt
   shared straight from the UPI app** (Android, installed ಸಹಕಾರಿ icon). `share_target` in
   both launchers' manifests; `sw.js` keeps the file on the phone (cache `epf-shared-…`, at

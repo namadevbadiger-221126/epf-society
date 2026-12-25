@@ -2234,6 +2234,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Then the owner said more exactly: the first test "upi not available", the others "transaction failed due to
   some technical error" (read as tests 1 to 4). So with `mc` the UPI ID is found, also with `%40`, and the payment
   is refused later. Tests 5 and 6 are therefore unlikely to help; PNB has to say why, from the UPI reference.
+  Then the owner sent a PhonePe receipt of 24-12-2026, 17:11 IST: ₹5 paid, note made by Pay without login. All code
+  from 22-12 to version 2.6.0 sent plain `@`, bank's name, note, `mc=5021`; the QR with `mode=02` (unchanged today), the
+  button as a plain `upi://` link with `mode=04` and no `tr`. **Whether it was scanned or the button is not known.** That
+  button link was never on the test page: `upi-test/` tests 7 and 8 are it (7 = any app, 8 = named app). No app changed.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

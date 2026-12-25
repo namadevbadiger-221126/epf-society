@@ -7,35 +7,33 @@
 <p>For the Society office. Open this page on the phone. Each test opens your UPI app with ₹1 for the Society. This page records nothing in the portal and sends nothing anywhere.</p>
 <label>Society UPI ID<input id="pa" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the Society UPI ID"></label>
 <label>UPI app<select id="app"></select></label>
-<section><h2>First: type the UPI ID, no link</h2>In the UPI app choose "Send to UPI ID", type or paste the Society UPI ID and look whether the Society's name appears. Pay ₹1 if it does.<label>Result<select id="typed"><option value="">Not tried</option><option>Name appears, paid</option><option>Name appears, payment refused</option><option>UPI ID not found</option></select></label></section>
 <div id="tests"></div>
 <button id="copy" type="button">Copy my results</button><p id="said" role="status"></p>
 <script>
 // Names, Android packages and iPhone addresses as in MemberPayUI.html.
 const APPS = [
+  ['PhonePe', 'com.phonepe.app', 'phonepe://pay'],
   ['Amazon Pay', 'in.amazon.mShop.android.shopping', 'amazonpay://upi/pay'],
   ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'gpay://upi/pay'],
-  ['PhonePe', 'com.phonepe.app', 'phonepe://pay'],
   ['BHIM', 'in.org.npci.upiapp', 'bhim://upi/pay'],
   ['CRED', 'com.dreamplug.androidapp', 'credpay://upi/pay']
 ];
-// What each test sends besides the UPI ID, the name, ₹1 and INR. Tests 1 to 4 (25-12-2026) all sent
-// the @ of the UPI ID as %40 and were refused; the scanned QR that works has the plain @.
+// Both tests send exactly what "Open my UPI app" sent from 22-12-2026 to 25-12-2026 (version 2.6.0
+// and before): the plain @, the bank's payee name, a note, merchant code and mode=04, no reference.
+// A PhonePe payment of 24-12-2026 was successful with a note made by the portal. Tests 1 to 6 are over.
 const TESTS = [
-  ['UPI ID written with @ as in the bank\'s QR, merchant code and reference', { note: 1, mc: 1, tr: 1 }],
-  ['UPI ID written with @ as in the bank\'s QR, no merchant code', { note: 1 }]
+  ['The button of 24 December. If the phone asks, choose the app selected above', true],
+  ['The same link, opened straight in the app selected above', false]
 ];
-const FIRST = 5;
+const FIRST = 7;
 const $ = function (id) { return document.getElementById(id); };
 const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const okId = function () { return /^[\w.-]+@[\w.-]+$/.test($('pa').value.trim()); };
-function link(has) {
-  const p = ['pa=' + $('pa').value.trim(), 'pn=' + encodeURIComponent('EMPLOYEES  PROVIDENT FUND STAFF CO OP CREDIT SOCIETY LTD'), 'am=1.00', 'cu=INR'];
-  if (has.note) p.push('tn=' + encodeURIComponent('Society Payment'));
-  if (has.mc) p.push('mc=5021');
-  if (has.tr) p.push('tr=EPFS' + Date.now().toString(36).toUpperCase());
+function link(anyApp) {
+  const p = ['pa=' + $('pa').value.trim(), 'pn=' + encodeURIComponent('EMPLOYEES  PROVIDENT FUND STAFF CO OP CREDIT SOCIETY LTD'), 'am=1.00', 'cu=INR', 'tn=' + encodeURIComponent('Share fee payable'), 'mc=5021', 'mode=04'].join('&');
+  if (anyApp) return 'upi://pay?' + p;
   const app = APPS[$('app').value];
-  return iphone ? app[2] + '?' + p.join('&') : 'intent://pay?' + p.join('&') + '#Intent;scheme=upi;package=' + app[1] + ';end';
+  return iphone ? app[2] + '?' + p : 'intent://pay?' + p + '#Intent;scheme=upi;package=' + app[1] + ';end';
 }
 $('app').innerHTML = APPS.map(function (a, i) { return '<option value="' + i + '">' + a[0] + '</option>'; }).join('');
 $('tests').innerHTML = TESTS.map(function (t, i) {
@@ -48,10 +46,10 @@ $('tests').addEventListener('click', function (e) {
   const a = e.target.closest('.go');
   if (!a) return;
   if (!okId()) { e.preventDefault(); return; }
-  a.href = link(TESTS[a.dataset.i][1]); // a new reference for every try
+  a.href = link(TESTS[a.dataset.i][1]);
 });
 $('copy').onclick = function () {
-  const text = (iphone ? 'iPhone' : 'Android') + ', ' + APPS[$('app').value][0] + '\nUPI ID typed: ' + ($('typed').value || 'Not tried') + '\n' + TESTS.map(function (t, i) {
+  const text = (iphone ? 'iPhone' : 'Android') + ', ' + APPS[$('app').value][0] + '\n' + TESTS.map(function (t, i) {
     const m = document.querySelector('[data-m="' + i + '"]').value.trim();
     return 'Test ' + (i + FIRST) + ': ' + (document.querySelector('[data-r="' + i + '"]').value || 'Not tried') + (m ? ' (' + m + ')' : '');
   }).join('\n');

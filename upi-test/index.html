@@ -20,16 +20,16 @@ const APPS = [
 ];
 // What each test sends besides the UPI ID, the name, ₹1 and INR.
 const TESTS = [
+  ['The earlier link, put back in the portal (version 2.11.5)', { note: 1 }],
   ['Merchant code and reference', { note: 1, mc: 1, tr: 1 }],
   ['Merchant code only', { mc: 1 }],
-  ['The older link, before 22-12-2026', { note: 1 }],
   ['The link of version 2.6.1, which was refused', { note: 1, mc: 1, tr: 1, mode: 1 }]
 ];
 const $ = function (id) { return document.getElementById(id); };
 const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const okId = function () { return /^[\w.-]+@[\w.-]+$/.test($('pa').value.trim()); };
 function link(has) {
-  const p = ['pa=' + $('pa').value.trim(), 'pn=' + encodeURIComponent('The EPF Employees Co-operative Credit Society Limited'), 'am=1.00', 'cu=INR'];
+  const p = ['pa=' + $('pa').value.trim().replace('@', '%40'), 'pn=' + encodeURIComponent('The EPF Employees Co-operative Credit Society Limited'), 'am=1.00', 'cu=INR'];
   if (has.note) p.push('tn=' + encodeURIComponent('Society Payment'));
   if (has.mc) p.push('mc=5021');
   if (has.mode) p.push('mode=04');

@@ -4480,15 +4480,14 @@
     }
     const mode = document.querySelector('#portal-action-form [name="paymentMode"]');
     if (mode) mode.value = 'UPI';
-    if (!societyUpiPaymentDetails_.appLinks) { // the bank allows this UPI ID for scanning only
+    if (!societyUpiPaymentDetails_.appLinks) { // PAYMENT_UPI_APP_LINKS = NO
       showSocietyUpiQr();
       if (status) status.textContent = (request.amount > 2000 ? 'Copy the UPI ID above, open ' + name + ', choose “Pay to UPI ID”, paste it and enter ₹' + request.amount.toLocaleString('en-IN') + '.' : 'Press the button to save the QR picture, open ' + name + ', press Scan, then the gallery sign, and choose the picture.') + ' Or scan the QR from another screen.';
       return;
     }
     if (status) status.textContent = 'Opening ' + name + ' with ₹' + request.amount.toLocaleString('en-IN') + ' for ' + request.purpose + '. Confirm the payee and amount in the payment app before authorizing.';
-    // 02 = scanned QR, 04 = opened from an app or page (with its own reference).
-    // The address of each app is kept in one place: MemberPayUI.html.
-    const paymentUri = window.epfPay.appLink(selectedApp, request.uri.replace('&mode=02', '&mode=04') + '&tr=' + window.epfPay.payRef());
+    // The link and the address of each app are kept in one place: appLink in MemberPayUI.html.
+    const paymentUri = window.epfPay.appLink(selectedApp, request.uri);
     // Chrome for Android supports intent URLs with a package target. The target
     // is chosen by the member; the generic UPI option delegates to the phone.
     const handoff = document.createElement('a');

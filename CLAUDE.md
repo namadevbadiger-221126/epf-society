@@ -2205,13 +2205,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   no screen yet to correct an accepted loan; the owner first says which dates are wrong. Dry
   run `epfDryRunLegacyRevisionDates` (11 checks; all 1,607 pass in both apps). Not yet
   tested in Apps Script.
-  Same day (owner: UPI intent "is already enabled and working earlier", "The upi id is marchent
-  id only"): so the NPCI reading above may not be the cause. What the link sent: no `mc`/`mode`
-  until 22-12-2026, then `mc` + `mode=04`, from version 2.6.1 also `tr`; no accepted payment
-  from a link is noted in this repository (the ₹1 payments were scanned QRs). `upi-test/` (GitHub
-  Pages, no login, UPI ID typed by the tester and not kept) tries four links with ₹1 on a phone.
-  The one that is accepted goes into both apps and `PAYMENT_UPI_APP_LINKS` is turned on; delete
-  `upi-test/` then.
+  Same day (owner: UPI intent "is already enabled and working earlier"): **the earlier app link
+  is put back** (version 2.11.5, both apps; replaces "links … are off" above). Until 22-12-2026
+  the link held UPI ID, name, amount, INR and note only. Claude then added `mc` + `mode=04`
+  together with the QR correction, and `tr` on 25-12-2026; neither was tried on a phone first.
+  `appLink` in `MemberPayUI.html` now sends exactly the earlier fields; the QR keeps
+  `mc=5021`, `mode=02`. Settings `PAYMENT_UPI_APP_LINKS` = NO shows steps instead. `upi-test/`
+  (GitHub Pages; UPI ID typed by the tester, not kept) tries four links with ₹1: delete it when
+  the owner confirms. **Never change a payment link or QR that works without a ₹1 test first.**
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

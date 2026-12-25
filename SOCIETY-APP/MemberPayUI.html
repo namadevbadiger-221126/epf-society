@@ -91,20 +91,17 @@
     google.script.run.withSuccessHandler(end).withFailureHandler(function (e) { end({ message: e && e.message }); }).epfGetPublicPaymentQr();
   }
   // The Society's UPI ID is a merchant ID: a request with an amount is refused
-  // unless it carries the merchant code and mode of the bank's own QR (02 = the
-  // QR is scanned, 04 = a UPI app is opened from this page). Same rule as
-  // buildSocietyUpiPaymentRequest_ in Scripts.html.
-  function upiUri(d, amount, note, mode) {
+  // unless it carries the merchant code and mode of the bank's own QR (02).
+  // Same rule as buildSocietyUpiPaymentRequest_ in Scripts.html.
+  function upiUri(d, amount, note) {
     const p = ['pa=' + encodeURIComponent(d.upiId).replace('%40', '@')];
     if (d.payeeName) p.push('pn=' + encodeURIComponent(d.payeeName));
     if (amount) p.push('am=' + Number(amount).toFixed(2));
     p.push('cu=INR');
     if (note) p.push('tn=' + encodeURIComponent(String(note).slice(0, 50)));
-    if (d.merchantCode) p.push('mc=' + encodeURIComponent(d.merchantCode), 'mode=' + (mode || '02'));
-    if (mode === '04') p.push('tr=' + payRef()); // a merchant payment opened by a link must carry its own reference (NPCI linking rules)
+    if (d.merchantCode) p.push('mc=' + encodeURIComponent(d.merchantCode), 'mode=02');
     return 'upi://pay?' + p.join('&');
   }
-  const payRef = function () { return 'EPFS' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); };
 
   /* ---------------- The UPI app the member chooses ---------------- */
   // key, name, Android package, iPhone address. An iPhone never asks which app
@@ -123,9 +120,12 @@
   ];
   const onIphone = function () { return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
   const appName = function (key) { return (UPI_APPS.find(function (a) { return a[0] === key; }) || ['', ''])[1]; };
-  // uri = a upi://pay?… request of mode 04.
+  // uri = the request of the QR. The link is sent exactly as before 22-12-2026,
+  // when it worked for the owner: UPI ID, name, amount, INR and note only. The
+  // merchant code, mode and reference belong to the QR; added to the link on
+  // 22-12 and 25-12-2026 they came with refused payments. Do not add them here.
   function appLink(key, uri) {
-    const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1];
+    const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1].split('&').filter(function (x) { return !/^(mc|mode|tr)=/.test(x); }).join('&').replace('@', '%40');
     if (onIphone()) return app[3] + '?' + query;
     return 'intent://pay?' + query + '#Intent;scheme=upi;' + (app[2] ? 'package=' + app[2] + ';' : '') + 'end';
   }
@@ -216,8 +216,7 @@
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches); };
   let paying = null;
   // The steps for one app. Links that open the app with the payment in it are
-  // offered only when the bank allows them (paying.r.appLinks): UPI apps refuse
-  // them for a merchant ID made for scanning ("payment failed").
+  // offered unless Settings PAYMENT_UPI_APP_LINKS is NO (paying.r.appLinks).
   function appSteps(key) {
     const name = key === 'any' ? 'your UPI app' : appName(key), m = body.querySelector('[data-pay-say]'), amount = paying.amount;
     const check = 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', back = 'Come back here and press “I have paid”.';
@@ -241,7 +240,7 @@
     else if (steps) appSteps(steps.dataset.steps);
     else if (copy) copyId(copy);
     else if (app) {
-      app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note, '04')); // a new reference for every try
+      app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note));
       setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + (onPhone() ? 'Use one of the ways under “App did not open, or payment refused?”.' : 'Scan the QR on this screen with your phone.')); }, 2500);
     } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); });
   });
@@ -254,7 +253,7 @@
       '<p class="dim">The amount is filled in by itself. Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
       '<h3>' + (links ? '1. Pay with the app on this phone' : 'Choose your UPI app') + '</h3><div class="apps">' + UPI_APPS.map(function (a, i) {
         const hide = i > 3 ? ' hidden' : ''; // four at a time (owner, 25-12-2026); the rest under More apps
-        return links ? '<a class="b"' + hide + ' target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note, '04'))) + '">' + a[1] + '</a>' : '<button class="b"' + hide + ' type="button" data-steps="' + a[0] + '">' + a[1] + '</button>';
+        return links ? '<a class="b"' + hide + ' target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note))) + '">' + a[1] + '</a>' : '<button class="b"' + hide + ' type="button" data-steps="' + a[0] + '">' + a[1] + '</button>';
       }).join('') + '<button class="b" type="button" data-more-apps style="grid-column:1/-1">More apps</button></div><p class="n good" data-pay-say role="status" hidden></p>' +
       (links ? (onIphone() ? '<p class="dim">“Another UPI app”: the iPhone chooses the app by itself, often WhatsApp.</p>' : '') +
         '<h3>2. App did not open, or payment refused?</h3>' +
@@ -554,6 +553,6 @@
     heading = opts && opts.heading || HEADING;
     start();
   }
-  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, payRef: payRef, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

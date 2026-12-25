@@ -2207,8 +2207,8 @@ function epfDryScOnePaymentScreen_(t) {
 
   setting('PAYMENT_UPI_ID', 'madeup.society@examplebank'); epfCacheDirty_();
   const links0 = epfGetPublicPaymentQr();
-  setting('PAYMENT_UPI_APP_LINKS', 'YES'); epfCacheDirty_();
-  t.check('payments opened from the page only when the bank allows them (PAYMENT_UPI_APP_LINKS)', links0.success && links0.appLinks === false && epfGetPublicPaymentQr().appLinks === true);
+  setting('PAYMENT_UPI_APP_LINKS', 'NO'); epfCacheDirty_();
+  t.check('the page opens the UPI app; PAYMENT_UPI_APP_LINKS = NO shows steps instead', links0.success && links0.appLinks === true && epfGetPublicPaymentQr().appLinks === false);
 
   epfDrySeed_(APPS, Object.assign({ 'Application ID': 'LA-DRYRUN-DOC-9', 'Member ID': A, 'Loan Type': 'Regular Loan', 'Application Status': 'DISBURSED', 'Disbursement Date': new Date(now.getFullYear(), now.getMonth(), now.getDate() - 40) },
     epfDocPenaltySubmitFields_('https://drive.google.com/made-up', now, 5, 500, 'Made-up: was in hospital')));

@@ -2205,6 +2205,11 @@ function epfDryScOnePaymentScreen_(t) {
   t.check('…and the IMPS receipt counts as paid to the Society; another account does not', epfPayeeCheck_(imps) === 'MATCHED' && epfPayeeCheck_(imps.replace('4321', '4329')) === 'NOT_FOUND');
   t.check('…never without login', !/000000004321/.test(JSON.stringify(epfGetPublicPaymentQr()) + JSON.stringify(epfPublicPaymentDues({ mobile: '9000000001' }))));
 
+  setting('PAYMENT_UPI_ID', 'madeup.society@examplebank'); epfCacheDirty_();
+  const links0 = epfGetPublicPaymentQr();
+  setting('PAYMENT_UPI_APP_LINKS', 'YES'); epfCacheDirty_();
+  t.check('payments opened from the page only when the bank allows them (PAYMENT_UPI_APP_LINKS)', links0.success && links0.appLinks === false && epfGetPublicPaymentQr().appLinks === true);
+
   epfDrySeed_(APPS, Object.assign({ 'Application ID': 'LA-DRYRUN-DOC-9', 'Member ID': A, 'Loan Type': 'Regular Loan', 'Application Status': 'DISBURSED', 'Disbursement Date': new Date(now.getFullYear(), now.getMonth(), now.getDate() - 40) },
     epfDocPenaltySubmitFields_('https://drive.google.com/made-up', now, 5, 500, 'Made-up: was in hospital')));
   epfCacheDirty_();

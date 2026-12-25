@@ -2477,7 +2477,10 @@ function epfSocietyPaymentDetails_() {
     // Four-digit merchant code of the bank's QR; the setting 0000 means "not a merchant ID".
     const merchantSetting = settingValue(['PAYMENT_UPI_MERCHANT_CODE']) || String(APP_CONFIG.SOCIETY_UPI_MERCHANT_CODE || '');
     const merchantCode = /^\d{4}$/.test(merchantSetting) && merchantSetting !== '0000' ? merchantSetting : '';
-    return { success: true, payeeName: payeeName, upiId: upiId, merchantCode: merchantCode, qrDataUrl: qrDataUrl, qrUrl: qrUrl };
+    return { success: true, payeeName: payeeName, upiId: upiId, merchantCode: merchantCode, qrDataUrl: qrDataUrl, qrUrl: qrUrl,
+      // NPCI lets a payment be opened from a page only for an online or verified
+      // merchant. Set PAYMENT_UPI_APP_LINKS to YES once the bank has enabled it.
+      appLinks: /^(yes|on|true)$/i.test(settingValue(['PAYMENT_UPI_APP_LINKS'])) };
   } catch (error) {
     return { success: false, message: error.message || 'Payment details could not be loaded.' };
   }

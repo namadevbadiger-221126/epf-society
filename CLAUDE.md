@@ -2141,6 +2141,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   site" counts as a phone (`onPhone`). Under the phone buttons, when an app refuses: copy the
   UPI ID and type the amount, the saved QR (NPCI limits a shared QR to ₹2,000 for non-verified
   offline merchants), or scan from another screen. Only scanning is proven with this UPI ID.
+  Same day (owner tried Amazon Pay from the phone page: "payment failed", although the link had
+  its reference): **links that open the app with the payment are off** (both apps). NPCI rule 7.9
+  (UPI consolidated circular 2026): "Payee PSP shall not allow intent-based transactions for
+  offline non-verified merchants"; the Society's UPI ID is a PNB shop QR, so this is the likely
+  cause (the app's own message was not seen). Do not send another `mode` to get round it. The app
+  names stay and show steps (`appSteps`): saved QR up to ₹2,000, copied UPI ID above it, or scan
+  from another screen. Settings row `PAYMENT_UPI_APP_LINKS` = YES turns the links on once PNB has
+  enabled UPI intent (online merchant). Copied UPI ID and saved QR are not yet tried by the owner.
   Same day (owner: "make option with the app to direct share with Sahakari"): **receipt
   shared straight from the UPI app** (Android, installed ಸಹಕಾರಿ icon). `share_target` in
   both launchers' manifests; `sw.js` keeps the file on the phone (cache `epf-shared-…`, at

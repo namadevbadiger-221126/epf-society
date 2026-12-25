@@ -2113,6 +2113,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   were run in a browser on the dry-run books in both apps, to submission, refund
   and festival verification. Reading by Google Drive, emails and the sanction
   letter are not covered. Not yet tested in Apps Script.
+- 25-12-2026 (owner: "upi payment with the amount is failed and for iphone … only whatsapp
+  is opening"; "provide BHIM, Google Pay, Phonepe, Cred"): **the member chooses the UPI
+  app** (both apps, `MemberPayUI.html`: `UPI_APPS`, `appLink`, `saveQr`; also used by the
+  older Detailed form). An iPhone never asks which app: `upi://` opens one of its own
+  choice, so each app has its own address there; Android names the package. Buttons:
+  Google Pay, PhonePe, BHIM, CRED, Paytm, Navi, Amazon Pay, super.money, Another. Links
+  (`mode=04`) now carry a new `tr` for every try (NPCI linking rules: mandatory for a
+  merchant). Likely cause of the refusal, **not proven**; a bank may allow its merchant QR
+  for scanning only. So the page also has **Save the QR picture** (the proven `mode=02` QR
+  as PNG, to choose in the UPI app under Scan, gallery). If links are still refused, do
+  not change the QR: it works. iPhone addresses come from payment companies' lists, not
+  tried on a phone.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -2238,6 +2238,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   from 22-12 to version 2.6.0 sent plain `@`, bank's name, note, `mc=5021`; the QR with `mode=02` (unchanged today), the
   button as a plain `upi://` link with `mode=04` and no `tr`. **Whether it was scanned or the button is not known.** That
   button link was never on the test page: `upi-test/` tests 7 and 8 are it (7 = any app, 8 = named app). No app changed.
+  Then the owner confirmed: that ₹5 was paid with **Open my UPI app in the accounts@ app** (PhonePe). **So links work with this
+  UPI ID; the button's link of versions up to 2.6.0 is back in both apps**: `appLink` = the QR's request with `mode=04`, plain
+  `upi://`, no `tr`; button "Open my UPI app" first, app names (same request) under it. Replaces the 2.11.5 link and the
+  "scanning only" explanation above. Google Pay and Amazon Pay have not been tried with exactly this link.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

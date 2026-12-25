@@ -120,14 +120,14 @@
   ];
   const onIphone = function () { return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
   const appName = function (key) { return (UPI_APPS.find(function (a) { return a[0] === key; }) || ['', ''])[1]; };
-  // uri = the request of the QR. The link is sent exactly as before 22-12-2026,
-  // when it worked for the owner: UPI ID, name, amount, INR and note only. The
-  // merchant code, mode and reference belong to the QR; added to the link on
-  // 22-12 and 25-12-2026 they came with refused payments. Do not add them here.
+  // uri = the request of the QR. The link is the one "Open my UPI app" sent until
+  // version 2.6.0: the QR's request with mode=04, as a plain upi:// address, no
+  // reference (tr). The owner paid with it in PhonePe on 24-12-2026. Do not change
+  // it without a paid ₹1 test. 'any' = that button; the others name the app.
   function appLink(key, uri) {
-    const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1].split('&').filter(function (x) { return !/^(mc|mode|tr)=/.test(x); }).join('&').replace('@', '%40');
-    if (onIphone()) return app[3] + '?' + query;
-    return 'intent://pay?' + query + '#Intent;scheme=upi;' + (app[2] ? 'package=' + app[2] + ';' : '') + 'end';
+    const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1].replace('&mode=02', '&mode=04');
+    if (key === 'any' || onIphone()) return app[3] + '?' + query;
+    return 'intent://pay?' + query + '#Intent;scheme=upi;package=' + app[2] + ';end';
   }
   // The QR as a picture (PNG) with the amount and the payee written under it:
   // for a UPI app that refuses the link, the member chooses it from Photos.
@@ -251,12 +251,13 @@
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p><div class="id"><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy') + '</div>' +
       '<p class="dim">The amount is filled in by itself. Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>' +
-      '<h3>' + (links ? '1. Pay with the app on this phone' : 'Choose your UPI app') + '</h3><div class="apps">' + UPI_APPS.map(function (a, i) {
+      (links ? '<h3>1. Pay with the app on this phone</h3><a class="b go" target="_top" data-upi="any" href="' + esc(appLink('any', upiUri(r, amount, note))) + '">Open my UPI app</a>' +
+        '<p class="dim">' + (onIphone() ? 'The iPhone chooses the app by itself. If another app opens, press the name of yours:' : 'Or press the name of your app:') + '</p>' : '<h3>Choose your UPI app</h3>') +
+      '<div class="apps">' + UPI_APPS.filter(function (a) { return !links || a[0] !== 'any'; }).map(function (a, i) {
         const hide = i > 3 ? ' hidden' : ''; // four at a time (owner, 25-12-2026); the rest under More apps
         return links ? '<a class="b"' + hide + ' target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note))) + '">' + a[1] + '</a>' : '<button class="b"' + hide + ' type="button" data-steps="' + a[0] + '">' + a[1] + '</button>';
       }).join('') + '<button class="b" type="button" data-more-apps style="grid-column:1/-1">More apps</button></div><p class="n good" data-pay-say role="status" hidden></p>' +
-      (links ? (onIphone() ? '<p class="dim">“Another UPI app”: the iPhone chooses the app by itself, often WhatsApp.</p>' : '') +
-        '<h3>2. App did not open, or payment refused?</h3>' +
+      (links ? '<h3>2. App did not open, or payment refused?</h3>' +
         '<p class="dim"><b>Pay to the UPI ID.</b> Copy it, open your UPI app, choose “Pay to UPI ID”, paste it and enter ' + money(amount) + '.</p><button class="b" type="button" data-copy-id>Copy the UPI ID</button>' +
         '<p class="dim"><b>Or pay with the QR picture.</b> Save it, open your UPI app, press Scan, press the gallery (photos) sign and choose the picture.' + (amount > 2000 ? ' UPI apps may refuse a saved picture above ₹2,000: for this amount scan the QR from another screen instead.' : '') + '</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' +
         '<p class="dim"><b>Or scan it.</b> Open this page on a computer or another phone and scan the QR there.</p>' :

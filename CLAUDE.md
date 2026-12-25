@@ -2135,9 +2135,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   as PNG, to choose in the UPI app under Scan, gallery). If links are still refused, do
   not change the QR: it works. iPhone addresses come from payment companies' lists, not
   tried on a phone.
-  Same day (owner: "No option for payment"): the app buttons show only on a phone. On a
-  computer the page now says so, says how to scan, and offers the QR picture; an Android phone
-  set to "Desktop site" (`onPhone`) gets the buttons too.
+  Same day (owner: "No option for payment", "My main issue was that only"): the UPI app names
+  are now shown on **every** device. On a computer a press gives that app's steps (open it on
+  the phone, Scan, this QR) and a link in case it is a phone (`computerSteps`); Android "Desktop
+  site" counts as a phone (`onPhone`). Under the phone buttons, when an app refuses: copy the
+  UPI ID and type the amount, the saved QR (NPCI limits a shared QR to ₹2,000 for non-verified
+  offline merchants), or scan from another screen. Only scanning is proven with this UPI ID.
   Same day (owner: "make option with the app to direct share with Sahakari"): **receipt
   shared straight from the UPI app** (Android, installed ಸಹಕಾರಿ icon). `share_target` in
   both launchers' manifests; `sw.js` keeps the file on the phone (cache `epf-shared-…`, at

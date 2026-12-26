@@ -2264,6 +2264,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Android through Open my UPI app); Google Pay, Amazon Pay, BHIM and any other app show steps for the QR picture and the UPI ID,
   also in the Detailed form. **Add an app to `LINK_PAYS` only after a paid ₹1 test.** Link and QR unchanged. The saved QR and
   the copied UPI ID have not yet been tried by the owner in Google Pay or Amazon Pay.
+  Same day: the owner sent PNB's own QR (a printed "Scan & Pay" shop QR). Read from it: same UPI ID, `mc=5021`, `cu=INR`, `mode=02`,
+  empty `tn` / `am` / `url`, no `tr`, no `sign`. The portal's QR has the same with the amount and note filled in; the app link differs
+  only in `mode=04` (opened by a link). `mode=02` in a link would call it a scan: do not do that. Google's guide also shows `tr`,
+  which our link leaves out; `mc` + `mode=04` + `tr` was never tried in Google Pay. `upi-test/` is now this one ₹1 test. Paid →
+  add `tr` for Google Pay only; refused → PNB has to answer.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

@@ -72,6 +72,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
@@ -1640,8 +1641,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   back to open and recorded again with `epfCbPostLines_` (other entries on
   the same line kept via `alreadyIds`; new option `idTag` makes new
   BANKROW/CBL/SHR IDs so the reversed ones are not reused). Only PNB money
-  linked to a statement line can be reallocated; a loan payment with later
-  payments on the same loan is refused (test run says why). Sheet **Audit
+  linked to a statement line can be reallocated (later payments on the same
+  loan: see 26-12-2026). Sheet **Audit
   Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
   REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
   `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
@@ -2516,6 +2517,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   An attachment waits in the Drive of the app that made it, so such an email is sent from that app.
   Dry runs `epfDryRunStatementFirst` (20 checks, sixteen made-up lines), `epfDryRunEmailOutbox` (13); all 1,995 pass in both apps; both
   screens pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: a part payment "has tobe shifted to regular emi but it is not allowing to change nomenclature only"; "select multiple cases
+  at a time"): **Audit of Accounted Records without stops** (both apps, `AuditNames.js`).
+  - **Change only the name** (part payment ↔ regular EMI, with the month): one press, no Journal, no figure, no approval, later payments do not matter.
+    Audit Cell and Admin-2. Decision `RENAMED` in the Audit Review Register (does not count as audited) and Verified EMI Allocation Audit. Reallocate
+    with the money staying on the same loan opens this instead. The payment that closed a loan keeps its name.
+  - **Tick boxes** in the list: Confirm the ticked as correct, Name the ticked "Regular EMI" (earliest payment first, next month without an EMI). The
+    answer names every record not done, with the reason.
+  - **Reallocate with later payments on the loan** is no longer refused: the later payments stay, their balances follow, a closed loan opens again if
+    money is owed, and the test run shows the loan before and after. "Loan into PLAN (Tally-style)" is recorded on the member's portal loan when
+    there is one (it wrote no loan balance before).
+  Dry run `epfDryRunAuditNames` (22 checks; all 2,020 pass in both apps); screens pressed through in a browser with made-up data. No record was
+  changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

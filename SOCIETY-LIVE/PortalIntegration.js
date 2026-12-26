@@ -6451,6 +6451,8 @@ function epfLoanPaymentAllocation_(memberId, details) {
     // figure is shown (and written in the remarks) for the Society to credit
     // as it decides. Nothing else is changed.
     interestPaid = 0; penaltyPaid = 0; principalPaid = Math.min(amount, currentPrincipal);
+    // More than the principal left: the rest pays the interest due (and the loan closes).
+    interestPaid = Math.min(Math.max(0, Math.round((amount - principalPaid) * 100) / 100), interestDue);
     const days = Math.max(0, Math.round((afterTopUp.postingDate.getTime() - afterTopUp.realDate.getTime()) / 86400000));
     afterTopUp.days = days;
     afterTopUp.interestMeanwhile = Math.round(principalPaid * rate / 100 * days / 365 * 100) / 100;
@@ -6496,6 +6498,8 @@ function epfLoanPaymentAllocation_(memberId, details) {
   if (details.paymentType === 'Foreclosure of Loan Account' && (allocation.outstandingPrincipal > 0 || allocation.outstandingInterest > 0)) {
     throw new Error('Foreclosure amount is short. Principal and interest remaining after allocation: ₹' + (allocation.outstandingPrincipal + allocation.outstandingInterest).toLocaleString('en-IN') + (allocation.outstandingPenalty > 0 ? ' (late penalty ₹' + allocation.outstandingPenalty.toLocaleString('en-IN') + ' is kept separately and is not needed to close the loan).' : '.'));
   }
+  // Recorded from the bank statement and nothing is left on the loan: it closes.
+  if (afterTopUp && details.reviewAfterTopUpBy === 'the bank statement' && !isFestivalAdvance && allocation.outstandingPrincipal <= 0.01 && allocation.outstandingInterest <= 0.01) details.paymentType = 'Foreclosure of Loan Account';
   return allocation;
 }
 
@@ -7505,13 +7509,20 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
       });
       if (laterShift) {
         // Later entries: their "balance after" figures rise by what the duplicate took off.
-        const note = ' · Balance after +₹' + laterShift.principal + ' principal' + (laterShift.interest ? ' +₹' + laterShift.interest + ' interest' : '') + ': duplicate ' + id + ' voided ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy');
+        const note = ' · Balance after +₹' + laterShift.principal + ' principal' + (laterShift.interest ? ' +₹' + laterShift.interest + ' interest' : '') + ': ' + EPF_VOID_SHIFT_WORD_ + ' ' + id + ' voided ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy');
         laterMovements.forEach(function (row) {
           const up = { 'Remarks': String(epfReadCell_(row,'Remarks') || '') + note };
           const np = Number(epfReadCell_(row,'New Outstanding Principal')), ni = Number(epfReadCell_(row,'New Outstanding Interest'));
           if (isFinite(np) && String(epfReadCell_(row,'New Outstanding Principal')) !== '') up['New Outstanding Principal'] = Math.round((np + laterShift.principal)*100)/100;
           if (isFinite(ni) && String(epfReadCell_(row,'New Outstanding Interest')) !== '') up['New Outstanding Interest'] = Math.round((ni + laterShift.interest)*100)/100;
           epfSetRecordFields_(loanTxTable,row,up);
+        });
+        // The same on the loan account ledger.
+        const laterIds = laterMovements.map(function (row) { return String(epfReadCell_(row,'Transaction ID') || '').trim(); }).filter(Boolean), laterLedger = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER,false);
+        (laterLedger.records || []).filter(function (row) { return laterIds.indexOf(String(epfReadCell_(row,'Ledger Entry ID') || '').trim()) >= 0; }).forEach(function (row) {
+          const up = {};
+          [['Outstanding Principal After',laterShift.principal],['Outstanding Interest After',laterShift.interest]].forEach(function (x) { const v = epfReadCell_(row,x[0]); if (v !== '' && v != null && isFinite(Number(v))) up[x[0]] = Math.round((Number(v) + x[1])*100)/100; });
+          epfSetRecordFields_(laterLedger,row,up);
         });
         if (/closed/i.test(String(epfReadCell_(loan,'Loan Status') || '')) && restoredLoanBalances.principal > 0.01) {
           epfSetRecordFields_(loanTable,loan,{'Loan Status':'ACTIVE','Loan Closure Date':'','Loan Closure Transaction ID':'','Loan Closure Reason':'','Loan Closed By':''});
@@ -7601,9 +7612,9 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     const savedLog = epfReadTable_('Payment Reverification Log',true).records.find(function (row) { return String(epfReadCell_(row,'Log ID') || '') === logId; });
     if (savedLog) epfSetRecordFields_(epfEnsurePaymentReverificationLog_(),savedLog,{'Notice Email Status':emailStatus,'Notice Email Error':emailError});
     const shiftText = laterShift ? ' ' + laterMovements.length + ' later loan entr' + (laterMovements.length === 1 ? 'y keeps its place; its balance was' : 'ies keep their place; their balances were') + ' raised by ₹' + laterShift.principal.toLocaleString('en-IN') + ' principal' + (laterShift.interest ? ' + ₹' + laterShift.interest.toLocaleString('en-IN') + ' interest' : '') + '.' +
-      (laterShift.extraInterest > 0.5 ? ' Interest on that ₹' + laterShift.principal.toLocaleString('en-IN') + ' for ' + laterShift.days + ' day(s) at ' + laterShift.rate + '% (about ₹' + laterShift.extraInterest.toLocaleString('en-IN') + ') was not charged because the duplicate had reduced the principal: take it as "Extra interest" on the member\'s next payment if the Society wants it.' : '') : '';
+      (laterShift.extraInterest > 0.5 ? ' Interest on that ₹' + laterShift.principal.toLocaleString('en-IN') + ' for ' + laterShift.days + ' day(s) at ' + laterShift.rate + '% (about ₹' + laterShift.extraInterest.toLocaleString('en-IN') + ') was not charged because the ' + EPF_VOID_SHIFT_WORD_ + ' had reduced the principal: take it as "Legacy interest balance" on the member\'s next payment if the Society wants it.' : '') : '';
     const restoredText = shiftText + (restoredLoanBalances ? ' Loan balance restored to principal ₹' + restoredLoanBalances.principal.toLocaleString('en-IN') + ', interest ₹' + restoredLoanBalances.interest.toLocaleString('en-IN') + ', penalty ₹' + restoredLoanBalances.penalty.toLocaleString('en-IN') + '.' : '');
-    return {success:true,logId:logId,reversalJournalId:reversalJournalId,message:'The accepted payment was voided from active member balances. Its original receipt and source rows remain visible for audit; the reversal and administrator reason were recorded.' + noJournalNote + restoredText + (reopenedBankRows ? ' ' + reopenedBankRows + ' linked bank row(s) were reopened for reconciliation.' : '') + bankWarning + (emailStatus === 'SENT' ? ' The email for the member waits in Emails to be sent.' : emailStatus === 'FAILED' ? ' Email failed; the in-app member notice remains available.' : ' No registered member email was available; the in-app member notice remains available.')};
+    return {success:true,logId:logId,reversalJournalId:reversalJournalId,laterText:shiftText.trim(),message:'The accepted payment was voided from active member balances. Its original receipt and source rows remain visible for audit; the reversal and administrator reason were recorded.' + noJournalNote + restoredText + (reopenedBankRows ? ' ' + reopenedBankRows + ' linked bank row(s) were reopened for reconciliation.' : '') + bankWarning + (emailStatus === 'SENT' ? ' The email for the member waits in Emails to be sent.' : emailStatus === 'FAILED' ? ' Email failed; the in-app member notice remains available.' : ' No registered member email was available; the in-app member notice remains available.')};
   } catch (error) {
     if (lockHeld && lock) { try { lock.releaseLock(); } catch (ignoreLockError) {} }
     return {success:false,message:error.message || 'The accepted payment could not be safely voided.'};

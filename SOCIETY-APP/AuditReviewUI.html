@@ -11,6 +11,9 @@
 .ar-root .ar-line .portal-field{flex:1 1 150px;min-width:130px}
 .ar-root .ar-cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
 .ar-root .ar-cmp>div{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:8px 10px}
+.ar-root .ar-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ar-root .ar-bulk label{display:inline-flex;gap:6px;align-items:center}
+.ar-root .ar-tick{width:20px;height:20px}
 .ar-root textarea{width:100%;min-height:70px}
 .ar-root .ar-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
 </style>
@@ -95,6 +98,7 @@ function arFetch_() {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The list could not be loaded.'; return; }
     r.memberText = memberText; arData_ = r; msg.textContent = '';
+    if (arManyNote_) { msg.textContent = arManyNote_.text; msg.className = 'inline-message ' + (arManyNote_.bad ? 'is-error' : 'is-success'); arManyNote_ = null; setTimeout(function () { msg.scrollIntoView({ block: 'center' }); }, 50); }
     arRenderWaiting_(); arRenderList_();
   }).withFailureHandler(function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The list could not be loaded.'; })
     .epfAdminAuditList(adminSessionToken, { member: memberText, from: document.getElementById('ar-from').value, to: document.getElementById('ar-to').value });
@@ -123,24 +127,33 @@ function arRenderList_() {
   const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[1];
   const shown = rows.filter(f.test);
   const total = shown.reduce(function (t, r) { return t + (Number(r.amount) || 0); }, 0);
+  const tick = !!arData_.second;
+  const bulk = function (n) {
+    return !tick || !shown.length ? '' : '<div class="ar-bulk" data-bulk="' + n + '"><label><input type="checkbox" class="ar-tick" data-all> Tick all in this list</label><strong data-count></strong>' +
+      '<button type="button" class="action-button" data-many="VERIFY" disabled>Confirm the ticked as correct</button><button type="button" class="secondary-action-button" data-many="EMI" disabled>Name the ticked “Regular EMI”</button></div><p class="inline-message" role="status" data-many-out></p>';
+  };
   body.innerHTML = '<div class="mt-chips">' + AR_FILTERS_.map(function (x) {
     return '<button type="button" class="secondary-action-button" data-f="' + x.id + '" aria-pressed="' + (x.id === f.id) + '">' + escapeHtml(x.label) + ' (' + rows.filter(x.test).length + ')</button>';
   }).join('') + '</div>' +
     '<p><strong>' + shown.length + '</strong> record(s), ' + arMoney_(total) + '. <button type="button" class="secondary-action-button" id="ar-csv">Download CSV</button></p>' +
-    '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' +
-    '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th><th></th></tr></thead><tbody>' +
+    '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' + bulk('top') +
+    '<div class="mt-scroll"><table class="report-table"><thead><tr>' + (tick ? '<th>Tick</th>' : '') + '<th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th><th></th></tr></thead><tbody>' +
     shown.map(function (r) {
-      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '"><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
-        '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + escapeHtml(r.recordedAs) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
+      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
+        '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + (r.loanName ? '<strong>' + escapeHtml(r.loanName) + '</strong><br><small>' + escapeHtml(r.recordedAs) + '</small>' : escapeHtml(r.recordedAs)) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
         '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small></td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td>' +
         '<td><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button></td></tr>';
-    }).join('') + '</tbody></table></div>';
+    }).join('') + '</tbody></table></div>' + (shown.length > 8 ? bulk('end') : '');
+  if (tick) arWireTicks_(body, shown);
   body.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { arFilter_ = b.dataset.f; arRenderList_(); }; });
   body.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.open); }; });
   document.getElementById('ar-search').oninput = function () {
+    arSearch_ = this.value;
     const q = this.value.trim().toUpperCase();
     body.querySelectorAll('tr[data-row]').forEach(function (tr) { tr.style.display = !q || tr.dataset.row.indexOf(q) >= 0 ? '' : 'none'; });
+    if (tick) arTicked_(body);
   };
+  if (arSearch_) { document.getElementById('ar-search').value = arSearch_; document.getElementById('ar-search').oninput(); } // kept after an action
   document.getElementById('ar-csv').onclick = function () {
     const head = ['Date', 'Member ID', 'Name', 'Amount', 'Mode', 'Recorded as', 'Source', 'Record', 'Reference', 'Bank line', 'Audit status'];
     const csv = [head].concat(shown.map(function (r) { return [r.date, r.memberId, r.name, r.amount, r.mode, r.recordedAs, r.source, r.key, r.reference, r.bank, r.statusLabel]; }))
@@ -150,6 +163,52 @@ function arRenderList_() {
     a.download = 'audit-of-accounted-records.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
 }
+
+// Ticked records that are on the screen (the search hides the others).
+function arTicked_(body) {
+  const boxes = Array.prototype.filter.call(body.querySelectorAll('[data-tick]'), function (b) { return b.closest('tr').style.display !== 'none'; });
+  const on = boxes.filter(function (b) { return b.checked; });
+  body.querySelectorAll('[data-all]').forEach(function (a) { a.checked = !!boxes.length && on.length === boxes.length; a.indeterminate = !!on.length && on.length < boxes.length; });
+  body.querySelectorAll('[data-count]').forEach(function (c) { c.textContent = on.length + ' ticked'; });
+  body.querySelectorAll('[data-many]').forEach(function (b) { b.disabled = !on.length; });
+  return on.map(function (b) { return b.dataset.tick; });
+}
+function arWireTicks_(body, shown) {
+  body.querySelectorAll('[data-tick]').forEach(function (b) { b.onchange = function () { arTicked_(body); }; });
+  body.querySelectorAll('[data-all]').forEach(function (a) {
+    a.onchange = function () { const on = a.checked; body.querySelectorAll('[data-tick]').forEach(function (b) { if (b.closest('tr').style.display !== 'none') b.checked = on; }); arTicked_(body); };
+  });
+  body.querySelectorAll('[data-many]').forEach(function (b) {
+    b.onclick = function () {
+      const emi = b.dataset.many === 'EMI', keys = arTicked_(body), order = shown.map(function (r) { return r.key; }).filter(function (k) { return keys.indexOf(k) >= 0; });
+      arMany_(b.closest('.ar-bulk').nextElementSibling, body, order, emi ? 'epfAdminAuditRename' : 'epfAdminAuditVerifyMany', emi ? 10 : 200, emi ? ['EMI', 'NEXT'] : [''], emi ? 'named Regular EMI' : 'confirmed as correct');
+    };
+  });
+  arTicked_(body);
+}
+// Sends the ticked records in parts, then loads the list again and says what was done.
+function arMany_(out, body, keys, fn, size, more, what) {
+  const nameOf = {}; (arData_.rows || []).forEach(function (r) { nameOf[r.key] = (r.name || r.key) + ' ' + r.date; });
+  const done = [], left = [];
+  body.querySelectorAll('button,input').forEach(function (x) { x.disabled = true; });
+  const say = function (text, bad) { out.className = 'inline-message' + (bad ? ' is-error' : ''); out.textContent = text; };
+  const finish = function (stopped) {
+    const text = done.length + ' of ' + keys.length + ' ' + what + '.' + (left.length ? ' Not done (' + left.length + '): ' + left.map(function (x) { return (nameOf[x.key] || x.key) + ' – ' + x.message; }).join(' · ') : '') + (stopped ? ' Stopped: ' + stopped : '');
+    arManyNote_ = { text: text, bad: !!stopped };
+    arFetch_();
+  };
+  const step = function (i) {
+    if (i >= keys.length) { finish(''); return; }
+    say('Working… ' + i + ' of ' + keys.length + ' done, please wait');
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res || !res.success) { finish((res && res.message) || 'no answer from the server.'); return; }
+      (res.done || []).forEach(function (x) { done.push(x); }); (res.left || []).forEach(function (x) { left.push(x); });
+      step(i + size);
+    }).withFailureHandler(function (e) { finish((e && e.message) || 'the connection was lost.'); })[fn](adminSessionToken, keys.slice(i, i + size), more[0], more[1]);
+  };
+  step(0);
+}
+let arManyNote_ = null, arSearch_ = '';
 
 function arOpen_(key) {
   const main = document.getElementById('ar-main');
@@ -193,7 +252,7 @@ function arRenderRecord_() {
   const reqs = (r.requests || []).map(function (q) { return mtRequestHtml_(q, r.me); }).join('');
   box.innerHTML = '<section class="mt-card is-info"><div class="mt-card-head"><strong>' + escapeHtml(x.key) + ' · ' + escapeHtml(x.source) + '</strong><span>' + escapeHtml(x.date) + '</span></div>' +
     epfFlagHtml(x.flag) + '<div class="mt-strip"><div><small>Member</small>' + escapeHtml(x.name || '–') + '<br><small>' + escapeHtml(x.memberId || 'ledger') + '</small></div><div><small>Amount</small>' + arMoney_(x.amount) + '<br><small>' + escapeHtml(x.mode) + '</small></div>' +
-    '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
+    '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + (r.naming && r.naming.now ? '<br><small>' + escapeHtml(r.naming.now) + '</small>' : '') + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
     '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + '</div>' +
     '<div class="ar-sec"><h3>2. What the member submitted</h3>' + ((r.submission || []).length ? r.submission.map(arKv_).join('') : '<p>Recorded by the office (no member submission).</p>') + '</div>' +
     '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
@@ -202,6 +261,7 @@ function arRenderRecord_() {
     '<div class="ar-sec"><h3>6. The second step: confirm it</h3>' + (r.second && !r.own ? '<div class="ar-tabs">' +
     '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
+    (r.naming && r.naming.can ? '<button type="button" class="secondary-action-button" data-act="NAME" aria-pressed="false">Change only the name (EMI / part payment)</button>' : '') +
     (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, raise a query; the Audit Cell reallocates it.</p>') + '<div id="ar-act"></div>'
       : r.second ? '<p class="mt-note"><strong>You cannot confirm this one.</strong> ' + escapeHtml(r.own) + '</p>'
       : '<p class="mt-note">This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms the record. You are signed in as Admin-1, so you can read it here and answer a query above.</p>') + '</div>';
@@ -253,6 +313,16 @@ function arAction_(kind) {
     };
     return;
   }
+  if (kind === 'NAME') {
+    const n = r.naming;
+    box.innerHTML = '<p class="mt-note">Now: <strong>' + escapeHtml(n.now) + '</strong>. Only the name changes. The amount, interest, principal, balances and later payments stay exactly as they are.</p>' +
+      '<label class="portal-field"><span>Regular EMI for the month</span><select id="ar-month">' + n.months.map(function (m) { return '<option value="' + m.id + '"' + (m.id === n.month ? ' selected' : '') + '>' + escapeHtml(m.label) + '</option>'; }).join('') + '</select></label>' +
+      '<p><button type="button" class="action-button" data-name="EMI">Name it “Regular EMI”</button>' + (n.isEmi ? ' <button type="button" class="secondary-action-button" data-name="PART">Name it “Part payment”</button>' : '') + '</p><p class="inline-message" id="ar-out" role="status"></p>';
+    box.querySelectorAll('[data-name]').forEach(function (b) {
+      b.onclick = function () { arSend_(b, document.getElementById('ar-out'), 'epfAdminAuditRename', [x.key, b.dataset.name, document.getElementById('ar-month').value], function () { setTimeout(function () { arOpen_(x.key); }, 1500); }); };
+    });
+    return;
+  }
   if (!r.canReallocate) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r.reallocBlock) + '</p>'; return; }
   box.innerHTML = '<p class="mt-note">The amount, date and bank line stay as they are. The original entry is reversed and the same money is recorded again under the heads below. Shares are ₹105 each with the fee (₹100 without), in groups of 5.</p>' +
     '<label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
@@ -273,6 +343,10 @@ function arAction_(kind) {
   document.getElementById('ar-test').onclick = function () {
     const data = input();
     arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [data], function (res) {
+      if (res.sameLoan && r.naming && r.naming.can) { // nothing to move: the name is changed instead
+        document.querySelectorAll('#ar-rec [data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y.dataset.act === 'NAME' ? 'true' : 'false'); });
+        arAction_('NAME'); document.getElementById('ar-out').textContent = res.message; return;
+      }
       arShowTest_(res);
       if (res.ok) { arTested_ = JSON.stringify(data); document.getElementById('ar-send').disabled = false; }
     });
@@ -289,7 +363,7 @@ function arShowTest_(res) {
   const out = document.getElementById('ar-result');
   if (!out) return;
   const s = res.summary;
-  out.innerHTML = '<div class="ar-cmp"><div><strong>Recorded now</strong><p>' + escapeHtml(res.before || '') + '</p></div><div><strong>After the reallocation</strong><p>' + escapeHtml(res.after || '') + '</p></div></div>' +
+  out.innerHTML = '<div class="ar-cmp"><div><strong>Recorded now</strong><p>' + escapeHtml(res.before || '') + '</p></div><div><strong>After the reallocation</strong><p>' + escapeHtml(res.after || '') + '</p></div></div>' + (res.loanText ? '<p><strong>' + escapeHtml(res.loanText) + '</strong></p>' : '') +
     (s ? '<h4>Effect on the books (net of the reversal and the new entry)</h4><div class="mt-scroll"><table class="report-table"><thead><tr><th>Account</th><th class="mt-num">Debit</th><th class="mt-num">Credit</th><th class="mt-num">Net</th></tr></thead><tbody>' +
       s.journal.map(function (j) { return '<tr><td>' + escapeHtml(j.account) + '</td><td class="mt-num">' + arMoney_(j.debit) + '</td><td class="mt-num">' + arMoney_(j.credit) + '</td><td class="mt-num">' + (Math.abs(j.net) < 0.005 ? '–' : (j.net > 0 ? 'Dr ' : 'Cr ') + arMoney_(Math.abs(j.net))) + '</td></tr>'; }).join('') +
       '</tbody></table></div><details class="mt-fold"><summary>Registers that change (' + s.registers.length + ')</summary>' + s.registers.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('') + '</details>' : '');

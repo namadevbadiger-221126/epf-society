@@ -35,7 +35,7 @@ function epfFlagAudit_() {
     if (!epfFindSheet_(EPF_AUDIT_SHEET_)) return;
     epfReadTable_(EPF_AUDIT_SHEET_, false).records.forEach(function (r) {
       const d = String(epfReadCell_(r, 'Decision') || ''), key = String(epfReadCell_(r, 'Record Key') || '').trim();
-      if (!key || d === 'QUERY_ANSWERED') return;
+      if (!key || d === 'QUERY_ANSWERED' || d === 'RENAMED') return;
       last[key] = d;
       if (d === 'REVISED' || d === 'NEW_FROM_REALLOCATION') revised[key] = true;
       if (d === 'REVISED') fields[key] = (fields[key] || []).concat(String(epfReadCell_(r, 'New Allocation') || '').split('\n').map(function (l) { return epfNormalize_(l.split(':')[0]); }));

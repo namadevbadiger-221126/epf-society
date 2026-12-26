@@ -289,6 +289,9 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-mail-send]', d: 'The ticked emails go out at once. They cannot be called back.', n: 'Nothing more.' },
   { sel: '[data-mail-leave]', d: 'The ticked emails are not sent. They stay in the list below and can be put back.', n: 'Nothing more.' },
   { sel: '#cb-auto-go', d: 'Every open bank line is recorded. What the portal is not sure of is recorded too and listed under “To look at later”. No email goes out.', n: 'Admin-2 can change the purpose of a payment later.' },
+  { sel: '[data-many="VERIFY"]', d: 'Every ticked record is marked “Verified – correct” with your name. No amount changes and no email is sent.', n: 'Nothing more. What could not be done is named.' },
+  { sel: '[data-many="EMI"]', d: 'Every ticked part payment is called Regular EMI, earliest payment first, each for the next month without an EMI. No amount or balance changes.', n: 'Nothing more. What could not be done is named.' },
+  { sel: '[data-name]', d: 'Only the name of the payment changes. No amount, balance or later payment changes and no email is sent.', n: 'Nothing more. Your name and the old name are kept.' },
   { sel: '[data-seen]', d: 'The line leaves the list. Nothing in the accounts changes.', n: 'Nothing more.' }
 ];
 function epfLevelAction_(button, words) {

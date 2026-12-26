@@ -641,6 +641,18 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
   return { table: table, loan: loan, emi: emi, start: start, plan: plan, parts: parts };
 }
 
+// One row of "Verified EMI Allocation Audit" (the sheet is made when needed).
+function epfMtEmiAudit_(fields) {
+  const name = 'Verified EMI Allocation Audit', headers = ['Audit ID', 'Recorded At', 'Administrator', 'Member ID', 'Loan Account ID', 'Transaction ID', 'Previous Allocation', 'New Allocation', 'Reason', 'Status'];
+  if (!epfFindSheet_(name)) {
+    const sheet = epfGetSpreadsheet_().insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold'); sheet.setFrozenRows(1);
+    epfCacheDirty_();
+  }
+  epfEnsureColumns_(name, headers);
+  epfAppendRecordUnlocked_(name, Object.assign({ 'Audit ID': epfNewId_('EMIA'), 'Recorded At': new Date() }, fields));
+}
+
 function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reasonValue, apply, expected, convertIds) {
   let lock = null;
   try {
@@ -673,13 +685,6 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
     if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
     if (expected !== signature) throw new Error('The receipts changed after the preview. Press Preview again.');
     if (!changed) return { success: true, message: 'The EMI months are already in date order. Nothing was changed.' };
-    const auditName = 'Verified EMI Allocation Audit';
-    const auditHeaders = ['Audit ID', 'Recorded At', 'Administrator', 'Member ID', 'Loan Account ID', 'Transaction ID', 'Previous Allocation', 'New Allocation', 'Reason', 'Status'];
-    if (!epfFindSheet_(auditName)) {
-      const sheet = epfGetSpreadsheet_().insertSheet(auditName);
-      sheet.getRange(1, 1, 1, auditHeaders.length).setValues([auditHeaders]).setFontWeight('bold'); sheet.setFrozenRows(1);
-    }
-    epfEnsureColumns_(auditName, auditHeaders);
     epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['EMI Month', 'EMI Months', 'EMI Month Allocation Details']);
     const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
     p.plan.forEach(function (x) {
@@ -688,7 +693,7 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
       const fresh = table.records.find(function (r) { return String(epfReadCell_(r, 'Transaction ID') || '') === id; });
       if (!fresh) throw new Error('Loan transaction ' + id + ' was not found while saving.');
       const months = Object.keys(x.next).sort();
-      epfAppendRecordUnlocked_(auditName, { 'Audit ID': epfNewId_('EMIA'), 'Recorded At': new Date(), 'Administrator': admin.userId, 'Member ID': memberId,
+      epfMtEmiAudit_({ 'Administrator': admin.userId, 'Member ID': memberId,
         'Loan Account ID': accountId, 'Transaction ID': id,
         'Previous Allocation': JSON.stringify(['EMI Month', 'EMI Months', 'EMI Month Allocation Details'].reduce(function (o, k) { o[k] = epfReadCell_(fresh, k); return o; }, {})),
         'New Allocation': JSON.stringify(x.newType ? { type: x.newType, months: x.next } : x.next),

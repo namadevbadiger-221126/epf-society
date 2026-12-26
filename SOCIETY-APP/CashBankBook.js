@@ -857,6 +857,7 @@ function epfCbFindStatementRow_(admin, id) {
 // For a portal receipt not in the bank: the same member's same amount that IS
 // in the bank (a statement line is linked to it) within 62 days, else null.
 let EPF_VOID_DUPLICATE_SHIFT_ = null;
+let EPF_VOID_SHIFT_WORD_ = 'duplicate'; // 'payment' when the Audit Cell moves a real payment (AuditReview.js)
 function epfCbBankTwin_(admin, entry) {
   const amount = epfCbRound_(entry.move.PNB), member = String(entry.memberId || '').toUpperCase();
   if (!member || !(amount > 0)) return null;

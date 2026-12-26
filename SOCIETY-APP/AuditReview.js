@@ -29,6 +29,7 @@
  *
  * Screen: AuditReviewUI.html (Finance and Registers → Audit of Accounted
  * Records). Dry-run scenario: epfDryRunAuditReallocation.
+ * The name of a loan payment and many records in one press: AuditNames.js.
  */
 
 const EPF_AUDIT_SHEET_ = 'Audit Review Register';
@@ -43,7 +44,8 @@ const EPF_AUDIT_DECISIONS_ = {
   REALLOCATION_PREPARED: 'Reallocation sent for approval',
   REALLOCATED: 'Reallocated after audit',
   REALLOCATION_FAILED: 'Reallocation not carried out',
-  NEW_FROM_REALLOCATION: 'Recorded by an audit reallocation'
+  NEW_FROM_REALLOCATION: 'Recorded by an audit reallocation',
+  RENAMED: 'Name changed (no amount changed)'
 };
 const EPF_AUDIT_CHECKS_ = [
   { id: 'AMOUNT', text: 'Amount, date and reference agree with the PNB statement (or the cash book)' },
@@ -189,7 +191,7 @@ function epfAuditConfirmed_() {
     if (!epfFindSheet_(EPF_AUDIT_SHEET_)) return;
     epfReadTable_(EPF_AUDIT_SHEET_, false).records.forEach(function (r) {
       const d = String(epfReadCell_(r, 'Decision') || ''), key = String(epfReadCell_(r, 'Record Key') || '').trim();
-      if (key && d !== 'QUERY_ANSWERED') last[key] = d;
+      if (key && d !== 'QUERY_ANSWERED' && d !== 'RENAMED') last[key] = d;
     });
   }, null);
   return {
@@ -221,7 +223,7 @@ function epfAuditStatusOf_(key, history, requests) {
   const h = history[key] || [];
   const req = requests.filter(function (q) { return q['Target'] === key; }).pop();
   if (req && req['Status'] === 'PENDING_APPROVAL') return { code: 'WAITING', label: 'Reallocation waiting for approval (' + req['Request ID'] + ')' };
-  const last = h.filter(function (x) { return x['Decision'] !== 'QUERY_ANSWERED'; }).pop();
+  const last = h.filter(function (x) { return x['Decision'] !== 'QUERY_ANSWERED' && x['Decision'] !== 'RENAMED'; }).pop();
   const answered = h.some(function (x) { return x['Decision'] === 'QUERY_ANSWERED' && last && x['Related Record'] === last['Audit ID']; });
   if (req && (req['Status'] === 'REJECTED' || req['Status'] === 'FAILED') && last && last['Decision'] === 'REALLOCATION_PREPARED')
     return { code: 'REALLOC_' + req['Status'], label: 'Reallocation ' + (req['Status'] === 'REJECTED' ? 'not approved' : 'failed') + ' – ' + String(req['Review Note'] || req['Result'] || '').slice(0, 120) };
@@ -284,7 +286,7 @@ function epfAuditList_(token, admin, filter) {
     const from = f.from ? epfCbDate_(f.from) : null, to = f.to ? epfCbDate_(f.to) : null;
     const member = String(f.member || '').trim().toUpperCase();
     const records = epfAuditRecords_(admin);
-    const history = epfAuditHistory_(), requests = epfAuditRequests_(), flags = epfFlagIndex_();
+    const history = epfAuditHistory_(), requests = epfAuditRequests_(), flags = epfFlagIndex_(), loanRows = epfSafeCall_(epfAnIndex_, {}) || {};
     const names = Object.create(null);
     const nameOf = function (id) {
       if (!id) return '';
@@ -299,7 +301,7 @@ function epfAuditList_(token, admin, filter) {
     }).map(function (g) {
       const st = epfAuditStatusOf_(g.key, history, requests);
       const b = (g.bankLines || [])[0];
-      return { key: g.key, flag: epfAuditFlagOf_(flags, g), date: epfAuditFmt_(g.date), sort: g.date.getTime(), memberId: g.memberId, name: nameOf(g.memberId), amount: g.amount, mode: g.mode, recordedAs: g.recordedAs,
+      return { key: g.key, flag: epfAuditFlagOf_(flags, g), date: epfAuditFmt_(g.date), sort: g.date.getTime(), memberId: g.memberId, name: nameOf(g.memberId), amount: g.amount, mode: g.mode, recordedAs: g.recordedAs, loanName: epfSafeCall_(function () { return epfAnName_(epfAnRow_(g, loanRows)); }, '') || '',
         source: epfAuditSourceLabel_(g.sourceType), reference: g.reference, bank: b ? b.id + ' · ' + b.date + ' · ' + epfAuditMoney_(b.amount) : '', status: st.code, statusLabel: st.label };
     }).sort(function (a, b) { return a.sort - b.sort; });
     const counts = {};
@@ -369,6 +371,7 @@ function epfAuditRecordOut_(token, admin, key) {
         sourceType: rec.sourceType, journalIds: rec.journalIds, heads: rec.heads, loanAccountId: rec.loanAccountId, bankLines: rec.bankLines || [], sig: epfAuditSig_(rec) },
       journal: journal, submission: submission, receipts: receipts, shares: shares, loanTx: loanTx, loanLedger: loanLedger,
       memberNow: member && member.success ? { loans: member.loans, shares: member.shares, shareFeeDue: member.shareFeeDue, fees: member.fees, recent: member.recent } : null,
+      naming: epfSafeCall_(function () { return epfAnChoices_(rec); }, null) || { can: false, why: 'The name of this payment could not be read.' },
       history: history, requests: requests, canReallocate: !block, reallocBlock: block, checks: EPF_AUDIT_CHECKS_, reasons: EPF_AUDIT_REASONS_,
       ledgers: EPF_CB_IN_LEDGERS_ };
   }
@@ -480,9 +483,14 @@ function epfAuditReallocCore_(token, admin, key, sig, lines, requestId) {
   const why = 'Audit reallocation ' + requestId + ': the money is recorded again with the corrected allocation (' + epfAuditLinesText_(lines).slice(0, 300) + ').';
   // 1. Reverse the original through its own routine.
   let undo;
+  const loanBefore = epfAuditLoanBalances_(rec.memberId);
   if (rec.sourceType === 'PAYMENT_INTIMATION') {
-    undo = epfSfFree_(function () { return epfVoidVerifiedPaymentRecord(token, rec.key, 'INTIMATION', why); });
-    if (!undo || !undo.success) throw new Error(epfAuditVoidHint_(undo && undo.message) || ('The original payment ' + rec.key + ' could not be reversed: ' + (undo && undo.message || 'unknown reason')));
+    // Later payments on the same loan stay as they are; only their balances
+    // follow (owner, 26-12-2026: they must not stop a correction).
+    EPF_VOID_DUPLICATE_SHIFT_ = rec.key; EPF_VOID_SHIFT_WORD_ = 'payment';
+    try { undo = epfSfFree_(function () { return epfVoidVerifiedPaymentRecord(token, rec.key, 'INTIMATION', why); }); }
+    finally { EPF_VOID_DUPLICATE_SHIFT_ = null; EPF_VOID_SHIFT_WORD_ = 'duplicate'; }
+    if (!undo || !undo.success) throw new Error('The original payment ' + rec.key + ' could not be reversed: ' + (undo && undo.message || 'unknown reason'));
   } else if (rec.sourceType === 'ADMIN_RECEIPT') {
     undo = epfSfFree_(function () { return epfVoidStandaloneReceipt(token, rec.sourceId, why); });
     if (!undo || !undo.success) throw new Error('The original receipt ' + rec.sourceId + ' could not be reversed: ' + (undo && undo.message || 'unknown reason'));
@@ -504,17 +512,45 @@ function epfAuditReallocCore_(token, admin, key, sig, lines, requestId) {
   if (others.length) Object.assign(opts, { alreadyTotal: already, alreadyIds: others, alreadyText: 'other entries on this bank line, unchanged' });
   let res;
   try {
-    res = epfCbPostLines_(token, admin, { tables: tables, row: row }, lines, 'Audit reallocation ' + requestId + ' of ' + rec.key, false, null, opts);
+    res = epfCbPostLines_(token, admin, { tables: tables, row: row }, epfAuditPortalLoans_(lines), 'Audit reallocation ' + requestId + ' of ' + rec.key, false, null, opts);
   } catch (error) {
     throw new Error('The original ' + rec.key + ' was reversed, but the new allocation could not be recorded: ' + (error && error.message || error) + ' Bank line ' + bank.id + ' is open again in Cash & Bank → PNB Statement; record it there.');
   }
   const newIds = String(res.linked || '').split(/[,\s]+/).filter(function (x) { return x && others.indexOf(x) < 0; });
-  return { rec: rec, bank: bank, undo: undo, res: res, newIds: newIds };
+  epfCacheDirty_();
+  return { rec: rec, bank: bank, undo: undo, res: res, newIds: newIds, loanText: epfAuditLoanText_(loanBefore, epfAuditLoanBalances_(rec.memberId)) + (undo && undo.laterText ? ' ' + undo.laterText : '') };
 }
 
-function epfAuditVoidHint_(message) {
-  if (/later or same-day verified movement/i.test(String(message || ''))) return 'This is a loan payment and the same loan has later (or same-day) payments after it. Reallocating it would change the loan balance under those later payments, so it is refused. Put the later payments right first, in date order (latest first), or record the correction as a separate entry agreed by the Society.';
-  return '';
+// "Loan into PLAN (Tally-style)" writes no balance on the Loans sheet, so for a
+// member with one open loan in the portal it is recorded on that loan.
+function epfAuditPortalLoans_(lines) {
+  return lines.map(function (x) {
+    if (x.purpose !== 'TALLY_LOAN') return x;
+    const open = (epfSafeCall_(function () { return epfGetMemberLoans_(x.memberId); }, []) || []).filter(function (r) { return !epfIsApartLoan_(r); });
+    return open.length === 1 ? Object.assign({}, x, { purpose: 'LOAN', loanRef: String(epfReadCell_(open[0], 'Loan Account ID') || '').trim() }) : x;
+  });
+}
+
+// The whole payment is on the member's loan and stays there: only its name can change.
+function epfAuditSameLoan_(rec, lines) {
+  if (!rec.loanAccountId || !rec.memberId || rec.heads.some(function (h) { return Math.abs(h.amount) > 0.005 && ['Loans Receivable', 'Interest Income'].indexOf(h.account) < 0; })) return false;
+  return lines.every(function (x) { return x.type !== 'LEDGER' && epfMemberIdMatches_(x.memberId, rec.memberId) && (x.purpose === 'TALLY_LOAN' || (x.purpose === 'LOAN' && (!x.loanRef || epfLoanAccountIdMatches_(x.loanRef, rec.loanAccountId)))); }) &&
+    !!epfAnRow_(rec, epfAnIndex_());
+}
+const EPF_AUDIT_SAME_LOAN_ = 'The money stays on the same loan, so nothing has to be taken out and recorded again. Only the name changes: choose it below and press the button.';
+
+function epfAuditLoanBalances_(memberId) {
+  const out = Object.create(null);
+  if (memberId) epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.filter(function (r) { return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId); }).forEach(function (r) {
+    out[String(epfReadCell_(r, 'Loan Account ID') || '').trim()] = { principal: epfCbRound_(epfReadCell_(r, 'Outstanding Principal')), interest: epfCbRound_(epfReadCell_(r, 'Outstanding Interest')), closed: !epfLoanIsOpen_(r) };
+  });
+  return out;
+}
+function epfAuditLoanText_(a, b) {
+  const say = function (x) { return epfAuditMoney_(x.principal) + ' principal + ' + epfAuditMoney_(x.interest) + ' interest'; };
+  return Object.keys(b).filter(function (k) { return a[k] && (a[k].principal !== b[k].principal || a[k].interest !== b[k].interest || a[k].closed !== b[k].closed); }).map(function (k) {
+    return 'Loan ' + k + ': ' + say(a[k]) + ' before, ' + say(b[k]) + ' after' + (a[k].closed && !b[k].closed ? '; the loan is open again' : '') + '.';
+  }).join(' ');
 }
 
 // Runs fn on a copy of the books (nothing real changes) and returns its
@@ -591,10 +627,11 @@ function epfAuditChangesSummary_(changes) {
 
 // Test run: carries the reallocation out on a copy of the books.
 function epfAuditReallocTest_(token, admin, rec, checked) {
+  if (epfAuditSameLoan_(rec, checked.lines)) return { ok: false, sameLoan: true, message: EPF_AUDIT_SAME_LOAN_ };
   const t = epfAuditSandbox_(function () { return epfAuditReallocCore_(token, admin, rec.key, epfAuditSig_(rec), checked.lines, 'TEST-RUN'); });
   if (t.error) return { ok: false, message: String(t.error && t.error.message || t.error) };
   const s = epfAuditChangesSummary_(t.changes);
-  return { ok: true, summary: s, newIds: t.result.newIds, message: t.result.res && t.result.res.message || '' };
+  return { ok: true, summary: s, loanText: t.result.loanText, newIds: t.result.newIds, message: t.result.res && t.result.res.message || '' };
 }
 
 function epfAdminAuditReallocTest(token, input) {
@@ -603,7 +640,8 @@ function epfAdminAuditReallocTest(token, input) {
     const rec = epfAuditFindRecord_(admin, d.key);
     const checked = epfAuditCheckInput_(rec, d);
     const test = epfAuditReallocTest_(token, admin, rec, checked);
-    return { success: true, ok: test.ok, message: test.ok ? 'The test run went through on a copy of the books. Nothing real was changed.' : 'The test run stopped: ' + test.message + ' Nothing was changed.',
+    if (test.sameLoan) return { success: true, ok: false, ask: true, sameLoan: true, message: test.message, before: checked.before, after: epfAuditLinesText_(checked.lines) };
+    return { success: true, ok: test.ok, loanText: test.loanText || '', message: test.ok ? 'The test run went through on a copy of the books. Nothing real was changed.' : 'The test run stopped: ' + test.message + ' Nothing was changed.',
       before: checked.before, after: epfAuditLinesText_(checked.lines), summary: test.summary || null, detail: test.message };
   }); } catch (error) { return { success: false, message: error.message || 'The test run could not be made.' }; }
 }
@@ -690,7 +728,7 @@ function epfAuditReallocApply_(token, admin, details, reason, requestId, already
     epfAuditWrite_(admin, { key: nid, date: rec.date, memberId: rec.memberId, amount: '', recordedAs: '', journalIds: [], bankLines: rec.bankLines }, {
       'Decision': 'NEW_FROM_REALLOCATION', 'Request ID': requestId, 'Related Record': rec.key, 'Reason Category': EPF_AUDIT_REASONS_[checked.category], 'New Allocation': epfAuditLinesText_(checked.lines) });
   });
-  return { success: true, message: 'Reallocated: ' + rec.key + ' reversed' + (out.undo && out.undo.reversalJournalId ? ' (' + out.undo.reversalJournalId + ')' : '') + ' and recorded again as ' + epfAuditLinesText_(checked.lines) + ' – ' + out.newIds.join(', ') + '.' };
+  return { success: true, message: 'Reallocated: ' + rec.key + ' reversed' + (out.undo && out.undo.reversalJournalId ? ' (' + out.undo.reversalJournalId + ')' : '') + ' and recorded again as ' + epfAuditLinesText_(checked.lines) + ' – ' + out.newIds.join(', ') + '.' + (out.loanText ? ' ' + out.loanText : '') };
 }
 
 /* ------------------------------------------------------------------ */

@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '26-12-2026 22:22';
+const EPF_CODE_STAMP_ = '26-12-2026 23:04';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -130,6 +130,10 @@ function epfPnbResetPlan_(adminUserId) {
     else if (e.sourceType === 'LOAN_DISBURSEMENT') ltxFromDisb[e.sourceId] = e;
     else cbJournal[e.id] = e;
   });
+  // A new member's joining payment: its shares and receipts carry the application,
+  // not the entry, and go with it (26-12-2026: they stayed and counted twice).
+  const joinApps = Object.create(null);
+  reverse.forEach(function (e) { if (e.sourceType === 'NEW_MEMBERSHIP_PAYMENT') joinApps[epfScBase_(e.sourceId)] = e; });
   const piMarker = function (text) {
     const m = String(text || '').match(/(?:Payment Intimation|Intimation ID):\s*(PI-[A-Za-z0-9-]+)/i);
     return m ? m[1].replace(/-S\d+$/, '') : '';
@@ -153,7 +157,7 @@ function epfPnbResetPlan_(adminUserId) {
   const receiptTable = epfPrTable_(EPF_PORTAL_SHEETS.RECEIPTS, ['Receipt Number', 'Verification Status', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Voided By', 'Voided At', 'Void Reason']);
   const receipts = receiptTable.records.filter(function (row) {
     if (epfPrDone_(epfPrStatus_(row))) return false;
-    return !!(receiptIds[String(epfReadCell_(row, 'Receipt Number') || '').trim()] || piIds[piMarker(epfReadCell_(row, 'Remarks'))]);
+    return !!(receiptIds[String(epfReadCell_(row, 'Receipt Number') || '').trim()] || piIds[piMarker(epfReadCell_(row, 'Remarks'))] || joinApps[epfScReceiptApp_(epfReadCell_(row, 'Remarks'))]);
   });
 
   const ltxTable = epfPrTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Verification Status', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Void Reason', 'Voided By', 'Voided At']);
@@ -177,7 +181,7 @@ function epfPnbResetPlan_(adminUserId) {
   const shares = shareTable.records.filter(function (row) {
     if (epfPrDone_(epfPrStatus_(row))) return false;
     const rn = String(epfReadCell_(row, 'Receipt Number') || '').trim();
-    return !!(entryIds[rn] || receiptIds[rn] || piIds[piMarker(epfReadCell_(row, 'Remarks'))]);
+    return !!(entryIds[rn] || receiptIds[rn] || piIds[piMarker(epfReadCell_(row, 'Remarks'))] || joinApps[epfScApp_(epfReadCell_(row, 'Remarks'))]);
   });
 
   const allocTable = epfPrTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, ['Intimation ID', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Voided By', 'Voided At', 'Void Reason']);

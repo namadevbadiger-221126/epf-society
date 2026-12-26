@@ -72,6 +72,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/ShareCheck.js`, `ShareCheckUI.html` | **Members' Shares to Check**: every member whose number of shares does not agree, with the correct figure and its correction; joining payment put back after a PNB reset (both apps, same files). |
 | `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
 | `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press; the member named on a fee (both apps). |
 | `SOCIETY-APP/MemberMove.js` | Payment recorded for the wrong member: moved to the right one, bank and cash (both apps). |
@@ -2558,6 +2559,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     waits for another person. Both members see it under Corrections, without the other's name.
   - Not possible: payouts sanctioned in the portal, a new member's joining payment, KCC entries, other office payments out.
   Dry run `epfDryRunMemberMove` (45 checks); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: a member who joined in December showed ₹1,30,500 of shares instead of ₹20,500; "Dont skip anything fix it properly"; wrong openings to be shown to
+  the owner before any is removed): **shares counted once** (both apps, `ShareCheck.js`). Two causes. (1) Our mistake in the PNB reset: it reversed a new member's joining payment
+  (`NEW_MEMBERSHIP_PAYMENT`) but left its share row and receipts, so recording the bank line again counted the joining shares twice. (2) An opening share balance on the Members
+  sheet that Tally does not have (worked out from the list the owner sent; the cell itself was not seen, and who entered it is not known).
+  - The reset now takes joining shares and receipts along. When the bank line comes again (Record all lines, or as suggested), the joining payment is **put back**
+    (`epfScRestore_`), not recorded anew; recorded by hand as shares, the joining shares stop counting (`epfScAfterLine_`, called in `epfCbMarkRow_`). A joining entry posted again
+    has Source ID `<application>-R1`: **compare with `epfScBase_(sourceId)`**.
+  - **Members' Shares to Check** (Finance and Registers, top of Mismatch & Duplicate Review, Admin-2 and Audit Cell pages): shows now, correct, each reason with a tick (set only when
+    certain). Action `SHARE_COUNT` of Member Cleanup Requests, sheet **Share Count Corrections** with what was there before; Audit Cell at once; no email. "Only to look at" = the share
+    register and the money of the books differ from 01-10-2026, or number and amount do not fit.
+  Dry run `epfDryRunShareCheck` (35 checks; all 2,127 pass in both apps); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

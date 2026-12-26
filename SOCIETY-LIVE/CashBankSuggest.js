@@ -725,6 +725,9 @@ function epfCbPostOwnAccount_(admin, req, found) {
 // per call; the screen sends the rest in further calls.
 // Records a line as the suggestion says (not a loan paid out: that is chosen).
 function epfCbRecordSuggestion_(token, admin, found, id, g, dir) {
+  // The joining payment of a member that the PNB reset took out is put back, not recorded anew.
+  const line = epfCbStatementRows_(found.tables).find(function (s) { return s.id === id; }), join = epfScRestore_(admin, found.tables, line);
+  if (join) return { success: true, message: join.text, journalId: join.journalId };
   if (g.kind === 'MEMBER_LEDGER') return epfCbPostMemberLedger_(admin, { bankRowId: id, memberId: g.memberId, parts: g.parts, note: 'Recorded as suggested: ' + g.reason }, found, { dir: dir });
   if (g.kind === 'MEMBER_RECEIPT') return epfCbPostBankRow_(token, admin, { bankRowId: id, kind: 'MEMBER_RECEIPT', memberId: g.memberId, primary: g.primary, secondary: g.secondary, note: 'Recorded as suggested' });
   if (g.kind === 'LOAN_CLOSURE_LEGACY') return epfCbClosureLegacy_(token, admin, { memberId: g.memberId, closure: g.closure }, found);

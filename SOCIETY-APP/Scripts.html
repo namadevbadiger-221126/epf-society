@@ -277,6 +277,7 @@
         { icon: '📊', title: 'Financial Statements & Tally Import', action: 'admin-financial-statements' },
         { icon: '💼', title: 'Governance Finance', action: 'admin-governance-finance' },
         { icon: '⚖️', title: 'Mismatch & Duplicate Review', action: 'admin-mismatch-review' },
+        { icon: '🔢', title: 'Members’ Shares to Check', action: 'admin-share-check' },
         { icon: '⬇', title: 'Tally Download (date range)', action: 'admin-tally-export' }
       ]
     },
@@ -1768,6 +1769,7 @@
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();
     else if (action === 'admin-mismatch-review') loadMismatchReview_();
+    else if (action === 'admin-share-check') loadShareCheck_();
     else if (action === 'admin-payment-move') loadPaymentMove_(typeof payload === 'string' ? payload : '');
     else if (action === 'admin-emi-revision') loadEmiRevision_(typeof payload === 'string' ? payload : '');
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();

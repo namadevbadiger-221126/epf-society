@@ -928,6 +928,7 @@ function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {
     'Status': 'RECONCILED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(),
     'Reconciliation Decision': decision, 'Matched Portal Intimation ID': linked || '', 'Notes': notes || ''
   }, extra || {}));
+  epfScAfterLine_(admin, Object.assign({}, row, { 'Matched Portal Intimation ID': linked || '' })); // joining shares never count twice (ShareCheck.js)
 }
 
 // Links a statement line to money already recorded in the portal (the member

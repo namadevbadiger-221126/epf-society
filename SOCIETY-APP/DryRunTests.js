@@ -70,6 +70,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
+  { fn: 'epfDryRunShareCheck', title: 'Members’ shares: the PNB reset takes joining shares along, the bank line brings them back once; members with too many shares are listed and corrected after a second approval', run: function (t) { epfDryScShareCheck_(t); } },
   { fn: 'epfDryRunBankLinePieces', title: 'One bank payment, all its pieces: what is missing, too much, dated wrongly or without a member is found and put right; the Audit Cell moves any record at once', run: function (t) { epfDryScBankPieces_(t); } },
   { fn: 'epfDryRunMemberMove', title: 'Payment in the name of the wrong member: fee named again without any posting; loan, shares, deposit and payout moved, bank and cash, with later payments, and back', run: function (t) { epfDryScMemberMove_(t); } },
   { fn: 'epfDryRunAuditNames', title: 'Audit list: part payment named regular EMI (one, many), many confirmed in one press, corrections with later payments on open and closed loans', run: function (t) { epfDryScAuditNames_(t); } },
@@ -1475,6 +1476,7 @@ function epfDryScAuditRealloc_(t) {
 }
 
 
+function epfDryRunShareCheck() { return epfDryRunOne_('epfDryRunShareCheck'); }
 function epfDryRunBankLinePieces() { return epfDryRunOne_('epfDryRunBankLinePieces'); }
 function epfDryRunMemberMove() { return epfDryRunOne_('epfDryRunMemberMove'); }
 function epfDryRunAuditNames() { return epfDryRunOne_('epfDryRunAuditNames'); }
@@ -5422,4 +5424,88 @@ function epfDryScEmailOutbox_(t) {
     t.check('a code somebody asked for goes at once', out() === before + 2 && epfAdminMailList(t.token).total === 2);
     t.check('administrators only', epfAdminMailList(epfDryAuditorToken_()).success === false && epfAdminMailSend('nobody', [by('third').id]).success === false);
   } finally { EPF_DRY_OUTBOX_ = false; }
+}
+
+// Members' shares counted once (ShareCheck.js). Everything made up.
+function epfDryScShareCheck_(t) {
+  const S = EPF_PORTAL_SHEETS, id = function (n) { return 'CS900000003' + n; }, app = function (n) { return 'MA-DRYRUN-SC' + n; }, ref = function (n) { return '65500000093' + n; };
+  let token2 = '';
+  const shares = function (n) { epfCacheDirty_(); return epfShareBalance_(id(n)).shares; };
+  const share = function (n, receipt, count, day, remarks, status) { epfDrySeed_(S.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-DRYRUN-' + n + '-' + receipt, 'Member ID': id(n), 'Transaction Date': day, 'Transaction Type': 'Purchase', 'Number of Shares': count, 'Share Value': 100, 'Total Amount': count * 100, 'Receipt Number': receipt, 'Verification Status': status || 'VERIFIED', 'Remarks': remarks || '' }); };
+  const joinRow = function (n) { share(n, 'RCP-DRYRUN-J' + n, 5, epfDryDate_(2026, 12, 12), 'New membership application ' + app(n) + '; share fee receipt RCP-DRYRUN-F' + n); };
+  const application = function (n, status) { epfDrySeed_(S.MEMBERSHIP_APPLICATIONS, { 'Application ID': app(n), 'Application Type': 'New Membership', 'Applicant Name': 'DRYRUN JOINER ' + n + ' MADEUP', 'Email ID': 'j' + n + '@example.invalid', 'Final Approval Status': status || 'ACTIVE', 'Approved Member ID': status ? '' : id(n), 'Member ID': status ? '' : id(n),
+    'Payment Intimation Status': status ? 'PENDING' : 'VERIFIED', 'Payment Amount': 625, 'Payment Date': epfDryDate_(2026, 12, 11), 'Payment Mode': 'UPI', 'Payment Reference': ref(n), 'Number of Shares Applied': 5 }); };
+  const receipts = function (n) { [['Membership Fee', 100], ['Share Contribution', 500], ['Share Fee', 25]].forEach(function (h, i) { epfDrySeed_(S.RECEIPTS, { 'Receipt Number': 'RCP-DRYRUN-' + n + i, 'Transaction Date': epfDryDate_(2026, 12, 11), 'Member ID': app(n), 'Account Head': h[0], 'Amount': h[1], 'Payment Mode': 'UPI', 'Bank/UPI Reference': ref(n), 'Verification Status': 'VERIFIED', 'Remarks': 'Application ID: ' + app(n) + ' | New membership payment; proof: ' }); }); };
+  const member = function (n, opening, joined) { epfDryMember_(id(n), 'DRYRUN JOINER ' + n + ' MADEUP', { 'Opening Share Balance': opening, 'Date of Admission': joined || epfDryDate_(2026, 12, 12) }); };
+  const again = function (n) { // the bank line recorded as new shares before the correction
+    epfDryJournal_('JRN-DRYRUN-A' + n, { date: epfDryDate_(2026, 12, 11), sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-DRYRUN-A' + n, memberId: id(n), reference: ref(n), lines: [['Bank', 525, 0], ['Share Capital', 0, 500], ['Share Fee Income', 0, 25]] });
+    share(n, 'JRN-DRYRUN-A' + n, 5, epfDryDate_(2026, 12, 11));
+  };
+  const line = function (n) { return epfDryBankLine_({ date: epfDryDate_(2026, 12, 11), amount: 625, ref: ref(n), narration: 'UPI/CR/' + ref(n) + '/DRYRUN JOINER/MADEUPBANK/900000003' + n + '@ybl' }); };
+  const lineOf = function (l) { epfCacheDirty_(); return epfCbStatementRows_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', false)).find(function (s) { return s.id === l; }) || {}; };
+  const live = function (n) { epfCacheDirty_(); return epfReadTable_(S.RECEIPTS, true).records.filter(function (r) { return epfScReceiptApp_(r.Remarks) === app(n) && epfScLive_(r); }).length; };
+  const item = function (r, n) { return (r.rows || []).find(function (x) { return x.memberId === id(n); }); };
+
+  /* 1. the reset takes the joining shares along; the bank line brings them back once */
+  epfDrySetup_(t, function () { token2 = epfDryAdminToken_('DRYRUN-ADMIN-2'); application(1, 'ACCEPTED_PENDING_PAYMENT'); line(1); epfCacheDirty_(); });
+  t.ok(t.step('Joining payment of ₹625 accepted against the bank line', function () { return epfReviewNewMemberPayment(t.token, app(1), 'VERIFY', '', '', ''); }));
+  epfDrySetup_(t, function () {
+    member(1, 0); joinRow(1);
+    const apps = epfReadTable_(S.MEMBERSHIP_APPLICATIONS, true); epfSetRecordFields_(apps, apps.records.find(function (a) { return a['Application ID'] === app(1); }), { 'Final Approval Status': 'ACTIVE', 'Approved Member ID': id(1), 'Member ID': id(1) });
+  });
+  t.check('5 shares after joining, nothing to correct', shares(1) === 5 && !item(epfAdminShareCheck(t.token), 1), JSON.stringify(item(epfAdminShareCheck(t.token), 1)));
+  const prep = epfAdminPrepareCleanup(t.token, { action: 'PNB_RESET', memberId: '*ALL*', target: 'PNB', reason: 'Upload again month by month (dry run).' });
+  const reset = t.step('PNB reset', function () { return epfAdminDecideCleanup(token2, prep.requestId, 'APPROVE', 'Checked the preview'); }); t.ok(reset); t.balanced(reset);
+  t.check('the joining shares and the three receipts go with the payment', shares(1) === 0 && live(1) === 0, shares(1) + ' / ' + live(1));
+  let l1 = '';
+  epfDrySetup_(t, function () { l1 = line(1); });
+  const all = t.step('The bank line comes again: Record all lines', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_AUTO' }); }); t.ok(all); t.balanced(all);
+  t.check('put back once: 5 shares, three receipts, no new share row, line reconciled', shares(1) === 5 && live(1) === 3 && !t.added(all, S.SHARE_TRANSACTIONS).length && lineOf(l1).status === 'RECONCILED', shares(1) + ' ' + live(1) + ' ' + JSON.stringify(lineOf(l1).status) + JSON.stringify(all.result));
+  t.check('membership fee, shares and share fee are in the books again', (t.journal(all)['Share Capital'] || {}).cr === 500 && (t.journal(all)['Membership Fee Income'] || {}).cr === 100, JSON.stringify(t.journal(all)));
+  t.check('nothing to correct', !item(epfAdminShareCheck(t.token), 1), JSON.stringify(item(epfAdminShareCheck(t.token), 1)));
+
+  /* 2. an earlier reset left the joining shares; the line is recorded by hand as shares */
+  let l2 = '';
+  epfDrySetup_(t, function () { application(2); receipts(2); member(2, 0); joinRow(2); l2 = line(2); });
+  t.check('listed to look at while the joining payment is missing', (item(epfAdminShareCheck(t.token), 2) || { causes: [{ key: 'x' }] }).causes.every(function (c) { return !c.key && /not in the books/.test(c.text); }), JSON.stringify(item(epfAdminShareCheck(t.token), 2)));
+  const hand = t.step('Recorded by hand: shares ₹525 and membership fee ₹100', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: l2, lines: [{ type: 'MEMBER', memberId: id(2), purpose: 'SHARES', amount: 525 }, { type: 'MEMBER', memberId: id(2), purpose: 'MEMBERSHIP_FEE', amount: 100 }] }] }); }); t.ok(hand); t.balanced(hand);
+  t.check('the joining shares stop counting by themselves: 5, not 10', shares(2) === 5 && live(2) === 0 && !item(epfAdminShareCheck(t.token), 2), shares(2) + ' ' + JSON.stringify(item(epfAdminShareCheck(t.token), 2)));
+
+  /* 3. counted twice before this correction, and an opening for a member who joined in December */
+  epfDrySetup_(t, function () {
+    application(3); receipts(3); member(3, 1095); joinRow(3); again(3);
+    epfDryJournal_('JRN-DRYRUN-CASH3', { date: epfDryDate_(2026, 12, 16), sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'CASH-DRYRUN-3', memberId: id(3), mode: 'Cash', lines: [['Cash in Hand', 21000, 0], ['Share Capital', 0, 20000], ['Share Fee Income', 0, 1000]] });
+    share(3, 'JRN-DRYRUN-CASH3', 200, epfDryDate_(2026, 12, 16));
+    member(4, 60, epfDryDate_(2021, 4, 1));
+    application(5); receipts(5); member(5, 0); joinRow(5); again(5);
+    epfDryJournal_('JRN-DRYRUN-J5', { date: epfDryDate_(2026, 12, 11), sourceType: 'NEW_MEMBERSHIP_PAYMENT', sourceId: app(5), reference: ref(5), lines: [['Bank', 625, 0], ['Share Capital', 0, 500], ['Share Fee Income', 0, 25], ['Membership Fee Income', 0, 100]] });
+    application(7); receipts(7); member(7, 0); joinRow(7); epfDryJournal_('JRN-DRYRUN-A7', { date: epfDryDate_(2026, 12, 11), sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-DRYRUN-A7', memberId: id(7), reference: 'BANKREC-1', lines: [['Bank', 525, 0], ['Share Capital', 0, 500], ['Share Fee Income', 0, 25]] }); share(7, 'JRN-DRYRUN-A7', 5, epfDryDate_(2026, 12, 11));
+    member(6, 0); share(6, 'RCP-DRYRUN-NOBOOKS', 10, epfDryDate_(2026, 12, 1));
+  });
+  const list = t.step('Members’ Shares to Check', function () { return epfAdminShareCheck(t.token); }); t.ok(list);
+  const x = item(list.result, 3) || { causes: [] };
+  t.check('shows 1,305 now and 205 as correct, both reasons certain', x.now === 1305 && x.correct === 205 && x.causes.length === 2 && x.causes.every(function (c) { return c.sure && c.key; }), JSON.stringify(x));
+  t.check('an opening Tally does not have, on an older member: no tick by itself', (item(list.result, 4) || { causes: [{ sure: true }] }).causes.every(function (c) { return c.key === 'OPENING' && !c.sure; }), JSON.stringify(item(list.result, 4)));
+  t.check('shares without money in the books are only shown', (item(list.result, 6) || { causes: [{ key: 'x' }] }).causes.every(function (c) { return !c.key; }), JSON.stringify(item(list.result, 6)));
+  const y = item(list.result, 7) || { causes: [{}] };
+  t.check('without the same bank reference it is offered, but not ticked', y.now === 10 && y.correct === 5 && y.causes.length === 1 && /^JOIN:/.test(y.causes[0].key) && !y.causes[0].sure && /probably/.test(y.causes[0].text), JSON.stringify(y));
+  t.check('certain ones first; the list changes nothing', list.result.rows[0].causes.some(function (c) { return c.sure; }) && !list.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const all3 = x.causes.map(function (c) { return c.key; }).join(',');
+  const pv = epfAdminShareCheckPreview(t.token, { target: id(3), to: all3 });
+  t.check('the effect is shown before anything is prepared', pv.success && /1,305/.test(pv.rows[0][1]) && /205/.test(pv.rows[0][2]), JSON.stringify(pv));
+  t.refused(t.step('Nothing ticked', function () { return epfAdminShareCheckPreview(t.token, { target: id(3), to: '' }); }), /Tick what/);
+  const p3 = t.step('Prepared by the first administrator', function () { return epfAdminPrepareCleanup(t.token, { action: 'SHARE_COUNT', target: id(3), to: all3, reason: 'Joined in December, no opening shares (dry run).' }); }); t.ok(p3);
+  t.check('nothing changed yet; the list shows that it waits', shares(3) === 1305 && !!item(epfAdminShareCheck(t.token), 3).waiting);
+  t.refused(t.step('Approved by the same person', function () { return epfAdminDecideCleanup(t.token, p3.result.requestId, 'APPROVE', 'Looks right'); }), /different administrator/);
+  const a3 = t.step('Approved by the second person', function () { return epfAdminDecideCleanup(token2, p3.result.requestId, 'APPROVE', 'Checked the list'); }); t.ok(a3);
+  t.check('205 shares; no Journal entry, no email; what was there before is kept', shares(3) === 205 && !t.added(a3, S.JOURNAL).length && !(a3.emails || []).length && /1095/.test(JSON.stringify(t.added(a3, EPF_SC_SHEET_))), shares(3) + ' ' + JSON.stringify(t.added(a3, EPF_SC_SHEET_)));
+  t.check('it is off the list, and approving again does nothing', !item(epfAdminShareCheck(t.token), 3) && /Nothing was posted again/.test(epfAdminDecideCleanup(token2, p3.result.requestId, 'APPROVE', 'Once more').message));
+
+  /* 4. the same joining money twice in the books; the Audit Cell corrects at once */
+  const both = item(epfAdminShareCheck(t.token), 5) || { causes: [{}] };
+  t.check('listed: 10 now, 5 correct', both.now === 10 && both.correct === 5 && /^BOTH:/.test(both.causes[0].key), JSON.stringify(both));
+  const audit = epfDryAuditorToken_();
+  const a5 = t.step('Audit Cell: corrected in one press', function () { return epfAdminPrepareCleanup(audit, { action: 'SHARE_COUNT', target: id(5), to: both.causes[0].key, reason: '' }); }); t.ok(a5); t.balanced(a5);
+  t.check('5 shares, and the second entry is reversed', shares(5) === 5 && (t.journal(a5)['Share Capital'] || {}).dr === 500 && !item(epfAdminShareCheck(t.token), 5), shares(5) + ' ' + JSON.stringify(t.journal(a5)));
+  t.check('only for the office', epfAdminShareCheck('nobody').success === false && epfAdminShareCheckPreview('nobody', { target: id(4), to: 'OPENING' }).success === false);
 }

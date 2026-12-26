@@ -201,7 +201,7 @@ function epfAuditConfirmed_() {
     payment: function (pi) { return ['VERIFIED', 'NEW_FROM_REALLOCATION'].indexOf(last[epfAuditBase_(pi)]) >= 0; },
     application: function (id) {
       return Object.keys(last).some(function (k) { return last[k] === 'VERIFIED'; }) && epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records.some(function (j) {
-        return String(epfReadCell_(j, 'Source ID') || '').trim() === String(id) && /^NEW_MEMBERSHIP_PAYMENT$/i.test(String(epfReadCell_(j, 'Source Type') || '').trim()) && last[String(epfReadCell_(j, 'Journal Entry ID') || '').trim()] === 'VERIFIED';
+        return epfScBase_(epfReadCell_(j, 'Source ID')) === String(id) && /^NEW_MEMBERSHIP_PAYMENT$/i.test(String(epfReadCell_(j, 'Source Type') || '').trim()) && last[String(epfReadCell_(j, 'Journal Entry ID') || '').trim()] === 'VERIFIED';
       });
     }
   };
@@ -278,7 +278,7 @@ function epfAdminAuditList(token, filter) {
 // about (payment sent, joining payment), or recorded again by the Audit Cell.
 function epfAuditFlagOf_(index, g) {
   if (g.sourceType === 'PAYMENT_INTIMATION') return index.payment(g.key);
-  if (String(g.sourceType).toUpperCase() === 'NEW_MEMBERSHIP_PAYMENT') return index.joining(g.sourceId);
+  if (String(g.sourceType).toUpperCase() === 'NEW_MEMBERSHIP_PAYMENT') return index.joining(epfScBase_(g.sourceId));
   return index.audit.state(g.key) === 'REVISED' ? 'REVISED' : '';
 }
 
@@ -572,7 +572,7 @@ function epfAuditPutBack_(admin, rec, requestId) {
 // once with the same routine as Admin-2 (HeadMove.js), without a second person.
 let EPF_AUDIT_FINAL_ = false;
 function epfAuditHeadNow_(token, admin, input) {
-  if (EPF_SF_PURPOSE_ACTIONS_.indexOf(String(input.action || '').toUpperCase()) < 0) return { success: false, message: 'This change is prepared by an administrator; the Audit Cell approves it.' };
+  if (EPF_SF_PURPOSE_ACTIONS_.concat('SHARE_COUNT').indexOf(String(input.action || '').toUpperCase()) < 0) return { success: false, message: 'This change is prepared by an administrator; the Audit Cell approves it.' };
   const reason = String(input.reason || '').trim(), said = reason.length >= 10 ? reason : ('Moved by the Audit Cell. ' + reason).trim(), req = Object.assign({}, input, { reason: said });
   let r = epfMtPrepare_(token, admin, req);
   if (!r.success && r.requestId) {

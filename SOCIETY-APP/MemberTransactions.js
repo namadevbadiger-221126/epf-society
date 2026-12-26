@@ -820,6 +820,7 @@ const EPF_MT_ACTIONS_ = {
   SHARES_TO_LOAN: 'Move a payment from shares and share fee to the loan',
   HEAD_MOVE: 'Put a receipt or payment under its correct head',
   MEMBER_MOVE: 'Move a payment to the member it belongs to',
+  SHARE_COUNT: 'Correct the number of shares of a member',
   REVISE_EMI: 'Revise the monthly EMI of a loan',
   DEPOSIT_ADJUST: 'Adjust a loan against deposit with the member’s fixed deposit'
 };
@@ -852,7 +853,7 @@ function epfMtReqOut_(row) {
 // so for the share / loan corrections the books are looked at, not only the
 // status: the correction row is written last, the Journal entry first.
 //   canDecide: it can be approved (again), because nothing of it was posted.
-const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', HEAD_MOVE: 'Head Corrections', MEMBER_MOVE: 'Member Moves', DEPOSIT_ADJUST: 'Loan Transactions' };
+const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', HEAD_MOVE: 'Head Corrections', MEMBER_MOVE: 'Member Moves', SHARE_COUNT: 'Share Count Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
 
 function epfMtPosted_(action, requestId) {
   if (action === 'DEPOSIT_ADJUST') {
@@ -997,6 +998,10 @@ function epfMtReqPreview_(token, action, input) {
     const p = epfMmPlan_(epfAuditRun_(token, 'ANY', function (a) { return a; }), input);
     return { memberId: p.from.id, amount: p.rec.amount, loan: p.rec.loanAccountId || '', key: p.key, text: p.text };
   }
+  if (action === 'SHARE_COUNT') {
+    const p = epfScPlan_(epfAuditRun_(token, 'ANY', function (a) { return a; }), input);
+    return { memberId: p.memberId, amount: Math.abs(p.now - p.after) * 100, loan: '', key: p.key, text: p.text };
+  }
   if (action === 'REVISE_EMI') {
     const p = epfErPlan_(input);
     return { memberId: p.memberId, amount: p.emi, loan: p.account, key: p.key, text: p.text };
@@ -1119,6 +1124,7 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       else if (action === 'SHARES_TO_LOAN') result = epfSlApply_(admin, details, reason, requestId);
       else if (action === 'HEAD_MOVE') result = epfHmApply_(admin, details, reason, requestId);
       else if (action === 'MEMBER_MOVE') result = epfMmApply_(token, admin, details, reason, requestId);
+      else if (action === 'SHARE_COUNT') result = epfScApply_(token, admin, details, reason, requestId);
       else if (action === 'REVISE_EMI') result = epfErApply_(admin, details, reason, requestId);
       else if (action === 'DEPOSIT_ADJUST') result = epfEzdApply_(admin, details, reason, requestId);
     } catch (error) {
@@ -1180,6 +1186,7 @@ const EPF_MT_MEMBER_WORDS_ = {
   REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)',
   TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan',
   LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  SHARE_COUNT: 'The number of your shares shown in the portal was corrected; no money of yours changed',
   SHARES_TO_LOAN: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
   HEAD_MOVE: 'A receipt or payment in your account was put under its correct head',
   MEMBER_MOVE: 'A payment recorded for the wrong member was moved to the member it belongs to',

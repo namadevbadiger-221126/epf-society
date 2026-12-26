@@ -218,6 +218,11 @@ function epfSfOne_(ctx, s) {
   // Paid from another member's account: taken for the member who told us, and shown afterwards.
   if (hint && s.payer && !epfSfSame_(hint.memberId, s.payer)) later = [later, 'the bank names ' + s.payer + ', but ' + hint.memberId + ' told us about this payment'].filter(Boolean).join('; ');
 
+  // The joining payment of a member that the PNB reset took out: put back, its shares count once.
+  let back = null;
+  attempt(function () { back = epfScRestore_(admin, ctx.tables, s); });
+  if (back) return done('MEMBER');
+
   // 3. The member's own message fits: accept it, so that its receipt stays with it.
   if (hint && !small && hint.status === 'pending' && Math.abs(hint.amount - s.amount) < 0.01 && epfPnRows_(hint.id).length === 1) {
     if (attempt(function () { return epfCbLinkExisting_(token, admin, { bankRowId: s.id, linkIds: [hint.id] }); })) return done('MEMBER');

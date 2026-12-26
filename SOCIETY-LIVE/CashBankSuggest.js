@@ -182,6 +182,9 @@ function epfCbSplit_(dir, member, amount) {
 }
 
 // A suggested category for one pending statement line.
+// Money received up to this amount is proposed as a test of the QR / UPI app.
+const EPF_CB_TEST_MAX_ = 10;
+
 function epfCbSuggest_(dir, s) {
   const p = epfCbParseNarration_(s.narration);
   const credit = s.direction === 'CREDIT';
@@ -192,6 +195,8 @@ function epfCbSuggest_(dir, s) {
   // A Society expense paid to a member is not a loan (MemberExpense.js).
   const expense = credit ? null : epfMxSuggest_(dir, s);
   const who = epfCbIdentify_(dir, p);
+  if (credit && s.amount <= EPF_CB_TEST_MAX_) return Object.assign(who ? { memberId: who.member.id, memberName: who.member.name, how: who.how } : {}, { kind: 'TEST_PAYMENT', confidence: 'medium',
+    text: 'Test payment of ₹' + s.amount.toLocaleString('en-IN') + ': set aside in Suspense, not on any loan or shares', reason: 'too small for an EMI, shares or a fee; if it was a real payment, record it by hand' });
   if (expense) return who ? Object.assign({ memberId: who.member.id, memberName: who.member.name, how: who.how }, expense) : expense;
   if (!who) return { kind: '', text: credit ? 'Payer not identified' : 'Payee not identified', confidence: 'none', reason: p.channel === 'NEFT' ? 'NEFT from an office account without the member’s name' : 'no member matches the narration', payer: p.name || p.payee || '' };
   const base = { memberId: who.member.id, memberName: who.member.name, how: who.how };
@@ -736,7 +741,7 @@ function epfCbBulkPost_(token, admin, req) {
       else if (g.kind === 'LOAN_CLOSURE_LEGACY') res = epfCbClosureLegacy_(token, admin, { memberId: g.memberId, closure: g.closure }, found);
       else if (g.kind === 'LOAN_PAID' && req.loanConfirmed !== true) throw new Error('paid to a member: choose whether it was a loan or a Society expense');
       else if (g.kind === 'LOAN_PAID') res = epfCbPostLoanPaid_(admin, { bankRowId: id, memberId: g.memberId, note: 'Recorded as suggested: ' + g.reason }, found);
-      else if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, paidTo: g.kind === 'EXPENSE' ? g.memberId : '', note: 'Recorded as suggested' });
+      else if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST' || g.kind === 'TEST_PAYMENT') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, paidTo: g.kind === 'EXPENSE' ? g.memberId : '', note: 'Recorded as suggested' });
       else throw new Error('no suggestion that can be recorded in bulk; use Record…');
       done.push({ id: id, message: res.message });
     } catch (error) {

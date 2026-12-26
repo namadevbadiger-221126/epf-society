@@ -690,7 +690,7 @@ function cbRenderBank_() {
 /* ------------------------- Bank line suggestions ---------------------- */
 // LOAN_PAID is not here: money paid to a member may be a loan or a Society
 // expense, so the administrator always chooses (owner, 23-12-2026).
-const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST', 'LOAN_CLOSURE_LEGACY'];
+const CB_BULK_KINDS_ = ['MEMBER_LEDGER', 'MEMBER_RECEIPT', 'CASH_DEPOSIT', 'EXPENSE', 'BANK_INTEREST', 'LOAN_CLOSURE_LEGACY', 'TEST_PAYMENT'];
 const CB_OWN_ACCOUNTS_ = ['PNB FD Account', 'KCC Bank Account'];
 
 // The payer or the bank reference is already in the portal, but for a
@@ -853,6 +853,7 @@ function cbQuickPrefill_(s) {
   if (g.kind === 'EXPENSE') return g.memberId ? [M('EXP:' + g.expenseHead, full)] : L(g.expenseHead || 'Bank Charges');
   if (g.kind === 'BANK_INTEREST') return L('Interest on Bank Deposits');
   if (g.kind === 'CASH_DEPOSIT') return L('Cash in Hand');
+  if (g.kind === 'TEST_PAYMENT') return L('Suspense Account');
   if (g.kind === 'OWN_ACCOUNT') return L(g.account || 'PNB FD Account');
   return [{ type: credit || g.memberId ? 'MEMBER' : 'LEDGER', memberId: g.memberId || '', purpose: '', amount: full }];
 }
@@ -1581,7 +1582,7 @@ function cbLoanToExpenseForm_(cell, s) {
 function cbPostForm_(cell, s, startKind) {
   const credit = s.direction === 'CREDIT';
   const kinds = credit
-    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['SPLIT_MEMBERS', 'Paid for two or more members, or one member for several purposes (split)'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
+    ? [['MEMBER_RECEIPT', 'Member payment: shares, loan EMI / part payment, processing fee'], ['SPLIT_MEMBERS', 'Paid for two or more members, or one member for several purposes (split)'], ['MEMBER_LEDGER', 'Member payment, loan kept in Tally only (loan / shares / processing fee, Tally-style)'], ['OWN_ACCOUNT', 'Received from another Society account (FD / KCC)'], ['NEW_MEMBER', 'New membership application fee'], ['CASH_DEPOSIT', 'Cash deposited into bank'], ['BANK_INTEREST', 'Interest credited by the bank'], ['TEST_PAYMENT', 'Test payment of the QR / UPI app, up to ₹10 (set aside in Suspense)'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']]
     : [['EXPENSE', 'Expenditure'], ['LOAN_DISBURSEMENT', 'Loan disbursement to a member (portal application)'], ['LOAN_PAID', 'Loan paid to a member, Tally-style (into PLAN, no portal application)'], ['OWN_ACCOUNT', 'Moved to another Society account (FD / KCC)'], ['CASH_WITHDRAWAL', 'Cash withdrawn to cash in hand'], ['SUSPENSE', 'Other / not known yet (hold in Suspense)']];
   const memberOptions = cbData_.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name + ' · ' + m.id) + '</option>'; }).join('');
   cell.innerHTML = '<form class="cb-form"><p class="cb-wide"><strong>' + (credit ? 'Received ' : 'Paid ') + cbMoney_(s.amount) + ' on ' + escapeHtml(s.date) + '</strong> · ' + escapeHtml(s.narration) + '</p>' +

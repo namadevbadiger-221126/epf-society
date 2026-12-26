@@ -2477,6 +2477,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     its own User ID and email counts as another person and gives the second approval (`epfAuditSamePerson_`). The same email, or no email of
     its own, is still refused. This holds for the Audit Cell only. The whole address is compared: the owner's two have the same name at two mail services.
   Dry run `epfDryRunOfficeSignIn` (39 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
+- 26-12-2026 (owner's screenshots from live use: linking refused because of a shared number; his own ₹1 on the statement refused on the
+  loan): **two stops removed in Cash & Bank** (both apps).
+  - The red message about a number on two payments has the button "Give each payment its own number" right under it, on every screen
+    (`epfPnErrorButton_`, called by `epfHelpWatchErrors_`).
+  - Money received up to ₹10 (`EPF_CB_TEST_MAX_`) is proposed as a **test payment** (kind `TEST_PAYMENT`): Dr Bank, Cr Suspense Account, no
+    member, no email. Before, a ₹1 test was proposed as a loan EMI. Suspense, because the money is in the bank and the balance must agree
+    (Claude's choice, told to the owner); it can be moved with Correct the Head → Entries without a member.
+  - The date order rule for loan payments is unchanged.
+  Checks are in `epfDryRunPortalLoanEmi` (29; all 1,962 pass in both apps). Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

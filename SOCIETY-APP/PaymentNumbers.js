@@ -40,7 +40,7 @@ function epfPnOne_(id, source) {
   if (rows.length < 2) return;
   throw new Error('The number ' + String(id).trim() + ' is on ' + rows.length + ' different payments (' + rows.map(function (r) {
     return epfPnId_(r, 'Member ID') + ', ' + epfPayDay_(epfReadCell_(r, 'Payment Date')) + ', ' + epfPayRupees_(Number(epfReadCell_(r, 'Total Amount')) || 0);
-  }).join('; ') + '). Nothing was changed. Open Payment Verification → “Payments that share one number” at the top and give each payment its own number, then choose the payment again.');
+  }).join('; ') + '). Nothing was changed. Press “Give each payment its own number” under this message (it is also in Payment Verification → “Payments that share one number”), then choose the payment again.');
 }
 
 // The allocation of exactly this payment: by number and member.

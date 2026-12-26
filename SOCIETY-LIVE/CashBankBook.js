@@ -1161,6 +1161,12 @@ function epfCbPostBankRow_(token, admin, req) {
     if (direction !== 'CREDIT') throw new Error('Interest from the bank is money received (credit).');
     lines = [{ accountName: 'Bank', debit: amount, credit: 0 }, { accountName: 'Interest on Bank Deposits', debit: 0, credit: amount }];
     label = 'Interest on Bank Deposits'; sourceType = 'CASHBANK_RECEIPT';
+  } else if (kind === 'TEST_PAYMENT') {
+    // A trial of the Society's QR or UPI app (owner, 26-12-2026). The money is in
+    // the bank, so it stays in the books, but on no member's loan or shares.
+    if (direction !== 'CREDIT' || amount > EPF_CB_TEST_MAX_) throw new Error('Only money received of up to ₹' + EPF_CB_TEST_MAX_ + ' can be set aside as a test payment. For another amount choose “Other / not known yet (hold in Suspense)”.');
+    lines = [{ accountName: 'Bank', debit: amount, credit: 0 }, { accountName: 'Suspense Account', debit: 0, credit: amount }];
+    label = 'Test payment (Suspense Account)'; sourceType = 'CASHBANK_RECEIPT';
   } else if (kind === 'SUSPENSE') {
     if (note.length < 10) throw new Error('Explain in at least 10 characters what this amount is, so it can be cleared from Suspense later.');
     lines = direction === 'CREDIT'

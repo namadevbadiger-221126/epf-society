@@ -834,6 +834,21 @@ function epfDryScPortalLoanEmi_(t) {
   t.check('…Dec 2026 shows ₹3,000 unpaid and Oct / Nov are not overdue', (after.result || []).indexOf('2026-12:3000') >= 0 && !(after.result || []).some(function (x) { return /^2026-1[01]:/.test(x); }), JSON.stringify(after.result));
   const old = t.step('Refused: an older bank line (15-11-2026) to the same loan after the 20-11-2026 payment', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: lOld, splits: [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3000, loanRef: plan }] }); });
   t.refused(old, /cannot be put in before later loan entries/);
+  // The owner's own ₹1 test of the QR code, dated before a later EMI (26-12-2026).
+  let lTest;
+  const seen = t.step('A ₹1 test payment from the same member, dated before the later EMI', function () {
+    lTest = epfDryBankLine_({ date: epfDryDate_(2026, 11, 15), amount: 1, ref: '690000000606', narration: 'UPI/CR/690000000606/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
+    epfDrySnapshot_();
+    return epfAdminCashBankBook(t.token, '', '');
+  });
+  t.check('…is proposed as a test payment, not as a loan EMI', ((epfDryStatementLine_(seen.result, lTest) || {}).suggestion || {}).kind === 'TEST_PAYMENT', JSON.stringify((epfDryStatementLine_(seen.result, lTest) || {}).suggestion));
+  const test = t.step('Accept it', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BULK', bankRowIds: [lTest] }); });
+  t.check('…recorded', test.result && (test.result.done || []).length === 1, JSON.stringify(test.result));
+  t.balanced(test);
+  t.check('…₹1 in the bank and in Suspense; no payment, loan or share entry for the member', (t.journal(test)['Bank'] || {}).dr === 1 && (t.journal(test)['Suspense Account'] || {}).cr === 1 &&
+    [EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS].every(function (x) { return !t.added(test, x).length; }), JSON.stringify(t.journal(test)));
+  t.check('…the bank line is done', t.changed(test, 'Reconciliation Queue', 'Status').some(function (c) { return c.to === 'RECONCILED'; }));
+  t.refused(t.step('Refused: a larger amount set aside as a test', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'TEST_PAYMENT', bankRowId: lOld }); }), /set aside as a test payment/);
   const same = t.step('A second payment on the same day (20-11-2026, ₹3,000, another reference) is accepted', function () {
     const id = epfDryBankLine_({ date: epfDryDate_(2026, 11, 20), amount: 3000, ref: '690000000603', narration: 'UPI/CR/690000000603/DRYRUN BETA/MADEUPBANK/9000000002@ybl' });
     epfDrySnapshot_();

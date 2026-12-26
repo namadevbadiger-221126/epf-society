@@ -63,8 +63,11 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', err: /Audit Cell sign-in|Only the Audit Cell/i, q: 'Error: "This is an Audit Cell sign-in" or "Only the Audit Cell decides"',
     steps: ['The Audit Cell sign-in (User Role "Auditor") opens only its own options: Waiting for Approval, Confirm Payments, Confirm Member Details, Queries, Audit of Accounted Records and Audit Register. Other screens are refused.', 'Reallocating and correcting are the Audit Cell\'s decisions; an Admin-2 administrator may verify and ask, Admin-1 reads the record and answers queries.', 'To add an auditor: Users & Access, User Role "Auditor", Login Status "Active".'],
     action: 'admin-audit-review', title: 'Audit of Accounted Records', k: 'audit cell sign in refused only auditor decides' },
+  { who: 'admin', err: /can be set aside as a test payment/i, q: 'My own ₹1 or ₹5 test payment shows in the bank statement: how do I set it aside?',
+    steps: ['Cash & Bank Book → PNB Statement. A receipt of up to ₹10 is proposed as “Test payment: set aside in Suspense”.', 'Press Accept (or “Record as suggested”). The bank line is done; no loan, shares or fee of any member changes and no email is sent.', 'The money really is in the bank, so it stays in the books under Suspense Account and the bank balance agrees.', 'If the small amount was a real payment, press “Deny – skip, I will do it by hand” and record it for the member.', 'Later the Society can move it, for example to Other Incomes: Finance and Registers → Correct the Head of a Receipt or Payment → Entries without a member.'],
+    path: 'Cash & Bank Book → PNB Statement', action: 'admin-cash-bank-book', title: 'Cash & Bank Book', words: 'test trial one rupee five rupees 1 5 qr upi check suspense set aside skip own payment' },
   { who: 'admin', err: /different payments \(|share one number|number is on more than one payment/i, q: 'Another member’s payment opens / two payments have the same number',
-    steps: ['Payment Verification → "Payments that share one number" at the top → Show the payments.', 'Read the last column: it says whether an accepted payment is correct, to be checked, or wrong, from the bank statement and the books.', 'Press "Give each payment its own number". No amount, status or account changes and no email is sent.', 'Open the payment list again and review each payment. The member’s name is at the top of the page that opens.', 'An accepted payment whose money was not received: Void it with the reason, then accept the right one.', 'A payment rejected on the other member’s details shows "Refused – look again" when its money is in the bank: press "Reopen this payment", then accept it.'],
+    steps: ['Under the red message press "Give each payment its own number", then do the same step again. That is enough for the message to go.', 'To check the payments themselves: Payment Verification → "Payments that share one number" at the top → Show the payments.', 'Read the last column: it says whether an accepted payment is correct, to be checked, or wrong, from the bank statement and the books.', 'Press "Give each payment its own number". No amount, status or account changes and no email is sent.', 'Open the payment list again and review each payment. The member’s name is at the top of the page that opens.', 'An accepted payment whose money was not received: Void it with the reason, then accept the right one.', 'A payment rejected on the other member’s details shows "Refused – look again" when its money is in the bank: press "Reopen this payment", then accept it.'],
     note: 'Payments sent from version 2.17 on have the letter P (personal portal) or A (accounts@ app) in their number, so this cannot happen to them.', path: 'Payment Verification → Payments that share one number',
     action: 'admin-payment-verification', title: 'Payment Verification', k: 'wrong member payment opens different details selected payment same number twice shared duplicate number PI' },
   { who: 'admin', err: /second review|Only Accept or Reject is possible|already been asked to edit/i, q: 'Error: "Only Accept or Reject is possible now" / "already been asked to edit"',
@@ -1026,6 +1029,7 @@ function epfHelpWatchErrors_() {
         el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); });
       }
       let btn = el.nextElementSibling && el.nextElementSibling.classList.contains('eh-why') ? el.nextElementSibling : null;
+      if (!text && typeof epfPnErrorButton_ === 'function') epfPnErrorButton_(el, null, '');
       if (!text) { if (btn) { const box = btn.nextElementSibling; if (box && box.classList.contains('eh-inline')) box.remove(); btn.remove(); } return; }
       if (btn && btn.getAttribute('data-for') === text) return;
       if (btn) { const box = btn.nextElementSibling; if (box && box.classList.contains('eh-inline')) box.remove(); btn.remove(); }
@@ -1035,6 +1039,7 @@ function epfHelpWatchErrors_() {
       btn.title = 'Show what to do for this message';
       btn.onclick = function () { epfHelpExplain_(btn, text); };
       el.insertAdjacentElement('afterend', btn);
+      if (typeof epfPnErrorButton_ === 'function') epfPnErrorButton_(el, btn, text);
     });
   };
   let timer = null;

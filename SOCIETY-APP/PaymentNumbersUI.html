@@ -47,4 +47,30 @@ function epfPnShow_(note) {
   }).epfAdminSharedPaymentNumbers(adminSessionToken);
 }
 document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-pn-show]')) epfPnShow_(); });
+
+// The same correction right under the red message, so nobody has to leave the
+// bank line for it (owner, 26-12-2026). Called for every red message by the
+// Help box, after its own button.
+function epfPnErrorButton_(error, after, text) {
+  error.parentNode.querySelectorAll(':scope > [data-pn-here]').forEach(function (x) { x.remove(); });
+  if (!after || !adminSessionToken || !/is on \d+ different payments \(/.test(text)) return;
+  const box = document.createElement('div');
+  box.setAttribute('data-pn-here', ''); box.style.cssText = 'grid-column:1/-1;width:100%;margin:8px 0';
+  box.innerHTML = '<button type="button" class="action-button">Give each payment its own number</button><p class="cb-note">Only the numbers change. The payment already in the books keeps its number. No amount, status or account changes and no email is sent.</p><p role="status" aria-live="polite"></p>';
+  after.insertAdjacentElement('afterend', box);
+  const button = box.querySelector('button'), out = box.querySelector('[role="status"]');
+  const say = function (m) { button.disabled = false; button.textContent = 'Give each payment its own number'; out.textContent = m; };
+  button.onclick = function () {
+    button.disabled = true; button.textContent = 'Changing the numbers… please wait';
+    google.script.run.withFailureHandler(function (e) { say(e && e.message || 'No answer came. Press the button again; a number is never changed twice.'); })
+      .withSuccessHandler(function (r) {
+        if (!r || !r.success) { say(r && r.message || 'The numbers were not changed.'); return; }
+        const shown = (text.match(/The number (\S+) is on/) || [])[1] || '';
+        if ((r.left || []).indexOf(shown.toUpperCase()) >= 0) { say(r.message); return; }
+        const next = r.message + ' Now do the same step again.';
+        if (document.getElementById('cb-body')) { cbLoad_(next); return; }
+        say(next); button.remove();
+      }).epfAdminSeparatePaymentNumbers(adminSessionToken);
+  };
+}
 </script>

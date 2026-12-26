@@ -2750,6 +2750,15 @@ function epfDryScTallyEarlierYears_(t) {
   // The member's own sign-in: same rules as epfGetMyPortfolio without the administrator's view.
   const own = epfMemberPortfolio_(A, '2020-04-01', '', false);
   t.check('the member still sees only from 01-04-2026', own.loan.openingDate === '01-04-2026' && !own.loan.rows.length && !own.notes.some(function (n) { return /2020/.test(n); }) && closing(own) === closing(before));
+  // Owner, 26-12-2026: member from 01-04-2026 only, whatever dates are asked for; administrator any financial year.
+  const signIn = 'DRYRUN-' + Utilities.getUuid();
+  epfCache_().put('MEMBER_SESSION_' + signIn, A, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(signIn);
+  EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + signIn);
+  const early = function (rows) { return rows.some(function (r) { const d = epfMemberHistoryDate_(r['Date'] || r.date); return d && d < EPF_MEMBER_HISTORY_FROM_; }); };
+  const asked = { from: '2020-04-01', to: '2023-03-31' };
+  t.check('signed in as the member: a year before 01-04-2026 gives no rows', !early(epfGetMemberTallyHistory(signIn, {}).rows) && !early(epfGetMemberTallyHistory(signIn, asked).rows) &&
+    !early(epfGetMyPortfolio(signIn, '2020-04-01', '').loan.rows) && !early(getMyShares(signIn).tallyHistory || []));
+  t.check('View Member Portal with the year 2022-23: that year only', (function (r) { return r.length > 0 && r.every(function (x) { return /202[23]$/.test(x['Date']); }); })(view('epfGetMemberTallyHistory', ['', { from: '2022-04-01', to: '2023-03-31' }]).rows));
   const table = epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, true).records;
   t.check('nothing posted in the books', !table.some(function (r) { return String(epfReadCell_(r, 'Member ID')) === A; }));
 }

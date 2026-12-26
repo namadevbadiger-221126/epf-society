@@ -53,12 +53,12 @@ let pfMode_ = 'MEMBER', pfData_ = null, pfTab_ = 'SHARE';
 
 function loadMemberPortfolio_(mode) {
   pfMode_ = mode === 'ADMIN' ? 'ADMIN' : 'MEMBER';
-  const content = document.getElementById('app-content');
+  const content = document.getElementById('app-content'), full = epfFullTallyHistory_(pfMode_ === 'ADMIN');
   const title = pfMode_ === 'ADMIN' ? 'Member Portfolio' : 'My Portfolio';
   content.innerHTML = '<div class="pf-root"><h2>' + title + '</h2>' +
     '<p class="pf-note">' + (pfMode_ === 'ADMIN'
-      ? 'Enter a Member ID (or choose a name) to see the complete portfolio: share account with every contribution, loan account with loans availed and repayments, and fixed deposits with deposit dates. Leave the dates blank for the full history.'
-      : 'Your share, loan and fixed deposit accounts with every transaction by date and the closing balance. Leave the dates blank for the full history.') + '</p>' +
+      ? 'Enter a Member ID (or choose a name) to see the complete portfolio: share account with every contribution, loan account with loans availed and repayments, and fixed deposits with deposit dates. Choose a financial year, or leave the dates blank for the full history from 01-04-2020.'
+      : 'Your share, loan and fixed deposit accounts with every transaction by date and the closing balance' + (full ? '. Choose a financial year, or leave the dates blank for the full history from 01-04-2020.' : ', from 01-04-2026. Leave the dates blank to see all of it.')) + '</p>' +
     '<form class="portal-form pf-controls" id="pf-form">' +
       (pfMode_ === 'ADMIN' ? '<label class="portal-field"><span>Member ID or name</span><input id="pf-member" list="pf-member-list" autocomplete="off" required placeholder="CS9xxxxxxxxx"><datalist id="pf-member-list"></datalist></label>' : '') +
       '<label class="portal-field"><span>From date</span><input type="date" id="pf-from"></label>' +
@@ -67,6 +67,13 @@ function loadMemberPortfolio_(mode) {
       '<p class="inline-message" id="pf-message"></p>' +
     '</form><div id="pf-result"></div>' + (pfMode_ === 'ADMIN' ? '<div id="pf-register"></div>' : '') + '</div>';
   document.getElementById('pf-form').onsubmit = function (event) { event.preventDefault(); pfFetch_(); };
+  const from = document.getElementById('pf-from'), to = document.getElementById('pf-to');
+  if (full) {
+    from.closest('label').before(epfFinancialYearPick_(from, to, function () {
+      const member = document.getElementById('pf-member');
+      if (!member || member.value.trim()) pfFetch_();
+    }));
+  } else from.min = to.min = '2026-04-01';
   if (pfMode_ === 'ADMIN') {
     google.script.run.withSuccessHandler(function (r) {
       const list = document.getElementById('pf-member-list');
@@ -160,8 +167,10 @@ function pfFetch_() {
   const msg = document.getElementById('pf-message'), out = document.getElementById('pf-result');
   const from = document.getElementById('pf-from').value, to = document.getElementById('pf-to').value;
   msg.className = 'inline-message'; msg.textContent = 'Loading the portfolio…'; out.innerHTML = '';
-  const fail = function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The portfolio could not load.'; };
+  const run = pfFetch_.run = (pfFetch_.run || 0) + 1; // only the latest choice is shown
+  const fail = function (e) { if (run !== pfFetch_.run) return; msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The portfolio could not load.'; };
   const done = function (r) {
+    if (run !== pfFetch_.run) return;
     if (!r || !r.success) { fail(r); return; }
     msg.textContent = ''; pfData_ = r; pfTab_ = pfTab_ || 'SHARE'; pfRender_();
   };
@@ -205,7 +214,10 @@ function pfRender_() {
     '<div class="pf-tiles">' + tiles.map(function (t) {
       return '<button type="button" class="pf-tile" data-tab="' + t.key + '" aria-pressed="' + (pfTab_ === t.key) + '"><small>' + escapeHtml(t.label) + '</small><strong>' + t.value + '</strong><small>' + escapeHtml(t.sub) + '</small></button>';
     }).join('') + '</div>';
-  if (r.portalFigures && !r.portalFigures.error) {
+  // The Members sheet holds today's figures: not compared with the closing of an earlier year.
+  const upTo = r.to.split('-').reverse().join('-'), now = new Date();
+  const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  if (r.portalFigures && !r.portalFigures.error && upTo >= today) {
     const shareDiff = r.portalFigures.shareValue - r.share.closing, loanDiff = r.portalFigures.loanPrincipal - Math.max(0, r.loan.closing);
     html += '<p class="pf-note">Portal working figures (Members sheet): shares ' + pfMoney_(r.portalFigures.shareValue) + (Math.abs(shareDiff) >= 0.01 ? ' <span class="pf-diff">(differs by ' + pfMoney_(shareDiff) + ')</span>' : ' (agrees)') +
       ', loan principal ' + pfMoney_(r.portalFigures.loanPrincipal) + (Math.abs(loanDiff) >= 0.01 ? ' <span class="pf-diff">(differs by ' + pfMoney_(loanDiff) + '; check Mismatch &amp; Duplicate Review)</span>' : ' (agrees)') + '.</p>';
@@ -229,6 +241,7 @@ function pfFacts_(pairs) {
 function pfRenderTab_() {
   const r = pfData_, box = document.getElementById('pf-tab');
   const s = pfTab_ === 'LOAN' ? r.loan : pfTab_ === 'FD' ? r.fd : r.share;
+  const allYears = r.from ? ' (all years)' : '';
   let html = '';
   if (pfTab_ === 'SHARE') {
     html += '<h3>Share account</h3>' + pfFacts_([
@@ -242,13 +255,15 @@ function pfRenderTab_() {
   } else if (pfTab_ === 'LOAN') {
     html += '<h3>Loan account</h3>' + pfFacts_([
       ['Opening on ' + s.openingDate, pfMoney_(s.openingForPeriod)],
-      ['Total loans availed', pfMoney_(s.totalAvailed)],
-      ['Total repayments made', pfMoney_(s.totalRepaid)],
-      ['Total interest charged', pfMoney_(s.totalInterest)],
+      r.from ? ['Loans and interest added in period', pfMoney_(s.periodDebit)] : null,
+      r.from ? ['Paid in period', pfMoney_(s.periodCredit)] : null,
+      ['Total loans availed' + allYears, pfMoney_(s.totalAvailed)],
+      ['Total repayments made' + allYears, pfMoney_(s.totalRepaid)],
+      ['Total interest charged' + allYears, pfMoney_(s.totalInterest)],
       [s.overpaid ? 'In credit on ' + s.closingDate : 'Outstanding on ' + s.closingDate, pfMoney_(Math.abs(s.closing))]
     ]);
     if (s.overpaid) html += '<p class="inline-message is-error">The member has paid ' + pfMoney_(-s.closing) + ' more than was due. This is not a loan due.</p>';
-    html += '<h4>Loans availed</h4>' + (s.loansAvailed.length
+    html += '<h4>Loans availed' + allYears + '</h4>' + (s.loansAvailed.length
       ? '<div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Date</th><th>Voucher</th><th>Source</th><th class="num">Amount</th></tr></thead><tbody>' +
         s.loansAvailed.map(function (a) { return '<tr><td class="pf-date">' + escapeHtml(a.date) + '</td><td>' + escapeHtml(a.voucherNo) + '</td><td>' + escapeHtml(a.source) + '</td><td class="num">' + pfMoney_(a.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="pf-note">No loan advance is recorded after ' + escapeHtml(r.tallyFrom || '01-04-2026') + '. Loans taken earlier are inside the opening balance.</p>');

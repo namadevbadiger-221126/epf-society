@@ -45,7 +45,9 @@ const EPF_AUDIT_DECISIONS_ = {
   REALLOCATED: 'Reallocated after audit',
   REALLOCATION_FAILED: 'Reallocation not carried out',
   NEW_FROM_REALLOCATION: 'Recorded by an audit reallocation',
-  RENAMED: 'Name changed (no amount changed)'
+  RENAMED: 'Name changed (no amount changed)',
+  MEMBER_NAMED: 'Member named on the fee changed (no amount changed)',
+  MEMBER_MOVED: 'Moved to the member it belongs to'
 };
 const EPF_AUDIT_CHECKS_ = [
   { id: 'AMOUNT', text: 'Amount, date and reference agree with the PNB statement (or the cash book)' },
@@ -191,7 +193,7 @@ function epfAuditConfirmed_() {
     if (!epfFindSheet_(EPF_AUDIT_SHEET_)) return;
     epfReadTable_(EPF_AUDIT_SHEET_, false).records.forEach(function (r) {
       const d = String(epfReadCell_(r, 'Decision') || ''), key = String(epfReadCell_(r, 'Record Key') || '').trim();
-      if (key && d !== 'QUERY_ANSWERED' && d !== 'RENAMED') last[key] = d;
+      if (key && ['QUERY_ANSWERED', 'RENAMED', 'MEMBER_NAMED'].indexOf(d) < 0) last[key] = d;
     });
   }, null);
   return {
@@ -223,7 +225,7 @@ function epfAuditStatusOf_(key, history, requests) {
   const h = history[key] || [];
   const req = requests.filter(function (q) { return q['Target'] === key; }).pop();
   if (req && req['Status'] === 'PENDING_APPROVAL') return { code: 'WAITING', label: 'Reallocation waiting for approval (' + req['Request ID'] + ')' };
-  const last = h.filter(function (x) { return x['Decision'] !== 'QUERY_ANSWERED' && x['Decision'] !== 'RENAMED'; }).pop();
+  const last = h.filter(function (x) { return ['QUERY_ANSWERED', 'RENAMED', 'MEMBER_NAMED'].indexOf(x['Decision']) < 0; }).pop();
   const answered = h.some(function (x) { return x['Decision'] === 'QUERY_ANSWERED' && last && x['Related Record'] === last['Audit ID']; });
   if (req && (req['Status'] === 'REJECTED' || req['Status'] === 'FAILED') && last && last['Decision'] === 'REALLOCATION_PREPARED')
     return { code: 'REALLOC_' + req['Status'], label: 'Reallocation ' + (req['Status'] === 'REJECTED' ? 'not approved' : 'failed') + ' – ' + String(req['Review Note'] || req['Result'] || '').slice(0, 120) };
@@ -302,7 +304,7 @@ function epfAuditList_(token, admin, filter) {
       const st = epfAuditStatusOf_(g.key, history, requests);
       const b = (g.bankLines || [])[0];
       return { key: g.key, flag: epfAuditFlagOf_(flags, g), date: epfAuditFmt_(g.date), sort: g.date.getTime(), memberId: g.memberId, name: nameOf(g.memberId), amount: g.amount, mode: g.mode, recordedAs: g.recordedAs, loanName: epfSafeCall_(function () { return epfAnName_(epfAnRow_(g, loanRows)); }, '') || '',
-        source: epfAuditSourceLabel_(g.sourceType), reference: g.reference, bank: b ? b.id + ' · ' + b.date + ' · ' + epfAuditMoney_(b.amount) : '', status: st.code, statusLabel: st.label, bankNote: (notes[g.key] || {}).text || '', bankFix: (notes[g.key] || {}).line || '' };
+        source: epfAuditSourceLabel_(g.sourceType), reference: g.reference, bank: b ? b.id + ' · ' + b.date + ' · ' + epfAuditMoney_(b.amount) : '', status: st.code, statusLabel: st.label, bankNote: (notes[g.key] || {}).text || '', bankFix: (notes[g.key] || {}).line || '', canMove: !epfMmWhy_(g) || (!g.memberId && epfAnFeeOnly_(g)) };
     }).sort(function (a, b) { return a.sort - b.sort; });
     const counts = {};
     rows.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
@@ -383,6 +385,7 @@ function epfAuditRecordOut_(token, admin, key) {
       journal: journal, submission: submission, receipts: receipts, shares: shares, loanTx: loanTx, loanLedger: loanLedger,
       memberNow: member && member.success ? { loans: member.loans, shares: member.shares, shareFeeDue: member.shareFeeDue, fees: member.fees, recent: member.recent } : null,
       naming: epfSafeCall_(function () { return epfAnChoices_(rec); }, null) || { can: false, why: 'The name of this payment could not be read.' },
+      another: epfSafeCall_(function () { return { why: epfAnFeeOnly_(rec) ? '' : epfMmWhy_(rec), fee: epfAnFeeOnly_(rec), members: epfAnMembers_() }; }, null),
       history: history, requests: requests, canReallocate: !block, reallocBlock: block, checks: EPF_AUDIT_CHECKS_, reasons: EPF_AUDIT_REASONS_,
       ledgers: EPF_CB_IN_LEDGERS_ };
   }

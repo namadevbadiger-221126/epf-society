@@ -923,6 +923,7 @@ function epfCbLinkedStillLive_(linked) {
 }
 
 function epfCbMarkRow_(tables, row, admin, decision, linked, notes, extra) {
+  if (!tables) return; // money recorded again for another member: its bank lines are linked by MemberMove.js
   epfFinanceSetBankReconciliationRecord_(tables, row, Object.assign({
     'Status': 'RECONCILED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(),
     'Reconciliation Decision': decision, 'Matched Portal Intimation ID': linked || '', 'Notes': notes || ''
@@ -1061,21 +1062,21 @@ function epfCbAlreadyRecorded_(memberId, ref, tables) {
 
 function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label, twin) {
   if (twin) throw new Error('This money is already in the portal for ' + memberId + ' with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
-  const created = [];
+  const created = [], place = epfCbPlace_(bankRowId);
   plan.parts.forEach(function (part, index) {
     const piId = epfNewId_('PI');
     const payload = {
-      paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: part.amount, paymentMode: 'Bank transfer',
+      paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: part.amount, paymentMode: place.mode,
       reference: ref, numberOfShares: part.numberOfShares || '', loanApplicationId: part.applicationId || '',
       loanAccountId: part.loanRef || '', emiMonths: part.emiMonths || []
     };
     const result = epfSubmitPaymentIntimation_({ memberId: memberId }, payload, part.paymentType, {
-      intimationId: piId, memberNote: 'Recorded by the office from the Punjab National Bank statement line ' + bankRowId + (label ? ' (' + label + ')' : '') + (plan.parts.length > 1 ? ' (part ' + (index + 1) + ' of ' + plan.parts.length + ')' : '') + (note ? ' · ' + note : ''),
-      uploadReference: String(bankRowId), accountNumber: part.account || ''
+      intimationId: piId, memberNote: (EPF_CB_PLACE_ ? 'Recorded by the office. ' + place.from : 'Recorded by the office from the Punjab National Bank statement line ' + bankRowId) + (label ? ' (' + label + ')' : '') + (plan.parts.length > 1 ? ' (part ' + (index + 1) + ' of ' + plan.parts.length + ')' : '') + (note ? ' · ' + note : ''),
+      uploadReference: String(place.line), accountNumber: part.account || ''
     });
     if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
     const id = result.recordId || piId;
-    const verifiedResult = epfBpFrom_(bankRowId, function () { return epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION'); });
+    const verifiedResult = epfBpFrom_(bankRowId, function () { return epfReviewPaymentIntimation(token, id, 'VERIFIED', EPF_CB_PLACE_ ? place.from + '.' : 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION'); });
     if (!verifiedResult || !verifiedResult.success) {
       // Do not leave an unverified payment behind: withdraw it (kept in history
       // as REJECTED) and say why, so the bank line can be recorded correctly.

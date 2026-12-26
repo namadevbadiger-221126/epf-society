@@ -278,6 +278,7 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-bl-fix]', d: 'What is recorded stays. Only the missing part is recorded, on the bank’s date.', n: 'The case leaves the list.' },
   { sel: '[data-bl-name]', d: 'The member’s name is written on this fee. No amount changes.', n: 'It then shows in the member’s list.' },
   { tx: /^Move it now/i, sel: 'form button', d: 'The money goes to the head you chose, at once.', n: 'Nothing more. It can be put back.' },
+  { tx: /^Put this member/i, d: 'Only the name with the fee changes. No amount and no member account changes.', n: 'Nothing more. The old name is kept in the Audit Register.' },
   { sel: '#ar-test', d: 'Only shows the effect. Nothing changes.', n: 'Press Move it now when it is right.' },
   { sel: '[data-do="CONFIRM"]', d: 'The details become Confirmed (green).', n: 'Nothing more.' },
   { sel: '[data-do="REVISE"]', d: 'You correct the details with a reason. They are saved at once and shown as Revised (blue).', n: 'Nothing more.' },

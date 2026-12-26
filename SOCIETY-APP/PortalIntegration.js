@@ -7401,7 +7401,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     let processingFeeApplication = null, processingFeeApplied = 0;
     if (epfNormalize_(category) === 'loanprocessingfee') {
       const appTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Application ID','Member ID','Application Status','Processing Fee Due','Processing Fee Status','Processing Fee Receipt Number','Processing Fee Received Date','Processing Fee Verified By','Processing Fee Credit Applied']);
-      processingFeeApplication = appTable.records.find(function (row) { return String(epfReadCell_(row,'Application ID') || '').trim() === allocationApplicationId && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
+      processingFeeApplication = appTable.records.find(function (row) { return String(epfReadCell_(row,'Application ID') || '').trim() === allocationApplicationId; }); // by its number alone: the member named on the fee may have been corrected
       if (!processingFeeApplication) throw new Error('The linked loan application could not be found. Reconcile it before voiding this fee.');
       const appStatus = epfNormalize_(epfReadCell_(processingFeeApplication,'Application Status'));
       if (['sanctionedpendingprocessingfee','processingfeereceived'].indexOf(appStatus) < 0 || (Number(epfReadCell_(processingFeeApplication,'Processing Fee Credit Applied')) || 0) > 0.01) throw new Error('This processing fee has a downstream application/credit change. Reconcile that application before voiding the accepted fee.');

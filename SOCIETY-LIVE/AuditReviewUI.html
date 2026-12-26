@@ -156,7 +156,7 @@ function arRenderList_() {
     '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' + bulk('top') +
     '<div class="mt-scroll"><table class="report-table"><thead><tr>' + (tick ? '<th>Tick</th>' : '') + '<th>Open</th><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th></tr></thead><tbody>' +
     shown.map(function (r) {
-      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td><div class="ar-do"><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button>' + arMoveButton_(r) + '</div></td><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
+      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td><div class="ar-do"><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button>' + arMoveButton_(r) + (tick && r.canMove ? '<button type="button" class="secondary-action-button" data-feemember="' + escapeHtml(r.key) + '">Another member…</button>' : '') + '</div></td><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
         '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + (r.loanName ? '<strong>' + escapeHtml(r.loanName) + '</strong><br><small>' + escapeHtml(r.recordedAs) + '</small>' : escapeHtml(r.recordedAs)) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
         '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small>' + (r.bankNote ? '<br><strong><small>' + escapeHtml(r.bankNote) + '</small></strong>' : '') + (r.bankFix ? '<br><button type="button" class="secondary-action-button" data-bankfix="' + escapeHtml(r.bankFix) + '">Put it right…</button>' : '') + '</td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td></tr>';
     }).join('') + '</tbody></table></div>' + (shown.length > 8 ? bulk('end') : '');
@@ -164,6 +164,7 @@ function arRenderList_() {
   body.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { arFilter_ = b.dataset.f; arRenderList_(); }; });
   body.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.open); }; });
   body.querySelectorAll('[data-realloc]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.realloc, 'REALLOC'); }; });
+  body.querySelectorAll('[data-feemember]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.feemember, 'MEMBER'); }; });
   body.querySelectorAll('[data-head]').forEach(function (b) { b.onclick = function () { epfOpenPaymentMove_(b.dataset.head); }; });
   body.querySelectorAll('[data-bankfix]').forEach(function (b) {
     b.onclick = function () {
@@ -290,6 +291,7 @@ function arRenderRecord_() {
     '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
     (r.naming && r.naming.can ? '<button type="button" class="secondary-action-button" data-act="NAME" aria-pressed="false">Change only the name (EMI / part payment)</button>' : '') +
+    (r.another && !r.another.why ? '<button type="button" class="secondary-action-button" data-act="MEMBER" aria-pressed="false">Another member: it belongs to someone else</button>' : '') +
     (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate: move the money</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, the Audit Cell reallocates it here. You can also correct the head yourself; another person then approves it. <button type="button" class="secondary-action-button" id="ar-head">Correct the head…</button></p>') + '<div id="ar-act"></div>'
       : r.second ? '<p class="mt-note"><strong>You cannot confirm this one.</strong> ' + escapeHtml(r.own) + '</p>'
       : '<p class="mt-note">This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms the record. You are signed in as Admin-1, so you can read it here and answer a query above.</p>') + '</div>';
@@ -364,6 +366,17 @@ function arAction_(kind) {
     box.querySelectorAll('[data-name]').forEach(function (b) {
       b.onclick = function () { arSend_(b, document.getElementById('ar-out'), 'epfAdminAuditRename', [x.key, b.dataset.name, document.getElementById('ar-month').value], function () { setTimeout(function () { arOpen_(x.key); }, 1500); }); };
     });
+    return;
+  }
+  if (kind === 'MEMBER') {
+    box.innerHTML = '<p class="mt-note">' + (r.another.fee ? 'This fee is income of the Society, so no member account changes. Only the member named with it changes: in the narration, on the receipt and on the bank line.' : 'The ' + arMoney_(x.amount) + ' is taken off this member’s account and recorded for the right member: same heads, same date, same ' + (x.mode === 'Cash' ? 'cash book' : 'bank line') + '.') + ' Recorded now for: <strong>' + escapeHtml(x.memberId ? (x.name || '') + ' (' + x.memberId + ')' : 'no member') + '</strong>.</p>' +
+      '<label class="portal-field"><span>The right member (name or Member ID)</span><input id="ar-feemember" list="ar-feemembers" autocomplete="off"><datalist id="ar-feemembers">' + r.another.members.map(function (m) { return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name || m.id) + '</option>'; }).join('') + '</datalist></label>' +
+      '<p><button type="button" class="action-button" id="ar-go">' + (r.another.fee ? 'Put this member’s name' : r.role === 'AUDITOR' ? 'Move it now' : 'Send for approval') + '</button> <button type="button" class="secondary-action-button" id="ar-test">Show the effect first</button></p><p class="inline-message" id="ar-out" role="status"></p><p id="ar-result"></p>';
+    const ask = function () { return { target: x.key, member: document.getElementById('ar-feemember').value }; };
+    document.getElementById('ar-test').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminMemberMovePreview', [ask()], function (res) { document.getElementById('ar-result').textContent = res.text || ''; }); };
+    document.getElementById('ar-go').onclick = function () {
+      arSend_(this, document.getElementById('ar-out'), 'epfAdminMemberMove', [ask()], function (res) { arManyNote_ = { text: res.message }; setTimeout(function () { arShowList_(); }, 2500); });
+    };
     return;
   }
   if (!r.canReallocate) { arHeadHere_(box); return; }

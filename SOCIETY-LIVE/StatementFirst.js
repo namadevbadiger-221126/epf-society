@@ -353,7 +353,7 @@ function epfSfRequireNotFinal_(ids) {
   throw new Error('This money is on the bank statement (line ' + mine.id + '), so the entry stays. Only what it was paid for can be changed: Admin-2 → Change the Purpose of a Payment.');
 }
 
-const EPF_SF_PURPOSE_ACTIONS_ = ['HEAD_MOVE', 'LOAN_TO_SHARES', 'SHARES_TO_LOAN'];
+const EPF_SF_PURPOSE_ACTIONS_ = ['HEAD_MOVE', 'LOAN_TO_SHARES', 'SHARES_TO_LOAN', 'MEMBER_MOVE'];
 function epfSfPurposeOnlyAdmin2_(admin, action) {
   if (EPF_SF_PURPOSE_ACTIONS_.indexOf(action) < 0 || epfLvSecond_(admin)) return;
   // Without any Admin-2 sign-in nobody could correct a purpose at all.

@@ -819,6 +819,7 @@ const EPF_MT_ACTIONS_ = {
   LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee',
   SHARES_TO_LOAN: 'Move a payment from shares and share fee to the loan',
   HEAD_MOVE: 'Put a receipt or payment under its correct head',
+  MEMBER_MOVE: 'Move a payment to the member it belongs to',
   REVISE_EMI: 'Revise the monthly EMI of a loan',
   DEPOSIT_ADJUST: 'Adjust a loan against deposit with the member’s fixed deposit'
 };
@@ -851,7 +852,7 @@ function epfMtReqOut_(row) {
 // so for the share / loan corrections the books are looked at, not only the
 // status: the correction row is written last, the Journal entry first.
 //   canDecide: it can be approved (again), because nothing of it was posted.
-const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', HEAD_MOVE: 'Head Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
+const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', HEAD_MOVE: 'Head Corrections', MEMBER_MOVE: 'Member Moves', DEPOSIT_ADJUST: 'Loan Transactions' };
 
 function epfMtPosted_(action, requestId) {
   if (action === 'DEPOSIT_ADJUST') {
@@ -992,6 +993,10 @@ function epfMtReqPreview_(token, action, input) {
     const p = epfHmPlan_(input);
     return { memberId: p.memberId, amount: p.amount, loan: p.loan, key: p.key, text: p.text };
   }
+  if (action === 'MEMBER_MOVE') {
+    const p = epfMmPlan_(epfAuditRun_(token, 'ANY', function (a) { return a; }), input);
+    return { memberId: p.from.id, amount: p.rec.amount, loan: p.rec.loanAccountId || '', key: p.key, text: p.text };
+  }
   if (action === 'REVISE_EMI') {
     const p = epfErPlan_(input);
     return { memberId: p.memberId, amount: p.emi, loan: p.account, key: p.key, text: p.text };
@@ -1113,6 +1118,7 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       else if (action === 'LOAN_TO_SHARES') result = epfLsApply_(admin, details, reason, requestId);
       else if (action === 'SHARES_TO_LOAN') result = epfSlApply_(admin, details, reason, requestId);
       else if (action === 'HEAD_MOVE') result = epfHmApply_(admin, details, reason, requestId);
+      else if (action === 'MEMBER_MOVE') result = epfMmApply_(token, admin, details, reason, requestId);
       else if (action === 'REVISE_EMI') result = epfErApply_(admin, details, reason, requestId);
       else if (action === 'DEPOSIT_ADJUST') result = epfEzdApply_(admin, details, reason, requestId);
     } catch (error) {
@@ -1176,6 +1182,7 @@ const EPF_MT_MEMBER_WORDS_ = {
   LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
   SHARES_TO_LOAN: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
   HEAD_MOVE: 'A receipt or payment in your account was put under its correct head',
+  MEMBER_MOVE: 'A payment recorded for the wrong member was moved to the member it belongs to',
   REVISE_EMI: 'The monthly EMI of your loan was revised',
   DEPOSIT_ADJUST: 'Your loan against deposit was adjusted with your fixed deposit'
 };
@@ -1193,8 +1200,14 @@ function epfGetMyAccountChanges(token) {
     if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [], partPayments: partPayments };
     const reqs = epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; });
     reqs.forEach(function (r) {
-      if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
       const action = String(epfReadCell_(r, 'Action'));
+      if (action === 'MEMBER_MOVE') { // both members see it, neither sees who the other one is
+        const to = epfSafeCall_(function () { return JSON.parse(String(epfReadCell_(r, 'Details'))).member; }, ''), mine = epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId);
+        if (!mine && !epfMemberIdMatches_(to, memberId)) return;
+        out.push({ date: day(epfReadCell_(r, 'Reviewed At')), title: mine ? 'A payment that belongs to another member was taken out of your account' : 'A payment of yours, recorded for another member by mistake, was put in your account', amount: Number(epfReadCell_(r, 'Amount')) || 0, loan: '', detail: '', ref: String(epfReadCell_(r, 'Request ID') || ''), sort: epfReadCell_(r, 'Reviewed At') });
+        return;
+      }
+      if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
       if (!EPF_MT_MEMBER_WORDS_[action]) return;
       out.push({ date: day(epfReadCell_(r, 'Reviewed At')), title: EPF_MT_MEMBER_WORDS_[action], amount: Number(epfReadCell_(r, 'Amount')) || 0,
         loan: String(epfReadCell_(r, 'Loan Account ID') || ''), detail: String(epfReadCell_(r, 'What Will Change') || ''), ref: String(epfReadCell_(r, 'Request ID') || ''), sort: epfReadCell_(r, 'Reviewed At') });

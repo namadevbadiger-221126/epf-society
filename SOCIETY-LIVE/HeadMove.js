@@ -38,7 +38,7 @@ const EPF_HM_HEADS_ = [
     noFrom: 'The Society decided this charge and the loan application shows it as paid. Void the payment in Payment Verification if it was not for the charge.' },
   { key: 'KEPT', label: 'Part payment kept for the member', in: true, noTo: 'Money is kept for a member only when a new payment is less than the full amount. A payment already recorded goes to the head it was for.' },
   { key: 'BANKCASH', label: 'Cash, PNB or KCC', in: true, out: true, noTo: 'Bank is proved by the statement and cash by the Cash Book, so they are not changed here. If cash was recorded as bank (or the other way), remove the entry in Cash & Bank and record it again.' },
-  { key: 'WRONGMEMBER', label: 'Another member', in: true, out: true, noTo: 'A payment recorded for the wrong member is not moved: void it in Payment Verification (or remove it in Cash & Bank), then record it for the right member from the bank line.' }
+  { key: 'WRONGMEMBER', label: 'Another member (it belongs to someone else)', in: true, out: true, member: true }
 ];
 
 function epfHmHead_(key) {
@@ -297,6 +297,7 @@ function epfHmPlan_(input) {
     if (!target) throw new Error('Choose the correct head.');
     if (target.why) throw new Error(target.why);
     from = part.key; to = target.key; a = r2(Number(input.amount));
+    if (to === 'WRONGMEMBER') throw new Error('Another member: the whole payment moves. Open it in Audit of Accounted Records and press Another member….');
     if (from === to) throw new Error(from === 'LOAN' ? 'It is on the loan already. Within the loan the interest is always paid first; the Audit Cell can divide a receipt again (Audit of Accounted Records → Reallocate).' : 'Choose a different head.');
     if (!(a > 0)) throw new Error('Enter the amount to move.');
     if (a > part.amount + 0.005) throw new Error('Only ' + m(part.amount) + ' of this entry is recorded as ' + part.label + '.');

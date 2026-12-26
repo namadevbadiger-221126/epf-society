@@ -254,6 +254,11 @@ function epfCbPostMemberLedger_(admin, req, found, ctx) {
   } finally { lock.releaseLock(); }
 }
 
+// Where the money of the line is. Normally PNB, from the statement; a payment moved to
+// another member (MemberMove.js) is recorded again where it was, also in cash.
+let EPF_CB_PLACE_ = null;
+function epfCbPlace_(bankRowId) { return EPF_CB_PLACE_ || { account: 'Bank', mode: 'Bank transfer', by: 'Bank', where: 'in PNB', from: 'From the PNB statement line ' + bankRowId, line: bankRowId }; }
+
 // Checks one member's Tally-style parts (LOAN / SHARES / PROCFEE).
 function epfCbLedgerPrepare_(memberId, rawParts, dir) {
   const member = epfGetMemberRecord_(memberId);
@@ -271,6 +276,7 @@ function epfCbLedgerPrepare_(memberId, rawParts, dir) {
       if (Math.abs(n * 100 - x.amount) > 0.01 || n % 5 !== 0 || !n) throw new Error('Shares without the fee are ₹100 each in groups of 5 (₹500, ₹1,000 …); ₹' + x.amount + ' for ' + name + ' is not a whole group.');
       shares += n; x.shares = n; feeDueNew += n * EPF_SHARE_FEE_PER_SHARE_;
     } else if (x.purpose === 'SHARE_FEE_DUE') feeDuePaid += x.amount;
+    else if (x.purpose === 'SHARE_FEE' || x.purpose === 'DEPOSIT') { /* any amount */ }
     else if (x.purpose === 'SHARES') {
       const n = Math.round(x.amount / 105);
       if (Math.abs(n * 105 - x.amount) > 0.01 || n % 5 !== 0 || !n) throw new Error('Shares are ₹105 each in groups of 5 (₹525, ₹1,050 …); ₹' + x.amount + ' for ' + name + ' is not a whole group.');
@@ -295,7 +301,7 @@ function epfCbLedgerPrepare_(memberId, rawParts, dir) {
   return { memberId: memberId, name: name, parts: parts, shares: shares, loanPart: loanPart, plan: plan,
     total: epfCbRound_(parts.reduce(function (t, x) { return t + x.amount; }, 0)),
     feeDueNew: feeDueNew, feeDuePaid: feeDuePaid,
-    text: parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: 'shares without fee (fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' now due)', SHARE_FEE_DUE: 'share fee due received', MEMBERSHIP_FEE: 'membership fee' })[x.purpose]; }).join(' + ') };
+    text: parts.map(function (x) { return '₹' + x.amount + ' ' + ({ LOAN: 'loan', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: 'shares without fee (fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' now due)', SHARE_FEE_DUE: 'share fee due received', MEMBERSHIP_FEE: 'membership fee', SHARE_FEE: 'share fee', DEPOSIT: 'fixed deposit' })[x.purpose]; }).join(' + ') };
 }
 
 // Posts one member's Tally-style receipt: Dr Bank; Cr loan (PLAN), share
@@ -305,8 +311,8 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
   const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
   const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(bankRowId);
   const narr = String(epfReadCell_(row, 'Narration') || '').trim();
-  const memberId = prepared.memberId, plan = prepared.plan, shares = prepared.shares, loanPart = prepared.loanPart;
-  const lines = [{ accountName: 'Bank', debit: prepared.total, credit: 0, description: 'Received in PNB · ' + narr.slice(0, 80) }];
+  const memberId = prepared.memberId, plan = prepared.plan, shares = prepared.shares, loanPart = prepared.loanPart, place = epfCbPlace_(bankRowId);
+  const lines = [{ accountName: place.account, debit: prepared.total, credit: 0, description: 'Received ' + place.where + ' · ' + narr.slice(0, 80) }];
   prepared.parts.forEach(function (x) {
     if (x.purpose === 'LOAN') lines.push({ accountName: 'Loans Receivable', debit: 0, credit: x.amount, description: 'Loan repayment into ' + plan });
     else if (x.purpose === 'SHARES') {
@@ -321,20 +327,22 @@ function epfCbLedgerPost_(admin, row, bankRowId, suffix, prepared, note) {
       lines.push({ accountName: EPF_SHARE_FEE_DUE_ACCOUNT_, debit: 0, credit: x.amount, description: 'Share fee due received' });
     } else if (x.purpose === 'MEMBERSHIP_FEE') {
       lines.push({ accountName: 'Membership Fee Income', debit: 0, credit: x.amount, description: 'Membership fee of ' + memberId + (x.amount < 100 ? ' (old rate)' : '') });
-    } else lines.push({ accountName: 'Loan Processing Fee Income', debit: 0, credit: x.amount, description: 'Loan processing fee' });
+    } else if (x.purpose === 'SHARE_FEE') lines.push({ accountName: 'Share Fee Income', debit: 0, credit: x.amount, description: 'Share fee' });
+    else if (x.purpose === 'DEPOSIT') lines.push({ accountName: 'Member Fixed Deposits', debit: 0, credit: x.amount, description: 'Fixed deposit of ' + memberId });
+    else lines.push({ accountName: 'Loan Processing Fee Income', debit: 0, credit: x.amount, description: 'Loan processing fee' });
   });
   const journalId = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: memberId, loanAccountId: loanPart ? plan : '',
-    description: 'Member receipt from the PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: lines }, true);
+    description: (EPF_CB_PLACE_ ? 'Member receipt' : 'Member receipt from the PNB statement') + (note ? ' · ' + note : ''), paymentMode: place.mode, reference: ref, preparedBy: admin.userId, lines: lines }, true);
   if (loanPart > 0) {
     epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': 'CBL-' + bankRowId + suffix, 'Loan Account ID': plan, 'Member ID': memberId, 'Loan Type': 'Loan account (Tally)', 'Entry Type': 'REPAYMENT',
       'Transaction Date': date, 'Principal Disbursed': 0, 'Principal Repaid': loanPart, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': loanPart,
-      'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
-      'Remarks': 'From the PNB statement line ' + bankRowId + '. Credited to the loan account as in Tally; interest is charged separately.' }, true);
+      'Receipt Number': journalId, 'Payment Mode': place.by, 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
+      'Remarks': place.from + '. Credited to the loan account as in Tally; interest is charged separately.' }, true);
   }
   if (shares > 0) {
     epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + bankRowId + suffix, 'Member ID': memberId, 'Transaction Date': date, 'Transaction Type': 'Purchase',
-      'Number of Shares': shares, 'Share Value': 100, 'Total Amount': shares * 100, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Receipt Number': journalId,
-      'Verified By': admin.userId, 'Remarks': 'From the PNB statement line ' + bankRowId + (prepared.feeDueNew ? '; share fee ₹' + prepared.feeDueNew + ' NOT paid, recorded as share fee due' : '') + (shares * 5 - (prepared.feeDueNew || 0) > 0 ? '; share fee ₹' + (shares * 5 - (prepared.feeDueNew || 0)) + ' to Share Fee Income' : '') + '.', 'Verification Status': 'VERIFIED' });
+      'Number of Shares': shares, 'Share Value': 100, 'Total Amount': shares * 100, 'Payment Mode': place.by, 'Bank/UPI Reference': ref, 'Receipt Number': journalId,
+      'Verified By': admin.userId, 'Remarks': place.from + (prepared.feeDueNew ? '; share fee ₹' + prepared.feeDueNew + ' NOT paid, recorded as share fee due' : '') + (shares * 5 - (prepared.feeDueNew || 0) > 0 ? '; share fee ₹' + (shares * 5 - (prepared.feeDueNew || 0)) + ' to Share Fee Income' : '') + '.', 'Verification Status': 'VERIFIED' });
   }
   return { journalId: journalId, text: prepared.text };
 }
@@ -448,7 +456,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       if (x.ledger === 'Suspense Account' && note.length < 10) throw new Error('Explain in the note (at least 10 characters) what the Suspense amount is.');
     } else {
       if (!x.memberId) throw new Error(at + 'choose the member.');
-      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'SHARES_CASH', 'MEMBERSHIP_FEE', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE', 'PART_HOLD', 'HELD_DONE'] : ['LOAN_PAID'];
+      const ok = credit ? ['LOAN', 'LOANINT', 'LEGACY', 'SHARES', 'SHARES_CASH', 'MEMBERSHIP_FEE', 'FEE', 'TALLY_LOAN', 'SHARES_NOFEE', 'SHARE_FEE_DUE', 'PART_HOLD', 'HELD_DONE', 'PROCFEE', 'SHARE_FEE', 'DEPOSIT'] : ['LOAN_PAID'];
       if (ok.indexOf(x.purpose) < 0) throw new Error(at + 'choose what it is for.');
       // Interest due on a portal loan is part of the loan payment (the portal
       // takes interest first, then principal), so it joins the loan line.
@@ -483,7 +491,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
 
   // Members, grouped in the order entered.
   const groups = [];
-  const feeKind = function (x) { return x.purpose === 'SHARES_NOFEE' || x.purpose === 'SHARE_FEE_DUE' || x.purpose === 'MEMBERSHIP_FEE'; };
+  const feeKind = function (x) { return ['SHARES_NOFEE', 'SHARE_FEE_DUE', 'MEMBERSHIP_FEE', 'PROCFEE', 'SHARE_FEE', 'DEPOSIT'].indexOf(x.purpose) >= 0; };
   lines.filter(function (x) { return x.type !== 'LEDGER'; }).forEach(function (x) {
     if (x.purpose === 'SHARES_CASH') { groups.push({ memberId: x.memberId, lines: [x], shareCash: true }); return; }
     // Part payment kept / completed (22-12-2026): each line on its own.
@@ -525,7 +533,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       dir = dir || epfCbDirectory_();
       g.route = 'LEDGER';
       g.prepared = epfCbLedgerPrepare_(g.memberId, g.lines.map(function (x) { return { purpose: x.purpose === 'TALLY_LOAN' ? 'LOAN' : x.purpose === 'FEE' ? 'PROCFEE' : x.purpose, amount: x.amount }; }), dir);
-      g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: x.shares + ' shares without the fee – share fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' recorded as due', SHARE_FEE_DUE: 'share fee due received (clears the due)', MEMBERSHIP_FEE: 'membership fee' + (x.amount < 100 ? ' (old rate)' : '') })[x.purpose]; });
+      g.texts = g.prepared.parts.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + ({ LOAN: 'loan into ' + g.prepared.plan + ' (Tally-style)', SHARES: 'shares', PROCFEE: 'processing fee', SHARES_NOFEE: x.shares + ' shares without the fee – share fee ₹' + (x.shares * EPF_SHARE_FEE_PER_SHARE_) + ' recorded as due', SHARE_FEE_DUE: 'share fee due received (clears the due)', MEMBERSHIP_FEE: 'membership fee' + (x.amount < 100 ? ' (old rate)' : ''), SHARE_FEE: 'share fee', DEPOSIT: 'fixed deposit' })[x.purpose]; });
     } else {
       if (g.lines.length > 2) throw new Error(g.name + ': at most two purposes here (for example loan EMI and shares).');
       const options = epfSmartPaymentOptions_(g.memberId, iso);
@@ -539,7 +547,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   });
   // Checked here, before anything is posted, so a split stops cleanly. When part of
   // the line is linked to an entry already in the portal (opts), that entry is meant.
-  if (credit && !already) groups.forEach(function (g) {
+  if (credit && !already && !(opts && opts.moved)) groups.forEach(function (g) {
     const twin = epfCbAlreadyRecorded_(g.memberId, ref, tables);
     if (twin) throw new Error(g.name + ': this money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   });
@@ -550,7 +558,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       .concat(ledgerLines.length ? [{ memberId: '', name: 'Ledger heads', total: ledgerTotal, texts: ledgerLines.map(function (x) { return '₹' + x.amount.toLocaleString('en-IN') + ' ' + x.ledger; }) }] : []) };
   }
 
-  const linked = [], posted = [];
+  const linked = [], posted = [], place = epfCbPlace_(bankRowId);
   // A legacy interest group can still be refused by the allocation check, so
   // it goes first: then a refusal leaves nothing else recorded.
   const postOrder = groups.map(function (g, gi) { return { g: g, gi: gi }; })
@@ -593,12 +601,12 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
           linked.push(res.journalId); posted.push(g.name + ' ' + res.journalId);
         } else {
           const journalId = epfJournalPost_({ sourceType: 'CASHBANK_LOAN_PAID', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: g.memberId, loanAccountId: g.plan,
-            description: 'Loan paid from PNB' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId,
-            lines: [{ accountName: 'Loans Receivable', debit: g.total, credit: 0, description: 'Loan paid into ' + g.plan }, { accountName: 'Bank', debit: 0, credit: g.total, description: 'Paid from PNB' }] }, true);
+            description: (place.by === 'Cash' ? 'Loan paid in cash' : 'Loan paid from PNB') + (note ? ' · ' + note : ''), paymentMode: place.mode, reference: ref, preparedBy: admin.userId,
+            lines: [{ accountName: 'Loans Receivable', debit: g.total, credit: 0, description: 'Loan paid into ' + g.plan }, { accountName: place.account, debit: 0, credit: g.total, description: 'Paid ' + (place.by === 'Cash' ? 'in cash' : 'from PNB') }] }, true);
           epfWriteLoanAccountLedgerEntry_({ 'Ledger Entry ID': 'CBL-' + bankRowId + suffix, 'Loan Account ID': g.plan, 'Member ID': g.memberId, 'Loan Type': 'Loan account (Tally)', 'Entry Type': 'DISBURSEMENT',
             'Transaction Date': date, 'Principal Disbursed': g.total, 'Principal Repaid': 0, 'Interest Paid': 0, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': g.total,
-            'Receipt Number': journalId, 'Payment Mode': 'Bank', 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
-            'Remarks': 'Paid from PNB, statement line ' + bankRowId + (note ? ' · ' + note : '') }, true);
+            'Receipt Number': journalId, 'Payment Mode': place.by, 'Bank/UPI Reference': ref, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId,
+            'Remarks': (EPF_CB_PLACE_ ? place.from : 'Paid from PNB, statement line ' + bankRowId) + (note ? ' · ' + note : '') }, true);
           // The payout joins the member's open portal (PLAN) loan, so interest and EMIs use the new principal.
           const lp = epfLpPlan_(g.memberId, g.total, date);
           const lpText = lp.loan ? epfLpApply_(admin, g.memberId, lp, journalId, ref, note) : (lp.problem || '');
@@ -610,10 +618,10 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       const lock = LockService.getScriptLock(); lock.waitLock(20000);
       try {
         const jl = credit
-          ? [{ accountName: 'Bank', debit: ledgerTotal, credit: 0, description: 'Received in PNB' }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
-          : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger + (x.paidTo ? ' · ' + x.paidTo : '') }; }).concat([{ accountName: 'Bank', debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
+          ? [{ accountName: place.account, debit: ledgerTotal, credit: 0, description: 'Received ' + place.where }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
+          : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger + (x.paidTo ? ' · ' + x.paidTo : '') }; }).concat([{ accountName: place.account, debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
         const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : '') + idTag, date: date,
-          description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' · PNB statement' + (note ? ' · ' + note : ''), paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId, lines: jl }, true);
+          description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + (EPF_CB_PLACE_ ? '' : ' · PNB statement') + (note ? ' · ' + note : ''), paymentMode: place.mode, reference: ref, preparedBy: admin.userId, lines: jl }, true);
         linked.push(journalId); posted.push(ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + ' ' + journalId);
       } finally { lock.releaseLock(); }
     }

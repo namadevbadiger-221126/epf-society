@@ -111,14 +111,19 @@ function hmForm_(box, x, r, reload) {
     const why = f.why || (to && to.key === f.key ? 'It is recorded under this head already.' : to && to.why) || '', note = box.querySelector('[data-why]');
     note.className = 'inline-message' + (why ? ' is-error' : ''); note.textContent = why;
     box.querySelector('[data-preview]').disabled = !!why || !to;
-    box.querySelector('[data-if="member"]').hidden = !(to && to.member && !x.member);
+    // Another member: the whole payment moves (MemberMove.js).
+    const other = !!to && to.key === 'WRONGMEMBER';
+    change.preview = other ? 'epfAdminMemberMovePreview' : 'epfAdminHeadMovePreview'; change.send = other ? 'epfAdminMemberMove' : '';
+    el('amount').disabled = other;
+    box.querySelector('[data-if="member"]').hidden = !(to && to.member && (other || !x.member));
     box.querySelector('[data-if="loan"]').hidden = !(to && to.key === 'LOAN' && r.loans.length !== 1);
     box.querySelector('[data-if="application"]').hidden = !(to && to.key === 'PROCFEE' && (r.applications.length || !x.member));
   };
   el('from').onchange = function () { const f = x.parts.find(function (p) { return p.key === el('from').value; }); el('amount').value = f.amount; look(); };
   el('to').onchange = look; look();
-  prepareChange_(box, Object.assign(change, { charge: 'Also put this interest right on the loan (charged when money leaves the loan, given back when it comes to the loan)',
-    input: function (charge) { return { target: x.id, memberId: x.memberId, from: value('from'), to: value('to'), amount: value('amount'), member: value('member'), loan: value('loan'), application: value('application'), charge: !!charge }; } }));
+  Object.assign(change, { charge: 'Also put this interest right on the loan (charged when money leaves the loan, given back when it comes to the loan)',
+    input: function (charge) { return { target: x.id, memberId: x.memberId, from: value('from'), to: value('to'), amount: value('amount'), member: value('member'), loan: value('loan'), application: value('application'), charge: !!charge }; } });
+  prepareChange_(box, change);
   box.scrollIntoView({ block: 'start' });
 }
 
@@ -206,7 +211,7 @@ function prepareChange_(box, o) {
         google.script.run.withSuccessHandler(function (res) {
           if (!res || !res.success) { failed(res && res.message); mtPrepareRefused_(out, res, o.done); return; }
           effect.innerHTML = '<p class="success-note">' + escapeHtml(res.message) + '</p><p>' + escapeHtml(res.text || '') + '</p>';
-        }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminPrepareCleanup(adminSessionToken, req);
+        }).withFailureHandler(function (e) { failed(e && e.message); })[o.send || 'epfAdminPrepareCleanup'](adminSessionToken, req);
       };
     }).withFailureHandler(function (e) { if (mine === turn) say(e && e.message || 'It could not be worked out.', true); })[o.preview](adminSessionToken, o.input(charge));
   };

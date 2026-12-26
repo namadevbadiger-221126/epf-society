@@ -12,6 +12,9 @@
  *   "Verified EMI Allocation Audit" and in the remarks of the payment.
  * - Many: the ticked records of the list are confirmed, or named, together. A
  *   record that cannot be done is left as it is and named with the reason.
+ * - Member named on a fee (owner, 26-12-2026: a processing fee is income of the
+ *   Society and no member account changes, "but in the narration it should be
+ *   mentioned"): only the member named with the entry is changed.
  *
  * Screen: AuditReviewUI.html. Dry run: epfDryRunAuditNames.
  */
@@ -223,4 +226,112 @@ function epfAdminAuditVerifyMany(token, keys, remarkValue) {
       return { success: true, done: done, left: left, message: epfAnSummary_(done, left, 'confirmed as correct') };
     } finally { lock.releaseLock(); }
   }); } catch (error) { return { success: false, message: error.message || 'The ticked records could not be confirmed.' }; }
+}
+
+/* ---------- the member named on a fee ---------- */
+
+const EPF_AN_FEES_ = ['Loan Processing Fee Income', 'Membership Fee Income', 'Share Fee Income', 'Other Incomes'];
+
+// Only income of the Society in the record: no member account depends on it.
+function epfAnFeeOnly_(rec) {
+  const heads = rec.heads.filter(function (h) { return Math.abs(h.amount) > 0.005; });
+  return rec.sourceType !== 'NEW_MEMBERSHIP_PAYMENT' && !!heads.length && heads.every(function (h) { return EPF_AN_FEES_.indexOf(h.account) >= 0; }) &&
+    !rec.journalIds.some(function (id) { return epfHmStandings_()(id); }); // its head was corrected: moved with the money (MemberMove.js)
+}
+
+// The members to choose from, on the record's page.
+function epfAnMembers_() {
+  return epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.map(function (m) { return { id: String(epfReadCell_(m, 'Member ID') || '').trim(), name: String(epfReadCell_(m, 'Full Name') || '').trim() }; }).filter(function (m) { return m.id; });
+}
+
+function epfAnFindMember_(typed) {
+  const want = String(typed || '').trim();
+  if (!want) throw new Error('Choose the member this fee is for.');
+  const same = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.filter(function (m) { return epfMemberIdMatches_(epfReadCell_(m, 'Member ID'), want) || epfNormalize_(epfReadCell_(m, 'Full Name')) === epfNormalize_(want); });
+  if (!same.length) throw new Error('No member was found for “' + want + '”. Choose the name from the list.');
+  if (same.length > 1) throw new Error('“' + want + '” is the name of more than one member. Choose the Member ID from the list.');
+  return { id: String(epfReadCell_(same[0], 'Member ID')).trim(), name: String(epfReadCell_(same[0], 'Full Name') || '').trim() };
+}
+
+// A processing fee also stands on a loan application: it is due again there, and paid on the one of the
+// right member that waits for exactly this fee. An application that went on is not changed, only named.
+function epfAnFeeApplications_(admin, rec, to, oldName) {
+  const S = EPF_PORTAL_SHEETS, r2 = epfCbRound_, fee = r2(rec.heads.reduce(function (t, h) { return t + (h.account === 'Loan Processing Fee Income' ? h.amount : 0); }, 0));
+  if (!(fee > 0)) return '';
+  const base = rec.sourceType === 'PAYMENT_INTIMATION' ? rec.key : '', said = [];
+  const alloc = base ? epfReadTable_(S.PAYMENT_ALLOCATIONS, false).records.filter(function (r) { return epfAuditBase_(String(epfReadCell_(r, 'Intimation ID') || '').trim()) === base; }) : [];
+  const id = rec.entries.map(function (e) { return e.loanApplicationId; }).concat(alloc.map(function (r) { return String(epfReadCell_(r, 'Loan Application ID') || '').trim(); })).filter(Boolean)[0] || '';
+  const old = epfHmApplication_(id);
+  if (old && !epfMemberIdMatches_(epfReadCell_(old, 'Member ID'), to.id)) {
+    if (epfHmFeeOpen_(old) || epfNormalize_(epfReadCell_(old, 'Application Status')) === 'processingfeereceived') {
+      const t = epfEnsureColumns_(S.LOAN_APPLICATIONS, ['Application Status', 'Processing Fee Due', 'Processing Fee Status', 'Processing Fee Receipt Number', 'Processing Fee Received Date', 'Processing Fee Verified By']), row = t.records.find(function (r) { return String(epfReadCell_(r, 'Application ID') || '').trim() === id; });
+      epfSetRecordFields_(t, row, { 'Application Status': 'SANCTIONED_PENDING_PROCESSING_FEE', 'Processing Fee Due': r2((Number(epfReadCell_(row, 'Processing Fee Due')) || 0) + fee), 'Processing Fee Status': 'PENDING', 'Processing Fee Receipt Number': '', 'Processing Fee Received Date': '', 'Processing Fee Verified By': '' });
+      said.push('The processing fee of loan application ' + id + (oldName ? ' of ' + oldName : '') + ' is due again.');
+    } else said.push('Loan application ' + id + (oldName ? ' of ' + oldName : '') + ' already went on with this fee and is not changed; look whether its own fee was paid.');
+  }
+  const mine = epfHmFeeApplications_(to.id).find(function (r) { return Math.abs((Number(epfReadCell_(r, 'Processing Fee Due')) || 0) - fee) < 0.01; });
+  let now = '';
+  if (mine) {
+    now = String(epfReadCell_(mine, 'Application ID')).trim();
+    epfMarkProcessingFeeReceived_(now, rec.key, admin.userId, fee);
+    said.push('It is now the processing fee of loan application ' + now + ' of ' + to.name + '.');
+  }
+  if (id !== now) {
+    alloc.forEach(function (r) { epfSetRecordFields_(epfReadTable_(S.PAYMENT_ALLOCATIONS, false), r, { 'Loan Application ID': now }); });
+    const j = epfEnsureColumns_(S.JOURNAL, ['Loan Application ID']);
+    j.records.filter(function (r) { return rec.journalIds.indexOf(String(epfReadCell_(r, 'Journal Entry ID') || '').trim()) >= 0; }).forEach(function (r) { epfSetRecordFields_(j, r, { 'Loan Application ID': now }); });
+  }
+  return said.length ? ' ' + said.join(' ') : '';
+}
+
+function epfAdminAuditFeeMember(token, key, typed) {
+  try { return epfAuditRun_(token, 'SECOND', function (admin) {
+    const rec = epfAuditFindRecord_(admin, key), to = epfAnFindMember_(typed), S = EPF_PORTAL_SHEETS;
+    if (!epfAnFeeOnly_(rec)) throw new Error('This record is not only a fee, so it stands in the member’s own account. Use “Another member…”, which moves it.');
+    if (rec.memberId && epfMemberIdMatches_(rec.memberId, to.id)) return { success: true, message: 'This fee is already in the name of ' + to.name + ' (' + to.id + '). Nothing was changed.' };
+    const old = rec.memberId ? epfGetMemberRecord_(rec.memberId) : null, oldName = String(old && epfReadCell_(old, 'Full Name') || '').trim();
+    const from = rec.memberId ? (oldName ? oldName + ' (' + rec.memberId + ')' : rec.memberId) : 'no member', now = to.name + ' (' + to.id + ')';
+    const words = 'Member named on this fee changed from ' + from + ' to ' + now + ' by ' + admin.userId + ' on ' + epfAuditFmt_(new Date()) + ' (no amount changed)';
+    const swap = function (text, a, b) { return a ? text.split(a).join(b) : text; };
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    let apps = '';
+    try {
+      // Narration: the old name goes, the right one stands at the end. What the bank wrote (bank and cash lines) stays as it is.
+      const journal = epfEnsureColumns_(S.JOURNAL, ['Member ID', 'Description']);
+      journal.records.filter(function (r) { return rec.journalIds.indexOf(String(epfReadCell_(r, 'Journal Entry ID') || '').trim()) >= 0; }).forEach(function (r) {
+        let text = swap(String(epfReadCell_(r, 'Description') || ''), rec.memberId, to.id);
+        if (!/^(PNB|KCC)$/.test(epfCbAccountFor_(epfReadCell_(r, 'Account Name')))) text = swap(text, oldName, to.name);
+        text = text.replace(/ · Fee of [^·]*\(C[A-Z]+[-0-9]+\)$/, '') + ' · Fee of ' + now;
+        epfSetRecordFields_(journal, r, { 'Member ID': to.id, 'Description': text });
+      });
+      const base = rec.sourceType === 'PAYMENT_INTIMATION' ? rec.key : '';
+      const change = function (sheet, isIt) {
+        const t = epfReadTable_(sheet, false), has = function (h) { return t.headers.some(function (x) { return epfNormalize_(x) === epfNormalize_(h); }); };
+        (t.records || []).filter(isIt).forEach(function (r) {
+          const set = { 'Member ID': to.id };
+          ['Member Name', 'Full Name'].forEach(function (h) { if (has(h)) set[h] = to.name; });
+          if (has('Particulars')) set['Particulars'] = swap(swap(String(epfReadCell_(r, 'Particulars') || ''), rec.memberId, to.id), oldName, to.name);
+          if (has('Remarks')) set['Remarks'] = String(epfReadCell_(r, 'Remarks') || '') + ' | ' + words;
+          epfSetRecordFields_(t, r, set);
+        });
+      };
+      const mine = function (r) { return !rec.memberId || epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), rec.memberId); };
+      const receiptOf = base ? new RegExp('Intimation ID: ' + base + '(?![A-Za-z0-9-])') : null;
+      change(S.RECEIPTS, function (r) { return mine(r) && (receiptOf ? receiptOf.test(String(epfReadCell_(r, 'Remarks') || '')) : String(epfReadCell_(r, 'Receipt Number') || '').trim() === rec.sourceId); });
+      if (base) [S.PAYMENT_INTIMATIONS, S.PAYMENT_ALLOCATIONS].forEach(function (sheet) { change(sheet, function (r) { return mine(r) && epfAuditBase_(String(epfReadCell_(r, 'Intimation ID') || '').trim()) === base; }); });
+      // The bank line names the member too, when it belongs to this record alone.
+      const queue = (rec.bankLines || []).length ? epfFinanceBankQueueTables_(admin.userId, false) : null;
+      (rec.bankLines || []).forEach(function (b) {
+        const row = queue.records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID') || '').trim() === b.id; });
+        if (!row) return;
+        const set = { 'Notes': (b.notes ? b.notes + ' | ' : '') + words };
+        if (b.amount - rec.amount < 0.01) set['Member ID'] = to.id;
+        epfFinanceSetBankReconciliationRecord_(queue, row, set);
+      });
+      apps = epfAnFeeApplications_(admin, rec, to, oldName);
+    } finally { lock.releaseLock(); }
+    epfCacheDirty_();
+    epfAuditWrite_(admin, Object.assign({}, rec, { memberId: to.id }), { 'Decision': 'MEMBER_NAMED', 'Remark': words, 'New Allocation': rec.recordedAs + ' – ' + now });
+    return { success: true, message: 'Done: this fee of ' + epfAuditMoney_(rec.amount) + ' is now in the name of ' + now + ', before ' + from + '. No amount and no member account changed.' + apps };
+  }); } catch (error) { return { success: false, message: error.message || 'The member could not be changed.' }; }
 }

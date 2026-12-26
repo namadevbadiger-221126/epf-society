@@ -73,7 +73,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
 | `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
-| `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press (both apps). |
+| `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press; the member named on a fee (both apps). |
+| `SOCIETY-APP/MemberMove.js` | Payment recorded for the wrong member: moved to the right one, bank and cash (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
@@ -2457,7 +2458,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Payment Verification. Rejected, removed and sent-back payments are compared with the bank; one whose money came can be reopened.
   - Finance and Registers → **Correct the Head of a Receipt or Payment** (action `HEAD_MOVE` of Member Cleanup Requests): from 01-10-2026,
     no bank or cash moves. Not possible, with the reason shown (Claude's choice): to penalty or document charge, bank ↔ cash, to
-    another member, payouts sanctioned in the portal, joining payments; one correction at a time (put back first).
+    another member (possible since 26-12-2026, MemberMove.js), payouts sanctioned in the portal, joining payments; one correction at a time (put back first).
   - **Health card, PNB**: balance as per the uploaded statement, the Society's books on that same day and the difference (same figures
     as Cash & Bank → Balances); the books to today are on the back.
   - **Loan eligibility counts share payments sent but not confirmed** (`epfCalculateLoanEligibility_`, one place; which count =
@@ -2541,10 +2542,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **Reallocate = one press for the Audit Cell** (standing rule: never stop it from moving or diverting): no compulsory reason, justification, evidence or test run; shares
     not in whole groups are kept as a part payment; what is not named goes to Suspense; a head corrected before is put back by itself; an older waiting proposal is
     replaced; recorded on the bank's date. Cash, unlinked entries and payments out: Correct the Head opens on the record and is done at once (`epfAuditHeadNow_`).
-    Still not possible: bank ↔ cash, payouts sanctioned in the portal, penalty / document charge, cash of another member. Admin-2's corrections still need a second person.
+    Still not possible: bank ↔ cash, payouts sanctioned in the portal, penalty / document charge. (Cash of another member: possible since MemberMove.js.) Admin-2's corrections still need a second person.
   - Bug found: a payment whose head was corrected and put back could never be voided or reallocated (its voided receipt line and correcting share row counted against it).
   Dry run `epfDryRunBankLinePieces` (28 checks; all 2,047 pass in both apps); screens pressed through in a browser with made-up data. No record was changed; not yet tested in
   Apps Script.
+- 26-12-2026 (owner: a ₹100 loan processing fee stood in another member's name; "the loan processing fees is an income ledger … but in the narration it should
+  be mentioned", "if it affected member account that is also wrong and it needs to change"): **"Another member…" on every record** of Audit of Accounted Records
+  (both apps, `AuditNames.js`, `MemberMove.js`).
+  - **Only a fee** (income of the Society): nothing is posted. Member ID and narration, receipt, payment and bank line name the right member (`epfAdminAuditFeeMember`,
+    decision `MEMBER_NAMED`; at once for the Audit Cell and Admin-2). What the bank wrote stays. If the fee stood on a loan application, it is due again there and
+    paid on the right member's waiting application; an application that went on is only named in the message.
+  - **Loan, shares, deposit, kept part payment, loan paid from the bank**: action `MEMBER_MOVE`, sheet **Member Moves**. Taken back through its own routine and
+    recorded again with `epfCbPostLines_` for the right member: same heads, date, bank or cash (`EPF_CB_PLACE_` tells the posting routines where the money is).
+    Later payments stay. Tried on a copy first; what the right member cannot take goes to Suspense and is named, never a refusal. Audit Cell at once; Admin-2's
+    waits for another person. Both members see it under Corrections, without the other's name.
+  - Not possible: payouts sanctioned in the portal, a new member's joining payment, KCC entries, other office payments out.
+  Dry run `epfDryRunMemberMove` (45 checks); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

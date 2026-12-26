@@ -220,9 +220,9 @@ function cbRender_() {
         '<button class="secondary-action-button" type="submit">Start a new bank statement archive</button></form></details>' : '');
     body.prepend(box);
     const f = box.querySelector('#cb-new-archive');
-    if (f) f.onsubmit = function (e) {
+    if (f) f.onsubmit = async function (e) {
       e.preventDefault();
-      if (window.confirm('Start a new bank statement archive? The old one is kept as it is, but the portal will stop using it.')) cbAction_({ action: 'NEW_ARCHIVE', reason: f.reason.value }, null, f.querySelector('button'));
+      if (await epfConfirm_('Start a new bank statement archive? The old one is kept as it is, but the portal will stop using it.')) cbAction_({ action: 'NEW_ARCHIVE', reason: f.reason.value }, null, f.querySelector('button'));
     };
   }
 }
@@ -436,9 +436,9 @@ function cbRenderBalances_() {
   cbWireParts_(body);
   cbWirePayouts_(body);
   body.querySelectorAll('[data-fund]').forEach(function (b) {
-    b.onclick = function () {
+    b.onclick = async function () {
       const f = r.fund[Number(b.getAttribute('data-fund'))];
-      const reason = window.prompt('Set the ' + f.account + ' loan fund to ' + cbMoney_(f.book) + ' (change ' + cbMoney_(f.difference) + '). This adds a memo line to the fund register; no money moves. Reason:');
+      const reason = await epfAsk_('Set the ' + f.account + ' loan fund to ' + cbMoney_(f.book) + ' (change ' + cbMoney_(f.difference) + '). This adds a memo line to the fund register; no money moves. Reason:');
       if (reason) cbAction_({ action: 'FUND_TALLY', account: f.account, reason: reason }, null, b);
     };
   });
@@ -480,9 +480,9 @@ function cbRenderCash_() {
     };
   });
   body.querySelectorAll('[data-remove]').forEach(function (b) {
-    b.onclick = function () {
+    b.onclick = async function () {
       const row = c.rows[Number(b.getAttribute('data-remove'))];
-      const reason = window.prompt('Remove ' + cbMoney_(row.receipt) + ' (' + row.category + ', ' + row.date + ') from the accounts? Its receipts and entries are reversed. Reason:');
+      const reason = await epfAsk_('Remove ' + cbMoney_(row.receipt) + ' (' + row.category + ', ' + row.date + ') from the accounts? Its receipts and entries are reversed. Reason:');
       if (reason) cbAction_({ action: 'CASH_REMOVE', journalId: row.journalId, reason: reason }, null, b);
     };
   });
@@ -639,10 +639,10 @@ function cbRenderBank_() {
   cbWireNotInBank_(body, r.pnb.rows);
   cbWireFiles_(body);
   const all = document.getElementById('cb-confirm-all');
-  if (all) all.onclick = function () {
+  if (all) all.onclick = async function () {
     const ids = Array.prototype.map.call(body.querySelectorAll('[data-tick]:checked'), function (t) { return rows[Number(t.getAttribute('data-tick'))].id; });
     if (!ids.length) return;
-    if (!window.confirm('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) return;
+    if (!await epfConfirm_('Confirm ' + ids.length + ' line(s) as matching the portal entries shown? Payments still awaiting verification are verified now.')) return;
     cbAction_({ action: 'MATCH_CONFIRM', bankRowIds: ids }, function (res) {
       (res.doneIds || []).forEach(function (id) { const s = rows.find(function (x) { return x.id === id; }); if (s) { const m = s.match; cbMarkDone_(s, { linked: m ? m.id : '', notes: 'Matched to the portal entry. Nothing new posted.', decision: 'MATCHED_BOOK' }, true); } });
       cbData_.counts.matched = rows.filter(function (x) { return x.status === 'PENDING' && x.match; }).length;
@@ -655,19 +655,19 @@ function cbRenderBank_() {
     const setAll = function (on) { body.querySelectorAll('[data-sug]').forEach(function (t) { t.checked = on; }); };
     document.getElementById('cb-bulk-all').onclick = function () { setAll(true); };
     document.getElementById('cb-bulk-none').onclick = function () { setAll(false); };
-    bulk.onclick = function () {
+    bulk.onclick = async function () {
       const picked = Array.prototype.map.call(body.querySelectorAll('[data-sug]:checked'), function (t) { return rows[Number(t.getAttribute('data-sug'))]; });
       if (!picked.length) { window.alert('Tick at least one line with a suggestion.'); return; }
       const total = picked.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0);
-      if (!window.confirm('Record ' + picked.length + ' line(s), ' + cbMoney_(total) + ' in all, exactly as suggested? Each one posts to the books.')) return;
+      if (!await epfConfirm_('Record ' + picked.length + ' line(s), ' + cbMoney_(total) + ' in all, exactly as suggested? Each one posts to the books.')) return;
       cbBulkRun_(picked.map(function (x) { return x.id; }), bulk);
     };
   }
   body.querySelectorAll('[data-use]').forEach(function (b) {
-    b.onclick = function () {
+    b.onclick = async function () {
       const s = rows[Number(b.getAttribute('data-use'))], g = s.suggestion;
       const input = cbSuggestionInput_(s, b.closest('td'));
-      if (!window.confirm('Record ' + cbMoney_(s.amount) + ' of ' + s.date + ' as: ' + g.text + (g.memberName ? ' (' + g.memberName + ')' : '') + '?')) return;
+      if (!await epfConfirm_('Record ' + cbMoney_(s.amount) + ' of ' + s.date + ' as: ' + g.text + (g.memberName ? ' (' + g.memberName + ')' : '') + '?')) return;
       cbAction_(input, function (res) { cbMarkDone_(s, res); }, b);
     };
   });
@@ -1081,7 +1081,7 @@ function cbQuickWire_(body, rows) {
   if (!rec) return;
   all.onclick = function () { body.querySelectorAll('[data-q]').forEach(function (box) { const s = rows[Number(box.getAttribute('data-q'))]; const t = body.querySelector('[data-qtick="' + box.getAttribute('data-q') + '"]'); if (t) t.checked = cbQuickRead_(box, s).ok; }); };
   none.onclick = function () { body.querySelectorAll('[data-qtick]').forEach(function (t) { t.checked = false; t.dataset.touched = '1'; }); };
-  rec.onclick = function () {
+  rec.onclick = async function () {
     const items = [];
     body.querySelectorAll('[data-qtick]:checked').forEach(function (t) {
       const i = Number(t.getAttribute('data-qtick')), s = rows[i], box = body.querySelector('[data-q="' + i + '"]');
@@ -1090,7 +1090,7 @@ function cbQuickWire_(body, rows) {
     });
     if (!items.length) { window.alert('Tick at least one complete line (it shows "Ready ✓").'); return; }
     const total = items.reduce(function (t, x) { return t + rows[x.i].amount; }, 0);
-    if (!window.confirm('Record ' + items.length + ' bank line(s), ' + cbMoney_(total) + ' in all, as filled in?')) return;
+    if (!await epfConfirm_('Record ' + items.length + ' bank line(s), ' + cbMoney_(total) + ' in all, as filled in?')) return;
     cbQuickRun_(body, rows, items, rec);
   };
 }
@@ -1289,9 +1289,9 @@ function cbWireGuide_(body, rows) {
     no.onclick = function () { try { localStorage.setItem('epfPnbGuideNo', '1'); } catch (e) {} card.remove(); };
     return;
   }
-  if (g.stage === 'WAITING') { no.onclick = function () { if (window.confirm('Withdraw your reset request? Nothing has been changed.')) run('epfAdminDecideCleanup', [g.request.id, 'WITHDRAW', 'Withdrawn from the guide'], no, function (r) { cbLoad_(r.message); }); }; return; }
+  if (g.stage === 'WAITING') { no.onclick = async function () { if (await epfConfirm_('Withdraw your reset request? Nothing has been changed.')) run('epfAdminDecideCleanup', [g.request.id, 'WITHDRAW', 'Withdrawn from the guide'], no, function (r) { cbLoad_(r.message); }); }; return; }
   if (g.stage === 'APPROVE') {
-    yes.onclick = function () { if (window.confirm('Carry out the PNB reset now? A backup copy is made first.')) run('epfAdminDecideCleanup', [g.request.id, 'APPROVE', 'Accepted from the guided restart'], yes, function (r) { cbLoad_(r.message); }); };
+    yes.onclick = async function () { if (await epfConfirm_('Carry out the PNB reset now? A backup copy is made first.')) run('epfAdminDecideCleanup', [g.request.id, 'APPROVE', 'Accepted from the guided restart'], yes, function (r) { cbLoad_(r.message); }); };
     no.onclick = function () { run('epfAdminDecideCleanup', [g.request.id, 'REJECT', 'Denied from the guided restart'], no, function (r) { cbLoad_(r.message); }); };
     return;
   }
@@ -1460,9 +1460,9 @@ function cbWireReset_(body) {
     }).withFailureHandler(function (e) { prev.disabled = false; plan.innerHTML = '<p class="inline-message is-error">' + escapeHtml((e && e.message) || 'Not available.') + '</p>'; })
       .epfAdminPnbResetPreview(adminSessionToken);
   };
-  prep.onclick = function () {
+  prep.onclick = async function () {
     const reason = body.querySelector('#cb-reset-reason').value;
-    if (!window.confirm('Prepare the PNB reset? Nothing changes until a second administrator approves it.')) return;
+    if (!await epfConfirm_('Prepare the PNB reset? Nothing changes until a second administrator approves it.')) return;
     prep.disabled = true; note.className = 'inline-message'; note.textContent = 'Preparing… please wait';
     google.script.run.withSuccessHandler(function (r) {
       note.className = 'inline-message' + (r && r.success ? ' success-note' : ' is-error'); note.textContent = (r && r.message) || 'Not prepared.';
@@ -1487,9 +1487,9 @@ function cbPutBackHtml_(s, i) {
 }
 function cbWirePutBack_(body, rows) {
   body.querySelectorAll('[data-putback]').forEach(function (b) {
-    b.onclick = function () {
+    b.onclick = async function () {
       const s = rows[Number(b.getAttribute('data-putback'))];
-      if (!window.confirm('Put back this loan payout (' + cbMoney_(s.amount) + ')? Its Journal entry is posted again and the loan balance goes back up.')) return;
+      if (!await epfConfirm_('Put back this loan payout (' + cbMoney_(s.amount) + ')? Its Journal entry is posted again and the loan balance goes back up.')) return;
       cbAction_({ action: 'RESTORE_PAYOUT', bankRowId: s.id, resetId: b.getAttribute('data-reset') }, function (r) { cbLoad_(r.message); }, b);
     };
   });
@@ -1589,7 +1589,7 @@ function cbLinkForm_(cell, s) {
   diffBox.querySelector('[data-diff-add]').onclick = function () { if (diffS) cbQuickAddLine_(diffBox, diffS, { type: 'MEMBER', memberId: (ticked()[0] || {}).memberId || '' }); };
   update();
   form.querySelector('[data-cancel]').onclick = function () { cell.parentNode.hidden = true; };
-  form.onsubmit = function (e) {
+  form.onsubmit = async function (e) {
     e.preventDefault();
     const ids = picked();
     if (!ids.length) { sum.textContent = 'Tick an entry or type its number.'; return; }
@@ -1598,7 +1598,7 @@ function cbLinkForm_(cell, s) {
       const st = cbQuickRead_(diffBox, diffS);
       if (!st.ok) { sum.textContent = 'Difference: ' + st.problems[0] + '.'; return; }
       input.restLines = st.lines;
-      if (!window.confirm('Link ' + cbMoney_(s.amount - diffS.amount) + ' already in the portal (not posted again) and record the difference of ' + cbMoney_(diffS.amount) + '?')) return;
+      if (!await epfConfirm_('Link ' + cbMoney_(s.amount - diffS.amount) + ' already in the portal (not posted again) and record the difference of ' + cbMoney_(diffS.amount) + '?')) return;
     }
     const submit = form.querySelector('button[type=submit]');
     submit.disabled = true; sum.className = 'cb-wide'; sum.textContent = 'Linking… please wait';
@@ -1640,10 +1640,10 @@ function cbLoanToExpenseForm_(cell, s) {
     if (!form.head.value) { plan.textContent = 'Choose the expense head.'; return; }
     cbAction_(input(true), function (r) { plan.innerHTML = '<strong>What will change:</strong> ' + escapeHtml(r.message); go.disabled = false; }, e.currentTarget);
   };
-  form.onsubmit = function (e) {
+  form.onsubmit = async function (e) {
     e.preventDefault();
     if (form.reason.value.trim().length < 10) { plan.textContent = 'Write the reason (at least 10 characters).'; return; }
-    if (!window.confirm('Change this payment of ' + cbMoney_(s.amount) + ' to ' + form.head.value + '?')) return;
+    if (!await epfConfirm_('Change this payment of ' + cbMoney_(s.amount) + ' to ' + form.head.value + '?')) return;
     cbAction_(input(false), function (r) { cbLoad_(r.message); }, go);
   };
 }

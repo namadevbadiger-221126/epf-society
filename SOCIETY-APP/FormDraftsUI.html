@@ -79,8 +79,8 @@ function epfAttachFormDraft_(action, title, mode) {
     if (offerClear) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'secondary-action-button'; b.textContent = 'Clear saved entries';
-      b.onclick = function () {
-        if (!window.confirm('Clear the entries saved for this form and start again?')) return;
+      b.onclick = async function () {
+        if (!await epfConfirm_('Clear the entries saved for this form and start again?')) return;
         epfClearFormDraft_(action);
         renderPortalForm(action, title, mode);
       };

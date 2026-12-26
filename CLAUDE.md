@@ -86,6 +86,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/AskBoxUI.html` | Questions and messages in a box on the page (`epfAsk_`, `epfConfirm_`, `window.alert`) in place of the browser's own small windows (both apps, same file). |
 | `SOCIETY-APP/StatementFiles.js` | **Uploaded statement files**: "Remove this file" takes away one upload and everything recorded from it; one copy of a bank line kept by itself (both apps, same file). |
 | `SOCIETY-APP/StatementFirst.js` | Reconciliation from the bank statement alone: every open line recorded in one press; statement money cannot be taken out; purpose changed by Admin-2 only (both apps, same file). |
 | `SOCIETY-APP/EmailOutbox.js`, `EmailOutboxUI.html` | **Emails to be sent**: every email waits here until an administrator presses Send (both apps, same files). |
@@ -2584,6 +2585,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Red errors: "? What to do" shows only an answer written for that message or one that fits well (`forError`); before, it showed the answer of another error.
   - **Never ask for a reason with `window.prompt`**: on some devices that window does not open inside the app. **Never make the owner review copies one by one.**
   Dry runs `epfDryRunRemoveFile` (17 checks), `epfDryRunCashBankRepeatUpload` (7). No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "there is asking to enter reason but where is option?"): **every question stands in a box on the page** (both apps, `AskBoxUI.html`). The browser's own small windows
+  (`prompt`, `confirm`) most likely do not open on the owner's device when the portal runs inside the app (inferred: the answer came back empty at once). All 98 places now use
+  `await epfAsk_(text, ready)` (text, or null when cancelled) and `await epfConfirm_(text)`, in `async` functions; `window.alert` shows in the same box. The questions and rules are unchanged. **Never use
+  `window.prompt` or `window.confirm` in new code; read `event.currentTarget` before the first `await`.** Tried in Chromium with made-up data in all looks; not on the owner's device.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

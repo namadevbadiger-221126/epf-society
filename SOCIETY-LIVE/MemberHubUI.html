@@ -1296,8 +1296,8 @@ function openAccountNumbersAdmin_() {
         }).join('') + '</tbody></table></div>';
     }).withFailureHandler(fail).epfAdminPreviewTallyAccountSetup(adminSessionToken);
   };
-  apply.onclick = function () {
-    if (!confirm('Open the PLAN loan accounts and record the Tally loan history as shown?')) return;
+  apply.onclick = async function () {
+    if (!await epfConfirm_('Open the PLAN loan accounts and record the Tally loan history as shown?')) return;
     apply.disabled = true; preview.disabled = true; busy('Applying…');
     google.script.run.withSuccessHandler(function (r) {
       preview.disabled = false;

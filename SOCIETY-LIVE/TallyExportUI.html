@@ -73,8 +73,8 @@ function renderTallyExport_(r, box, status) {
     const text = [r.header].concat(r.rows).map(function (row) { return row.map(cell).join(','); }).join('\r\n');
     tallyExportSave_('EPF-Society-Tally-' + stamp + '.csv', '\ufeff' + text, 'text/csv');
   };
-  b('[data-mark]').onclick = function () {
-    if (!confirm('Have these ' + total + ' voucher(s) been imported into Tally? They will be left out of the next download.')) return;
+  b('[data-mark]').onclick = async function () {
+    if (!await epfConfirm_('Have these ' + total + ' voucher(s) been imported into Tally? They will be left out of the next download.')) return;
     const btn = this; btn.disabled = true;
     google.script.run.withSuccessHandler(function (m) {
       status.textContent = m && m.message || 'Done.';

@@ -83,11 +83,11 @@ function wireMismatchEqualLoans_(cases, content) {
   list.addEventListener('change', count);
   box.mismatchRecount_ = count;
   count();
-  button.onclick = function () {
+  button.onclick = async function () {
     const picked = ticked().map(function (t) { return cases[Number(t.getAttribute('data-equal-tick'))]; });
     const reason = q('[data-equal-reason]').value.trim();
     if (!reason) { say('Write the reason.', true); q('[data-equal-reason]').focus(); return; }
-    if (!window.confirm('Link ' + picked.length + ' loan(s) to their Tally opening?\n\nNo amount is changed. Each link is recorded in the Mismatch Resolution Log with this reason.')) return;
+    if (!await epfConfirm_('Link ' + picked.length + ' loan(s) to their Tally opening?\n\nNo amount is changed. Each link is recorded in the Mismatch Resolution Log with this reason.')) return;
     button.disabled = true; say('Saving ' + picked.length + ' link(s)… please wait');
     // Also after an error: what was linked before it stopped is taken off the screen.
     const finish = function (r) {
@@ -148,14 +148,14 @@ function wireMismatchCase_(c, box) {
   const form = box.querySelector('form'), sel = box.querySelector('[data-action]'), msg = box.querySelector('[data-msg]');
   const sync = function () { box.querySelectorAll('[data-show]').forEach(function (el) { el.hidden = el.getAttribute('data-show') !== sel.value; }); };
   sel.onchange = sync; sync();
-  form.onsubmit = function (event) {
+  form.onsubmit = async function (event) {
     event.preventDefault();
     const q = function (s) { const el = box.querySelector(s); return el ? el.value : ''; };
     const req = { key: c.key, fingerprint: c.fingerprint, action: sel.value, value: q('[data-value]') || q('[data-value-select]'),
       target: q('[data-target]'), amount: q('[data-amount]'), intimationId: q('[data-intimation]'), reason: q('[data-reason]').trim() };
     if (!req.reason) { msg.className = 'inline-message is-error'; msg.textContent = 'Write the reason.'; return; }
     const what = MISMATCH_ACTION_LABELS_[req.action] || req.action;
-    if (!window.confirm(what + '\n' + c.item + ' · ' + (c.name || '') + ' (' + c.memberId + ')' + (req.action === 'TRANSFER' ? '\nAmount ₹' + req.amount : '') + '\n\nSave this decision? It is recorded in the Mismatch Resolution Log.')) return;
+    if (!await epfConfirm_(what + '\n' + c.item + ' · ' + (c.name || '') + ' (' + c.memberId + ')' + (req.action === 'TRANSFER' ? '\nAmount ₹' + req.amount : '') + '\n\nSave this decision? It is recorded in the Mismatch Resolution Log.')) return;
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true; msg.className = 'inline-message'; msg.textContent = 'Saving…';
     google.script.run.withSuccessHandler(function (r) {

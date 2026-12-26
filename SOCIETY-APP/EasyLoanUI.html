@@ -426,8 +426,8 @@
     return '<section class="hub hub-card" style="margin:10px 0"><h3>Smart Loan</h3>' + hubRows_(x.rows) + (x.checkService ? '<div><button class="hub-btn is-primary" type="button" onclick="epfEasyLoanServiceCheck_(\'' + esc(row['Application ID']) + '\',this)">Earlier service checked</button></div>' : '') +
       (x.verifiedBy ? '<p class="hub-dim">Verified by ' + esc(x.verifiedBy) + '. Another administrator reviews it and pays it out.</p>' : '<p class="hub-dim">The first administrator verifies it' + (x.kind === 'FESTIVAL' ? '' : ' and issues the sanction letter') + '; a second administrator pays it out.</p>') + '</section>';
   };
-  window.epfEasyLoanServiceCheck_ = function (id, button) {
-    const proof = window.prompt('Which proof of the earlier service did you see? (relieving order, service certificate, …)');
+  window.epfEasyLoanServiceCheck_ = async function (id, button) {
+    const proof = await epfAsk_('Which proof of the earlier service did you see? (relieving order, service certificate, …)');
     if (!proof) return;
     button.disabled = true; button.textContent = 'Saving…';
     const end = function (r) { button.textContent = r && r.success ? '✓ Earlier service checked' : 'Earlier service checked'; button.disabled = !!(r && r.success); const p = document.createElement('p'); p.className = 'inline-message' + (r && r.success ? '' : ' is-error'); p.textContent = r && r.message || 'This could not be saved.'; button.parentNode.appendChild(p); };

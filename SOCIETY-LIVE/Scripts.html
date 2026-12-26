@@ -1687,7 +1687,7 @@
     });
   }
 
-  function editTallyHistoryRow_(row, reload) {
+  async function editTallyHistoryRow_(row, reload) {
     const editable = {
       'Portal Opening Import':['Member ID','Portal Account Head','Mapping Status','Review Notes'],
       'Portal Voucher Import':['Member ID','Receipt / Payment Category','Suggested Event Class','Mapping Status','Review Notes'],
@@ -1695,10 +1695,10 @@
       'Member FD Register':['Member ID','Member FD / Deposit Type','Deposit Date','Maturity Date','Interest Rate','Mapping Status','Review Notes']
     }[row.sourceSheet] || [];
     if (!editable.length) { alert('This row has no editable mapping fields.'); return; }
-    const field = prompt('Enter one field to edit:\n' + editable.join(', '), editable[0]);
+    const field = await epfAsk_('Enter one field to edit:\n' + editable.join(', '), editable[0]);
     if (!field || editable.indexOf(field) < 0) return;
     const current = row[field] == null ? '' : row[field];
-    const value = prompt('New value for ' + field + ':', current);
+    const value = await epfAsk_('New value for ' + field + ':', current);
     if (value === null) return;
     google.script.run.withSuccessHandler(function (result) { alert(result && result.message || 'Mapping updated.'); reload(); }).withFailureHandler(function (error) { alert(error && error.message || 'The mapping could not be updated.'); }).epfAdminUpdateTallyBridgeRow(adminSessionToken, { sheetName: row.sourceSheet, sourceRow: row.sourceRow, field: field, value: value });
   }
@@ -1776,11 +1776,11 @@
         if(mobileQuery&&waiting!==true){
           for(const decision of ['ACCEPT','REJECT']){
             const b=document.createElement('button');b.className='secondary-action-button';b.textContent=decision==='ACCEPT'?'Accept and update registered mobile':'Reject query';
-            b.onclick=()=>{
-              const note=prompt(decision==='ACCEPT'?'Record how the member identity and new mobile number were verified against Society/department records.':'Enter the reason for rejecting this query.');
+            b.onclick=async ()=>{
+              const note=await epfAsk_(decision==='ACCEPT'?'Record how the member identity and new mobile number were verified against Society/department records.':'Enter the reason for rejecting this query.');
               if(!note||!note.trim())return;
-              if(decision==='ACCEPT'&&!confirm('Confirm that the member identity and requested mobile number were verified, and that the existing Members row should be updated?'))return;
-              if(decision==='REJECT'&&!confirm('Reject this query and leave the Members register unchanged?'))return;
+              if(decision==='ACCEPT'&&!await epfConfirm_('Confirm that the member identity and requested mobile number were verified, and that the existing Members row should be updated?'))return;
+              if(decision==='REJECT'&&!await epfConfirm_('Reject this query and leave the Members register unchanged?'))return;
               b.disabled=true;
               google.script.run.withSuccessHandler(result=>{alert(result.message||'Decision recorded.');openIntakeQueue(waiting===true)}).withFailureHandler(error=>{alert(error.message||'Could not save the decision.');openIntakeQueue(waiting===true)}).intakeReviewMobileQuery(adminSessionToken,r.id,r.revision,decision,note.trim());
             };
@@ -1819,11 +1819,11 @@
           const verifyText=document.createElement('span');verifyText.textContent='I verified the edited member and nominee details against Society and department office records.';
           verifyLabel.append(verify,verifyText);form.append(verifyLabel);
           const save=document.createElement('button');save.type='submit';save.className='action-button';save.textContent='Save edits and accept request';form.append(save);
-          form.addEventListener('submit',function(event){
+          form.addEventListener('submit',async function(event){
             event.preventDefault();
             if(!form.reportValidity())return;
             const edits=Object.fromEntries(new FormData(form).entries());delete edits.officeRecordsVerified;
-            if(!confirm('Record these administrator edits, accept the request, update the Society registers, and email the member and nominee?'))return;
+            if(!await epfConfirm_('Record these administrator edits, accept the request, update the Society registers, and email the member and nominee?'))return;
             save.disabled=true;actionStatus.textContent='Saving the verified edits and recording acceptance…';actionStatus.classList.remove('is-error');
             google.script.run.withSuccessHandler(function(result){
               actionStatus.textContent=result&&result.message||'Administrator edits were recorded and the request was accepted.';
@@ -1845,9 +1845,9 @@
         for(const action of actions){
           const b=document.createElement('button');b.className='secondary-action-button';
           b.textContent=action==='refuse-email'?'Reject this email':action==='reject-details'?'Reject these details':action==='approve'&&r.provisional?'Final acceptance':action==='return'?'Request edit with private link':action==='resend-correction'?'Reissue private correction link':action==='approve-correction'?'Accept current details after verification':r.stage.startsWith('Email verification')?'Verify email and send private link':'Accept and notify member and nominee';
-          b.onclick=()=>{
+          b.onclick=async ()=>{
             if(action==='resend-correction'){
-              const note=prompt('Enter the specific correction instructions to include in the fresh private link email.');
+              const note=await epfAsk_('Enter the specific correction instructions to include in the fresh private link email.');
               if(!note||!note.trim())return;
               b.disabled=true;const status=card.querySelector('[role="status"]');status.textContent='Sending a fresh private correction link…';
               google.script.run.withSuccessHandler(result=>{status.textContent=result&&result.message||'Private link re-issued.';if(!result||!result.success)b.disabled=false;else window.setTimeout(()=>openIntakeQueue(waiting===true),900)}).withFailureHandler(error=>{status.textContent=error&&error.message||'Could not re-issue the private link.';status.classList.add('is-error');b.disabled=false}).intakeResendCorrectionLink(adminSessionToken,r.id,r.revision,note.trim());
@@ -1855,11 +1855,11 @@
             }
             const approve=action==='approve'||action==='approve-correction';
             let note='';
-            if(action==='return'){note=prompt(r.provisional?'What needs correction? The provisional update is taken back until the member sends the corrected details.':'What needs correction?');if(!note)return;}
-            if(action==='refuse-email'){note=prompt((r.provisional?'The email is removed from the member record and its sign-ins end. ':'')+'Reason (it is sent to that address):');if(!note||!note.trim())return;}
-            if(action==='reject-details'){note=prompt((r.provisional?'The details recorded before this update come back into use. ':'')+'Reason (it is sent to the member):');if(!note||!note.trim())return;}
-            if(approve&&emailCase){if(!confirm('Confirm that you checked against Society records that this email belongs to the member.'))return;}
-            else if(approve&&!confirm('Confirm that you checked all submitted member and nominee details against Society and EPFO department office records. Accepting will record the details to the member and nominee registers and email both parties.'))return;
+            if(action==='return'){note=await epfAsk_(r.provisional?'What needs correction? The provisional update is taken back until the member sends the corrected details.':'What needs correction?');if(!note)return;}
+            if(action==='refuse-email'){note=await epfAsk_((r.provisional?'The email is removed from the member record and its sign-ins end. ':'')+'Reason (it is sent to that address):');if(!note||!note.trim())return;}
+            if(action==='reject-details'){note=await epfAsk_((r.provisional?'The details recorded before this update come back into use. ':'')+'Reason (it is sent to the member):');if(!note||!note.trim())return;}
+            if(approve&&emailCase){if(!await epfConfirm_('Confirm that you checked against Society records that this email belongs to the member.'))return;}
+            else if(approve&&!await epfConfirm_('Confirm that you checked all submitted member and nominee details against Society and EPFO department office records. Accepting will record the details to the member and nominee registers and email both parties.'))return;
             b.disabled=true;const status=card.querySelector('[role="status"]');status.textContent=approve?(emailCase?'Recording the Society decision…':'Recording the Society decision and notifying the member and nominee…'):'Saving the review decision…';
             google.script.run.withSuccessHandler(result=>{status.textContent=result&&result.message||'Decision recorded.';if(!result||!result.success){status.classList.add('is-error');b.disabled=false;return}status.classList.remove('is-error');window.setTimeout(()=>openIntakeQueue(waiting===true),/could not|taken back|still waiting|check/i.test(result.message||'')?9000:900)}).withFailureHandler(error=>{status.textContent=error&&error.message||'Could not save the decision.';status.classList.add('is-error');b.disabled=false}).intakeReview(adminSessionToken,r.id,r.revision,action==='approve-correction'?'approve':action==='resend-correction'?'return':action,note,approve);
           };
@@ -1981,8 +1981,8 @@
             });
             channelPreview.append(listBox);
             const sendAll = document.createElement('button'); sendAll.type='button'; sendAll.className='action-button'; sendAll.textContent='Send these '+drafts.length+' emails';
-            sendAll.onclick=function(){
-              if(!confirm('Send '+drafts.length+' separate emails to the displayed recipients?'))return;
+            sendAll.onclick=async function(){
+              if(!await epfConfirm_('Send '+drafts.length+' separate emails to the displayed recipients?'))return;
               sendAll.disabled=true;channelStatus.textContent='Sending selected emails one by one…';
               const outgoing=Array.from(listBox.querySelectorAll('textarea[data-reminder-id]')).map(function(textarea){return {reminderId:textarea.dataset.reminderId,memberId:textarea.dataset.memberId,body:textarea.value};});
               google.script.run.withSuccessHandler(function(sent){
@@ -2040,8 +2040,8 @@
               const text = document.createElement('pre'); text.textContent = draft.emailPreview || ''; text.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;padding:12px;border:1px solid #d6e3f2;border-radius:12px;background:#fff;color:#23342f;font:14px/1.5 Arial,sans-serif'; preview.append(text);
               const editLabel = document.createElement('label'); editLabel.className = 'portal-field'; editLabel.innerHTML = '<span>Edit reminder text before sending</span>'; const edit = document.createElement('textarea'); edit.rows = 8; edit.maxLength = 8000; edit.value = draft.emailPreview || ''; editLabel.append(edit); preview.append(editLabel);
               const sendButton = document.createElement('button'); sendButton.type = 'button'; sendButton.className = 'action-button'; sendButton.textContent = 'Send this email';
-              sendButton.onclick = function () {
-                if (!confirm('Send the previewed reminder to ' + emailRecipient + '? A repeat is permitted; only send it if intended.')) return;
+              sendButton.onclick = async function () {
+                if (!await epfConfirm_('Send the previewed reminder to ' + emailRecipient + '? A repeat is permitted; only send it if intended.')) return;
                 sendButton.disabled = true; note.textContent = 'Sending the previewed email…';
                 google.script.run.withSuccessHandler(function (sent) {
                   note.textContent = sent && sent.message || 'Email reminder processed.'; sendButton.remove(); emailButton.textContent = 'Prepare another email';
@@ -2167,8 +2167,8 @@
     };
   }
 
-  function previewRevisedSanction(id) {
-    const reason = window.prompt('Why are the sanction conditions being revised? Enter at least 10 characters.');
+  async function previewRevisedSanction(id) {
+    const reason = await epfAsk_('Why are the sanction conditions being revised? Enter at least 10 characters.');
     if (!reason) return;
     google.script.run.withSuccessHandler(function () { saveAndPreviewSanctionLetter(id); })
       .withFailureHandler(function (error) { sanctionResult(error.message, true); })
@@ -2287,8 +2287,8 @@
     google.script.run.withSuccessHandler(function (result) { message.textContent = result && result.message || 'Meeting draft saved.'; if (result && result.success) loadSocietyMeetings('ADMIN'); }).withFailureHandler(function (error) { message.textContent = error && error.message || 'Meeting draft could not be saved.'; message.classList.add('is-error'); }).epfCreateSocietyMeeting(adminSessionToken, data);
   }
 
-  function sendSocietyMeetingNotice(meetingId) {
-    if (!window.confirm('Send this official notice by email to all selected, registered recipients now?')) return;
+  async function sendSocietyMeetingNotice(meetingId) {
+    if (!await epfConfirm_('Send this official notice by email to all selected, registered recipients now?')) return;
     google.script.run.withSuccessHandler(function (result) { window.alert(result && result.message || 'Notice sending finished.'); loadSocietyMeetings('ADMIN'); }).withFailureHandler(function (error) { window.alert(error && error.message || 'Notice email could not be sent.'); }).epfSendSocietyMeetingNotice(adminSessionToken, meetingId);
   }
 
@@ -2305,9 +2305,9 @@
     google.script.run.withSuccessHandler(function (result) { message.textContent = result && result.message || 'Resolution saved.'; if (result && result.success) loadSocietyMeetings('ADMIN'); }).withFailureHandler(function (error) { message.textContent = error && error.message || 'Resolution could not be saved.'; message.classList.add('is-error'); }).epfCreateSocietyResolution(adminSessionToken, data);
   }
 
-  function setSocietyResolutionStatus(resolutionId, status) {
+  async function setSocietyResolutionStatus(resolutionId, status) {
     const prompt = status === 'OPEN' ? 'Open voting for eligible recipients now?' : status === 'CLOSED' ? 'Close voting now? This cannot be undone.' : 'Publish the final vote totals to eligible members?';
-    if (!window.confirm(prompt)) return;
+    if (!await epfConfirm_(prompt)) return;
     google.script.run.withSuccessHandler(function (result) { window.alert(result && result.message || 'Resolution updated.'); loadSocietyMeetings('ADMIN'); }).withFailureHandler(function (error) { window.alert(error && error.message || 'Resolution status could not be changed.'); }).epfSetSocietyResolutionStatus(adminSessionToken, resolutionId, status);
   }
 
@@ -2411,8 +2411,8 @@
       event.preventDefault(); const button = form.querySelector('button[type="submit"]'); const data = new FormData(form); button.disabled = true; recoveryActionMessage(form, 'Rechecking current ledger…', false);
       google.script.run.withSuccessHandler(function (result) { if (result && result.success) loadAdminRecoveryReview(result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Ledger could not be reconfirmed.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Ledger could not be reconfirmed.', true); }).epfAdminRefreshRecoveryCase(adminSessionToken, form.dataset.caseId, data.get('confirmedAmount'), data.get('ledgerConfirmed') ? 'true' : '', data.get('reviewRemarks'), data.get('disputeAnswer') || '');
     }); });
-    content.querySelectorAll('.recovery-close-form').forEach(function (form) { form.addEventListener('submit', function (event) {
-      event.preventDefault(); const data = new FormData(form); if (!window.confirm('Close this recovery case and record the supplied resolution reason?')) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true;
+    content.querySelectorAll('.recovery-close-form').forEach(function (form) { form.addEventListener('submit', async function (event) {
+      event.preventDefault(); const data = new FormData(form); if (!await epfConfirm_('Close this recovery case and record the supplied resolution reason?')) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true;
       google.script.run.withSuccessHandler(function (result) { if (result && result.success) loadAdminRecoveryReview(result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Case could not be closed.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Case could not be closed.', true); }).epfAdminCloseRecoveryCase(adminSessionToken, form.dataset.caseId, data.get('reason'));
     }); });
   }
@@ -2475,7 +2475,7 @@
     content.innerHTML = html;
     const back = document.getElementById('recovery-case-back'); if (back) back.addEventListener('click', function () { loadRecoveryOfficerCases(); });
     const reminder = document.getElementById('recovery-reminder-form');
-    if (reminder) reminder.addEventListener('submit', function (event) { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const button = form.querySelector('button'); if (!window.confirm('Send the reminder and the arrears statement to the member now?')) return; button.disabled = true; recoveryActionMessage(form, 'Preparing statement and sending reminder…', false); google.script.run.withSuccessHandler(function (result) { if (result && result.success) openRecoveryOfficerCase(caseId, result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Reminder could not be sent.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Reminder could not be sent.', true); }).epfRecoverySendReminder(recoverySessionToken, caseId, { responseDeadline:data.get('responseDeadline'),paymentInstructions:data.get('paymentInstructions'),message:data.get('message') }); });
+    if (reminder) reminder.addEventListener('submit', async function (event) { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const button = form.querySelector('button'); if (!await epfConfirm_('Send the reminder and the arrears statement to the member now?')) return; button.disabled = true; recoveryActionMessage(form, 'Preparing statement and sending reminder…', false); google.script.run.withSuccessHandler(function (result) { if (result && result.success) openRecoveryOfficerCase(caseId, result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Reminder could not be sent.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Reminder could not be sent.', true); }).epfRecoverySendReminder(recoverySessionToken, caseId, { responseDeadline:data.get('responseDeadline'),paymentInstructions:data.get('paymentInstructions'),message:data.get('message') }); });
     const activityForm = document.getElementById('recovery-activity-form');
     if (activityForm) activityForm.addEventListener('submit', function (event) { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const button = form.querySelector('button'); button.disabled = true; recoveryActionMessage(form, 'Saving case activity…', false); google.script.run.withSuccessHandler(function (result) { if (result && result.success) openRecoveryOfficerCase(caseId, result.message); else { button.disabled = false; recoveryActionMessage(form, result && result.message || 'Case activity could not be saved.', true); } }).withFailureHandler(function (error) { button.disabled = false; recoveryActionMessage(form, error && error.message || 'Case activity could not be saved.', true); }).epfRecoveryRecordFollowUp(recoverySessionToken, caseId, { kind:data.get('kind'),details:data.get('details'),response:data.get('response'),promiseDate:data.get('promiseDate'),promiseAmount:data.get('promiseAmount'),disputeSummary:data.get('disputeSummary'),nextFollowUpDate:data.get('nextFollowUpDate') }); });
     rdWireOfficer_(content, caseId);
@@ -2755,11 +2755,11 @@
       '<button type="button" class="secondary-action-button" data-dup-remove>Remove this duplicate application</button><p class="inline-message" data-dup-note role="status" aria-live="polite"></p></div>';
     const button = box.querySelector('[data-dup-remove]'), note = box.querySelector('[data-dup-note]');
     const say = function (text, bad) { note.textContent = text; note.classList.toggle('is-error', !!bad); };
-    button.addEventListener('click', function () {
+    button.addEventListener('click', async function () {
       const keep = others[Number(box.querySelector('[data-dup-keep]').value)];
       const reason = String(box.querySelector('[data-dup-reason]').value || '').trim();
       if (reason.length < 12) { say('Enter the reason in at least 12 letters.', true); return; }
-      if (!window.confirm('Remove application ' + (row['Application ID'] || '') + ' as a duplicate and keep ' + keep.applicationId + '?')) return;
+      if (!await epfConfirm_('Remove application ' + (row['Application ID'] || '') + ' as a duplicate and keep ' + keep.applicationId + '?')) return;
       button.disabled = true; button.textContent = 'Removing… please wait'; say('', false);
       const failed = function (text) { button.disabled = false; button.textContent = 'Remove this duplicate application'; say(text || 'The application was not removed.', true); };
       google.script.run.withSuccessHandler(function (response) {
@@ -2962,8 +2962,8 @@
       const prepareButton = document.getElementById('prepare-corrected-payment');
       if (prepareButton) prepareButton.addEventListener('click', function () { openCorrectedPaymentIntimation_(prepareButton); });
       const closeButton = document.getElementById('close-rejected-payment-correction');
-      if (closeButton) closeButton.addEventListener('click', function () {
-        if (!window.confirm('Remove this rejected payment notice from your pending actions? Confirm that the corrected payment details were submitted separately. The rejected intimation will remain in audit history, and no payment or receipt will be deleted.')) return;
+      if (closeButton) closeButton.addEventListener('click', async function () {
+        if (!await epfConfirm_('Remove this rejected payment notice from your pending actions? Confirm that the corrected payment details were submitted separately. The rejected intimation will remain in audit history, and no payment or receipt will be deleted.')) return;
         closeButton.disabled = true;
         const note = document.getElementById('payment-correction-route-note');
         if (note) note.textContent = 'Closing this notice…';
@@ -3449,13 +3449,13 @@
       : 'Two people must approve this request: one administrator first, then a different administrator or the Audit Cell.</strong> Nothing is approved until the second approval. Either can decline it.') + '</p>';
   }
 
-  function approveSpecialLoanException(button) {
+  async function approveSpecialLoanException(button) {
     const applicationId = button.dataset.applicationId;
     const amount = document.getElementById('special-loan-amount-' + applicationId);
     const remarks = document.getElementById('special-loan-reason-' + applicationId);
     const note = document.getElementById('special-loan-note-' + applicationId);
     if (!amount || !remarks || !remarks.value.trim()) { if (note) { note.hidden = false; note.textContent = 'Enter the approved amount and an approval reason.'; note.classList.add('is-error'); } return; }
-    if (!window.confirm('Record the administrator’s Special Loan exception approval for this application?')) return;
+    if (!await epfConfirm_('Record the administrator’s Special Loan exception approval for this application?')) return;
     button.disabled = true; if (note) { note.hidden = false; note.textContent = 'Recording the Special Loan exception…'; note.classList.remove('is-error'); }
     google.script.run.withSuccessHandler(function (result) {
       if (note) { note.hidden = false; note.textContent = result && result.message || 'Special Loan exception recorded.'; }
@@ -3465,12 +3465,12 @@
       .epfAdminApproveSpecialLoanException(adminSessionToken, applicationId, amount.value, remarks.value);
   }
 
-  function declineSpecialLoanException(button) {
+  async function declineSpecialLoanException(button) {
     const applicationId = button.dataset.applicationId;
     const remarks = document.getElementById('special-loan-reason-' + applicationId);
     const note = document.getElementById('special-loan-note-' + applicationId);
     if (!remarks || remarks.value.trim().length < 10) { if (note) { note.hidden = false; note.textContent = 'Enter at least 10 characters explaining why the exception is declined.'; note.classList.add('is-error'); } return; }
-    if (!window.confirm('Record the administrator’s decision to decline the Special Loan exception?')) return;
+    if (!await epfConfirm_('Record the administrator’s decision to decline the Special Loan exception?')) return;
     button.disabled = true; if (note) { note.hidden = false; note.textContent = 'Recording the Special Loan decision…'; note.classList.remove('is-error'); }
     google.script.run.withSuccessHandler(function (result) {
       if (note) { note.hidden = false; note.textContent = result && result.message || 'Special Loan decision recorded.'; }
@@ -3480,7 +3480,7 @@
       .epfAdminDeclineSpecialLoanException(adminSessionToken, applicationId, remarks.value);
   }
 
-  function decideLoanEligibilityRelaxation(button) {
+  async function decideLoanEligibilityRelaxation(button) {
     const applicationId = String(button && button.dataset.applicationId || '').trim();
     const decision = String(button && button.dataset.decision || '').trim().toUpperCase();
     const safeId = applicationId.replace(/[^A-Za-z0-9_-]/g, '_');
@@ -3489,7 +3489,7 @@
     if (!applicationId || ['APPROVED','DECLINED'].indexOf(decision) < 0) return;
     if (!remarks || remarks.value.trim().length < 10) { if (note) { note.hidden = false; note.textContent = 'Enter at least 10 characters explaining the Society decision.'; note.classList.add('is-error'); } return; }
     const verb = decision === 'APPROVED' ? 'approve' : 'decline';
-    if (!window.confirm('Record the administrator’s decision to ' + verb + ' this eligibility-relaxation request?')) return;
+    if (!await epfConfirm_('Record the administrator’s decision to ' + verb + ' this eligibility-relaxation request?')) return;
     button.disabled = true;
     if (note) { note.hidden = false; note.textContent = 'Recording the administrator decision…'; note.classList.remove('is-error'); }
     google.script.run.withSuccessHandler(function (result) {
@@ -4144,7 +4144,7 @@
       refreshProofConsent();
       refreshMemberPaymentHistory();
     }
-    document.getElementById('portal-action-form').addEventListener('submit', function (event) {
+    document.getElementById('portal-action-form').addEventListener('submit', async function (event) {
       event.preventDefault();
       const formNode = event.currentTarget;
       const payload = {};
@@ -4169,11 +4169,11 @@
           const message = document.getElementById('portal-form-message');
           if (payload.detailsUpdateConfirmation !== 'true') { message.textContent = 'Confirm that you are submitting these details for Society verification. Other nominee validation issues will be flagged for Society review.'; message.classList.add('is-error'); return; }
           if (payload.nomineeTermsAccepted !== 'true') { message.textContent = 'The nominee terms were not accepted. You may still submit; this will be flagged for Society review.'; message.classList.add('is-error'); }
-          if (!window.confirm('Nominee changes will be checked against Society and department office records. The change is accepted provisionally now and may be taken back if the Society finds it is not correct. Continue with this request?')) return;
+          if (!await epfConfirm_('Nominee changes will be checked against Society and department office records. The change is accepted provisionally now and may be taken back if the Society finds it is not correct. Continue with this request?')) return;
         }
       }
       if (action === 'apply' && payload.nomineeChoice === 'Add or update nominee') {
-        if (!window.confirm('Nominee changes made in a loan application are not registered directly. Submit the nominee request through My Profile → Update My Details, then apply; the change is accepted provisionally at once. Continue with this application?')) return;
+        if (!await epfConfirm_('Nominee changes made in a loan application are not registered directly. Submit the nominee request through My Profile → Update My Details, then apply; the change is accepted provisionally at once. Continue with this application?')) return;
       }
       if (action === 'apply') {
         const isFestival = /festival\s*advance/i.test(String(payload.loanType || ''));
@@ -5299,11 +5299,11 @@
     }).epfPreviewMemberDetailsAcceptance(adminSessionToken, requestId, memberReviewFinalValues(requestId));
   }
 
-  function sendMemberDetailsClarification(requestId) {
+  async function sendMemberDetailsClarification(requestId) {
     const safeKey = memberReviewDomKey(requestId);
     const token = document.getElementById('member-review-token-clarification-' + safeKey);
     if (!token || !token.value) { window.alert('Prepare a fresh email preview before sending.'); return; }
-    if (!window.confirm('Send the displayed email to the member now?')) return;
+    if (!await epfConfirm_('Send the displayed email to the member now?')) return;
     google.script.run.withSuccessHandler(function (response) {
       if (!response || !response.success) { window.alert(response && response.message ? response.message : 'The member email was not sent.'); return; }
       window.alert(response.message || 'Email sent.');
@@ -5312,14 +5312,14 @@
       .epfSendMemberDetailsClarification(adminSessionToken, requestId, token.value);
   }
 
-  function completeMemberDetailsReview(requestId) {
+  async function completeMemberDetailsReview(requestId) {
     const safeKey = memberReviewDomKey(requestId);
     const token = document.getElementById('member-review-token-acceptance-' + safeKey);
     const verified = document.getElementById('member-review-verified-' + safeKey);
     const note = document.getElementById('member-review-note-' + safeKey);
     if (!token || !token.value) { window.alert('Prepare a fresh acceptance email preview before saving.'); return; }
     if (!verified || !verified.checked) { window.alert('Confirm the Society and department record check before accepting.'); return; }
-    if (!window.confirm('Record the administrator decision, save the verified values, and send the displayed member update? Any missing nominee columns shown in the preview will be recorded for later member update; the member will not be asked to confirm the accepted details again.')) return;
+    if (!await epfConfirm_('Record the administrator decision, save the verified values, and send the displayed member update? Any missing nominee columns shown in the preview will be recorded for later member update; the member will not be asked to confirm the accepted details again.')) return;
     google.script.run.withSuccessHandler(function (response) {
       if (!response || !response.success) { window.alert(response && response.message ? response.message : 'The member update was not completed.'); return; }
       window.alert(response.message || 'The member update was accepted.');
@@ -5328,9 +5328,9 @@
       .epfCompleteMemberDetailsUpdate(adminSessionToken, requestId, token.value, note ? note.value : '', !!(verified && verified.checked));
   }
 
-  function reviewMemberDetailsUpdate(requestId, decision) {
+  async function reviewMemberDetailsUpdate(requestId, decision) {
     if (decision !== 'REJECT') { window.alert('Use the field-by-field review and email preview before accepting this member update.'); return; }
-    const remarks = window.prompt('Reason for rejecting this request:');
+    const remarks = await epfAsk_('Reason for rejecting this request:');
     if (remarks === null) return;
     if (!String(remarks).trim()) { window.alert('Enter a reason for rejecting this request.'); return; }
     google.script.run.withSuccessHandler(function (response) {
@@ -5340,9 +5340,9 @@
     }).withFailureHandler(function (error) { window.alert(error && error.message ? error.message : 'The member update request was not processed.'); }).epfReviewMemberDetailsUpdate(adminSessionToken, requestId, decision, remarks, false);
   }
 
-  function reviewFlaggedMemberSubmission(requestId, decision) {
+  async function reviewFlaggedMemberSubmission(requestId, decision) {
     const requestingEdit = decision === 'REQUEST_EDIT';
-    const remarks = window.prompt(requestingEdit ? 'Enter the correction instructions for the member:' : 'Enter why this review note can be closed without posting:');
+    const remarks = await epfAsk_(requestingEdit ? 'Enter the correction instructions for the member:' : 'Enter why this review note can be closed without posting:');
     if (remarks === null) return;
     if (!String(remarks).trim()) { window.alert('Enter review remarks before continuing.'); return; }
     google.script.run.withSuccessHandler(function (response) {
@@ -5442,8 +5442,8 @@
   }
 
   // Round 1 of the administrator review: ask the member to edit (server: PaymentReviewRound.js).
-  function askPaymentCorrection_(recordId) {
-    const note = window.prompt('What should the member correct? The member sees this note in the portal (at least 10 characters). Nothing is posted. After the member sends it back you can only Accept or Reject it.');
+  async function askPaymentCorrection_(recordId) {
+    const note = await epfAsk_('What should the member correct? The member sees this note in the portal (at least 10 characters). Nothing is posted. After the member sends it back you can only Accept or Reject it.');
     if (note === null) return;
     google.script.run
       .withSuccessHandler(function (response) {
@@ -5457,16 +5457,16 @@
       .epfAdminAskPaymentCorrection(adminSessionToken, recordId, note);
   }
 
-  function reviewPayment(recordId, source, status, categorySelectId, appliedAmountId, originalCategory) {
+  async function reviewPayment(recordId, source, status, categorySelectId, appliedAmountId, originalCategory) {
     const selectedCategory = status === 'VERIFIED' && categorySelectId ? String((document.getElementById(categorySelectId) || {}).value || '') : '';
     const categoryChanged = !!(selectedCategory && originalCategory && selectedCategory !== originalCategory);
-    const categoryChangeReason = categoryChanged ? window.prompt('Why is the payment category changing from "' + originalCategory + '" to "' + selectedCategory + '"? This reason is kept in the payment allocation audit.') : '';
+    const categoryChangeReason = categoryChanged ? await epfAsk_('Why is the payment category changing from "' + originalCategory + '" to "' + selectedCategory + '"? This reason is kept in the payment allocation audit.') : '';
     if (categoryChanged && categoryChangeReason === null) return;
     if (categoryChanged && String(categoryChangeReason || '').trim().length < 8) { window.alert('Enter at least 8 characters explaining the category change.'); return; }
     const amountInput = status === 'VERIFIED' && appliedAmountId ? document.getElementById(appliedAmountId) : null;
     const appliedAmount = amountInput ? Number(amountInput.value) : '';
     if (status === 'VERIFIED' && amountInput && (!isFinite(appliedAmount) || appliedAmount < 0)) { window.alert('Enter a non-negative amount to apply. The Society will validate it against cash received and available credit in the selected head.'); return; }
-    const remarks = window.prompt(status === 'VERIFIED' ? 'Optional payment verification remarks:' : epfBpRejectWords_(source, recordId));
+    const remarks = await epfAsk_(status === 'VERIFIED' ? 'Optional payment verification remarks:' : epfBpRejectWords_(source, recordId));
     if (remarks === null) return;
     if (status === 'REJECTED' && remarks.trim().length < 5) { window.alert('Write the reason. It is kept with the payment, so that everybody can see later why it was rejected.'); return; }
     google.script.run
@@ -5496,11 +5496,11 @@
     }).withFailureHandler(function(error){output.textContent=error&&error.message||'Receipt text could not be extracted.';}).epfExtractPaymentProofText(adminSessionToken,recordId);
   }
 
-  function reconsiderRejectedPayment(recordId, source) {
-    const note = window.prompt('Why is the Society reopening this rejected payment for reconsideration?');
+  async function reconsiderRejectedPayment(recordId, source) {
+    const note = await epfAsk_('Why is the Society reopening this rejected payment for reconsideration?');
     if (note === null) return;
     if (!note.trim()) { window.alert('Enter a short reconsideration note.'); return; }
-    if (!window.confirm('Reopen this existing payment record as Pending? No new receipt will be created until it is verified.')) return;
+    if (!await epfConfirm_('Reopen this existing payment record as Pending? No new receipt will be created until it is verified.')) return;
     google.script.run.withSuccessHandler(function (response) {
       window.alert(response && response.message ? response.message : (response && response.success ? 'Payment reopened.' : 'Payment could not be reopened.'));
       loadPortalAction(source === 'NEW_MEMBERSHIP' ? 'admin-member-application' : 'admin-payment-verification', source === 'NEW_MEMBERSHIP' ? 'Application for Member' : 'Payment Verification', {});
@@ -5509,8 +5509,8 @@
     }).epfReconsiderRejectedPaymentIntimation(adminSessionToken, recordId, source, note.trim());
   }
 
-  function reviewMembershipApplication(applicationId, decision) {
-    const remarks = window.prompt(decision === 'APPROVE' ? 'Approval remarks (optional):' : 'Reason for rejection:');
+  async function reviewMembershipApplication(applicationId, decision) {
+    const remarks = await epfAsk_(decision === 'APPROVE' ? 'Approval remarks (optional):' : 'Reason for rejection:');
     if (remarks === null) return;
     google.script.run
       .withSuccessHandler(function (response) {
@@ -5522,14 +5522,14 @@
       .epfReviewMembershipApplication(adminSessionToken, applicationId, decision, remarks);
   }
 
-  function reviewNewMemberPayment(applicationId, decision, inCash, shares, bankLine, saidBefore) {
+  async function reviewNewMemberPayment(applicationId, decision, inCash, shares, bankLine, saidBefore) {
     // Cash is recorded only by the administrator, with the office's cash receipt.
-    const cashReceipt = inCash ? window.prompt('Number of the cash receipt given at the office:') : '';
+    const cashReceipt = inCash ? await epfAsk_('Number of the cash receipt given at the office:') : '';
     if (cashReceipt === null) return;
     if (inCash && !cashReceipt.trim()) { window.alert('Enter the cash receipt number.'); return; }
-    const cashShares = inCash ? window.prompt('Number of shares paid for (5, 10, 15 …). The amount is ₹100 + ₹105 a share; 5 shares = ₹625.', String(shares || 5)) : '';
+    const cashShares = inCash ? await epfAsk_('Number of shares paid for (5, 10, 15 …). The amount is ₹100 + ₹105 a share; 5 shares = ₹625.', String(shares || 5)) : '';
     if (cashShares === null) return;
-    const remarks = bankLine ? saidBefore : window.prompt(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
+    const remarks = bankLine ? saidBefore : await epfAsk_(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
     if (remarks === null) return;
     google.script.run.withSuccessHandler(function (response) {
       if (!response || !response.success) {
@@ -5544,8 +5544,8 @@
     }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim(), cashShares, bankLine || '');
   }
 
-  function requestNewMemberNomineeCorrection(applicationId) {
-    const remarks = window.prompt('Tell the applicant exactly which nominee detail needs correction:');
+  async function requestNewMemberNomineeCorrection(applicationId) {
+    const remarks = await epfAsk_('Tell the applicant exactly which nominee detail needs correction:');
     if (remarks === null) return;
     if (!remarks.trim()) { window.alert('Enter correction instructions for the applicant.'); return; }
     google.script.run.withSuccessHandler(function (response) {
@@ -5613,7 +5613,7 @@
     });
     target.innerHTML = html;
     target.querySelectorAll('[data-action="resolve-loan-duplicate"]').forEach(function (button) {
-      button.addEventListener('click', function () {
+      button.addEventListener('click', async function () {
         const group = button.closest('[data-loan-duplicate-group]');
         const note = group.querySelector('[data-role="message"]');
         const keepSelect = group.querySelector('[data-role="keep-record"]');
@@ -5635,7 +5635,7 @@
           samePurposeOnly: group.dataset.matchType === 'SAME_PURPOSE_APPLICATION',
           reason: reason
         };
-        if (!window.confirm('Keep the selected application/account active and mark the other as a duplicate? The original row will remain in the spreadsheet with an audit reference. Any record with a disbursement, outstanding balance or linked financial transactions will be blocked.')) return;
+        if (!await epfConfirm_('Keep the selected application/account active and mark the other as a duplicate? The original row will remain in the spreadsheet with an audit reference. Any record with a disbursement, outstanding balance or linked financial transactions will be blocked.')) return;
         button.disabled = true;
         note.classList.remove('is-error');
         note.textContent = 'Recording the audited duplicate resolution…';
@@ -5675,11 +5675,11 @@
           previewBox.innerHTML = '<div class="data-record"><h4>Consolidation preview · ' + escapeHtml(response.loanType) + '</h4><p><strong>Retain:</strong> ' + escapeHtml(response.keepLoanAccountId) + ' · <strong>Merge source:</strong> ' + escapeHtml(response.mergeLoanAccountId) + '</p><p><strong>Combined sanctioned:</strong> ' + money(t.sanctioned) + ' · <strong>Combined disbursed:</strong> ' + money(t.disbursed) + '</p><p><strong>Retained account principal before merge:</strong> ' + money(response.keep.principal) + ' · <strong>Incoming account principal:</strong> ' + money(response.merge.principal) + ' · <strong>Incoming account disbursed:</strong> ' + money(response.merge.disbursed) + '</p><p><strong>Combined principal:</strong> ' + money(t.principal) + ' · <strong>Interest:</strong> ' + money(t.interest) + ' · <strong>Penalty:</strong> ' + money(t.penalty) + '</p><p><strong>New monthly EMI:</strong> ' + money(t.emi) + ' · <strong>Repayment months:</strong> ' + Number(t.months||0) + ' · <strong>First EMI:</strong> ' + escapeHtml(response.firstEmiDate||'') + ' · <strong>Linked applications reassigned:</strong> ' + Number(response.linkedApplicationCount||0) + '</p><p><strong>First disbursement:</strong> ' + escapeHtml(response.firstDisbursementDate||'Not recorded') + ' · <strong>Latest disbursement:</strong> ' + escapeHtml(response.latestDisbursementDate||'Not recorded') + ' · <strong>Combined balance as of:</strong> ' + escapeHtml(response.outstandingAsOfDate||'Not recorded') + '</p><p>' + escapeHtml(response.message||'') + '</p><button class="action-button" type="button" data-action="confirm-loan-merge">Confirm same-type account consolidation</button><p class="inline-message" data-role="merge-message" role="status" aria-live="polite"></p></div>';
           const confirmButton = previewBox.querySelector('[data-action="confirm-loan-merge"]');
           confirmButton._mergePayload = Object.assign({}, payload, {signature:response.signature});
-          confirmButton.addEventListener('click', function () {
+          confirmButton.addEventListener('click', async function () {
             const mergeReason = String(form.querySelector('[data-role="merge-reason"]').value||'').trim(), note=previewBox.querySelector('[data-role="merge-message"]');
             if(Number(form.querySelector('[data-role=merge-months]').value)!==payload.repaymentMonths||form.querySelector('[data-role=merge-first-emi]').value!==payload.firstEmiDate){note.textContent='The repayment term changed. Preview the merge again.';note.classList.add('is-error');return;}
             if (mergeReason.length < 20) { note.textContent='Enter a specific consolidation reason of at least 20 characters.'; note.classList.add('is-error'); return; }
-            if (!window.confirm('Consolidate these same-type accounts? The retained account will include the combined disbursed amount and outstanding balance, and its latest disbursement date will be updated. The source row will be marked CONSOLIDATED; its historical transactions are retained for audit. A confirmation email will be sent to the member.')) return;
+            if (!await epfConfirm_('Consolidate these same-type accounts? The retained account will include the combined disbursed amount and outstanding balance, and its latest disbursement date will be updated. The source row will be marked CONSOLIDATED; its historical transactions are retained for audit. A confirmation email will be sent to the member.')) return;
             confirmButton.disabled=true; note.textContent='Recording audited loan-account consolidation…'; note.classList.remove('is-error');
             google.script.run.withSuccessHandler(function (result) {
               if (!result||!result.success) { confirmButton.disabled=false; note.textContent=result&&result.message||'The account consolidation was not completed.'; note.classList.add('is-error'); return; }
@@ -5692,15 +5692,15 @@
     });
   }
 
-  function reviewLoanApplication(applicationId, status, loanType) {
-    const remarks = window.prompt(status === 'VERIFIED' ? 'Verification remarks (optional):' : (status === 'REJECTED' ? 'Reason for rejecting this loan application:' : (loanType === 'Short term Deposit Linked Loan' ? 'Record the deposit account/reference, registered deposit balance, and that the verified security covers the proposed loan:' : 'Processing / sanction remarks (optional):')));
+  async function reviewLoanApplication(applicationId, status, loanType) {
+    const remarks = await epfAsk_(status === 'VERIFIED' ? 'Verification remarks (optional):' : (status === 'REJECTED' ? 'Reason for rejecting this loan application:' : (loanType === 'Short term Deposit Linked Loan' ? 'Record the deposit account/reference, registered deposit balance, and that the verified security covers the proposed loan:' : 'Processing / sanction remarks (optional):')));
     if (remarks === null) return;
     if (status === 'REJECTED' && !remarks.trim()) { window.alert('Enter the reason for rejection.'); return; }
     let sanctionedAmount = '';
     if (status === 'PROCESSING') {
       if (loanType === 'Festival Advance') sanctionedAmount = '23456';
       else {
-        sanctionedAmount = window.prompt('Enter the Society-approved sanctioned amount in whole rupees, within this member’s request, current eligibility and ₹10 lakh limit. The ₹1,000 increment applies to the member request only. Processing fee is ₹100 per ₹1 lakh or part thereof:', '');
+        sanctionedAmount = await epfAsk_('Enter the Society-approved sanctioned amount in whole rupees, within this member’s request, current eligibility and ₹10 lakh limit. The ₹1,000 increment applies to the member request only. Processing fee is ₹100 per ₹1 lakh or part thereof:', '');
         if (sanctionedAmount === null) return;
       }
     }
@@ -5719,11 +5719,11 @@
       .epfUpdateLoanApplicationReview(adminSessionToken, applicationId, status, remarks, sanctionedAmount);
   }
 
-  function reconsiderRejectedLoan(applicationId) {
-    const note = window.prompt('Why is the Society reopening this rejected loan application for reconsideration?');
+  async function reconsiderRejectedLoan(applicationId) {
+    const note = await epfAsk_('Why is the Society reopening this rejected loan application for reconsideration?');
     if (note === null) return;
     if (!note.trim()) { window.alert('Enter a short reconsideration note.'); return; }
-    if (!window.confirm('Reopen the same application in Society scrutiny? This will not create a new loan application.')) return;
+    if (!await epfConfirm_('Reopen the same application in Society scrutiny? This will not create a new loan application.')) return;
     const requestKey = 'reconsider:' + applicationId;
     window.__epfLoanActionRequests = window.__epfLoanActionRequests || {};
     if (window.__epfLoanActionRequests[requestKey]) { window.alert('This reconsideration is already being saved. Please wait for the result.'); return; }
@@ -6136,8 +6136,8 @@
     }).epfCancelSanctionEmailPreview(adminSessionToken, applicationId, previewId);
   }
 
-  function sendSanctionEmailFromPreview(applicationId, previewId) {
-    if (!window.confirm('Send this reviewed sanction email and attached PDF to the registered member now?')) return;
+  async function sendSanctionEmailFromPreview(applicationId, previewId) {
+    if (!await epfConfirm_('Send this reviewed sanction email and attached PDF to the registered member now?')) return;
     const button = document.getElementById('send-sanction-preview-button');
     if (button) { button.disabled = true; button.textContent = 'Sending…'; }
     google.script.run.withSuccessHandler(function (result) {
@@ -6162,13 +6162,13 @@
     saveAndPreviewSanctionLetter(applicationId);
   }
 
-  function reconcileSanctionDispatch(applicationId, outcome) {
+  async function reconcileSanctionDispatch(applicationId, outcome) {
     const sent = String(outcome || '').toUpperCase() === 'SENT';
     const confirmation = sent
       ? 'Confirm that you found this application’s sanction letter in the deploying account’s Sent mail.'
       : 'Confirm that you checked the deploying account’s Sent mail and this application’s sanction letter is not there. The next attempt will be allowed.';
-    if (!window.confirm(confirmation)) return;
-    const reason = window.prompt('Record how you checked the Sent mailbox (at least 10 characters):', 'Checked Sent mail for the sanction number and member email');
+    if (!await epfConfirm_(confirmation)) return;
+    const reason = await epfAsk_('Record how you checked the Sent mailbox (at least 10 characters):', 'Checked Sent mail for the sanction number and member email');
     if (reason === null) return;
     google.script.run.withSuccessHandler(function (result) {
       window.alert(result && result.message ? result.message : 'Dispatch status reconciled.');
@@ -6178,13 +6178,13 @@
     }).epfReconcileSanctionDispatch(adminSessionToken, applicationId, outcome, reason);
   }
 
-  function reviewLoanPostDisbursementItem(applicationId, documentType, decision) {
+  async function reviewLoanPostDisbursementItem(applicationId, documentType, decision) {
     let remarks = '';
     if (decision === 'RETURN') {
-      remarks = window.prompt('Explain what the member must correct:', '');
+      remarks = await epfAsk_('Explain what the member must correct:', '');
       if (remarks === null) return;
       if (remarks.trim().length < 5) { window.alert('Enter at least five characters explaining the correction.'); return; }
-    } else if (!window.confirm('Mark this uploaded loan document as verified?')) return;
+    } else if (!await epfConfirm_('Mark this uploaded loan document as verified?')) return;
     google.script.run.withSuccessHandler(function (response) {
       window.alert(response && response.message || 'Document review saved.');
       if (response && response.success) loadPortalAction('admin-process-loans', 'Process Loan Applications', { applicationSearch: applicationId });
@@ -6193,8 +6193,8 @@
     }).epfReviewLoanPostDisbursementItem(adminSessionToken, applicationId, documentType, decision, remarks);
   }
 
-  function regenerateLoanDisbursementDocuments(applicationId) {
-    if (!window.confirm('Regenerate the PDFs for this already-disbursed loan and email them to the registered member? This does not create another loan, fund entry, or accounting transaction.')) return;
+  async function regenerateLoanDisbursementDocuments(applicationId) {
+    if (!await epfConfirm_('Regenerate the PDFs for this already-disbursed loan and email them to the registered member? This does not create another loan, fund entry, or accounting transaction.')) return;
     const content = document.getElementById('app-content');
     content.innerHTML = '<h2>Regenerating member loan documents</h2><p id="loan-document-regeneration-message" class="inline-message" role="status" aria-live="polite">Preparing the PDFs from the saved loan record…</p>';
     google.script.run.withSuccessHandler(function (response) {
@@ -7422,13 +7422,13 @@
   }
 
 /* V60 parity: deleteSelectedTestData */
-  function deleteSelectedTestData() {
+  async function deleteSelectedTestData() {
     const keys = Array.from(document.querySelectorAll('.test-cleanup-row:checked')).map(function (box) { return box.dataset.cleanupKey; });
     if (!keys.length) { window.alert('Select one or more illustrative/test records first.'); return; }
-    if (!window.confirm('Confirm that every selected row is an illustrative/test record and that you have a spreadsheet backup.')) return;
-    const reason = window.prompt('Enter the cleanup reason (at least 10 characters):');
+    if (!await epfConfirm_('Confirm that every selected row is an illustrative/test record and that you have a spreadsheet backup.')) return;
+    const reason = await epfAsk_('Enter the cleanup reason (at least 10 characters):');
     if (reason === null || reason.trim().length < 10) { window.alert('Enter a reason of at least 10 characters.'); return; }
-    const confirmation = window.prompt('Type DELETE SELECTED TEST RECORDS exactly to continue:');
+    const confirmation = await epfAsk_('Type DELETE SELECTED TEST RECORDS exactly to continue:');
     if (confirmation !== 'DELETE SELECTED TEST RECORDS') { window.alert('Cleanup cancelled.'); return; }
     const target = document.getElementById('test-cleanup-result'); target.innerHTML = '<p>Deleting selected test rows…</p>';
     google.script.run.withSuccessHandler(function (result) { window.alert(result && result.message || 'Cleanup completed.'); previewTestDataCleanup(); }).withFailureHandler(function (error) { target.innerHTML = '<p class="inline-message is-error">' + escapeHtml(error && error.message || 'Cleanup failed. No rows were deleted.') + '</p>'; }).epfFinanceDeleteTestData(adminSessionToken, { keys:keys, reason:reason, confirmation:confirmation });
@@ -7796,13 +7796,13 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     return '<section class="data-record"><h3>Loan penalty-waiver requests (' + list.length + ')</h3><p>Only amounts above ₹500 can be requested. Review the basis, member reason, and current account. A recorded-penalty waiver is journalled when approved. An estimated-penalty waiver is held for future assessment and does not change the books until a charge is actually assessed; rejection leaves the balance unchanged.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Request</th><th>Member</th><th>Loan account</th><th>Penalty basis</th><th>Penalty at request</th><th>Requested waiver</th><th>Member justification</th><th>Administrator decision</th></tr></thead><tbody>' + (body || '<tr><td colspan="8">No loan penalty-waiver requests are awaiting action.</td></tr>') + '</tbody></table></div></section>';
   }
 
-  function reviewLoanPenaltyWaiverRequest_(requestId, decision) {
+  async function reviewLoanPenaltyWaiverRequest_(requestId, decision) {
     const safe = String(requestId || '').replace(/[^A-Za-z0-9_-]/g, '_');
     const reasonNode = document.getElementById('waiver-reason-' + safe);
     const amountNode = document.getElementById('waiver-amount-' + safe);
     const reason = String(reasonNode && reasonNode.value || '').trim();
     if (reason.length < 10) { window.alert('Enter at least 10 characters explaining the Society decision.'); if (reasonNode) reasonNode.focus(); return; }
-    if (decision === 'REJECT' && !window.confirm('Reject this waiver request? The recorded loan penalty will remain unchanged.')) return;
+    if (decision === 'REJECT' && !await epfConfirm_('Reject this waiver request? The recorded loan penalty will remain unchanged.')) return;
     const amount = decision === 'APPROVE' ? Number(amountNode && amountNode.value) : 0;
     if (decision === 'APPROVE' && (!(amount > 0) || !Number.isFinite(amount))) { window.alert('Enter the positive amount the Society approves to waive.'); if (amountNode) amountNode.focus(); return; }
     const button = document.querySelector('[data-loan-waiver-action="' + decision + '"][data-waiver-id="' + safe + '"]');
@@ -7818,11 +7818,11 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
   }
 
 /* V60 parity: paymentVerificationTableHtml */
-  function paymentReverificationAction_(recordId, source, decision, button) {
+  async function paymentReverificationAction_(recordId, source, decision, button) {
     const promptText = decision === 'CONFIRM_MATCH'
       ? 'Verify ' + recordId + ': what did you check? (at least 8 characters)'
       : 'Describe the problem and the follow-up needed. Nothing in the accounts changes:';
-    const remarks = window.prompt(promptText, decision === 'CONFIRM_MATCH' ? 'Checked against the bank statement and the receipt.' : '');
+    const remarks = await epfAsk_(promptText, decision === 'CONFIRM_MATCH' ? 'Checked against the bank statement and the receipt.' : '');
     if (remarks == null) return;
     if (String(remarks).trim().length < 8) { window.alert('Enter at least 8 characters of review remarks.'); return; }
     const label = button ? button.textContent : '';
@@ -7837,11 +7837,11 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     }).epfReverifyPaymentRecord(adminSessionToken, recordId, source, decision, remarks);
   }
 
-  function voidAcceptedMemberPayment_(recordId, source, button, defaultReason) {
-    const reason = window.prompt('Explain why this already accepted payment is incorrect. The reason is retained and sent to the member:', defaultReason || '');
+  async function voidAcceptedMemberPayment_(recordId, source, button, defaultReason) {
+    const reason = await epfAsk_('Explain why this already accepted payment is incorrect. The reason is retained and sent to the member:', defaultReason || '');
     if (reason == null) return;
     if (String(reason).trim().length < 10) { window.alert('Enter at least 10 characters explaining the correction.'); return; }
-    if (!window.confirm('Void ' + recordId + '? Its receipts are reversed, it stays in history as VOIDED, the member is told, and a bank statement line linked to it goes back to the to-do list so you can link it to the payment that stays.')) return;
+    if (!await epfConfirm_('Void ' + recordId + '? Its receipts are reversed, it stays in history as VOIDED, the member is told, and a bank statement line linked to it goes back to the to-do list so you can link it to the payment that stays.')) return;
     const label = button ? button.textContent : '';
     if (button) { button.disabled = true; button.textContent = 'Removing… please wait'; }
     google.script.run.withSuccessHandler(function (response) {
@@ -7854,8 +7854,8 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     }).epfVoidVerifiedPaymentRecord(adminSessionToken, recordId, source, reason);
   }
 
-  function removeDuplicateReceipt_(receiptNo, otherLabel, button) {
-    const reason = window.prompt('Remove receipt ' + receiptNo + ' as a duplicate' + (otherLabel ? ' of ' + otherLabel : '') + '?\nIts Journal entry is reversed; the record stays in history marked VOIDED.\n\nReason (at least 10 characters):', otherLabel ? 'Same money already recorded as ' + otherLabel + ' (same bank reference).' : '');
+  async function removeDuplicateReceipt_(receiptNo, otherLabel, button) {
+    const reason = await epfAsk_('Remove receipt ' + receiptNo + ' as a duplicate' + (otherLabel ? ' of ' + otherLabel : '') + '?\nIts Journal entry is reversed; the record stays in history marked VOIDED.\n\nReason (at least 10 characters):', otherLabel ? 'Same money already recorded as ' + otherLabel + ' (same bank reference).' : '');
     if (reason == null) return;
     if (String(reason).trim().length < 10) { window.alert('Enter at least 10 characters explaining why the receipt is removed.'); return; }
     const label = button ? button.textContent : '';
@@ -7885,18 +7885,18 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     }).epfVoidStandaloneReceipt(adminSessionToken, receiptNo, reason);
   }
 
-  function setExtraInterestPeriod_(paymentId, button) {
-    const from = window.prompt('Payment ' + paymentId + ': the legacy interest balance is for which period?\nFrom date (dd-mm-yyyy):', '01-04-2026');
+  async function setExtraInterestPeriod_(paymentId, button) {
+    const from = await epfAsk_('Payment ' + paymentId + ': the legacy interest balance is for which period?\nFrom date (dd-mm-yyyy):', '01-04-2026');
     if (from == null) return;
-    const to = window.prompt('To date (dd-mm-yyyy):', '31-07-2026');
+    const to = await epfAsk_('To date (dd-mm-yyyy):', '31-07-2026');
     if (to == null) return;
     if (button) button.disabled = true;
     const done = function () { if (button) button.disabled = false; };
-    google.script.run.withSuccessHandler(function (pv) {
+    google.script.run.withSuccessHandler(async function (pv) {
       if (!pv || !pv.success) { done(); window.alert(pv && pv.message || 'Could not check the payment.'); return; }
       if (!pv.changes.length) { done(); window.alert(pv.message); return; }
       const text = pv.changes.map(function (c) { return '• ' + c.sheet + ' – ' + c.field + ':\n   ' + c.to; }).join('\n');
-      if (!window.confirm(pv.message + '\n\n' + text + '\n\nRecord this period?')) { done(); return; }
+      if (!await epfConfirm_(pv.message + '\n\n' + text + '\n\nRecord this period?')) { done(); return; }
       google.script.run.withSuccessHandler(function (r) {
         window.alert(r && r.message || 'Not saved.');
         if (r && r.success) loadPortalAction('admin-payment-verification', 'Payment Verification', {}); else done();
@@ -7931,12 +7931,12 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       .epfAdminListPenaltyTaken(adminSessionToken);
   }
 
-  function movePenaltyToLoan_(journalId, penalty, button) {
+  async function movePenaltyToLoan_(journalId, penalty, button) {
     const msg = document.querySelector('#penalty-move-box [data-penalty-msg]');
     const say = function (t) { if (msg) msg.textContent = t; else window.alert(t); };
-    const amount = window.prompt('Amount of penalty to move to the loan EMI (at most ₹' + Number(penalty).toLocaleString('en-IN') + '):', String(penalty));
+    const amount = await epfAsk_('Amount of penalty to move to the loan EMI (at most ₹' + Number(penalty).toLocaleString('en-IN') + '):', String(penalty));
     if (amount == null) return;
-    const reason = window.prompt('Reason (at least 10 characters):', 'Late penalty not yet decided by the Society; amount moved to the loan EMI.');
+    const reason = await epfAsk_('Reason (at least 10 characters):', 'Late penalty not yet decided by the Society; amount moved to the loan EMI.');
     if (reason == null) return;
     const label = button ? button.textContent : '';
     const done = function () { if (button) { button.disabled = false; button.textContent = label; } };
@@ -7945,15 +7945,15 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { done(); say(e && e.message || 'Not saved.'); })
         .epfAdminMovePenaltyToLoan(adminSessionToken, journalId, amount, month, reason, apply);
     };
-    run('', false, function (pv) {
+    run('', false, async function (pv) {
       if (!pv || !pv.success) { done(); say(pv && pv.message || 'Could not check.'); return; }
       let month = '';
       if (pv.needsMonth) {
-        month = window.prompt('This money was not a portal loan payment. Which EMI month should it go to? (yyyy-mm, for example 2026-10). Leave blank to record it as a part payment.', '');
+        month = await epfAsk_('This money was not a portal loan payment. Which EMI month should it go to? (yyyy-mm, for example 2026-10). Leave blank to record it as a part payment.', '');
         if (month == null) { done(); return; }
       }
-      const go = function (preview) {
-        if (!window.confirm(preview.summary + '\n\n' + preview.changes.map(function (c) { return '• ' + c; }).join('\n') + '\n\nSave these changes?')) { done(); return; }
+      const go = async function (preview) {
+        if (!await epfConfirm_(preview.summary + '\n\n' + preview.changes.map(function (c) { return '• ' + c; }).join('\n') + '\n\nSave these changes?')) { done(); return; }
         if (button) button.textContent = 'Saving… please wait';
         run(month, true, function (r) {
           say(r && r.message || 'Not saved.');
@@ -8263,10 +8263,10 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
   }
 
 /* V60 parity: reviewNomineeAllocation */
-  function reviewNomineeAllocation(button, approve) {
-    const remarks = window.prompt(approve ? 'Verification remarks (optional)' : 'Reason for rejection');
+  async function reviewNomineeAllocation(button, approve) {
+    const remarks = await epfAsk_(approve ? 'Verification remarks (optional)' : 'Reason for rejection');
     if (remarks === null) return;
-    if (approve && !window.confirm('Have you verified every nominee, the percentages, the loan consent contact and any required documents against Society records?')) return;
+    if (approve && !await epfConfirm_('Have you verified every nominee, the percentages, the loan consent contact and any required documents against Society records?')) return;
     button.disabled = true;
     function fail(error) { button.disabled=false; window.alert(error && error.message || 'The review could not be saved.'); }
     google.script.run.withFailureHandler(fail).withSuccessHandler(function(result){
@@ -8276,8 +8276,8 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
   }
 
 /* V60 parity: requestNomineeAllocationEdit */
-  function requestNomineeAllocationEdit(button) {
-    const remarks = window.prompt('Tell the member what to correct before resubmitting the nominee allocation:');
+  async function requestNomineeAllocationEdit(button) {
+    const remarks = await epfAsk_('Tell the member what to correct before resubmitting the nominee allocation:');
     if (remarks === null || !remarks.trim()) return;
     button.disabled = true;
     google.script.run.withFailureHandler(function (error) { button.disabled = false; window.alert(error && error.message || 'The correction request could not be saved.'); }).withSuccessHandler(function (result) {
@@ -8404,9 +8404,9 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
 
   function toggleGuidedTallyRows(button) { const boxes = Array.from(document.querySelectorAll('.guided-tally-row')), select = boxes.some(function (box) { return !box.checked; }); boxes.forEach(function (box) { box.checked = select; }); button.textContent = select ? 'Clear selection' : 'Select all'; }
 
-  function acceptGuidedTallyRows() {
+  async function acceptGuidedTallyRows() {
     const ids = Array.from(document.querySelectorAll('.guided-tally-row:checked')).map(function (box) { return box.dataset.reviewId; }); if (!ids.length) { window.alert('Select at least one record to accept.'); return; }
-    if (!window.confirm('Accept the selected Tally records into the normalized finance registers?')) return;
+    if (!await epfConfirm_('Accept the selected Tally records into the normalized finance registers?')) return;
     const target = document.getElementById('guided-tally-review-result'); target.innerHTML = '<p>Accepting selected records and recalculating finance registers…</p>';
     google.script.run.withSuccessHandler(function (result) { target.innerHTML = '<p class="success-note">' + escapeHtml(result && result.message || 'Selected records accepted.') + '</p><p>Refresh the guided review to see the updated projected closing balances.</p>'; loadFinancialStatements(); }).withFailureHandler(function (error) { target.innerHTML = '<p class="inline-message is-error">' + escapeHtml(error && error.message || 'Selected records could not be accepted.') + '</p>'; }).epfFinanceAcceptTallyReview(adminSessionToken, ids, {});
   }
@@ -8618,10 +8618,10 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     const boxes = Array.from(document.querySelectorAll('.member-snapshot-row')), shouldSelect = boxes.some(function (box) { return !box.checked; }); boxes.forEach(function (box) { box.checked = shouldSelect; }); if (button) button.textContent = shouldSelect ? 'Clear selection' : 'Select fillable rows';
   }
 
-  function applyMemberSnapshotPreview_() {
+  async function applyMemberSnapshotPreview_() {
     const ids = Array.from(document.querySelectorAll('.member-snapshot-row:checked')).map(function (box) { return box.dataset.reviewId; }), form = document.getElementById('member-snapshot-bridge-form'), note = form && form.querySelector('.inline-message'), target = document.getElementById('member-snapshot-preview');
     if (!ids.length) { if (note) { note.textContent = 'Select one or more preview rows first.'; note.classList.add('is-error'); } return; }
-    if (!window.confirm('Apply the selected member snapshot rows? Existing values will be preserved when fill-only-missing is checked.')) return;
+    if (!await epfConfirm_('Apply the selected member snapshot rows? Existing values will be preserved when fill-only-missing is checked.')) return;
     if (note) { note.textContent = 'Applying selected rows to Members…'; note.classList.remove('is-error'); } if (target) target.innerHTML = '<p>Applying selected rows…</p>';
     const fillOnlyMissing = !!(form && form.querySelector('[name="fillOnlyMissing"]') && form.querySelector('[name="fillOnlyMissing"]').checked);
     google.script.run.withSuccessHandler(function (result) { if (note) note.textContent = result && result.message || 'Member snapshot applied.'; if (result && result.success) { memberSnapshotPreviewBatch_ = ''; memberSnapshotPreviewRows_ = []; memberSnapshotWorkbookBase64_ = ''; memberSnapshotWorkbookName_ = ''; form.reset(); loadFinancialStatements(); } else if (note) note.classList.add('is-error'); }).withFailureHandler(function (error) { if (note) { note.textContent = error && error.message || 'Member snapshot apply failed.'; note.classList.add('is-error'); } }).epfFinanceApplyMemberSnapshotReview(adminSessionToken, ids, {fillOnlyMissing:fillOnlyMissing});

@@ -78,12 +78,12 @@ function epfBpWire_(root) {
     const button = box.querySelector('[data-bp-settle]'); if (!button) return;
     box.querySelectorAll('[data-bp-stay]').forEach(function (c) { c.onchange = function () { epfBpSettleState_(box); }; });
     epfBpSettleState_(box);
-    button.onclick = function () {
+    button.onclick = async function () {
       const s = epfBpSettleState_(box), msg = box.querySelector('[data-bp-msg]'), reason = box.querySelector('[data-bp-reason]').value.trim();
       const say = function (text, bad) { msg.className = 'inline-message' + (bad ? ' is-error' : ''); msg.textContent = text; };
       if (reason.length < 10) { say('Write the reason, at least 10 characters.', true); return; }
       const out = s.g.items.filter(function (x) { return s.stay.indexOf(x) < 0; }).map(function (x) { return x.id; });
-      if (!window.confirm('Remove ' + out.join(', ') + '? The receipts are reversed and the entries stay in history as VOIDED. A member whose payment is removed is told by email.')) return;
+      if (!await epfConfirm_('Remove ' + out.join(', ') + '? The receipts are reversed and the entries stay in history as VOIDED. A member whose payment is removed is told by email.')) return;
       button.disabled = true; say('Removing… please wait');
       google.script.run.withFailureHandler(function (e) { button.disabled = false; say(e && e.message || 'No answer came. Open the payment list again to see what was done.', true); }).withSuccessHandler(function (r) {
         if (!r || (!r.success && !(r.done || []).length)) { button.disabled = false; say(r && r.message || 'Nothing was removed.', true); return; }

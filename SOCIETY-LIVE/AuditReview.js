@@ -704,17 +704,22 @@ function epfAuditReallocApply_(token, admin, details, reason, requestId, already
 // How the person who decided is written in the records.
 function epfAuditWho_(admin) { return admin.role === 'AUDITOR' ? 'Audit Cell (' + admin.userId + ')' : admin.userId; }
 
-// Two sign-ins of one person (same email or mobile number) are not two people.
+// Two sign-ins of one person (same email or mobile number) are not two people. The owner allows the Audit Cell the
+// mobile number of an administrator (26-12-2026): with its own User ID and its own email it is another person.
 function epfAuditSamePerson_(idA, idB) {
   const find = function (id) { return epfAdminRows_().records.find(function (r) { return String(epfReadCell_(r, 'User ID') || epfReadCell_(r, 'Email ID')).trim().toUpperCase() === String(id || '').trim().toUpperCase(); }); };
   const a = find(idA), b = find(idB);
   if (!a || !b) return false;
   const mail = function (r) { return String(epfReadCell_(r, 'Email ID') || '').trim().toLowerCase(); };
   const mobile = function (r) { const d = String(epfReadCell_(r, 'Mobile Number') || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
-  return !!(mail(a) && mail(a) === mail(b)) || !!(mobile(a) && mobile(a) === mobile(b));
+  if (mail(a) && mail(b)) {
+    if (mail(a) === mail(b)) return true;
+    if (a !== b && (epfIsAuditorRecord_(a) || epfIsAuditorRecord_(b))) return false;
+  }
+  return !!(mobile(a) && mobile(a) === mobile(b));
 }
 function epfAuditOtherPerson_(admin, firstBy) {
-  if (admin.role === 'AUDITOR' && epfAuditSamePerson_(admin.userId, firstBy)) throw new Error('The Audit Cell sign-in and ' + firstBy + ' have the same email or mobile number in Users & Access. The person who prepared or first approved it cannot also give the second approval.');
+  if (admin.role === 'AUDITOR' && epfAuditSamePerson_(admin.userId, firstBy)) throw new Error('The Audit Cell sign-in and ' + firstBy + ' have the same email or mobile number in Users & Access. Give the Audit Cell an email of its own there. The person who prepared or first approved it cannot also give the second approval.');
 }
 
 // Special provision requests that already have the first approval.

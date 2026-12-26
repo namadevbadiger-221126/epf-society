@@ -4658,7 +4658,7 @@ function epfDryScOfficeSignIn_(t) {
   const session = createAdminLoginSession('DRYRUN-AUDITOR', (mail().body.match(/\b\d{6}\b/) || [])[0]);
   t.check('…and opens the Audit Cell', session.success && session.role === 'AUDITOR' && epfMyLevel(session.token, 'ADMIN').label === 'Admin-2 (Audit Cell)', JSON.stringify(session));
   if (session.token) EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + session.token);
-  t.check('it is told that its mobile number is shared', /same mobile number or email/.test(epfMyLevel(aud, 'ADMIN').note));
+  t.check('the same mobile number with another email needs no warning', epfMyLevel(aud, 'ADMIN').note === '', epfMyLevel(aud, 'ADMIN').note);
   t.check('the role gives the level, not the spelling of the User ID', epfLvMe_('DRYRUN-X', 'ADMIN').level === 2 && epfLvMe_('DRYRUN-Z', 'ADMIN').level === 2 && epfLvMe_('DRYRUN-ADMIN', 'ADMIN').level === 1);
   t.check('a role that names Audit and Admin is the Audit Cell', epfOfficeRole_(epfLvRow_('DRYRUN-Y')) === 'AUDITOR' && ids(who('DRYRUN-Y', 'AUDIT')) === 'DRYRUN-Y/Audit Cell');
 
@@ -4668,11 +4668,17 @@ function epfDryScOfficeSignIn_(t) {
   const h = homes.result.all;
   t.check('Admin-1: nothing of the second step', h[0].success && mine(h[0]) === '', mine(h[0]) || h[0].message);
   t.check('Admin-2: the change and the payment another person accepted, not its own', h[1].success && mine(h[1]) === 'MCR-DRYSI-1,PI-DRYSI-1', mine(h[1]) || h[1].message);
-  t.check('Audit Cell: both accepted payments; the change of the same mobile number is not its own', h[2].success && mine(h[2]) === 'PI-DRYSI-1,PI-DRYSI-2', mine(h[2]) || h[2].message);
+  t.check('Audit Cell: both accepted payments and the change prepared with the same mobile number', h[2].success && mine(h[2]) === 'MCR-DRYSI-1,PI-DRYSI-1,PI-DRYSI-2', mine(h[2]) || h[2].message);
   t.check('the Audit Cell gets no list of the first step', h[2].items.every(function (x) { return /^admin-audit-/.test(x.action); }), h[2].items.map(function (x) { return x.action; }).join());
   t.check('no dates inside the answers', !h.some(function (r) { return epfDryDatesIn_(r, '').length; }));
   const wait = epfAdminAuditApprovals(aud).waiting.find(function (x) { return x['Request ID'] === 'MCR-DRYSI-1'; }) || {};
-  t.check('Waiting for approval says why it cannot decide', /same mobile number/.test(wait.blocked || ''), JSON.stringify(wait).slice(0, 200));
+  t.check('Waiting for approval lets the Audit Cell decide it', wait.canDecide && !wait.blocked, JSON.stringify(wait).slice(0, 200));
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': '' }); });
+  t.refused(t.step('Refused: same mobile number and no email of its own', function () { return epfAdminDecideCleanup(aud, 'MCR-DRYSI-1', 'REJECT', 'Checked it'); }), /same email or mobile/);
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'First@example.invalid' }); });
+  t.refused(t.step('Refused: the same email, in other letters', function () { return epfAdminDecideCleanup(aud, 'MCR-DRYSI-1', 'REJECT', 'Checked it'); }), /same email or mobile/);
+  t.check('…and the sign-in is told so', /email of its own/.test(epfMyLevel(aud, 'ADMIN').note));
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'cell@example.invalid' }); });
 
   const input = function (token, key) { const r = epfAdminAuditRecord(token, key); return { rec: r, checks: r.checks.map(function (c) { return c.id; }), remark: 'Compared with the bank (made up)', sig: r.record.sig }; };
   t.refused(t.step('Refused: Admin-1 confirms', function () { return epfAdminAuditVerify(t.token, 'PI-DRYSI-1', input(t.token, 'PI-DRYSI-1')); }), /second step/);
@@ -4681,7 +4687,9 @@ function epfDryScOfficeSignIn_(t) {
   t.check('…it is green and leaves the list', epfFlagIndex_().payment('PI-DRYSI-1') === 'ADMIN2' && mine(seen(two)) === 'MCR-DRYSI-1', epfFlagIndex_().payment('PI-DRYSI-1') + ' ' + mine(seen(two)));
   t.refused(t.step('Refused: Admin-2 reallocates', function () { return epfAdminAuditReallocate(two, { key: 'PI-DRYSI-1' }); }), /Only the Audit Cell/);
   t.ok(t.step('The Audit Cell asks about the other one', function () { return epfAdminAuditQuery(aud, 'PI-DRYSI-2', 'Which receipt is this? (made up)'); }));
-  t.check('the question waits for Admin-1', mine(seen(t.token)) === 'PI-DRYSI-2' && mine(seen(aud)) === '', mine(seen(t.token)) + ' | ' + mine(seen(aud)));
+  t.check('the question waits for Admin-1', mine(seen(t.token)) === 'PI-DRYSI-2' && mine(seen(aud)) === 'MCR-DRYSI-1', mine(seen(t.token)) + ' | ' + mine(seen(aud)));
+  t.ok(t.step('The Audit Cell decides what the same mobile number prepared', function () { return epfAdminDecideCleanup(aud, 'MCR-DRYSI-1', 'REJECT', 'Checked it (made up)'); }));
+  t.check('…with its own name on record', epfAdminGetCleanup(aud, 'MCR-DRYSI-1').row.state === 'REJECTED' && mine(seen(aud)) === '', mine(seen(aud)));
   user('DRYRUN-AUDITOR', { 'User ID': 'DRYRUN-ADMIN' });
   t.check('the same User ID on two sign-ins is refused in words', /own User ID/.test(who('cell@example.invalid', 'AUDIT').message), JSON.stringify(who('cell@example.invalid', 'AUDIT')));
 }

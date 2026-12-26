@@ -23,7 +23,7 @@ function epfLvOwnWork_(admin, acceptedBy) {
   const same = (acceptedBy || []).filter(Boolean).find(function (id) { return epfLvKey_(id) === epfLvKey_(admin.userId) || epfAuditSamePerson_(id, admin.userId); });
   return !same ? '' : epfLvKey_(same) === epfLvKey_(admin.userId) ? 'You accepted this yourself, so another person has to confirm it: the Audit Cell or another Admin-2.' : epfLvSameText_(same);
 }
-function epfLvSameText_(other) { return 'Your sign-in and ' + other + ' have the same mobile number or email in Users & Access, so the portal takes both as one person. The second step needs another person, or a mobile number of its own for this sign-in.'; }
+function epfLvSameText_(other) { return 'Your sign-in and ' + other + ' have the same mobile number or email in Users & Access, so the portal takes both as one person. The second step needs another person, or an email of its own for this sign-in.'; }
 
 /*
  * Login page, before the code or password: which office sign-in is meant. Two sign-ins may have the same mobile

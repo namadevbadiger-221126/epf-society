@@ -1994,7 +1994,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Audit Cell's only. Whoever comes first decides; Reviewed By / Special Loan
   Approved By show "Audit Cell (<User ID>)" (`epfAuditWho_`). The Audit Cell never
   prepares, never gives a first approval, and is refused when its sign-in has the
-  same email or mobile as the one who prepared. **Recovery notices stay with an
+  same email as the one who prepared (the same mobile alone is allowed since 26-12-2026). **Recovery notices stay with an
   administrator** (a letter of the Society). **A new two-person approval should go
   through Member Cleanup Requests, so it appears there by itself.** Dry run
   `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
@@ -2450,9 +2450,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **New queues**: accepted payments / member details to confirm (yellow flag), queries to answer, penalty waivers. **An Admin-2
     administrator may now confirm and ask too** (`epfAuditRun_(…, 'SECOND')`), never what the same person accepted
     (`epfLvOwnWork_`); correcting and reallocating stay with the Audit Cell (Claude's choice, told to the owner).
-  - **Not changed**: two sign-ins with one mobile number or email are one person for the second approval, so the Audit Cell is refused
-    what ADMIN-1 prepared and is told why. The owner is asked whether to give it its own number.
-  Dry run `epfDryRunOfficeSignIn` (29 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
+  - **Same mobile, different email** (owner, 26-12-2026, on a decision card): the Audit Cell with the mobile number of an administrator but
+    its own User ID and email counts as another person and gives the second approval (`epfAuditSamePerson_`). The same email, or no email of
+    its own, is still refused. This holds for the Audit Cell only.
+  Dry run `epfDryRunOfficeSignIn` (36 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

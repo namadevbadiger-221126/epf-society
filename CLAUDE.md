@@ -2327,6 +2327,9 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the payee's bank refuse link payments for an offline non-verified merchant (likely cause, only PNB can confirm or change it). **Do not send `mode=00` or `02` in
   a link**: it would call a link payment something else. Version 2.15.11 (both apps): iPhone has Pay with CRED and Pay with Google Pay (`epfPay.appButtons()`), and
   under the buttons, on Android too, the "Pay again" way with the warning to wait when the app says pending. Link and QR unchanged. No ₹1 test asked.
+  26-12-2026 evening (owner: open the apps without the amount, details in the remarks?): the NPCI linking rules allow it ("If 'am' is not present then field is editable"; `tn` = remarks). Whether PNB
+  accepts it is not known: it is still a payment opened by a link. `upi-test/` is now this one ₹1 test (present link less `am`), with a second way that only copies the UPI ID and opens the app (no payment in the link).
+  The portal's QR and link already carry the purpose (after login also the mobile number) as the note. How much of it reaches the PNB narration is not known; `epfCbParseNarration_` reads up to the UPI ID only. No app changed.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

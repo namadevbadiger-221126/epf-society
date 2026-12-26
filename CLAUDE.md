@@ -2297,6 +2297,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   have no such button**: QR, steps, UPI ID to copy. Also in the Detailed form (`epfPay.onAndroid`). `LINK_PAYS` and the named app buttons are gone. Settings
   `PAYMENT_UPI_APP_LINKS` = NO takes it off on Android too (replaces "blank = off, YES brings back"). QR and link unchanged. Likely an iPhone limit, not
   proven for every app; only PhonePe has paid from Android. No tests to be asked.
+  Same day (owner: CRED paid from the iPhone on 25-12, "could it be restore for iphone?"; "my problem is here automatic amount adding"; version 2.15.10,
+  both apps): **iPhones have one app button, "Pay with CRED"** (`credpay://upi/pay?`, the same link as in 2.15.1; `epfPay.appButton()` decides the button of
+  each device; Android unchanged). CRED also refused one payment on 26-12 morning. Google Pay and PhonePe were refused from the iPhone every time and are not
+  offered there; Google Pay's payment of 22-12 was a scan. **The amount stands large beside the UPI ID to copy** ("Amount to type"): only the QR and the app
+  button carry it by themselves. An Android phone on "Desktop site" keeps its button (checked). `PAYMENT_UPI_APP_LINKS` = NO takes both buttons off.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

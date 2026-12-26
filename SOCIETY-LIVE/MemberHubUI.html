@@ -525,7 +525,7 @@ function hubPayWays_(amount) {
   const b = hubPay_.bank, copy = function (v) { return hubEsc_(v) + ' <button class="hub-btn" type="button" data-copy="' + hubEsc_(v) + '">Copy</button>'; };
   const line = function (name, html) { return '<div><dt>' + name + '</dt><dd>' + html + '</dd></div>'; };
   return '<p style="text-align:center"><strong>Scan to pay ' + hubMoney_(amount) + '</strong></p><div data-qr-here style="width:min(230px,70%);margin:0 auto;border-radius:12px;overflow:hidden;background:#fff"></div>' +
-    '<button class="hub-btn is-primary" type="button" data-qr>' + (window.epfPay.onAndroid() ? 'Open my UPI app or a larger QR' : 'Larger QR or the UPI ID') + '</button>' +
+    '<button class="hub-btn is-primary" type="button" data-qr>' + (window.epfPay.appButton() ? window.epfPay.appButton().label + ' or a larger QR' : 'Larger QR or the UPI ID') + '</button>' +
     '<details class="hub-card"><summary>Internet banking, NEFT or IMPS instead</summary><div class="hub" style="margin-top:10px">' +
     (b ? '<dl class="hub-rows">' + line('Amount', hubMoney_(amount)) + line('Pay to', hubEsc_(b.name)) + line('Bank', hubEsc_(b.bank)) + line('Account number', copy(b.account)) + line('IFSC', copy(b.ifsc)) + '</dl>' :
       '<p>Transfer <strong>' + hubMoney_(amount) + '</strong> to the Society’s bank account. Please ask the Society office for the account number and IFSC.</p>') +

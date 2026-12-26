@@ -71,7 +71,7 @@ function epfSlLoans_(memberId) {
 
 function epfAdminSharesToLoanList(token, memberId) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const want = String(memberId || '').trim(), names = Object.create(null), moved = epfSlMoved_(), key = epfRsMemberKey_;
     epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) { names[key(epfReadCell_(m, 'Member ID'))] = String(epfReadCell_(m, 'Full Name') || '').trim(); });
     const rows = epfCbJournalEntries_().filter(epfSlIsPayment_).filter(function (e) { return !want || epfMemberIdMatches_(e.memberId, want); }).map(function (e) {
@@ -204,7 +204,7 @@ function epfSlPlan_(input) {
 
 function epfAdminSharesToLoanPreview(token, input) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const p = epfSlPlan_(input || {});
     return { success: true, rows: p.rows, interest: p.interest, rate: p.rate || 0, onAmount: p.toPrincipal, from: epfRsDay_(p.entry.date), asOf: p.asOf ? epfRsDay_(p.asOf) : '', charge: p.charge, notes: p.notes, text: p.text };
   } catch (error) { return { success: false, message: error.message || 'The correction could not be worked out.' }; }

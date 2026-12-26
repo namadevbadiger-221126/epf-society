@@ -560,7 +560,7 @@ function cbRenderBank_() {
     return true;
   });
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
-    cbAutoHtml_(r, rows) + cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
+    cbAutoHtml_(r, rows) + blBoxHtml_(r.lineCheck, cbLineOpen_) + cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
     '<p><button type="button" class="action-button" id="cb-accept-members">Accept matched member payments</button> <span class="cb-note">Payments sent by members whose bank reference and amount are the same on an open bank line. After each statement upload they are found by themselves; your press here accepts them (or accept them one by one in Payment Verification). The Audit Cell then confirms them.</span></p><p class="inline-message" id="cb-accept-note" role="status"></p>' +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
@@ -1140,7 +1140,10 @@ function cbAutoHtml_(r, rows) {
     }).join('') + '</details>';
   return html;
 }
+let cbLineOpen_ = false;
 function cbWireAuto_(body, rows) {
+  const check = body.querySelector('[data-bl-box]');
+  if (check) blWire_(check, cbData_.lineCheck, function (text) { cbLineOpen_ = true; cbAutoSaid_ = { text: text }; cbLoad_(); }, function (key) { arGoTo_ = { tab: 'list', id: key }; showPage('admin-audit-review', 'Audit of Accounted Records'); });
   const go = body.querySelector('#cb-auto-go'), note = body.querySelector('#cb-auto-note');
   if (go) go.onclick = function () {
     const all = cbGuidePending_(rows).length, sum = { done: 0, later: 0, missing: 0, left: [] }, skip = [];

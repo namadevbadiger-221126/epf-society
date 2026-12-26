@@ -708,6 +708,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
     const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
     x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
   });
+  const lineCheck = epfSafeCall_(function () { return epfBlList_(null, { statement: statement, entries: entries, book: epfBlBook_(statement, entries) }); }, []) || [];
   // One bank amount recorded in the portal as two or more payments (owner,
   // 20-12-2026: shares + loan EMI as separate payments; neither part equals
   // the bank line, so they showed as "not in bank" with Remove). Find the
@@ -777,7 +778,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
   return {
     success: true, from: fmt(from), to: fmt(to), tallyNote: tally.error ? 'Tally balances could not be read: ' + tally.error : 'Opening balances are Tally closing balances at 30-09-2026.',
     accounts: EPF_CB_ACCOUNTS_.map(function (a) { const b = books[a.key]; return { key: a.key, name: a.name, tallyClosing: b.tallyClosing, opening: b.opening, receipts: b.receipts, payments: b.payments, closing: b.closing }; }),
-    cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, fund: fund, repeats: repeats,
+    cash: books.CASH, pnb: books.PNB, kcc: books.KCC, statement: stmt, brs: brs, lineCheck: lineCheck, fund: fund, repeats: repeats,
     counts: { suggested: stmt.filter(function (s) { return s.status === 'PENDING' && !s.match && s.suggestion && s.suggestion.kind && s.suggestion.kind !== 'OWN_ACCOUNT'; }).length, pending: stmt.filter(function (s) { return s.status === 'PENDING'; }).length, matched: stmt.filter(function (s) { return s.status === 'PENDING' && s.match; }).length, cashToReview: books.CASH.rows.filter(function (r) { return !r.confirmed && r.receipt; }).length },
     members: members, expenseHeads: EPF_CB_EXPENSE_HEADS_, inLedgers: EPF_CB_IN_LEDGERS_, outLedgers: epfCbOutLedgers_(), archiveUrl: archiveUrl,
     months: epfSafeCall_(function () { return epfPnbStatementMonths_(tables); }, null),
@@ -984,7 +985,7 @@ function epfCbLinkExisting_(token, admin, req) {
   if (diff > 0.01 && !rest.length) throw new Error('The chosen entries add up to ₹' + total.toLocaleString('en-IN') + '; the bank line is ₹' + s.amount.toLocaleString('en-IN') + '. Say what the difference of ₹' + diff.toLocaleString('en-IN') + ' is for (shares, loan, fee or a ledger).');
   if (diff <= 0.01 && rest.length) throw new Error('The chosen entries already add up to the bank amount; remove the difference lines.');
   const labels = chosen.map(function (c) { return c.label; }).join(', ');
-  const restOpts = { alreadyTotal: total, alreadyIds: chosen.map(function (c) { return c.id; }), alreadyText: labels };
+  const restOpts = { alreadyTotal: total, alreadyIds: chosen.map(function (c) { return c.id; }), alreadyText: labels, idTag: req.idTag || '' };
   if (req.preview) {
     if (diff > 0.01) {
       const pv = epfCbPostLines_(token, admin, found, rest, note, true, null, restOpts);

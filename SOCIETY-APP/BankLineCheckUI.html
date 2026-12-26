@@ -1,0 +1,85 @@
+<!-- One bank payment, all its pieces (server: BankLineCheck.js). Used by Audit of Accounted Records and Cash & Bank. No colours of its own. -->
+<style>
+.bl-row{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:8px 10px;margin:8px 0;text-align:left}
+.bl-row p{margin:4px 0;text-align:left}
+.bl-row label.bl-tick{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.bl-row label.bl-tick input{width:20px;height:20px;flex:none;margin:2px 0 0}
+.bl-line{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0}
+.bl-line label{flex:1 1 150px;min-width:130px}
+</style>
+<script>
+const EPF_BL_FOR_ = [['MEMBERSHIP_FEE', 'Membership (entry) fee'], ['SHARES', 'Shares with share fee (₹105 a share)'], ['SHARES_NOFEE', 'Shares, fee not paid (₹100 a share)'], ['SHARE_FEE_DUE', 'Share fee due'], ['LOAN', 'Loan EMI / repayment'], ['FEE', 'Loan processing fee'], ['L:Suspense Account', 'Not clear: Suspense Account'], ['L:Other Incomes', 'Other Incomes']];
+const EPF_BL_OUT_ = [['LOAN_PAID', 'Loan paid to the member'], ['L:Suspense Account', 'Not clear: Suspense Account']];
+function blMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+function blLineHtml_(x, amount, guess) {
+  const list = x.direction === 'CREDIT' ? EPF_BL_FOR_ : EPF_BL_OUT_;
+  return '<div class="bl-line"><label class="portal-field"><span>For</span><select data-bl="for"><option value="">Choose…</option>' + list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === guess ? ' selected' : '') + '>' + escapeHtml(o[1]) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>Amount</span><input data-bl="amount" inputmode="decimal" value="' + escapeHtml(amount || '') + '"></label><label class="portal-field"><span>Member ID</span><input data-bl="member" value="' + escapeHtml(x.memberId || '') + '"></label>' +
+    (x.loans.length > 1 ? '<label class="portal-field" data-bl-loan hidden><span>Loan</span><select data-bl="loan">' + x.loans.map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+}
+function blPiece_(p, on, extra) {
+  return '<label class="bl-tick"><input type="checkbox" data-keep="' + escapeHtml(p.id) + '" data-amount="' + p.amount + '"' + (on ? ' checked' : '') + '><span><strong>' + blMoney_(p.amount) + '</strong> ' + escapeHtml(p.what) + ' · ' + escapeHtml(p.date) + (p.name || p.memberId ? ' · ' + escapeHtml(p.name || p.memberId) : ' · no member') + '<br><small>' + escapeHtml(p.number) + (extra ? ' · ' + escapeHtml(extra) : '') + '</small></span></label>';
+}
+// One bank payment: its entries, what is missing, and the buttons.
+function blItemHtml_(x) {
+  const fix = x.kinds.some(function (k) { return ['SHORT', 'OVER', 'GONE', 'TWICE'].indexOf(k) >= 0; }), exact = x.near.find(function (p) { return Math.abs(p.amount - x.diff) < 0.01; });
+  return '<div class="bl-row" data-line="' + escapeHtml(x.id) + '"><p><strong>' + escapeHtml(x.date) + ' · ' + (x.direction === 'CREDIT' ? 'received ' : 'paid ') + blMoney_(x.amount) + (x.name || x.memberId ? ' · ' + escapeHtml(x.name || x.memberId) : '') + '</strong></p><p>' + escapeHtml(x.say) + '.</p><p><small>' + escapeHtml(x.narration || x.reference) + '</small></p>' +
+    (x.pieces.length || x.near.length ? '<p><strong>Entries of this bank payment</strong>' + (fix ? ' (tick those that belong to it)' : '') + '</p>' : '') +
+    x.pieces.map(function (p) { return (fix ? blPiece_(p, !p.also.length, p.also.length ? 'also counted for bank line ' + p.also.join(', ') : '') : '<p>' + blMoney_(p.amount) + ' ' + escapeHtml(p.what) + ' · ' + escapeHtml(p.date) + ' · ' + escapeHtml(p.name || p.memberId || 'no member') + '<br><small>' + escapeHtml(p.number) + '</small></p>') +
+      (p.nameless ? '<p><button type="button" class="secondary-action-button" data-bl-name="' + escapeHtml(p.id) + '">Write ' + escapeHtml(x.name || x.memberId) + ' on it</button></p>' : '') +
+      (p.far ? '<p>The bank has ' + escapeHtml(x.date) + ', this entry ' + escapeHtml(p.date) + '. <button type="button" class="secondary-action-button" data-bl-open="' + escapeHtml(p.audit) + '">Open it to correct the date</button></p>' : ''); }).join('') +
+    x.near.map(function (p) { return blPiece_(p, p === exact, 'recorded, but on no bank payment yet'); }).join('') +
+    (fix ? '<div data-bl-rest><p><strong data-bl-say></strong></p><div data-bl-lines>' + blLineHtml_(x, '', x.guess) + '</div><p><button type="button" class="secondary-action-button" data-bl-add>+ Another purpose</button></p></div>' +
+      '<p><button type="button" class="action-button" data-bl-fix>Put it right</button>' + (x.kinds[0] === 'GONE' ? ' <button type="button" class="secondary-action-button" data-bl-auto>Let the portal record it</button>' : '') + '</p>' : '') +
+    '<p class="inline-message" role="status" data-bl-out></p></div>';
+}
+function blBoxHtml_(list, open) {
+  return !list || !list.length ? '' : '<details class="data-record" data-bl-box' + (open || list.length <= 5 ? ' open' : '') + '><summary>Bank payments that do not agree with what is recorded (' + list.length + ')</summary>' +
+    '<p>Found by comparing every recorded line of the bank statement with its entries.</p>' + list.map(blItemHtml_).join('') + '</details>';
+}
+// reload(message) after a change; openRecord(number) opens the entry in the audit.
+function blWire_(root, list, reload, openRecord) {
+  root.querySelectorAll('.bl-row').forEach(function (row) {
+    const x = list.find(function (y) { return y.id === row.dataset.line; }), out = row.querySelector('[data-bl-out]'), rest = row.querySelector('[data-bl-rest]'), box = row.querySelector('[data-bl-lines]');
+    if (!x) return;
+    const kept = function () { return Array.prototype.filter.call(row.querySelectorAll('[data-keep]'), function (c) { return c.checked; }); };
+    const left = function () { return Math.round((x.amount - kept().reduce(function (t, c) { return t + Number(c.dataset.amount); }, 0)) * 100) / 100; };
+    const loans = function () { box.querySelectorAll('.bl-line').forEach(function (l) { const w = l.querySelector('[data-bl-loan]'); if (w) w.hidden = l.querySelector('[data-bl="for"]').value !== 'LOAN'; }); };
+    const sync = function (fill) {
+      if (!rest) return;
+      const n = left(), first = box.querySelector('[data-bl="amount"]');
+      rest.hidden = n <= 0.005;
+      row.querySelector('[data-bl-say]').textContent = 'The other ' + blMoney_(n) + ' was for:';
+      if (fill && box.children.length === 1) first.value = n > 0 ? String(n) : '';
+      row.querySelector('[data-bl-fix]').disabled = n < -0.005;
+      if (n < -0.005) { out.className = 'inline-message'; out.textContent = 'The ticked entries are ' + blMoney_(-n) + ' more than the bank has. Take the tick away from the one that does not belong here.'; } else if (fill) out.textContent = '';
+      loans();
+    };
+    row.querySelectorAll('[data-keep]').forEach(function (c) { c.onchange = function () { sync(true); }; });
+    if (rest) {
+      box.addEventListener('change', loans);
+      row.querySelector('[data-bl-add]').onclick = function () { box.insertAdjacentHTML('beforeend', blLineHtml_(x, '', '')); loans(); };
+      sync(true);
+    }
+    const send = function (button, data) {
+      const all = row.querySelectorAll('button'); all.forEach(function (b) { b.disabled = true; });
+      out.className = 'inline-message'; out.textContent = 'Working… please wait';
+      const stop = function (text) { all.forEach(function (b) { b.disabled = false; }); out.className = 'inline-message is-error'; out.textContent = text || 'Not saved.'; };
+      google.script.run.withSuccessHandler(function (r) { if (r && r.success) { out.className = 'inline-message is-success'; out.textContent = r.message; reload(r.message); } else stop(r && r.message); })
+        .withFailureHandler(function (e) { stop(e && e.message); }).epfAdminBankLineFix(adminSessionToken, Object.assign({ bankRowId: x.id, sig: x.sig }, data));
+    };
+    const fix = row.querySelector('[data-bl-fix]'), auto = row.querySelector('[data-bl-auto]');
+    if (fix) fix.onclick = function () {
+      const lines = left() <= 0.005 ? [] : Array.prototype.map.call(box.querySelectorAll('.bl-line'), function (l) {
+        const v = function (k) { const e = l.querySelector('[data-bl="' + k + '"]'); return e ? e.value.trim() : ''; }, what = v('for'), ledger = what.indexOf('L:') === 0;
+        return ledger ? { type: 'LEDGER', ledger: what.slice(2), amount: Number(v('amount')) || 0 } : { type: 'MEMBER', memberId: v('member'), purpose: what, loanRef: what === 'LOAN' ? v('loan') : '', amount: Number(v('amount')) || 0 };
+      }).filter(function (l) { return l.amount > 0; });
+      if (left() > 0.005 && (!lines.length || lines.some(function (l) { return l.type === 'MEMBER' && !l.purpose; }))) { out.className = 'inline-message is-error'; out.textContent = 'Choose what the other ' + blMoney_(left()) + ' was for.'; return; }
+      send(fix, { keep: kept().map(function (c) { return c.dataset.keep; }), lines: lines });
+    };
+    if (auto) auto.onclick = function () { send(auto, { keep: [], lines: [] }); };
+    row.querySelectorAll('[data-bl-name]').forEach(function (b) { b.onclick = function () { send(b, { name: b.dataset.blName }); }; });
+    row.querySelectorAll('[data-bl-open]').forEach(function (b) { b.onclick = function () { openRecord(b.dataset.blOpen); }; });
+  });
+}
+</script>

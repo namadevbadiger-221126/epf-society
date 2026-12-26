@@ -7341,7 +7341,9 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     if (!memberId) throw new Error('The payment has no linked Member ID. Reconcile the source row before voiding it.');
     const marker = 'Intimation ID: ' + id;
     const receiptTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.RECEIPTS, ['Receipt Number','Transaction Date','Member ID','Account Head','Particulars','Amount','Payment Mode','Bank/UPI Reference','Verification Status','Verified By','Remarks','Accounting Status','Accounting Reference','Voided By','Voided At','Void Reason']);
-    const receiptRows = receiptTable.records.filter(function (row) { return String(epfReadCell_(row,'Remarks') || '').indexOf(marker) >= 0 && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId); });
+    const receiptRows = receiptTable.records.filter(function (row) { return String(epfReadCell_(row,'Remarks') || '').indexOf(marker) >= 0 && epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId)
+      // Lines of a head correction that was put back are voided already and carry no money.
+      && !(epfNormalize_(epfReadCell_(row,'Verification Status')) === 'voided' && /(LTS|STL|HDC)-/.test(String(epfReadCell_(row,'Particulars') || ''))); });
     if (!receiptRows.length) throw new Error('No receipt rows are linked to this submission. The accepted source cannot be safely removed from active balances without locating its receipt entries.');
     if (receiptRows.some(function (row) { return epfNormalize_(epfReadCell_(row,'Verification Status')) === 'voided'; })) throw new Error('At least one linked receipt is already voided. Reconcile the receipt components before retrying.');
 
@@ -7427,7 +7429,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
         if (epfNormalize_(epfReadCell_(row,'Verification Status')) !== 'verified') return false;
         const type = epfNormalize_(epfReadCell_(row,'Transaction Type'));
         const date = epfParseLoanDate_(epfReadCell_(row,'Transaction Date'));
-        return earliestShareDate && date && date.getTime() >= earliestShareDate.getTime() && /withdraw|refund|redeem/.test(type);
+        return earliestShareDate && date && date.getTime() >= earliestShareDate.getTime() && /withdraw|refund|redeem/.test(type) && !/^sharecorrection/.test(type); // a moved or put back head is no withdrawal
       });
       if (laterRedemption) throw new Error('A later verified share withdrawal/refund uses this share history. Reconcile that share movement before voiding this payment.');
     }

@@ -322,7 +322,7 @@ function epfHmPlan_(input) {
 
 function epfAdminHeadMovePreview(token, input) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const p = epfHmPlan_(input || {});
     return { success: true, rows: p.rows, interest: p.interest || 0, rate: p.rate || 0, onAmount: p.onAmount || 0, from: p.from && p.asOf ? p.from : '', asOf: p.asOf || '', charge: !!p.charge, notes: p.notes, text: p.text };
   } catch (error) { return { success: false, message: error.message || 'The correction could not be worked out.' }; }
@@ -387,7 +387,7 @@ function epfHmReceipts_(p, id, note, admin) {
 // who: a Member ID, 'SOCIETY' (entries without a member), or '' (moved or waiting).
 function epfAdminHeadMoveList(token, who) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const want = String(who || '').trim(), society = want.toUpperCase() === 'SOCIETY', names = Object.create(null), key = epfRsMemberKey_, standing = epfHmStandings_();
     epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) { names[key(epfReadCell_(m, 'Member ID'))] = String(epfReadCell_(m, 'Full Name') || '').trim(); });
     if (want && !society && !names[key(want)]) throw new Error('No member was found for “' + want + '”. Choose the name from the list.');

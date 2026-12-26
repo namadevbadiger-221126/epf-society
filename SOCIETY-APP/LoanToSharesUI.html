@@ -26,7 +26,7 @@ const HM_TITLE_ = 'Correct the Head of a Receipt or Payment';
 function loadPaymentMove_(who) {
   const content = document.getElementById('app-content');
   content.innerHTML = '<h2>' + HM_TITLE_ + '</h2>' +
-    '<p style="text-align:justify">For a receipt or payment recorded from 01-10-2026 under the wrong head: shares, share fee, loan, fees, deposit, suspense, expenses. Choose the member, press “Correct the head…” beside the entry, choose the correct head and look at the effect. Admin-2 prepares it; another administrator then opens this same page and presses “Approve or reject…”, or the Audit Cell approves it. Bank and cash do not change, and no email is sent.</p>' +
+    '<p style="text-align:justify">For a receipt or payment recorded from 01-10-2026 under the wrong head: shares, share fee, loan, fees, deposit, suspense, expenses. Choose the member, press “Correct the head…” beside the entry, choose the correct head and look at the effect. Admin-2 prepares it; another administrator then opens this same page and presses “Approve or reject…”, or the Audit Cell approves it. When the Audit Cell itself corrects a head here, it is done at once. Bank and cash do not change, and no email is sent.</p>' +
     '<form class="portal-form" id="ls-find"><label class="portal-field"><span>Member name or Member ID</span><input type="text" id="ls-member" list="ls-members" autocomplete="off" value="' + escapeHtml(who && who !== 'SOCIETY' ? who : '') + '"><datalist id="ls-members"></datalist></label><button type="submit" class="action-button">Show all receipts and payments</button>' +
     '<button type="button" class="secondary-action-button" data-society>Entries without a member (expenses, suspense, other)</button></form>' +
     '<section data-hm-box></section><section data-ls-box="LOAN"></section>';
@@ -194,7 +194,7 @@ function prepareChange_(box, o) {
         (r.interest ? '<p>Interest on ' + mismatchMoney_(r.onAmount) + ' at ' + escapeHtml(String(r.rate)) + ' %, from ' + escapeHtml(r.from) + ' to ' + escapeHtml(r.asOf) + ': <strong>' + mismatchMoney_(r.interest) + '</strong>.</p>' +
           '<label><input type="checkbox" data-charge' + (r.charge ? ' checked' : '') + '> ' + o.charge + '</label>' : '') +
         r.notes.map(function (n) { return '<p>' + escapeHtml(n) + '</p>'; }).join('') +
-        '<form class="portal-form"><label class="portal-field"><span>Reason (at least 10 characters)</span><textarea rows="2" maxlength="500" data-reason required></textarea></label><button type="submit" class="action-button">Prepare for approval</button> <span class="inline-message" data-out role="status"></span></form>';
+        '<form class="portal-form"><label class="portal-field"><span>' + (adminIsAuditor_ ? 'Reason (if you wish)' : 'Reason (at least 10 characters)') + '</span><textarea rows="2" maxlength="500" data-reason' + (adminIsAuditor_ ? '' : ' required') + '></textarea></label><button type="submit" class="action-button">' + (adminIsAuditor_ ? 'Move it now' : 'Prepare for approval') + '</button> <span class="inline-message" data-out role="status"></span></form>';
       const tick = effect.querySelector('[data-charge]'), form = effect.querySelector('form'), out = effect.querySelector('[data-out]');
       if (tick) tick.onchange = function () { preview(tick.checked); };
       form.onsubmit = function (event) {

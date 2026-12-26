@@ -14,6 +14,9 @@
 .ar-root .ar-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .ar-root .ar-bulk label{display:inline-flex;gap:6px;align-items:center}
 .ar-root .ar-tick{width:20px;height:20px}
+.ar-root .mt-tag{white-space:normal;border-radius:10px}
+.ar-root .ar-do{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:112px}
+.ar-root .ar-do button{white-space:nowrap}
 .ar-root textarea{width:100%;min-height:70px}
 .ar-root .ar-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
 </style>
@@ -26,7 +29,7 @@
 // "Auditor"); its reallocation is final. Administrators read and answer queries.
 // 26-12-2026: an Admin-2 administrator confirms and asks too (not what the same person accepted); corrections
 // and reallocation stay with the Audit Cell. Each part opens as an option of its own (AR_VIEWS_).
-let arData_ = null, arFilter_ = 'TODO', arRec_ = null, arTested_ = '';
+let arData_ = null, arFilter_ = 'TODO', arRec_ = null;
 let arGoTo_ = null;   // {tab, id}: the record to open, chosen on Home
 const AR_VIEWS_ = {
   payments: { tab: 'list', filter: 'CONFIRM', title: 'Confirm Payments', say: 'Payments that Admin-1 accepted and that wait for the confirmation. Open one, compare it with the bank line, then press Verified – correct, or raise a query.' },
@@ -60,7 +63,7 @@ function loadAuditReview_(view) {
     '<p class="mt-note">Every receipt already recorded in the books from 01-10-2026 (PNB and cash) can be audited here with its complete record: the bank line, what the member submitted, the Journal lines, the share and loan register rows, and who recorded and verified it.</p>' +
     '<ol class="mt-steps"><li>Press <strong>Show</strong> and open a record (those not yet audited come first).</li>' +
     '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
-    '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then the Audit Cell carries it out. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Permanent Accounts → Corrections).</li>' +
+    '<li><strong>Reallocate</strong>: choose where the money belongs and press Move it now. “Show the effect first” is there if you want to see it before. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Permanent Accounts → Corrections).</li>' +
     '<li><strong>Who does what:</strong> the Audit Cell (User Role “Auditor”) and an Admin-2 administrator verify and raise queries, but not on what they accepted themselves. Only the Audit Cell corrects and reallocates. Admin-1 reads the records and answers the queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' + (v ? '</details>' : '') +
     '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-app" aria-pressed="false">Waiting for approval</button><button type="button" class="secondary-action-button" id="ar-tab-det" aria-pressed="false">Member details</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
     '<div id="ar-main"></div></div>';
@@ -83,7 +86,7 @@ function arShowList_() {
   const main = document.getElementById('ar-main');
   main.innerHTML = '<form class="portal-form mt-form" id="ar-form"><label class="portal-field"><span>Member (ID or name, blank = all)</span><input id="ar-member" autocomplete="off"></label>' +
     '<label class="portal-field"><span>From date</span><input type="date" id="ar-from"></label><label class="portal-field"><span>To date</span><input type="date" id="ar-to"></label>' +
-    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="ar-msg" role="status"></p><div id="ar-waiting"></div><div id="ar-body"></div>';
+    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="ar-msg" role="status"></p><div id="ar-waiting"></div><div id="ar-lines-check"></div><div id="ar-body"></div>';
   if (arData_) { document.getElementById('ar-from').value = arData_.fromIso || ''; document.getElementById('ar-to').value = arData_.toIso || ''; document.getElementById('ar-member').value = arData_.memberText || ''; }
   document.getElementById('ar-form').onsubmit = function (e) { e.preventDefault(); arFetch_(); };
   arFetch_();
@@ -99,7 +102,7 @@ function arFetch_() {
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The list could not be loaded.'; return; }
     r.memberText = memberText; arData_ = r; msg.textContent = '';
     if (arManyNote_) { msg.textContent = arManyNote_.text; msg.className = 'inline-message ' + (arManyNote_.bad ? 'is-error' : 'is-success'); arManyNote_ = null; setTimeout(function () { msg.scrollIntoView({ block: 'center' }); }, 50); }
-    arRenderWaiting_(); arRenderList_();
+    arRenderWaiting_(); arRenderLineCheck_(); arRenderList_();
   }).withFailureHandler(function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The list could not be loaded.'; })
     .epfAdminAuditList(adminSessionToken, { member: memberText, from: document.getElementById('ar-from').value, to: document.getElementById('ar-to').value });
 }
@@ -110,6 +113,20 @@ function arRenderWaiting_() {
   if (!box) return;
   box.innerHTML = w.length ? '<section class="mt-card is-warn"><h3>Reallocations waiting for approval (' + w.length + ')</h3>' + w.map(function (x) { return mtRequestHtml_(x, arData_.me); }).join('') + '</section>' : '';
   if (w.length) mtWireDecide_(box);
+}
+
+// Bank payments whose entries do not add up to them (BankLineCheckUI.html).
+let arLineOpen_ = false;
+function arRenderLineCheck_() {
+  const box = document.getElementById('ar-lines-check'), list = arData_.lineCheck || [];
+  if (!box) return;
+  box.innerHTML = blBoxHtml_(list, arLineOpen_);
+  blWire_(box, list, function (text) { arLineOpen_ = true; arManyNote_ = { text: text }; arFetch_(); }, function (key) { arOpen_(key, 'REALLOC'); });
+}
+// For the money of a record: the Audit Cell reallocates; Admin-2 corrects the head (another person approves).
+function arMoveButton_(r) {
+  if (arData_.role === 'AUDITOR') return '<button type="button" class="secondary-action-button" data-realloc="' + escapeHtml(r.key) + '">Reallocate…</button>';
+  return arData_.second ? '<button type="button" class="secondary-action-button" data-head="' + escapeHtml(r.memberId || 'SOCIETY') + '">Correct the head…</button>' : '';
 }
 
 const AR_FILTERS_ = [
@@ -137,16 +154,23 @@ function arRenderList_() {
   }).join('') + '</div>' +
     '<p><strong>' + shown.length + '</strong> record(s), ' + arMoney_(total) + '. <button type="button" class="secondary-action-button" id="ar-csv">Download CSV</button></p>' +
     '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' + bulk('top') +
-    '<div class="mt-scroll"><table class="report-table"><thead><tr>' + (tick ? '<th>Tick</th>' : '') + '<th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th><th></th></tr></thead><tbody>' +
+    '<div class="mt-scroll"><table class="report-table"><thead><tr>' + (tick ? '<th>Tick</th>' : '') + '<th>Open</th><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th></tr></thead><tbody>' +
     shown.map(function (r) {
-      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
+      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td><div class="ar-do"><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button>' + arMoveButton_(r) + '</div></td><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
         '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + (r.loanName ? '<strong>' + escapeHtml(r.loanName) + '</strong><br><small>' + escapeHtml(r.recordedAs) + '</small>' : escapeHtml(r.recordedAs)) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
-        '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small></td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td>' +
-        '<td><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button></td></tr>';
+        '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small>' + (r.bankNote ? '<br><strong><small>' + escapeHtml(r.bankNote) + '</small></strong>' : '') + (r.bankFix ? '<br><button type="button" class="secondary-action-button" data-bankfix="' + escapeHtml(r.bankFix) + '">Put it right…</button>' : '') + '</td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td></tr>';
     }).join('') + '</tbody></table></div>' + (shown.length > 8 ? bulk('end') : '');
   if (tick) arWireTicks_(body, shown);
   body.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { arFilter_ = b.dataset.f; arRenderList_(); }; });
   body.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.open); }; });
+  body.querySelectorAll('[data-realloc]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.realloc, 'REALLOC'); }; });
+  body.querySelectorAll('[data-head]').forEach(function (b) { b.onclick = function () { epfOpenPaymentMove_(b.dataset.head); }; });
+  body.querySelectorAll('[data-bankfix]').forEach(function (b) {
+    b.onclick = function () {
+      const box = document.querySelector('#ar-lines-check [data-bl-box]'), row = box && Array.from(box.querySelectorAll('.bl-row')).find(function (x) { return x.dataset.line === b.dataset.bankfix; });
+      if (row) { box.open = true; row.scrollIntoView({ block: 'center' }); }
+    };
+  });
   document.getElementById('ar-search').oninput = function () {
     arSearch_ = this.value;
     const q = this.value.trim().toUpperCase();
@@ -210,7 +234,7 @@ function arMany_(out, body, keys, fn, size, more, what) {
 }
 let arManyNote_ = null, arSearch_ = '';
 
-function arOpen_(key) {
+function arOpen_(key, act) {
   const main = document.getElementById('ar-main');
   main.innerHTML = '<p><button type="button" class="secondary-action-button" id="ar-back">← Back to the list</button></p><p class="inline-message" id="ar-rmsg" role="status">Opening the complete record… please wait.</p><div id="ar-rec"></div>';
   document.getElementById('ar-back').onclick = function () { arShowList_(); };
@@ -218,8 +242,11 @@ function arOpen_(key) {
     const msg = document.getElementById('ar-rmsg');
     if (!msg) return;
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The record could not be opened.'; return; }
-    msg.textContent = ''; arRec_ = r; arTested_ = '';
+    msg.textContent = ''; arRec_ = r;
     arRenderRecord_();
+    const go = act && document.querySelector('#ar-rec [data-act="' + act + '"]');
+    if (go) { go.click(); go.scrollIntoView({ block: 'start' }); }
+    else if (act) { const step = document.getElementById('ar-step'); if (step) step.scrollIntoView({ block: 'start' }); }
   }).withFailureHandler(function (e) { const msg = document.getElementById('ar-rmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The record could not be opened.'; } })
     .epfAdminAuditRecord(adminSessionToken, key);
 }
@@ -253,16 +280,17 @@ function arRenderRecord_() {
   box.innerHTML = '<section class="mt-card is-info"><div class="mt-card-head"><strong>' + escapeHtml(x.key) + ' · ' + escapeHtml(x.source) + '</strong><span>' + escapeHtml(x.date) + '</span></div>' +
     epfFlagHtml(x.flag) + '<div class="mt-strip"><div><small>Member</small>' + escapeHtml(x.name || '–') + '<br><small>' + escapeHtml(x.memberId || 'ledger') + '</small></div><div><small>Amount</small>' + arMoney_(x.amount) + '<br><small>' + escapeHtml(x.mode) + '</small></div>' +
     '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + (r.naming && r.naming.now ? '<br><small>' + escapeHtml(r.naming.now) + '</small>' : '') + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
-    '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + '</div>' +
+    '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + (r.lineCheck || []).map(blItemHtml_).join('') + '</div>' +
+    arRelatedHtml_(r) +
     '<div class="ar-sec"><h3>2. What the member submitted</h3>' + ((r.submission || []).length ? r.submission.map(arKv_).join('') : '<p>Recorded by the office (no member submission).</p>') + '</div>' +
     '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
     '<div class="ar-sec"><h3>4. The member’s position now</h3>' + nowHtml + '</div>' +
     '<div class="ar-sec"><h3>5. Audit history</h3>' + hist + reqs + '</div>' +
-    '<div class="ar-sec"><h3>6. The second step: confirm it</h3>' + (r.second && !r.own ? '<div class="ar-tabs">' +
+    '<div class="ar-sec" id="ar-step"><h3>6. The second step: confirm it</h3>' + (r.second && !r.own ? '<div class="ar-tabs">' +
     '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
     (r.naming && r.naming.can ? '<button type="button" class="secondary-action-button" data-act="NAME" aria-pressed="false">Change only the name (EMI / part payment)</button>' : '') +
-    (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, raise a query; the Audit Cell reallocates it.</p>') + '<div id="ar-act"></div>'
+    (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate: move the money</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, the Audit Cell reallocates it here. You can also correct the head yourself; another person then approves it. <button type="button" class="secondary-action-button" id="ar-head">Correct the head…</button></p>') + '<div id="ar-act"></div>'
       : r.second ? '<p class="mt-note"><strong>You cannot confirm this one.</strong> ' + escapeHtml(r.own) + '</p>'
       : '<p class="mt-note">This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms the record. You are signed in as Admin-1, so you can read it here and answer a query above.</p>') + '</div>';
   box.querySelectorAll('[data-act]').forEach(function (b) {
@@ -279,7 +307,22 @@ function arRenderRecord_() {
         .epfAdminAuditAnswer(adminSessionToken, id, box.querySelector('[data-answer="' + id + '"]').value);
     };
   });
+  box.querySelectorAll('[data-rel]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.rel); }; });
+  box.querySelectorAll('[data-relmove]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.relmove, 'REALLOC'); }; });
+  blWire_(box, r.lineCheck || [], function (text) { setTimeout(function () { arOpen_(x.key); }, 2500); }, function (key) { arOpen_(key, 'REALLOC'); });
+  const head = document.getElementById('ar-head');
+  if (head) head.onclick = function () { epfOpenPaymentMove_(x.memberId || 'SOCIETY'); };
   if (reqs) mtWireDecide_(box);
+}
+
+// The other pieces of the same bank payment, and the member's other records.
+function arRelatedHtml_(r) {
+  const list = r.related || [], n = list.filter(function (g) { return g.same; }).length;
+  if (!list.length) return '';
+  return '<div class="ar-sec"><h3>Records that belong together</h3><p class="mt-note">' + (n ? 'First the other part' + (n === 1 ? '' : 's') + ' of the same bank payment, then the member’s other records.' : 'This member’s other records, nearest date first.') + '</p><div class="mt-scroll"><table class="report-table"><thead><tr><th>Open</th><th>Date</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Bank</th></tr></thead><tbody>' +
+    list.map(function (g) {
+      return '<tr><td><div class="ar-do"><button type="button" class="secondary-action-button" data-rel="' + escapeHtml(g.key) + '">Open</button>' + (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-relmove="' + escapeHtml(g.key) + '">Reallocate…</button>' : '') + '</div></td><td>' + escapeHtml(g.date) + '</td><td class="mt-num">' + arMoney_(g.amount) + '</td><td>' + escapeHtml(g.recordedAs) + '<br><small>' + escapeHtml(g.key) + '</small></td><td>' + (g.same ? '<strong>Same bank payment</strong><br>' : '') + '<small>' + escapeHtml(g.bank || (g.mode === 'Cash' ? 'cash' : 'not linked')) + '</small></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
 }
 
 function arSend_(btn, out, fnName, args, onOk) {
@@ -323,40 +366,46 @@ function arAction_(kind) {
     });
     return;
   }
-  if (!r.canReallocate) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r.reallocBlock) + '</p>'; return; }
-  box.innerHTML = '<p class="mt-note">The amount, date and bank line stay as they are. The original entry is reversed and the same money is recorded again under the heads below. Shares are ₹105 each with the fee (₹100 without), in groups of 5.</p>' +
-    '<label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
-    '<h4>New allocation (must add up to ' + arMoney_(x.amount) + ')</h4><div id="ar-lines"></div>' +
-    '<p><button type="button" class="secondary-action-button" id="ar-add">+ Add a line</button> <strong id="ar-total"></strong></p>' +
-    '<label class="portal-field"><span>Justification: what was wrong, what is right, how you know (at least 30 characters)</span><textarea id="ar-just"></textarea></label>' +
-    '<label class="portal-field"><span>Evidence (document, date, bank narration…)</span><input id="ar-evid"></label>' +
-    '<p><button type="button" class="secondary-action-button" id="ar-test">1. Test run (changes nothing)</button> <button type="button" class="action-button" id="ar-send" disabled>2. Reallocate now – final</button></p>' +
-    '<p class="mt-note">Step 2 is open only after a test run that went through, with nothing changed since. It is carried out at once and cannot be approved or rejected by anyone else.</p>' +
-    '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>';
+  if (!r.canReallocate) { arHeadHere_(box); return; }
+  box.innerHTML = '<p class="mt-note">Choose where the ' + arMoney_(x.amount) + ' belongs' + (x.bankLines[0] ? ' (recorded on the bank’s date, ' + escapeHtml(x.bankLines[0].date) + ')' : '') + '. What you do not name goes to Suspense and can be moved later.</p>' +
+    '<div id="ar-lines"></div><p><button type="button" class="secondary-action-button" id="ar-add">+ Divide: add a line</button> <strong id="ar-total"></strong></p>' +
+    '<p><button type="button" class="action-button" id="ar-send">Move it now</button> <button type="button" class="secondary-action-button" id="ar-test">Show the effect first</button></p>' +
+    '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>' +
+    '<details class="mt-fold"><summary>Write a reason for the register (if you wish)</summary><label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>What was wrong, what is right</span><textarea id="ar-just"></textarea></label><label class="portal-field"><span>Evidence (letter, bank narration…)</span><input id="ar-evid"></label></details>';
   arAddLine_({ memberId: x.memberId, amount: x.amount });
-  document.getElementById('ar-add').onclick = function () { arAddLine_({ memberId: x.memberId, amount: '' }); };
-  box.addEventListener('input', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
-  box.addEventListener('change', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
+  document.getElementById('ar-add').onclick = function () {
+    const left = Math.round((x.amount - arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0)) * 100) / 100;
+    arAddLine_({ memberId: x.memberId, amount: left > 0 ? left : '' }); arTotal_();
+  };
+  box.addEventListener('input', arTotal_); box.addEventListener('change', arTotal_);
   const input = function () {
     return { key: x.key, sig: x.sig, category: document.getElementById('ar-cat').value, justification: document.getElementById('ar-just').value, evidence: document.getElementById('ar-evid').value, lines: arLines_() };
   };
-  document.getElementById('ar-test').onclick = function () {
-    const data = input();
-    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [data], function (res) {
-      if (res.sameLoan && r.naming && r.naming.can) { // nothing to move: the name is changed instead
-        document.querySelectorAll('#ar-rec [data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y.dataset.act === 'NAME' ? 'true' : 'false'); });
-        arAction_('NAME'); document.getElementById('ar-out').textContent = res.message; return;
-      }
-      arShowTest_(res);
-      if (res.ok) { arTested_ = JSON.stringify(data); document.getElementById('ar-send').disabled = false; }
-    });
+  const nameOnly = function (res) { // nothing to move: the name is changed instead
+    if (!(res.sameLoan && r.naming && r.naming.can)) return false;
+    document.querySelectorAll('#ar-rec [data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y.dataset.act === 'NAME' ? 'true' : 'false'); });
+    arAction_('NAME'); document.getElementById('ar-out').textContent = res.message; return true;
   };
+  document.getElementById('ar-test').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [input()], function (res) { if (!nameOnly(res)) arShowTest_(res); }); };
   document.getElementById('ar-send').onclick = function () {
-    const data = input();
-    if (JSON.stringify(data) !== arTested_) { document.getElementById('ar-out').textContent = 'Something changed after the test run. Run the test again.'; this.disabled = true; return; }
-    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocate', [data], function () { document.getElementById('ar-send').disabled = true; setTimeout(function () { arOpen_(x.key); }, 2500); });
+    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocate', [input()], function (res) { if (nameOnly(res)) return; document.getElementById('ar-send').disabled = true; arManyNote_ = { text: res.message }; setTimeout(function () { arShowList_(); }, 2500); });
   };
   arTotal_();
+}
+
+// Cash, no bank line, or two bank lines: the head is corrected right here, at once (HeadMove.js).
+function arHeadHere_(box) {
+  const r = arRec_, x = r.record;
+  box.innerHTML = '<p>Reading the entry…</p>';
+  const failed = function (text) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(text || 'The entry could not be read.') + '</p>'; };
+  google.script.run.withSuccessHandler(function (h) {
+    if (!h || !h.success) { failed(h && h.message); return; }
+    const rows = h.rows.filter(function (y) { return x.journalIds.indexOf(y.id) >= 0; });
+    if (!rows.length) { failed(r.reallocBlock); return; }
+    hmRender_(box, Object.assign({}, h, { rows: rows, more: 0 }), x.memberId || 'SOCIETY', '');
+    if (rows.length === 1) { const go = box.querySelector('[data-hm]'); if (go) go.click(); }
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminHeadMoveList(adminSessionToken, x.memberId || 'SOCIETY');
 }
 
 function arShowTest_(res) {
@@ -453,7 +502,7 @@ function arAddLine_(v) {
   div.className = 'ar-line'; div.id = id;
   div.innerHTML = '<label class="portal-field"><span>To</span><select data-k="type"><option value="MEMBER">A member</option><option value="LEDGER">A ledger</option></select></label>' +
     '<label class="portal-field" data-m><span>Member ID</span><input data-k="memberId" value="' + escapeHtml(v.memberId || '') + '"></label>' +
-    '<label class="portal-field" data-m><span>For</span><select data-k="purpose"><option value="LOAN">Loan EMI / repayment (portal loan)</option><option value="TALLY_LOAN">Loan repayment into PLAN (loan kept in Tally)</option><option value="SHARES">Shares with share fee (₹105 a share)</option><option value="SHARES_NOFEE">Shares, fee not paid (₹100 a share)</option><option value="SHARE_FEE_DUE">Share fee due</option><option value="FEE">Loan processing fee</option></select></label>' +
+    '<label class="portal-field" data-m><span>For</span><select data-k="purpose"><option value="LOAN">Loan EMI / repayment (portal loan)</option><option value="TALLY_LOAN">Loan repayment into PLAN (loan kept in Tally)</option><option value="SHARES">Shares with share fee (₹105 a share)</option><option value="SHARES_NOFEE">Shares, fee not paid (₹100 a share)</option><option value="SHARE_FEE_DUE">Share fee due</option><option value="FEE">Loan processing fee</option><option value="MEMBERSHIP_FEE">Membership (entry) fee</option></select></label>' +
     '<label class="portal-field" data-m data-loan><span>Loan account</span><select data-k="loanRef"></select></label>' +
     '<label class="portal-field" data-l hidden><span>Ledger</span><select data-k="ledger">' + (arRec_.ledgers || []).map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select></label>' +
     '<label class="portal-field"><span>Amount</span><input data-k="amount" inputmode="decimal" value="' + escapeHtml(v.amount === '' ? '' : String(v.amount || '')) + '"></label>' +
@@ -497,7 +546,7 @@ function arLines_() {
 function arTotal_() {
   const t = arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0), want = Number(arRec_.record.amount) || 0;
   const el = document.getElementById('ar-total');
-  if (el) el.textContent = 'Total ' + arMoney_(t) + (Math.abs(t - want) > 0.005 ? ' – must be ' + arMoney_(want) : ' ✓');
+  if (el) el.textContent = 'Total ' + arMoney_(t) + (t - want > 0.005 ? ' – more than the ' + arMoney_(want) + ' received' : want - t > 0.005 ? ' – the other ' + arMoney_(want - t) + ' goes to Suspense' : ' ✓');
 }
 
 // Second approvals: changes an administrator prepared, and special provision

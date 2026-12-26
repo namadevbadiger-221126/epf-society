@@ -72,6 +72,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
 | `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
@@ -2529,6 +2530,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     there is one (it wrote no loan balance before).
   Dry run `epfDryRunAuditNames` (22 checks; all 2,020 pass in both apps); screens pressed through in a browser with made-up data. No record was
   changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "No any other options at all, earlier it was the provision to reallocate"; ₹625 received, ₹525 recorded, "not verifying with the bank
+  statement"; "allow audit cell to move or divert dont stop them"; "Dont skip anything fix it properly"): **the Audit Cell moves anything at once; the pieces of
+  one bank payment are checked** (both apps, `BankLineCheck.js`, `AuditReview.js`).
+  - Our mistake in 2.22.0: the new Tick column pushed the Open button out of the screen, and Reallocate is inside the record. Open and Reallocate now stand
+    right after the tick. **On a wide table the buttons belong in the first column.**
+  - **Bank payments that do not agree with what is recorded** (Audit of Accounted Records; Cash & Bank → PNB Statement): every recorded line against its entries;
+    missing, too much, removed later, counted twice, more than 3 days from the bank date, a fee without a member. "Put it right" records only the missing part, on the
+    bank's date. An opened record shows "Records that belong together".
+  - **Reallocate = one press for the Audit Cell** (standing rule: never stop it from moving or diverting): no compulsory reason, justification, evidence or test run; shares
+    not in whole groups are kept as a part payment; what is not named goes to Suspense; a head corrected before is put back by itself; an older waiting proposal is
+    replaced; recorded on the bank's date. Cash, unlinked entries and payments out: Correct the Head opens on the record and is done at once (`epfAuditHeadNow_`).
+    Still not possible: bank ↔ cash, payouts sanctioned in the portal, penalty / document charge, cash of another member. Admin-2's corrections still need a second person.
+  - Bug found: a payment whose head was corrected and put back could never be voided or reallocated (its voided receipt line and correcting share row counted against it).
+  Dry run `epfDryRunBankLinePieces` (28 checks; all 2,047 pass in both apps); screens pressed through in a browser with made-up data. No record was changed; not yet tested in
+  Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -1004,8 +1004,15 @@ function epfMtReqPreview_(token, action, input) {
 }
 
 function epfAdminPrepareCleanup(token, input) {
+  let admin;
+  try { admin = epfAuditRun_(token, 'ANY', function (a) { return a; }); } catch (error) { return { success: false, message: error.message || 'Please sign in again.' }; }
+  // The Audit Cell does not prepare: what it moves is moved at once (owner, 26-12-2026).
+  if (admin.role === 'AUDITOR') return epfAuditRun_(token, 'AUDITOR', function () { return epfAuditHeadNow_(token, admin, input || {}); });
+  return epfMtPrepare_(token, admin, input);
+}
+
+function epfMtPrepare_(token, admin, input) {
   try {
-    const admin = epfRequireAdmin_(token);
     input = input || {};
     const action = String(input.action || '').trim().toUpperCase();
     if (!EPF_MT_ACTIONS_[action]) throw new Error('Choose what to do.');
@@ -1072,8 +1079,8 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       take({ 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': 'Withdrawn by the administrator who prepared it. ' + String(note || ''), 'Result': 'Not carried out.' });
       return { success: true, message: 'Request ' + requestId + ' withdrawn. Nothing was changed.' };
     }
-    if (own) throw new Error('You prepared this change. A different administrator or the Audit Cell must approve or reject it.');
-    epfAuditOtherPerson_(admin, preparedBy);
+    if (own && !EPF_AUDIT_FINAL_) throw new Error('You prepared this change. A different administrator or the Audit Cell must approve or reject it.');
+    if (!EPF_AUDIT_FINAL_) epfAuditOtherPerson_(admin, preparedBy);
     const reviewNote = String(note || '').trim();
     if (reviewNote.length < 5) throw new Error('Enter a short note (at least 5 characters).');
     const d = String(decision || '').toUpperCase();

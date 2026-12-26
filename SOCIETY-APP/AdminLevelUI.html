@@ -101,6 +101,7 @@ const EPF_LEVEL_TILES_ = {
     { icon: '👤', title: 'Confirm Member Details', action: 'admin-audit-details' },
     { icon: '📨', title: 'Queries', action: 'admin-audit-queries' },
     { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' },
+    { icon: '🔀', title: 'Correct the Head of a Receipt or Payment', action: 'admin-payment-move' },
     { icon: '📚', title: 'Audit Register', action: 'admin-audit-register' }
   ] }
 };
@@ -273,8 +274,11 @@ const EPF_LEVEL_ACTIONS_ = [
   // Audit Cell and Admin-2
   { tx: /^Record as verified/i, d: 'The member sees this payment as Confirmed (green). The accounts do not change.', n: 'Nothing more.' },
   { tx: /^Raise the query/i, d: 'Your question goes to the office. The accounts do not change.', n: 'An administrator answers, then it comes back to you.' },
-  { sel: '#ar-send', d: 'The payment is taken out and recorded again as you wrote. This is final and done at once.', n: 'Nothing more. No second approval and no email.' },
-  { sel: '#ar-test', d: 'Only a trial. Nothing changes.', n: 'Read the effect, then reallocate.' },
+  { sel: '#ar-send', d: 'The payment is taken out and recorded again as you wrote, at once. The audit register keeps what it was before.', n: 'Nothing more. No second approval and no email.' },
+  { sel: '[data-bl-fix]', d: 'What is recorded stays. Only the missing part is recorded, on the bank’s date.', n: 'The case leaves the list.' },
+  { sel: '[data-bl-name]', d: 'The member’s name is written on this fee. No amount changes.', n: 'It then shows in the member’s list.' },
+  { tx: /^Move it now/i, sel: 'form button', d: 'The money goes to the head you chose, at once.', n: 'Nothing more. It can be put back.' },
+  { sel: '#ar-test', d: 'Only shows the effect. Nothing changes.', n: 'Press Move it now when it is right.' },
   { sel: '[data-do="CONFIRM"]', d: 'The details become Confirmed (green).', n: 'Nothing more.' },
   { sel: '[data-do="REVISE"]', d: 'You correct the details with a reason. They are saved at once and shown as Revised (blue).', n: 'Nothing more.' },
   { sel: '[data-do="QUERY"]', d: 'Your question goes to the office. The details do not change.', n: 'An administrator answers, then it comes back to you.' },

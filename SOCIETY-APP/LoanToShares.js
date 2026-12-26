@@ -93,7 +93,7 @@ function epfLsLoanTx_(records, entry) {
 // the whole amount, or what is left after the EMI, is a multiple of ₹525.
 function epfAdminLoanToSharesList(token, memberId) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const want = String(memberId || '').trim(), names = Object.create(null), emi = Object.create(null), moved = epfLsMoved_(), key = epfRsMemberKey_;
     epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) { names[key(epfReadCell_(m, 'Member ID'))] = String(epfReadCell_(m, 'Full Name') || '').trim(); });
     epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.forEach(function (r) { const v = Number(epfReadCell_(r, 'EMI Amount')) || 0; if (v && !epfIsFestivalLoan_(r)) emi[key(epfReadCell_(r, 'Member ID'))] = v; });
@@ -213,7 +213,7 @@ function epfLsPlan_(input) {
 
 function epfAdminLoanToSharesPreview(token, input) {
   try {
-    epfRequireAdmin_(token);
+    epfAuditRun_(token, 'ANY', function (admin) { return admin; }); // the Audit Cell too
     const p = epfLsPlan_(input || {});
     return { success: true, rows: p.rows, interest: p.interest, rate: p.rate || 0, onAmount: p.fromPrincipal, from: p.txDate ? epfRsDay_(p.txDate) : '', asOf: p.asOf ? epfRsDay_(p.asOf) : '', charge: p.charge, notes: p.notes, text: p.text };
   } catch (error) { return { success: false, message: error.message || 'The correction could not be worked out.' }; }

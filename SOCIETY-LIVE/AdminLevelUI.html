@@ -17,11 +17,16 @@
 .lv-turn{margin:6px 0;font-size:14px;line-height:1.45;text-align:left}
 .lv-note{box-sizing:border-box;grid-column:1/-1;flex:1 1 100%;width:100%;margin:10px 0;padding:8px 12px;border:1px dashed;border-radius:10px;font-size:14px;line-height:1.45;text-align:left;color:inherit}
 .lv-note>summary{min-height:28px;margin:0;padding:2px 0;font-weight:700;cursor:pointer}
+.lv-rest{margin:10px 0 0}
+.lv-rest>summary{min-height:44px;margin:0;padding:10px 0;font-weight:700;cursor:pointer}
 .lv-group{margin:12px 0 2px;font-size:15px;font-weight:700;text-align:left}
 </style>
 <script>
 let epfLevelMe_ = null;      // {token,label,level,role,name,userId} of this sign-in
 let epfLevelAsked_ = '';
+let epfLevelOpened_ = '';      // sign-in whose list on Home was opened by itself
+let epfLevelAll_ = '';         // sign-in in which Admin-2 asked for all the options
+let epfLevelWait_ = [];       // what Administrator Home still has to load once the level is known
 
 function epfLevelToken_() { return isPreviewMode ? '' : currentPortal === 'ADMIN' ? adminSessionToken : currentPortal === 'RECOVERY' ? recoverySessionToken : ''; }
 
@@ -31,11 +36,11 @@ const EPF_LEVEL_WORDS_ = {
     'What you accept goes on to Admin-2, the second person: another administrator or the Audit Cell.',
     'A change you prepared yourself must be approved by another person. You can only withdraw it.'],
   ADMIN2: ['You are the second person: you pay out sanctioned loans and give the second approval to what another person prepared.',
-    'You can also do the work of Admin-1. Then somebody else must do the second step of that case.',
-    'The final green mark “Confirmed” on payments and member details is given only in the Audit Cell sign-in.'],
+    'You see only the cases that wait for the second step. If you also have to do work of Admin-1, press “Show all administrator options”; then somebody else must do the second step of that case.',
+    'You confirm (green mark) the payments and member details that another person accepted. Correcting a record that is already accepted is done only in the Audit Cell sign-in.'],
   AUDIT: ['You confirm, or correct with a reason, the payments and member details that Admin-1 accepted.',
     'You give the second approval to changes and special provision loans that an administrator prepared.',
-    'You cannot pay out loans or sign loan notices. An administrator does that.'],
+    'You cannot accept new payments, pay out loans or sign loan notices. An administrator does that.'],
   OFFICER: ['You follow up the loans given to you: contact, reminder, and the notice.', 'You prepare a notice. An administrator reads, signs and sends it.']
 };
 function epfLevelBar_() {
@@ -51,7 +56,9 @@ function epfLevelBar_() {
     bar.dataset.lvToken = token;
     bar.innerHTML = '<details><summary>Signed in as <strong>' + escapeHtml(me.label) + '</strong>' + (me.role === 'ADMIN' ? ' · Administrator' : '') +
       ' · ' + escapeHtml([me.name, me.userId].filter(function (v, i, all) { return v && all.indexOf(v) === i; }).join(' · ')) + '<u>What do I do at this level?</u></summary><ul>' + words.map(function (w) { return '<li>' + escapeHtml(w) + '</li>'; }).join('') +
-      (me.role === 'ADMIN' ? '<li>The level follows the User ID in Users &amp; Access: a User ID ending in ADMIN-2 is Admin-2, every other administrator is Admin-1.</li>' : '') + '</ul></details>';
+      (me.role === 'ADMIN' ? '<li>The level follows the User Role in Users &amp; Access: “Admin-2” is Admin-2, “Auditor” is the Audit Cell, every other administrator is Admin-1. When the role names no level, the Access Level and then the User ID (ADMIN-2) are used.</li>' : '') + '</ul></details>' +
+      (me.note ? '<p class="lv-turn"><strong>Please note:</strong> ' + escapeHtml(me.note) + '</p>' : '');
+    epfLevelReady_();
     return;
   }
   if (epfLevelAsked_ === token) return;
@@ -60,6 +67,7 @@ function epfLevelBar_() {
   bar.textContent = 'Reading your level…';
   const failed = function (message) {
     if (epfLevelToken_() !== token) return;
+    epfLevelReady_(); // the level is not known: Home shows everything, as before
     bar.innerHTML = escapeHtml(message || 'Your level could not be read.') + ' <button type="button" class="secondary-action-button">Try again</button>';
     bar.querySelector('button').onclick = function () { epfLevelAsked_ = ''; epfLevelBar_(); };
   };
@@ -71,41 +79,113 @@ function epfLevelBar_() {
   }).withFailureHandler(function (e) { failed(e && e.message); }).epfMyLevel(token, currentPortal);
 }
 
+/* The options of a level (owner, 26-12-2026: "Dont show everything in all levels like what is showing in admin 1").
+   Admin-2 sees its own step only; "Show all administrator options" brings the other groups for this sign-in, so
+   nothing is taken away. The Audit Cell can open only its own. */
+const EPF_LEVEL_TILES_ = {
+  ADMIN2: { icon: '✅', title: 'Admin-2: Second Step', children: [
+    { icon: '✅', title: 'Waiting for Approval', action: 'admin-audit-approvals' },
+    { icon: '💳', title: 'Confirm Payments', action: 'admin-audit-payments' },
+    { icon: '👤', title: 'Confirm Member Details', action: 'admin-audit-details' },
+    { icon: '💰', title: 'Pay Out Sanctioned Loans', action: 'admin-process-loans' },
+    { icon: '💱', title: 'Smart Loan: Fee Refunds', action: 'admin-easy-refunds' },
+    { icon: '🏦', title: 'Smart Loan: Deposit Loans', action: 'admin-deposit-loans' },
+    { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
+    { icon: '⚙️', title: 'Show all administrator options', action: 'level-all-options' }
+  ] },
+  AUDIT: { icon: '🧮', title: 'Audit Cell', children: [
+    { icon: '✅', title: 'Waiting for Approval', action: 'admin-audit-approvals' },
+    { icon: '💳', title: 'Confirm Payments', action: 'admin-audit-payments' },
+    { icon: '👤', title: 'Confirm Member Details', action: 'admin-audit-details' },
+    { icon: '📨', title: 'Queries', action: 'admin-audit-queries' },
+    { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' },
+    { icon: '📚', title: 'Audit Register', action: 'admin-audit-register' }
+  ] }
+};
+function epfLevelNow_() { return epfLevelMe_ && epfLevelMe_.token === epfLevelToken_() && epfLevelMe_.token ? epfLevelMe_ : null; }
+function epfLevelTiles_(tiles) {
+  if (isPreviewMode) return tiles;
+  if (adminIsAuditor_) return [EPF_LEVEL_TILES_.AUDIT];
+  const me = epfLevelNow_();
+  if (!me || me.level !== 2) return tiles;
+  if (epfLevelAll_ !== me.token) return [EPF_LEVEL_TILES_.ADMIN2];
+  const own = Object.assign({}, EPF_LEVEL_TILES_.ADMIN2, { children: EPF_LEVEL_TILES_.ADMIN2.children.map(function (x) { return x.action === 'level-all-options' ? Object.assign({}, x, { title: 'Show only my own step' }) : x; }) });
+  return [own].concat(tiles);
+}
+function epfLevelAllOptions_() {
+  const me = epfLevelNow_();
+  if (!me) return;
+  epfLevelAll_ = epfLevelAll_ === me.token ? '' : me.token;
+  goPortalHome();
+}
+function epfLevelReady_() {
+  const me = epfLevelNow_(), wait = epfLevelWait_;
+  epfLevelWait_ = [];
+  if (me && me.level === 2 && !adminIsAuditor_ && currentPortal === 'ADMIN') {
+    // The group of the level opens first, unless another one was opened meanwhile.
+    if (!expandedPianoGroupTitle || expandedPianoGroupTitle === 'Pending Society Actions' || !getCurrentTiles().some(function (g) { return g.title === expandedPianoGroupTitle; })) expandedPianoGroupTitle = EPF_LEVEL_TILES_.ADMIN2.title;
+    renderPortalTiles();
+  }
+  wait.forEach(function (go) { go(); });
+}
+/* Administrator Home: Admin-1 gets the boxes of the first step, Admin-2 and the Audit Cell only what waits for them. */
+function epfLoadOfficeHome_() {
+  const token = epfLevelToken_();
+  if (currentPortal !== 'ADMIN' || !token) return;
+  const go = function () {
+    if (currentPortal !== 'ADMIN' || epfLevelToken_() !== token) return;
+    const me = epfLevelNow_();
+    if (!adminIsAuditor_ && !(me && me.level === 2)) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); return; }
+    ['admin-payment-alert', 'admin-action-alert', 'admin-loan-alert', 'admin-mapping-actions'].forEach(function (id) { portalAlertTargets_(id).forEach(function (node) { node.hidden = true; node.replaceChildren(); }); });
+    if (epfPendingOpened_.summary === undefined) epfPendingOpened_.summary = true; // it is the only box of this level
+    loadAdminAllPendingActionsAlert_();
+  };
+  if (epfLevelNow_()) { go(); return; }
+  portalAlertTargets_('admin-pending-summary').forEach(function (node) { node.innerHTML = '<p>Checking what waits for you…</p>'; node.hidden = false; });
+  epfLevelWait_.push(go);
+  if (epfLevelAsked_ === token && /could not be read|Try again/.test((document.getElementById('epfLevelBar') || {}).textContent || '')) epfLevelReady_();
+}
+
 /* ---- 2. Whose turn a case is ---- */
 function epfLevelTurn_(to, why) { const n = epfLevelMe_ && epfLevelMe_.level; return { to: to, label: to === 'M' ? 'the member' : 'Admin-' + to, mine: String(n) === to, can: to !== 'M', why: why || '' }; }
 function epfLevelTag_(turn) {
   return turn ? '<span class="lv-tag' + (turn.mine ? ' is-mine' : '') + '">Waiting for ' + escapeHtml(turn.label) + (turn.mine ? ' (you)' : '') + '</span>' : '';
 }
 function epfLevelLine_(turn) { return turn ? '<p class="lv-turn">' + epfLevelTag_(turn) + escapeHtml(turn.why || '') + '</p>' : ''; }
-/* Administrator Home: the same queues in three parts, the person's own turn first. */
+/* Administrator Home: only what waits for this level. Admin-1 also sees, folded, what the members still have to do;
+   the work of the other level is only counted in the line, never listed. */
 function epfLevelPending_(items, me) {
-  const other = Number(me && me.level) === 2 ? 'Admin-1' : 'Admin-2';
   const parts = [
     { key: 'mine', title: 'For you to do now (' + (me && me.label || 'your level') + ')', test: function (t) { return t.mine; }, say: 'for you' },
-    { key: 'other', title: 'For ' + other + ' or another person, not your step', test: function (t) { return !t.mine && t.to !== 'M'; }, say: 'for ' + other },
+  ].concat(Number(me && me.level) === 2 ? [] : [
     { key: 'member', title: 'Waiting for the member, nothing to do now', test: function (t) { return !t.mine && t.to === 'M'; }, say: 'waiting for the member' }
-  ];
-  const lists = {}, line = [], told = {};
-  const html = parts.map(function (part) {
+  ]);
+  const lists = {}, line = [];
+  let own = 0, rest = 0;
+  const htmls = parts.map(function (part) {
     let n = 0;
     const body = items.map(function (x, q) {
       const cases = (x.cases || []).filter(function (c) { return part.test(c.level || epfLevelTurn_('1')); });
       if (!cases.length) return '';
       const key = 'queue-' + part.key + '-' + q;
-      // The three figure cards above the options count a whole queue once, not each of its parts.
-      const count = told[q] ? '' : ' data-pending-label="' + escapeHtml(x.label) + '" data-pending-count="' + Number(x.count || 0) + '"';
-      told[q] = true; n += cases.length; lists[key] = { cases: cases, item: x };
+      // The three figure cards above the options count what waits for this person.
+      const count = part.key !== 'mine' ? '' : ' data-pending-label="' + escapeHtml(x.label) + '" data-pending-count="' + cases.length + '"';
+      n += cases.length; lists[key] = { cases: cases, item: x };
       return epfPendingCases_(key, x.label, cases, '<button type="button" class="secondary-action-button" data-admin-pending-action="' + escapeHtml(x.action) + '" data-admin-pending-title="' + escapeHtml(x.title) + '"' + count + '>Open the whole queue</button>');
     }).join('');
     if (n) line.push(n + ' ' + part.say);
+    if (part.key === 'mine') own = n; else rest += n;
     return n ? '<p class="lv-group">' + escapeHtml(part.title) + ' (' + n + ')</p>' + body : part.key === 'mine' ? '<p class="lv-group">Nothing is waiting for you at your level.</p>' : '';
-  }).join('');
-  return { html: html, line: line.join(' · '), find: function (key, i) { return lists[key] && lists[key].cases[i]; }, screen: function (key) { const x = lists[key].item; return [x.action, x.title]; } };
+  });
+  const away = items.reduce(function (n, x) { return n + (x.cases || []).filter(function (c) { const t = c.level; return t && !t.mine && t.to !== 'M'; }).length; }, 0);
+  if (away) line.push(away + ' with ' + (Number(me && me.level) === 2 ? 'Admin-1' : 'Admin-2'));
+  const html = htmls[0] + (rest ? '<details class="lv-rest" data-pending-box="queue-rest"' + (epfPendingOpened_['queue-rest'] ? ' open' : '') + '><summary>Waiting for the members (' + rest + ')</summary>' + htmls[1] + '</details>' : '');
+  return { own: own, html: html, line: line.join(' · '), find: function (key, i) { return lists[key] && lists[key].cases[i]; }, screen: function (key) { const x = lists[key].item; return [x.action, x.title]; } };
 }
 
 /* ---- 3. What a button does, before it is pressed ----
    oc = its onclick, sel = a selector, tx = its words, on = only on this screen; d = what happens, n = what comes next. */
-const EPF_LEVEL_AUDIT_NEXT_ = 'Admin-2 (Audit Cell) confirms it.';
+const EPF_LEVEL_AUDIT_NEXT_ = 'Admin-2 (the Audit Cell or an Admin-2 administrator) confirms it.';
 const EPF_LEVEL_ACTIONS_ = [
   // Payments
   { oc: /openPaymentAllocationReview_\(/, d: 'Opens the payment so that you can see where the money goes. Nothing is recorded by opening it.', n: 'Accept it there.' },
@@ -186,7 +266,7 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-ll-return]', d: 'The member gets an email to look at it again. The loan account does not change.', n: 'The member confirms it again.' },
   { sel: '[data-ll-resend]', d: 'Only sends the email again.', n: 'The member confirms the loan.' },
   { sel: '[data-legacy-loan-send]', d: 'The prepared loan statement goes to the member by email. The loan account does not change yet.', n: 'The member confirms it, then Admin-1 accepts.' },
-  // Audit Cell
+  // Audit Cell and Admin-2
   { tx: /^Record as verified/i, d: 'The member sees this payment as Confirmed (green). The accounts do not change.', n: 'Nothing more.' },
   { tx: /^Raise the query/i, d: 'Your question goes to the office. The accounts do not change.', n: 'An administrator answers, then it comes back to you.' },
   { sel: '#ar-send', d: 'The payment is taken out and recorded again as you wrote. This is final and done at once.', n: 'Nothing more. No second approval and no email.' },
@@ -194,7 +274,7 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-do="CONFIRM"]', d: 'The details become Confirmed (green).', n: 'Nothing more.' },
   { sel: '[data-do="REVISE"]', d: 'You correct the details with a reason. They are saved at once and shown as Revised (blue).', n: 'Nothing more.' },
   { sel: '[data-do="QUERY"]', d: 'Your question goes to the office. The details do not change.', n: 'An administrator answers, then it comes back to you.' },
-  { sel: '[data-ans],[data-do="ANSWER"]', d: 'Your answer goes to the Audit Cell. The accounts do not change.', n: 'Admin-2 (Audit Cell) decides.' },
+  { sel: '[data-ans],[data-do="ANSWER"]', d: 'Your answer goes to Admin-2, who asked. The accounts do not change.', n: 'Admin-2 decides.' },
   // Loan follow-up
   { tx: /^(Assign \/ reassign recovery case|Confirm ledger and assign officer)/i, d: 'Gives this loan to a Loan Follow-up Officer. The member gets no notice by this.', n: 'The officer contacts the member.' },
   { tx: /^Approve, sign and send/i, d: 'The notice is signed by you and sent by email at once. It cannot be called back.', n: 'Wait for the reply until the date in the notice.' },

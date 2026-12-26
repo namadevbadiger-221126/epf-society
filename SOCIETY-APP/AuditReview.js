@@ -85,7 +85,8 @@ function epfAuditBase_(id) { return String(id || '').replace(/-S\d+$/, ''); }
 
 // Money received (PNB or cash) from 01-10-2026, one record per payment: a
 // member payment split across heads (PI-…-S01, -S02) is one record.
-function epfAuditRecords_(admin) {
+// quick = without the bank statement lines (Administrator Home counts the records only).
+function epfAuditRecords_(admin, quick) {
   const groups = Object.create(null), order = [];
   epfCbJournalEntries_().forEach(function (e) {
     if (e.date < EPF_CB_BOOK_START_) return;
@@ -111,6 +112,7 @@ function epfAuditRecords_(admin) {
     });
   });
   order.forEach(function (g) { g.recordedAs = epfCbCategory_({ heads: g.entries.reduce(function (a, e) { return a.concat(e.heads); }, []), sourceType: g.sourceType, move: { CASH: 0, PNB: 0 } }); });
+  if (quick) return order;
   // Bank statement lines linked to each record.
   const byToken = Object.create(null);
   order.forEach(function (g) { [g.key].concat(g.journalIds, g.sourceIds).forEach(function (t) { if (t) byToken[t] = g; }); });
@@ -133,6 +135,14 @@ function epfAuditRecords_(admin) {
     });
   }, null);
   return order;
+}
+
+// Who accepted a record of the books: the administrator on the payment, else who prepared the entry.
+function epfAuditAcceptedBy_(rec) {
+  const people = [], add = function (v) { v = String(v || '').trim(); if (v && v !== 'PORTAL-AUTO' && people.indexOf(v) < 0) people.push(v); };
+  if (rec.sourceType === 'PAYMENT_INTIMATION') epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.forEach(function (r) { if (String(epfReadCell_(r, 'Intimation ID') || '').trim() === rec.key) add(epfReadCell_(r, 'Verified By')); });
+  if (!people.length) epfReadTable_(EPF_PORTAL_SHEETS.JOURNAL, false).records.forEach(function (r) { if (rec.journalIds.indexOf(String(epfReadCell_(r, 'Journal Entry ID') || '').trim()) >= 0) add(epfReadCell_(r, 'Prepared By')); });
+  return people;
 }
 
 function epfAuditSig_(g) {
@@ -229,13 +239,15 @@ function epfAuditStatusOf_(key, history, requests) {
 // Runs an audit function for an administrator or the Audit Cell. The Audit
 // Cell's sign-in works only inside this (EPF_AUDIT_SCOPE_), so the routines
 // the audit calls (payment void, Cash & Bank recording) accept it here and
-// nowhere else. who: 'ANY', 'AUDITOR' (decisions) or 'ADMIN' (office answers).
+// nowhere else. who: 'ANY', 'AUDITOR' (corrections, reallocation), 'SECOND' (confirming and asking: the Audit
+// Cell or an Admin-2 administrator, owner 26-12-2026) or 'ADMIN' (office answers).
 function epfAuditRun_(token, who, fn) {
   const prev = EPF_AUDIT_SCOPE_;
   EPF_AUDIT_SCOPE_ = true;
   try {
     const admin = epfRequireAdmin_(token);
-    if (who === 'AUDITOR' && admin.role !== 'AUDITOR') throw new Error('Only the Audit Cell decides on an audit (verify, query, reallocate). Administrators read the records here and answer the Audit Cell\'s queries. To give someone the Audit Cell sign-in, add them in Users & Access with User Role "Auditor" and Login Status "Active".');
+    if (who === 'AUDITOR' && admin.role !== 'AUDITOR') throw new Error('Only the Audit Cell corrects or reallocates a record. Administrators read the records here and answer the queries. To give someone the Audit Cell sign-in, add them in Users & Access with User Role "Auditor" and Login Status "Active".');
+    if (who === 'SECOND' && !epfLvSecond_(admin)) throw new Error('This is the second step. The Audit Cell or an Admin-2 administrator confirms what Admin-1 accepted; you are signed in as Admin-1.');
     if (who === 'ADMIN' && admin.role !== 'ADMIN') throw new Error('The office (an administrator) answers the Audit Cell\'s query.');
     return fn(admin);
   } finally { EPF_AUDIT_SCOPE_ = prev; }
@@ -293,7 +305,7 @@ function epfAuditList_(token, admin, filter) {
     const counts = {};
     rows.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
     const waiting = requests.filter(function (q) { return q['Status'] === 'PENDING_APPROVAL'; }).reverse();
-    return { success: true, me: admin.userId, role: admin.role, rows: rows, counts: counts, waiting: admin.role === 'AUDITOR' ? [] : waiting, checks: EPF_AUDIT_CHECKS_, reasons: EPF_AUDIT_REASONS_,
+    return { success: true, me: admin.userId, role: admin.role, second: epfLvSecond_(admin), rows: rows, counts: counts, waiting: admin.role === 'AUDITOR' ? [] : waiting, checks: EPF_AUDIT_CHECKS_, reasons: EPF_AUDIT_REASONS_,
       fromIso: from ? Utilities.formatDate(from, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '', toIso: to ? Utilities.formatDate(to, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd') : '' };
   }
 }
@@ -351,7 +363,7 @@ function epfAuditRecordOut_(token, admin, key) {
     const history = (epfAuditHistory_()[rec.key] || []).slice().reverse();
     const requests = epfAuditRequests_().filter(function (q) { return q['Target'] === rec.key; }).reverse();
     const block = epfAuditReallocBlock_(rec);
-    return { success: true, me: admin.userId, role: admin.role,
+    return { success: true, me: admin.userId, role: admin.role, second: epfLvSecond_(admin), own: epfLvOwnWork_(admin, epfAuditAcceptedBy_(rec)),
       record: { key: rec.key, flag: epfAuditFlagOf_(epfFlagIndex_(), rec), date: epfAuditFmt_(rec.date), iso: Utilities.formatDate(rec.date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'), memberId: rec.memberId,
         name: m ? String(epfReadCell_(m, 'Full Name') || '') : '', amount: rec.amount, mode: rec.mode, reference: rec.reference, recordedAs: rec.recordedAs, source: epfAuditSourceLabel_(rec.sourceType),
         sourceType: rec.sourceType, journalIds: rec.journalIds, heads: rec.heads, loanAccountId: rec.loanAccountId, bankLines: rec.bankLines || [], sig: epfAuditSig_(rec) },
@@ -374,8 +386,9 @@ function epfAuditWrite_(admin, rec, fields) {
 
 // Verified – correct: the auditor ticks what was checked.
 function epfAdminAuditVerify(token, key, input) {
-  try { return epfAuditRun_(token, 'AUDITOR', function (admin) {
-    const rec = epfAuditFindRecord_(admin, key);
+  try { return epfAuditRun_(token, 'SECOND', function (admin) {
+    const rec = epfAuditFindRecord_(admin, key), own = epfLvOwnWork_(admin, epfAuditAcceptedBy_(rec));
+    if (own) throw new Error(own);
     const d = input || {};
     const ticked = (Array.isArray(d.checks) ? d.checks : []).map(String);
     const missing = EPF_AUDIT_CHECKS_.slice(0, 4).filter(function (c) { return ticked.indexOf(c.id) < 0; });
@@ -389,7 +402,7 @@ function epfAdminAuditVerify(token, key, input) {
 }
 
 function epfAdminAuditQuery(token, key, remarkValue) {
-  try { return epfAuditRun_(token, 'AUDITOR', function (admin) {
+  try { return epfAuditRun_(token, 'SECOND', function (admin) {
     const rec = epfAuditFindRecord_(admin, key);
     const remark = String(remarkValue || '').trim();
     if (remark.length < 10) throw new Error('Write the query (at least 10 characters): what is not clear and what the office should show.');
@@ -726,8 +739,13 @@ function epfAuditSpecials_() {
 function epfAdminAuditApprovals(token) {
   try {
     return epfAuditRun_(token, 'ANY', function (admin) {
-      const all = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.map(epfMtReqOut_).reverse() : [];
-      return epfClientSafe_({ success: true, me: admin.userId, role: admin.role, waiting: all.filter(function (x) { return x.canDecide; }), done: all.filter(function (x) { return !x.canDecide; }).slice(0, 20), specials: epfAuditSpecials_() });
+      const all = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.map(epfMtReqOut_).reverse() : [], specials = epfAuditSpecials_();
+      // Shown in place of the buttons when the Audit Cell would be refused (epfAuditOtherPerson_).
+      if (admin.role === 'AUDITOR') {
+        all.forEach(function (x) { if (x.canDecide && epfAuditSamePerson_(admin.userId, x['Prepared By'])) x.blocked = epfLvSameText_(x['Prepared By']); });
+        specials.waiting.forEach(function (x) { if (epfAuditSamePerson_(admin.userId, x.firstBy)) x.blocked = epfLvSameText_(x.firstBy); });
+      }
+      return epfClientSafe_({ success: true, me: admin.userId, role: admin.role, waiting: all.filter(function (x) { return x.canDecide; }), done: all.filter(function (x) { return !x.canDecide; }).slice(0, 20), specials: specials });
     });
   } catch (error) { return { success: false, message: error.message || 'The list could not be read.' }; }
 }

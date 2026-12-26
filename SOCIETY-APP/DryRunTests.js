@@ -83,6 +83,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunEmiRevision', title: 'Monthly EMI revised after a second approval, from a month or from the start; months follow it; a loan opened from Tally is counted once', run: function (t) { epfDryScEmiRevision_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
   { fn: 'epfDryRunAdminLevels', title: 'Level of the office sign-in and whose turn each waiting case is: Admin-1, Admin-2 / Audit Cell or the member (read only)', run: function (t) { epfDryScAdminLevels_(t); } },
+  { fn: 'epfDryRunOfficeSignIn', title: 'Office sign-ins that share a mobile number: the code goes to the right person, the role gives the level, each level gets its own cases, Admin-2 and the Audit Cell confirm', run: function (t) { epfDryScOfficeSignIn_(t); } },
   { fn: 'epfDryRunPendingCases', title: 'Administrator Home, pending work: each count is the number of cases listed, with number, member and date; historical loans and mapping cases (read only)', run: function (t) { epfDryScPendingCases_(t); } },
   { fn: 'epfDryRunReadOnlyScreens', title: 'Review screens open and only read: Mismatch Review, Member Portfolio, register, Tally account preview, Cash & Bank', run: function (t) { epfDryScReadScreens_(t); } }
 ];
@@ -1354,7 +1355,7 @@ function epfDryScAuditRealloc_(t) {
   t.check('it shows the Journal lines, the member’s submission, the share rows and the bank line', (o.journal || []).length >= 2 && (o.submission || []).length === 1 && (o.shares || []).length === 1 && (o.record.bankLines || []).length === 1, JSON.stringify({ j: (o.journal || []).length, s: (o.submission || []).length, sh: (o.shares || []).length }));
   t.check('it can be reallocated, and Beta’s loan is offered', o.canReallocate && JSON.stringify(o.memberNow || {}).indexOf(plan) >= 0, o.reallocBlock);
   const adminVer = t.step('Refused: an administrator cannot decide an audit', function () { return epfAdminAuditVerify(t.token, rB.key, { checks: ['AMOUNT', 'MEMBER', 'HEADS', 'DETAIL'], remark: 'Looked at the bank statement' }); });
-  t.refused(adminVer, /Only the Audit Cell/);
+  t.refused(adminVer, /second step/);
   const noTick = t.step('Refused: "Verified – correct" without ticking what was checked', function () { return epfAdminAuditVerify(aud, rB.key, { checks: ['AMOUNT'], remark: 'Looked at the bank statement' }); });
   t.refused(noTick, /Tick what you checked/);
   const lines = [{ type: 'MEMBER', memberId: EPF_DRY_MEMBER_B_, purpose: 'LOAN', amount: 3150, loanRef: plan }];
@@ -4622,6 +4623,67 @@ function epfDryScAdminLevels_(t) {
   const really = t.step('What it says is what the portal does: the preparer is refused', function () { return epfAdminDecideCleanup(two, 'MCR-DRYLV-2', 'APPROVE', 'Made-up check'); });
   t.check('Admin-2 cannot approve what Admin-2 prepared', really.result.success === false, JSON.stringify(really.result));
   t.check('nothing is changed by looking', [who, one, sec, list].every(function (s) { return !s.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }); }));
+}
+
+// Office sign-ins (26-12-2026): the Audit Cell shares the mobile number of an administrator. All made up.
+function epfDryRunOfficeSignIn() { return epfDryRunOne_('epfDryRunOfficeSignIn'); }
+function epfDryScOfficeSignIn_(t) {
+  const S = EPF_PORTAL_SHEETS, B = EPF_DRY_MEMBER_B_, SHARED = '9000000088';
+  let two, aud, sent = 0;
+  const user = function (id, values) { const users = epfAdminRows_(); epfSetRecordFields_(users, users.records.find(function (r) { return epfReadCell_(r, 'User ID') === id; }), values); epfCacheDirty_(); };
+  const row = function (id, mail, role, access, mobile) { epfDrySeed_(S.USERS, { 'User ID': id, 'Email ID': mail, 'Mobile Number': mobile || '', 'User Role': role, 'Login Status': 'Active', 'Session Status': 'Active', 'Access Level': access }); };
+  epfDrySetup_(t, function () {
+    two = epfDryAdminToken_('DRYRUN-ADMIN-2'); aud = epfDryAuditorToken_();
+    user('DRYRUN-ADMIN', { 'Mobile Number': SHARED, 'Email ID': 'first@example.invalid' });
+    user('DRYRUN-ADMIN-2', { 'Mobile Number': '9000000089', 'Email ID': 'second@example.invalid' });
+    user('DRYRUN-AUDITOR', { 'Mobile Number': SHARED, 'Email ID': 'cell@example.invalid' });
+    row('DRYRUN-X', 'x@example.invalid', 'Administrator Level 2', 'Admin'); row('DRYRUN-Y', 'y@example.invalid', 'Admin / Audit Cell', 'Admin'); row('DRYRUN-Z', 'z@example.invalid', 'Admin', 'Admin 2');
+    epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    ['1', '2'].forEach(function (n) {
+      epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYSI-' + n, 'Member ID': B, 'Payment Date': epfDryDate_(2026, 12, 24), 'Submitted Date': epfDryDate_(2026, 12, 24), 'Total Amount': 525, 'Payment Type': 'Share Contribution', 'Verification Status': 'VERIFIED', 'Verified By': n === '1' ? 'DRYRUN-ADMIN' : 'DRYRUN-ADMIN-2', 'Verification Date': epfDryDate_(2026, 12, 25) });
+      epfDryJournal_('JRN-DRYSI-' + n, { date: epfDryDate_(2026, 12, 24), sourceType: 'PAYMENT_INTIMATION', sourceId: 'PI-DRYSI-' + n, memberId: B, reference: '69000000097' + n, lines: [['Bank', 525, 0], ['Share Capital', 0, 500], ['Share Fee Income', 0, 25]] });
+    });
+    epfMtReqTable_();
+    epfDrySeed_(EPF_MT_REQ_SHEET_, { 'Request ID': 'MCR-DRYSI-1', 'Prepared At': epfDryDate_(2026, 12, 24), 'Prepared By': 'DRYRUN-ADMIN', 'Member ID': B, 'Action': 'SET_PENALTY_START', 'Status': 'PENDING_APPROVAL', 'Details': '{}' });
+  });
+  const who = function (id, door) { return epfOfficeWho(id, door); }, ids = function (r) { return (r.choices || []).map(function (c) { return c.id + '/' + c.label; }).join() || r.message; };
+  const mail = function () { return EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1] || {}; };
+  t.check('Audit Cell door with the shared mobile finds the Audit Cell', ids(who(SHARED, 'AUDIT')) === 'DRYRUN-AUDITOR/Audit Cell', ids(who(SHARED, 'AUDIT')));
+  t.check('Administrator door with the same mobile finds the administrator', ids(who('+91 ' + SHARED, 'ADMIN')) === 'DRYRUN-ADMIN/Admin-1', ids(who(SHARED, 'ADMIN')));
+  t.check('the email is shown covered, never in full', who(SHARED, 'AUDIT').choices[0].mail === 'c•••@example.invalid');
+  t.check('an administrator at the Audit Cell door is told what is missing', /not the Audit Cell/.test(who('second@example.invalid', 'AUDIT').message) && /not in Users/.test(who('nobody@example.invalid', 'ADMIN').message));
+  t.check('the mobile number alone never picks one of the two silently', /more than one/i.test(generateAdminEmailOTP(SHARED).message), generateAdminEmailOTP(SHARED).message);
+  const otp = t.step('Code for the Audit Cell', function () { return generateAdminEmailOTP('DRYRUN-AUDITOR'); }); t.ok(otp);
+  t.check('the code goes to the email of the Audit Cell', mail().to === 'cell@example.invalid', mail().to);
+  const session = createAdminLoginSession('DRYRUN-AUDITOR', (mail().body.match(/\b\d{6}\b/) || [])[0]);
+  t.check('…and opens the Audit Cell', session.success && session.role === 'AUDITOR' && epfMyLevel(session.token, 'ADMIN').label === 'Admin-2 (Audit Cell)', JSON.stringify(session));
+  if (session.token) EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + session.token);
+  t.check('it is told that its mobile number is shared', /same mobile number or email/.test(epfMyLevel(aud, 'ADMIN').note));
+  t.check('the role gives the level, not the spelling of the User ID', epfLvMe_('DRYRUN-X', 'ADMIN').level === 2 && epfLvMe_('DRYRUN-Z', 'ADMIN').level === 2 && epfLvMe_('DRYRUN-ADMIN', 'ADMIN').level === 1);
+  t.check('a role that names Audit and Admin is the Audit Cell', epfOfficeRole_(epfLvRow_('DRYRUN-Y')) === 'AUDITOR' && ids(who('DRYRUN-Y', 'AUDIT')) === 'DRYRUN-Y/Audit Cell');
+
+  const seen = function (token) { return epfGetAdminPendingActionSummary(token); };
+  const mine = function (r) { return (r.items || []).reduce(function (a, x) { return a.concat(x.cases.filter(function (c) { return c.level.mine; }).map(function (c) { return c.id; })); }, []).filter(function (id) { return /DRYSI/.test(id); }).sort().join(); };
+  const homes = t.step('Pending work of the three sign-ins', function () { return { success: true, all: [seen(t.token), seen(two), seen(aud)] }; }); t.ok(homes);
+  const h = homes.result.all;
+  t.check('Admin-1: nothing of the second step', h[0].success && mine(h[0]) === '', mine(h[0]) || h[0].message);
+  t.check('Admin-2: the change and the payment another person accepted, not its own', h[1].success && mine(h[1]) === 'MCR-DRYSI-1,PI-DRYSI-1', mine(h[1]) || h[1].message);
+  t.check('Audit Cell: both accepted payments; the change of the same mobile number is not its own', h[2].success && mine(h[2]) === 'PI-DRYSI-1,PI-DRYSI-2', mine(h[2]) || h[2].message);
+  t.check('the Audit Cell gets no list of the first step', h[2].items.every(function (x) { return /^admin-audit-/.test(x.action); }), h[2].items.map(function (x) { return x.action; }).join());
+  t.check('no dates inside the answers', !h.some(function (r) { return epfDryDatesIn_(r, '').length; }));
+  const wait = epfAdminAuditApprovals(aud).waiting.find(function (x) { return x['Request ID'] === 'MCR-DRYSI-1'; }) || {};
+  t.check('Waiting for approval says why it cannot decide', /same mobile number/.test(wait.blocked || ''), JSON.stringify(wait).slice(0, 200));
+
+  const input = function (token, key) { const r = epfAdminAuditRecord(token, key); return { rec: r, checks: r.checks.map(function (c) { return c.id; }), remark: 'Compared with the bank (made up)', sig: r.record.sig }; };
+  t.refused(t.step('Refused: Admin-1 confirms', function () { return epfAdminAuditVerify(t.token, 'PI-DRYSI-1', input(t.token, 'PI-DRYSI-1')); }), /second step/);
+  t.refused(t.step('Refused: Admin-2 confirms its own acceptance', function () { return epfAdminAuditVerify(two, 'PI-DRYSI-2', input(two, 'PI-DRYSI-2')); }), /accepted this yourself/);
+  t.ok(t.step('Admin-2 confirms what Admin-1 accepted', function () { return epfAdminAuditVerify(two, 'PI-DRYSI-1', input(two, 'PI-DRYSI-1')); }));
+  t.check('…it is green and leaves the list', epfFlagIndex_().payment('PI-DRYSI-1') === 'ADMIN2' && mine(seen(two)) === 'MCR-DRYSI-1', epfFlagIndex_().payment('PI-DRYSI-1') + ' ' + mine(seen(two)));
+  t.refused(t.step('Refused: Admin-2 reallocates', function () { return epfAdminAuditReallocate(two, { key: 'PI-DRYSI-1' }); }), /Only the Audit Cell/);
+  t.ok(t.step('The Audit Cell asks about the other one', function () { return epfAdminAuditQuery(aud, 'PI-DRYSI-2', 'Which receipt is this? (made up)'); }));
+  t.check('the question waits for Admin-1', mine(seen(t.token)) === 'PI-DRYSI-2' && mine(seen(aud)) === '', mine(seen(t.token)) + ' | ' + mine(seen(aud)));
+  user('DRYRUN-AUDITOR', { 'User ID': 'DRYRUN-ADMIN' });
+  t.check('the same User ID on two sign-ins is refused in words', /own User ID/.test(who('cell@example.invalid', 'AUDIT').message), JSON.stringify(who('cell@example.invalid', 'AUDIT')));
 }
 
 // Two payments with one number (26-12-2026). All made up.

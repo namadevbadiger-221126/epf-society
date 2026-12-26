@@ -2435,6 +2435,24 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - The list and the page that opens now name the member.
   Dry run `epfDryRunSharedNumbers` (34 checks); all pass in both apps; pressed through in a browser with made-up data. The live sheet was not
   seen; not yet tested in Apps Script.
+- 26-12-2026 (owner: the Audit Cell's code "sends to gmail id"; "audit cell is showing as logged in as admin"; "Dont show
+  everything in all levels like what is showing in admin 1"): **each level has its own sign-in, page and cases** (both apps,
+  `AdminLevel.js`, `AdminLevelUI.html`). Cause: the Audit Cell row has the same mobile number as ADMIN-1, and `epfFindAdmin_` took
+  the first row, so code and session were ADMIN-1's.
+  - **Sign-in**: `epfOfficeWho(typed, door)` asks which row is meant before the code (door Administrator or Audit Cell; two left →
+    the person chooses), the page goes on with the User ID and shows the covered email. `epfFindAdmin_` never picks one of two
+    silently. A User ID can be typed. Two rows with one User ID are refused in words.
+  - **Level from the role**: "audit" in User Role, Access Level or User ID = Audit Cell, also beside "admin" (unless no other
+    administrator exists); then a role / access level naming admin 2; the User ID ending only after that.
+  - **Own page**: Admin-2 sees only `EPF_LEVEL_TILES_.ADMIN2` and "Show all administrator options" (for this sign-in); the Audit Cell its six
+    options, and lands on Home. Home (`epfLoadOfficeHome_`; **use it for any new Home box**) lists only the own cases; the other level's
+    are a number; Admin-1 also has the members' part folded. The loan list hides what is not the own step behind a button.
+  - **New queues**: accepted payments / member details to confirm (yellow flag), queries to answer, penalty waivers. **An Admin-2
+    administrator may now confirm and ask too** (`epfAuditRun_(…, 'SECOND')`), never what the same person accepted
+    (`epfLvOwnWork_`); correcting and reallocating stay with the Audit Cell (Claude's choice, told to the owner).
+  - **Not changed**: two sign-ins with one mobile number or email are one person for the second approval, so the Audit Cell is refused
+    what ADMIN-1 prepared and is told why. The owner is asked whether to give it its own number.
+  Dry run `epfDryRunOfficeSignIn` (29 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

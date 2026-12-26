@@ -388,7 +388,7 @@ function epfGetLegacyLoanMappedReference(token, memberId, loanType) {
 
 function epfGetAdminPendingActionSummary(token) {
   try {
-    const admin=epfRequireAdmin_(token),me=epfLvMe_(admin.userId,admin.role);
+    const admin=epfAuditRun_(token,'ANY',function(a){return a;}),me=epfLvMe_(admin.userId,admin.role); // the Audit Cell gets its own cases only
     const items=epfAdminPendingQueues_(admin).map(function(q){return {label:q.label,count:q.cases.length,action:q.action,title:q.title,cases:q.cases};});
     return epfClientSafe_({success:true,total:items.reduce(function(n,x){return n+x.count;},0),items:items,me:{level:me.level,label:me.label}});
   } catch(error) { return {success:false,message:error.message||'Pending Society actions could not be counted.'}; }

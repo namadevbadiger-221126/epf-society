@@ -177,10 +177,19 @@
 
   let step = '', num = '', office = '', auditCell = false, admission = null, gateNote = '', doorTimer;
   const roleName = function () { return office === 'ADMIN' ? (auditCell ? 'Audit Cell' : 'Administrator') : 'Loan Follow-up Officer'; };
-  const who = function () { return office ? roleName() + ' login' : 'Mobile number <b>' + esc(num) + '</b>'; };
+  const who = function () { return office ? roleName() + ' login' + (office === 'ADMIN' && VIEW.sign && VIEW.sign.id ? ' · <b>' + esc(VIEW.sign.id) + '</b>' + (VIEW.sign.mail ? '<span style="display:block;text-align:center">Email code goes to ' + esc(VIEW.sign.mail) + '</span>' : '') : '') : 'Mobile number <b>' + esc(num) + '</b>'; };
   const change = function () { return office ? back('office', 'Change email or mobile') : back('mobile', 'Change mobile number'); };
 
+  // More than one office sign-in has the typed number: the person says which one it is.
+  const pickHtml = function () { return '<h2>Which sign-in is it?</h2><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return go_('pick' + i, esc(c.label + ' · ' + c.id + (c.mail ? ' · ' + c.mail : ''))); }).join('') + back('office', 'Change email or mobile'); };
+  const pickOne = function (c) {
+    if (c.id) $('loginId').value = c.id; // the code goes to exactly this row of Users & Access
+    auditCell = c.label === 'Audit Cell'; VIEW.sign = c;
+    show('method');
+  };
+
   const VIEW = {
+    pick: pickHtml,
     gate: function () {
       return '<div class="gate v1" id="g"><div class="stage" data-do="skipdoor"><div class="in"><span class="applogo" role="img" aria-label="Society logo"></span><h1 class="name4"><span data-t="The EPF Employees’ Co‑operative Credit Society Limited (R)">The EPF Employees’ Co‑operative Credit Society Limited (R)</span></h1><p class="place name4"><span data-t="Navanagar, Hubballi – 580025">Navanagar, Hubballi – 580025</span></p><p class="appline"><span data-t="Together we grow,">Together we grow,</span> <span data-t="together we progress">together we progress</span></p><div class="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/></svg>Serve digitally</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.500 3v5.500c0 4.500-3 7.800-7.500 9.500-4.500-1.700-7.500-5-7.500-9.500V6ZM8.800 12l2.200 2.200 4.200-4.400"/></svg>Secure digitally</span></div><p class="wel kn" lang="kn">ನಮ್ಮ ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p>' + opt('Log in', 'door') + PAYROW + opt('App Preview', 'preview') +
         '</div><div class="way">' + TOP + '<div class="room"></div>' + DOORS + '<div class="step"></div></div></div></div><p class="hint" role="status">' + esc(gateNote) + '</p>';
@@ -196,7 +205,7 @@
     },
     pass: function () { return '<h2>Enter your password</h2><p>' + who() + '</p>' + FORM + back('method', 'Choose another way to login') + change(); },
     office: function () {
-      return '<h2>' + roleName() + ' login</h2><p>Use the email or mobile number registered for this office.</p>' + field('Registered email or mobile', 'type="text" autocomplete="username" autocapitalize="none" data-enter="officecheck" value="' + esc($('loginId').value) + '"') + go_('officecheck', 'Continue') + back('gate', 'Back to the first page');
+      return '<h2>' + roleName() + ' login</h2><p>Use the email, mobile number or User ID of this sign-in.</p>' + field('Email, mobile number or User ID', 'type="text" autocomplete="username" autocapitalize="none" data-enter="officecheck" value="' + esc($('loginId').value) + '"') + go_('officecheck', 'Continue') + back('gate', 'Back to the first page');
     },
     newask: function () {
       return '<h2>Are you an accepted new member?</h2><p><b>' + esc(num) + '</b> is not in the members list yet. If the Society has accepted your application, you can continue here.</p>' + opt('Yes, I am accepted', 'newstart') + opt('No', 'unknown') + back('mobile', 'Change mobile number');
@@ -307,11 +316,17 @@
         } else problem('Enter a 10-digit mobile number.');
       });
     },
+    pick0: function () { pickOne(VIEW.picks[0]); }, pick1: function () { pickOne(VIEW.picks[1]); }, pick2: function () { pickOne(VIEW.picks[2]); }, pick3: function () { pickOne(VIEW.picks[3]); },
     officecheck: function () {
       const id = value();
-      if (!id) { problem('Enter your registered email or mobile number.'); return; }
+      if (!id) { problem('Enter your registered email, mobile number or User ID.'); return; }
       $('loginId').value = id;
-      if (office === 'ADMIN') show('method'); else { show('otp'); sendLoginOTP(); }
+      VIEW.sign = null;
+      if (office === 'ADMIN') server('epfOfficeWho', [id, auditCell ? 'AUDIT' : 'ADMIN'], function (reply) {
+        if (!reply || !reply.success) { problem(reply && reply.message || 'The sign-in could not be checked. Please try again.'); return; }
+        if (reply.choices.length === 1) { pickOne(reply.choices[0]); return; }
+        VIEW.picks = reply.choices; show('pick');
+      }); else { show('otp'); sendLoginOTP(); }
     },
     email: function () { useOtp('EMAIL'); },
     sms: function () { useOtp('SMS'); },

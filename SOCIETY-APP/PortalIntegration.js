@@ -2410,7 +2410,15 @@ function epfAdminRows_() {
   return epfReadTable_(EPF_PORTAL_SHEETS.USERS, true);
 }
 
+// The role decides (owner, 26-12-2026: "audit cell is showing as logged in as admin"): a row whose User Role,
+// Access Level or User ID names the audit is the Audit Cell, also when it names "admin" as well. Only when nobody else could
+// open the office does such a row stay an administrator, so that the Society is never locked out.
 function epfAdminAllowed_(record) {
+  if (!epfAdminRowOpen_(record)) return false;
+  return !epfRoleIsAudit_(record) || !epfAdminRows_().records.some(function (row) { return epfAdminRowOpen_(row) && !epfRoleIsAudit_(row); });
+}
+function epfRoleIsAudit_(record) { return ['User Role', 'Access Level', 'User ID'].some(function (field) { return epfNormalize_(epfReadCell_(record, field)).indexOf('audit') >= 0; }); }
+function epfAdminRowOpen_(record) {
   const role = epfNormalize_(epfReadCell_(record, 'User Role'));
   const login = epfNormalize_(epfReadCell_(record, 'Login Status'));
   const session = epfNormalize_(epfReadCell_(record, 'Session Status'));
@@ -2425,10 +2433,9 @@ function epfAdminAllowed_(record) {
 let EPF_AUDIT_SCOPE_ = false;
 function epfIsAuditorRecord_(record) {
   if (epfAdminAllowed_(record)) return false;
-  const role = epfNormalize_(epfReadCell_(record, 'User Role'));
   const login = epfNormalize_(epfReadCell_(record, 'Login Status'));
   const session = epfNormalize_(epfReadCell_(record, 'Session Status'));
-  return (role.indexOf('auditor') >= 0 || role.indexOf('auditcell') >= 0) && login === 'active' && (!session || session === 'active');
+  return epfRoleIsAudit_(record) && login === 'active' && (!session || session === 'active');
 }
 function epfOfficeAllowed_(record) { return epfAdminAllowed_(record) || epfIsAuditorRecord_(record); }
 function epfOfficeRole_(record) { return epfIsAuditorRecord_(record) ? 'AUDITOR' : 'ADMIN'; }
@@ -2440,20 +2447,34 @@ function epfAdminMobileKey_(value) {
   return digits.length >= 10 ? digits.slice(-10) : '';
 }
 
-function epfFindAdmin_(identifier) {
+// Rows of Users & Access an email, mobile number, Member ID (CS + mobile) or User ID (ADMIN-1) belongs to.
+// A User ID names one sign-in, so it is looked for first.
+function epfOfficeMatches_(rows, identifier) {
   const needle = epfNormalize_(identifier);
   const mobile = /@/.test(String(identifier || '')) ? '' : epfAdminMobileKey_(identifier);
-  const table = epfAdminRows_();
-  const record = table.records.find(function (row) {
-    const emailMatches = !!needle && epfNormalize_(epfReadCell_(row, 'Email ID')) === needle;
-    const mobileMatches = (!!needle && epfNormalize_(epfReadCell_(row, 'Mobile Number')) === needle) ||
-      (!!mobile && epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number')) === mobile);
-    // The administrator's User ID (ADMIN-1) or Member ID (CS + mobile) also works.
-    const idMatches = !!needle && (epfNormalize_(epfReadCell_(row, 'User ID')) === needle || epfNormalize_(epfReadCell_(row, 'Member ID')) === needle);
-    return (emailMatches || mobileMatches || idMatches) && epfOfficeAllowed_(row);
+  if (!needle) return [];
+  const byId = rows.filter(function (row) { return epfNormalize_(epfReadCell_(row, 'User ID')) === needle; });
+  return byId.length ? byId : rows.filter(function (row) {
+    return epfNormalize_(epfReadCell_(row, 'Email ID')) === needle || epfNormalize_(epfReadCell_(row, 'Mobile Number')) === needle ||
+      (!!mobile && epfAdminMobileKey_(epfReadCell_(row, 'Mobile Number')) === mobile) || epfNormalize_(epfReadCell_(row, 'Member ID')) === needle;
   });
-  return record ? { table: table, record: record } : null;
 }
+
+// One sign-in, or a clear refusal. Two sign-ins may share a mobile number (ADMIN-1 and the Audit Cell):
+// the first row was taken silently, so the code went to the other person's email (owner, 26-12-2026).
+// The login page asks which one it is (epfOfficeWho, AdminLevel.js) and then uses the User ID.
+function epfFindAdmin_(identifier) {
+  const table = epfAdminRows_();
+  const found = epfOfficeMatches_(table.records, identifier).filter(epfOfficeAllowed_);
+  if (!found.length) return null;
+  const ids = found.map(epfOfficeRowId_).filter(function (id, i, all) { return all.indexOf(id) === i; });
+  if (ids.length > 1) throw new Error('More than one office sign-in has this email or mobile number (' + ids.map(function (id) { return id.indexOf('@') < 0 ? id : 'one without a User ID'; }).join(', ') + '). Type the User ID instead.');
+  // A session finds its row by the User ID: the same ID on an administrator and on the Audit Cell cannot be told apart.
+  const first = table.records.find(function (row) { return epfOfficeRowId_(row) === ids[0]; });
+  if (first !== found[0] && epfIsAuditorRecord_(first) !== epfIsAuditorRecord_(found[0])) throw new Error('Two rows in Users & Access have the User ID ' + ids[0] + '. Give each sign-in its own User ID, for example AUDIT-1 for the Audit Cell.');
+  return { table: table, record: found[0] };
+}
+function epfOfficeRowId_(row) { return String(epfReadCell_(row, 'User ID') || epfReadCell_(row, 'Email ID') || '').trim(); }
 
 function epfAdminIdentifierKey_(identifier) {
   return 'EPF_ADMIN_OTP_' + epfHash_(epfNormalize_(identifier));
@@ -2805,7 +2826,7 @@ function epfRequireAdmin_(token) {
     throw new Error('Administrator access is no longer active.');
   }
   if (epfIsAuditorRecord_(record)) {
-    if (!EPF_AUDIT_SCOPE_) throw new Error('This is an Audit Cell sign-in: only Audit of Accounted Records can be used with it.');
+    if (!EPF_AUDIT_SCOPE_) throw new Error('This is an Audit Cell sign-in: only its own options (approvals, confirming payments and member details, audit register) can be used with it.');
     return { userId: session.userId, role: 'AUDITOR' };
   }
   return { userId: session.userId, role: 'ADMIN' };
@@ -3490,7 +3511,7 @@ function epfAdminAction_(admin, action, payload) {
 function epfGetFormDraftOwner(token, role) {
   try {
     const isAdmin = String(role || '').toUpperCase() === 'ADMIN';
-    const userId = isAdmin ? epfRequireAdmin_(token).userId : epfRequireMember_(token).memberId;
+    const userId = isAdmin ? epfAuditRun_(token, 'ANY', function (a) { return a; }).userId : epfRequireMember_(token).memberId;
     const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'EPF_FORM_DRAFT|' + (isAdmin ? 'ADMIN|' : 'MEMBER|') + userId);
     return { success: true, key: Utilities.base64EncodeWebSafe(digest).slice(0, 22) };
   } catch (error) { return { success: false, message: error.message || 'Sign in again to keep unfinished entries.' }; }
@@ -3504,7 +3525,7 @@ function epfRunPortalAction(token, role, action, payload) {
     // to every signed-in role; the admin-announcements action remains the
     // administrator's management/list view.
     if (action === 'announcements') {
-      if (portalRole === 'ADMIN') epfRequireAdmin_(token);
+      if (portalRole === 'ADMIN') epfAuditRun_(token, 'ANY', function (a) { return a; }); // the Audit Cell reads them too
       else if (portalRole === 'RECOVERY') epfRequireRecoveryOfficer_(token);
       else epfRequireMember_(token);
       return epfRowsResult_(

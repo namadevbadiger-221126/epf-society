@@ -21,7 +21,17 @@
 // justification and evidence. A reallocation is tested on a copy first.
 // 22-12-2026: decisions are the Audit Cell's (separate sign-in, User Role
 // "Auditor"); its reallocation is final. Administrators read and answer queries.
+// 26-12-2026: an Admin-2 administrator confirms and asks too (not what the same person accepted); corrections
+// and reallocation stay with the Audit Cell. Each part opens as an option of its own (AR_VIEWS_).
 let arData_ = null, arFilter_ = 'TODO', arRec_ = null, arTested_ = '';
+let arGoTo_ = null;   // {tab, id}: the record to open, chosen on Home
+const AR_VIEWS_ = {
+  payments: { tab: 'list', filter: 'CONFIRM', title: 'Confirm Payments', say: 'Payments that Admin-1 accepted and that wait for the confirmation. Open one, compare it with the bank line, then press Verified – correct, or raise a query.' },
+  details: { tab: 'det', filter: 'TODO', title: 'Confirm Member Details', say: 'Profile, nominee, email, membership and loan details that Admin-1 accepted. Open one, compare it, then press Confirm, or ask the office.' },
+  approvals: { tab: 'app', title: 'Waiting for Approval', say: 'Changes one administrator prepared and special provision loans with the first approval. Read what will change, then approve or reject.' },
+  queries: { tab: 'list', filter: 'QUERY', title: 'Queries', say: 'Questions of Admin-2 about recorded payments. The office opens the record and writes the answer under Audit history. Questions about member details are under Member details → Queries.' },
+  register: { tab: 'reg', title: 'Audit Register', say: 'Every decision taken in the audit, newest first.' }
+};
 
 function arMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 function arTone_(code) {
@@ -38,22 +48,25 @@ function arList_(rows, title) {
   return '<details class="mt-fold" open><summary>' + escapeHtml(title) + ' (' + rows.length + ')</summary>' + rows.map(arKv_).join('<hr>') + '</details>';
 }
 
-function loadAuditReview_() {
-  const content = document.getElementById('app-content');
-  arRec_ = null;
-  content.innerHTML = '<div class="mt-root ar-root"><h2>Audit of Accounted Records</h2>' +
+function loadAuditReview_(view) {
+  const content = document.getElementById('app-content'), v = AR_VIEWS_[view] || null, go = arGoTo_;
+  arRec_ = null; arGoTo_ = null;
+  arFilter_ = v && v.tab === 'list' ? v.filter : 'TODO';
+  arDetFilter_ = view === 'queries' ? 'QUERY' : 'TODO';
+  content.innerHTML = '<div class="mt-root ar-root"><h2>' + escapeHtml(v ? v.title : 'Audit of Accounted Records') + '</h2>' + (v ? '<p class="mt-note">' + escapeHtml(v.say) + '</p><details class="mt-fold"><summary>More about the audit page</summary>' : '') +
     '<p class="mt-note">Every receipt already recorded in the books from 01-10-2026 (PNB and cash) can be audited here with its complete record: the bank line, what the member submitted, the Journal lines, the share and loan register rows, and who recorded and verified it.</p>' +
     '<ol class="mt-steps"><li>Press <strong>Show</strong> and open a record (those not yet audited come first).</li>' +
     '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
     '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then the Audit Cell carries it out. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Permanent Accounts → Corrections).</li>' +
-    '<li>Verify, query and reallocate are done from the <strong>Audit Cell sign-in</strong> (Users &amp; Access, User Role “Auditor”). Administrators read the records here and answer the Audit Cell\'s queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' +
+    '<li><strong>Who does what:</strong> the Audit Cell (User Role “Auditor”) and an Admin-2 administrator verify and raise queries, but not on what they accepted themselves. Only the Audit Cell corrects and reallocates. Admin-1 reads the records and answers the queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' + (v ? '</details>' : '') +
     '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-app" aria-pressed="false">Waiting for approval</button><button type="button" class="secondary-action-button" id="ar-tab-det" aria-pressed="false">Member details</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
     '<div id="ar-main"></div></div>';
   document.getElementById('ar-tab-list').onclick = function () { arShowList_(); };
   document.getElementById('ar-tab-det').onclick = function () { arShowDetails_(); };
   document.getElementById('ar-tab-app').onclick = function () { arShowApprovals_(); };
   document.getElementById('ar-tab-reg').onclick = function () { arShowRegister_(); };
-  arShowList_();
+  if (go && go.tab === 'list') { arTabs_('list'); arOpen_(go.id); }
+  else ({ det: function () { arShowDetails_(go && go.id); }, app: arShowApprovals_, reg: arShowRegister_ }[go ? go.tab : v ? v.tab : 'list'] || arShowList_)();
   // How many wait, on the tab itself.
   google.script.run.withSuccessHandler(function (r) { if (r && r.success) arApprovalCount_(r); }).withFailureHandler(function () {}).epfAdminAuditApprovals(adminSessionToken);
 }
@@ -96,6 +109,7 @@ function arRenderWaiting_() {
 }
 
 const AR_FILTERS_ = [
+  { id: 'CONFIRM', label: 'Accepted, to confirm', test: function (r) { return r.flag === 'ADMIN1' && r.status !== 'QUERY'; } },
   { id: 'TODO', label: 'To do', test: function (r) { return ['OPEN', 'QUERY', 'ANSWERED', 'NEW_FROM_REALLOCATION', 'REALLOC_REJECTED', 'REALLOC_FAILED'].indexOf(r.status) >= 0; } },
   { id: 'OPEN', label: 'Not yet audited', test: function (r) { return r.status === 'OPEN' || r.status === 'NEW_FROM_REALLOCATION'; } },
   { id: 'QUERY', label: 'Queries', test: function (r) { return r.status === 'QUERY' || r.status === 'ANSWERED'; } },
@@ -106,7 +120,7 @@ const AR_FILTERS_ = [
 
 function arRenderList_() {
   const body = document.getElementById('ar-body'), rows = arData_.rows || [];
-  const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[0];
+  const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[1];
   const shown = rows.filter(f.test);
   const total = shown.reduce(function (t, r) { return t + (Number(r.amount) || 0); }, 0);
   body.innerHTML = '<div class="mt-chips">' + AR_FILTERS_.map(function (x) {
@@ -185,11 +199,12 @@ function arRenderRecord_() {
     '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
     '<div class="ar-sec"><h3>4. The member’s position now</h3>' + nowHtml + '</div>' +
     '<div class="ar-sec"><h3>5. Audit history</h3>' + hist + reqs + '</div>' +
-    '<div class="ar-sec"><h3>6. Audit Cell’s decision</h3>' + (r.role === 'AUDITOR' ? '<div class="ar-tabs">' +
+    '<div class="ar-sec"><h3>6. The second step: confirm it</h3>' + (r.second && !r.own ? '<div class="ar-tabs">' +
     '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
-    '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button></div><div id="ar-act"></div>'
-      : '<p class="mt-note">Verify, query and reallocate are decided by the Audit Cell from its own sign-in (Users &amp; Access, User Role “Auditor”); its decision is final. As an administrator you can read this record and answer the Audit Cell’s queries above.</p>') + '</div>';
+    (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, raise a query; the Audit Cell reallocates it.</p>') + '<div id="ar-act"></div>'
+      : r.second ? '<p class="mt-note"><strong>You cannot confirm this one.</strong> ' + escapeHtml(r.own) + '</p>'
+      : '<p class="mt-note">This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms the record. You are signed in as Admin-1, so you can read it here and answer a query above.</p>') + '</div>';
   box.querySelectorAll('[data-act]').forEach(function (b) {
     b.onclick = function () { box.querySelectorAll('[data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); arAction_(b.dataset.act); };
   });
@@ -282,15 +297,19 @@ function arShowTest_(res) {
 
 /* ---- Member details: profile, nominee, email, membership, loan application ---- */
 let arDet_ = null, arDetFilter_ = 'TODO';
-function arShowDetails_() {
+function arShowDetails_(openKey) {
   arTabs_('det');
   const main = document.getElementById('ar-main');
-  main.innerHTML = '<p class="mt-note">What members gave and an administrator accepted from 23-12-2026. The Audit Cell confirms it, corrects it, or asks the office.</p><p class="inline-message" id="ar-dmsg" role="status">Loading… please wait.</p><div id="ar-dbody"></div>';
+  main.innerHTML = '<p class="mt-note">What members gave and an administrator accepted from 23-12-2026. Admin-2 (the Audit Cell or an Admin-2 administrator) confirms it or asks the office; only the Audit Cell corrects it.</p><p class="inline-message" id="ar-dmsg" role="status">Loading… please wait.</p><div id="ar-dbody"></div>';
   google.script.run.withSuccessHandler(function (r) {
     const msg = document.getElementById('ar-dmsg');
     if (!msg) return;
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = r && r.message || 'The list could not be loaded.'; return; }
-    msg.textContent = ''; arDet_ = r; arRenderDetails_();
+    msg.textContent = ''; arDet_ = r;
+    if (openKey) { const x = r.rows.find(function (d) { return d.key === openKey; }); arDetFilter_ = x && x.status === 'QUERY' ? 'QUERY' : x && x.flag !== 'ADMIN1' ? 'ALL' : 'TODO'; }
+    arRenderDetails_();
+    const node = openKey && Array.from(document.querySelectorAll('#ar-dbody [data-det]')).find(function (d) { return d.dataset.det === openKey; });
+    if (node) { node.open = true; node.scrollIntoView({ block: 'start' }); }
   }).withFailureHandler(function (e) { const msg = document.getElementById('ar-dmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = e && e.message || 'The list could not be loaded.'; } }).epfAdminAuditDetails(adminSessionToken);
 }
 const AR_DET_FILTERS_ = [
@@ -310,8 +329,8 @@ function arRenderDetails_() {
   body.querySelectorAll('[data-det]').forEach(function (d) { d.addEventListener('toggle', function () { if (d.open && !d.dataset.filled) { d.dataset.filled = '1'; arFillDetail_(d); } }); });
 }
 function arFillDetail_(node) {
-  const x = arDet_.rows.find(function (r) { return r.key === node.dataset.det; }), box = node.querySelector('[data-detbody]'), auditor = arDet_.role === 'AUDITOR';
-  const before = x.lines.some(function (l) { return l.before != null; }), decide = auditor && x.flag === 'ADMIN1', again = auditor && !decide && x.canRevise, edit = decide || again;
+  const x = arDet_.rows.find(function (r) { return r.key === node.dataset.det; }), box = node.querySelector('[data-detbody]'), auditor = arDet_.role === 'AUDITOR', second = !!arDet_.second && !x.own;
+  const before = x.lines.some(function (l) { return l.before != null; }), decide = second && x.flag === 'ADMIN1', again = auditor && !decide && x.canRevise, edit = decide || again;
   let part = false;
   box.innerHTML = epfFlagHtml(x.flag) + '<p><small>' + escapeHtml([x.memberId, x.key, x.by ? 'accepted by ' + x.by : ''].filter(Boolean).join(' · ')) + '</small></p>' +
     '<div class="mt-scroll"><table class="report-table" data-dettable><thead><tr><th scope="col">Detail</th>' + (before ? '<th scope="col">Before</th>' : '') + '<th scope="col">On record now</th></tr></thead><tbody>' +
@@ -324,9 +343,9 @@ function arFillDetail_(node) {
     (again ? '<p class="mt-note">Already decided. If something is still wrong, it can be corrected again.</p>' : '') +
     (edit ? '<div class="ar-checks"><label><input type="checkbox" data-checked><span>I compared these details with the Society’s records.</span></label></div>' +
       '<label class="portal-field"><span>Remark (needed for a correction or a query)</span><textarea data-remark></textarea></label>' +
-      '<p>' + (decide ? '<button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' : '') + (x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + (decide ? '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button>' : '') + '</p>' : '') +
+      '<p>' + (decide ? '<button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' : '') + (auditor && x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + (decide ? '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button>' : '') + '</p>' : '') +
     (!auditor && x.query ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer></textarea></label><button type="button" class="action-button" data-do="ANSWER">Save the answer</button>' : '') +
-    (!auditor && x.flag === 'ADMIN1' && !x.query ? '<p class="mt-note">The Audit Cell confirms this from its own sign-in.</p>' : '') + '<p class="inline-message" data-out role="status"></p>';
+    (!auditor && x.flag === 'ADMIN1' && !x.query ? (second ? '' : '<p class="mt-note">' + (x.own ? '<strong>You cannot confirm this one.</strong> ' + escapeHtml(x.own) : 'This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms it.') + '</p>') : '') + '<p class="inline-message" data-out role="status"></p>';
   // Fits a phone: name and value must be seen together while correcting.
   const table = box.querySelector('[data-dettable]');
   table.style.cssText = 'min-width:0;width:100%';
@@ -337,7 +356,7 @@ function arFillDetail_(node) {
   box.querySelectorAll('[data-do]').forEach(function (b) {
     b.onclick = function () {
       const what = b.dataset.do;
-      if (what === 'ANSWER') { arSend_(b, out, 'epfAdminAuditAnswer', [x.query, box.querySelector('[data-answer]').value], function () { setTimeout(arShowDetails_, 900); }); return; }
+      if (what === 'ANSWER') { arSend_(b, out, 'epfAdminAuditAnswer', [x.query, box.querySelector('[data-answer]').value], function () { setTimeout(function () { arShowDetails_(); }, 900); }); return; }
       if (what === 'REVISE' && !editing) {
         editing = true; b.textContent = 'Save the correction';
         box.querySelectorAll('[data-line]').forEach(function (i) { i.hidden = false; i.parentNode.querySelector('[data-show]').hidden = true; });
@@ -348,7 +367,7 @@ function arFillDetail_(node) {
       const values = {};
       if (what === 'REVISE') box.querySelectorAll('[data-line]').forEach(function (i) { const l = x.lines.find(function (y) { return y.id === i.dataset.line; }); if (i.value.trim() !== l.value) values[i.dataset.line] = i.value; });
       const wanted = JSON.stringify(values); // a new Member ID is confirmed once more, for exactly these values
-      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, confirmed: asked === wanted, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function (res) { if (res.ask) { asked = wanted; return; } setTimeout(arShowDetails_, what === 'REVISE' ? 6000 : 1200); });
+      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, confirmed: asked === wanted, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function (res) { if (res.ask) { asked = wanted; return; } setTimeout(function () { arShowDetails_(); }, what === 'REVISE' ? 6000 : 1200); });
     };
   });
 }
@@ -427,7 +446,7 @@ function arSpecialHtml_(x, canDecide) {
 function arShowApprovals_() {
   arTabs_('app');
   const main = document.getElementById('ar-main');
-  main.innerHTML = '<p class="mt-note">Changes an administrator prepared, and special provision loans with the first approval. The Audit Cell or a second administrator approves or rejects; whoever comes first decides, and the record shows who. Nothing changes before that.</p><p class="inline-message" id="ar-amsg" role="status">Loading… please wait.</p><div id="ar-abody"></div>';
+  main.innerHTML = '<p class="mt-note">Changes an administrator prepared, and special provision loans with the first approval. The Audit Cell or another administrator than the one who prepared it approves or rejects; whoever comes first decides, and the record shows who. Nothing changes before that.</p><p class="inline-message" id="ar-amsg" role="status">Loading… please wait.</p><div id="ar-abody"></div>';
   google.script.run.withSuccessHandler(function (r) {
     const msg = document.getElementById('ar-amsg');
     if (!msg) return;

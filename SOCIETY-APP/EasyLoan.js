@@ -142,7 +142,7 @@ function epfEzApplyRules_(e, x) {
     if (!e.nomineeFound) why.push('Complete active nominee details, including nominee name, mobile and email, are required before applying.');
     return Object.assign({}, e, { depositBalance: d.balance, oneTimeRepayment: true, shareLimit: d.limit, retirementLimit: d.limit, salaryLimit: d.limit, grossEligibleAmount: d.limit, eligibleAmount: d.limit,
       regularEligibleAmount: d.limit, existingRegularOutstanding: 0, existingRegularPrincipalOutstanding: 0, openLoanCount: 0, existingLoans: 0, monthsToRetirement: EPF_EZ_DEPOSIT_MONTHS_ + 1,
-      missingData: false, salaryMatrixMismatch: false, ineligibilityReasons: why, eligible: !why.length });
+      missingData: false, salaryMatrixMismatch: false, provisionalShareNote: '', ineligibilityReasons: why, eligible: !why.length });
   }
   if (x.kind === 'FESTIVAL') {
     // Active membership and shares, one at a time; no service condition, no surety, no nominee (owner, 24-12-2026).
@@ -205,6 +205,7 @@ function epfEzFigures_(memberId, d) {
     // The same figures as the existing form uses for this relaxation.
     e.retirementLimit = e.shareLimit; e.grossEligibleAmount = Math.max(0, Math.floor(Math.min(e.shareLimit, e.salaryLimit, 1000000)));
     e.eligibleAmount = Math.max(0, e.grossEligibleAmount - e.existingRegularOutstanding); e.monthsToRetirement = Math.max(Number(e.monthsToRetirement) || 0, 85);
+    epfWsNote_(e);
   }
   const special = d.special === 'Yes' && kind === 'REGULAR';
   e.specialLoanRequested = special; e.specialLoanJustification = special ? epfEzReason_(d.specialReason, d.specialText) : '';
@@ -549,6 +550,7 @@ function epfEzView_(memberId) {
       busy: !!busy, open: !busy && !!f && (!f.blocked.length || (kind === 'REGULAR' && f.relaxNeeded.length > 0 && f.blocked.length <= f.relaxNeeded.length)) };
   });
   const out = { success: true, id: id, d: d, name: String(epfReadCell_(member, 'Full Name') || ''), memberId: memberId, email: epfEzMask_(mail),
+    shareNote: d.kind === 'DEPOSIT' ? '' : e.provisionalShareNote || '',
     accounts: { span: numbers.span, shares: e.shareCount || 0, shareValue: e.shareCredit || 0, fixd: numbers.fixd, deposit: deposit, loans: loans },
     service: { epfo: e.epfoServiceMonths, society: e.societyServiceMonths, prior: epfEzPrior_(d) }, limits: { share: e.shareLimit, salary: e.salaryLimit, retirement: e.retirementLimit },
     basicOnRecord: e.registeredBasicSalary || 0, types: types, slipMonth: epfPreviousMonthKey_(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM')),

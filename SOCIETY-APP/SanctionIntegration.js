@@ -329,7 +329,7 @@ function epfGetSanctionApplication(token, applicationId) {
     currentAdminName:adminName, currentAdminDesignation:adminDesignation,
     checklist:epfSanctionGetChecklist_(app.applicationId), memberReply:epfLoanReplyAdmin_(app.applicationId),
     dispatchStatus:n ? v[16] : '',
-    loanSnapshot:{loanRequestType:requestType, latestLoanAvailedDate:requestDecision.latestLoanDate ? epfDateInputValue_(requestDecision.latestLoanDate) : '', eligibleAmount:memberEligibility.eligibleAmount, grossEligibleAmount:memberEligibility.grossEligibleAmount, existingRegularPrincipalOutstanding:memberEligibility.existingRegularPrincipalOutstanding, regularPrincipalAsOfDate:memberEligibility.regularPrincipalAsOfDate, existingRegularOutstanding:memberEligibility.existingRegularOutstanding, existingFestivalOutstanding:memberEligibility.existingFestivalOutstanding, shareCredit:memberEligibility.shareCredit, basicSalary:memberEligibility.basicSalary, openLoanDues:epfGetMemberLoans_(app.memberId).filter(function (loan) { return !epfIsFestivalLoan_(loan) && epfNormalize_(epfReadCell_(loan, 'Loan Status')) === 'active'; }).map(function (loan) { return epfLoanDueSnapshot_(app.memberId, loan, new Date()); })}
+    loanSnapshot:{loanRequestType:requestType, latestLoanAvailedDate:requestDecision.latestLoanDate ? epfDateInputValue_(requestDecision.latestLoanDate) : '', eligibleAmount:memberEligibility.eligibleAmount, grossEligibleAmount:memberEligibility.grossEligibleAmount, existingRegularPrincipalOutstanding:memberEligibility.existingRegularPrincipalOutstanding, regularPrincipalAsOfDate:memberEligibility.regularPrincipalAsOfDate, existingRegularOutstanding:memberEligibility.existingRegularOutstanding, existingFestivalOutstanding:memberEligibility.existingFestivalOutstanding, shareCredit:memberEligibility.shareCredit, shareNote:memberEligibility.provisionalShareNote || '', basicSalary:memberEligibility.basicSalary, openLoanDues:epfGetMemberLoans_(app.memberId).filter(function (loan) { return !epfIsFestivalLoan_(loan) && epfNormalize_(epfReadCell_(loan, 'Loan Status')) === 'active'; }).map(function (loan) { return epfLoanDueSnapshot_(app.memberId, loan, new Date()); })}
   };
 }
 
@@ -470,6 +470,7 @@ function epfSaveSanctionDetails(token, d) {
     const policyTable = epfEnsureColumns_(EPF_SANCTION_CFG.APPS, Object.keys(policyFields));
     epfSetRecordFields_(policyTable, loanRecord, policyFields);
   }
+  const sharesNote = isFestival ? '' : epfWsSaveNeed_(loanRecord, eligibility, roundedAmount, rebond);
   // A fresh authenticated signature is required after every save of sanction terms.
   epfSanctionInvalidateApproverSignature_(app.applicationId);
   sh.getRange(n,7,1,8).setValues([[no,date,roundedAmount,rate,months,mor?'Yes':'No',morMonths,rebond?'Yes':'No']]);
@@ -506,7 +507,7 @@ function epfSaveSanctionDetails(token, d) {
       Number(epfReadCell_(verifiedLoanRecord, 'Repayment Period (Months)')) !== months) {
     throw new Error('Sanction terms were not confirmed on the loan application row. Reconcile that row before preparing the email.');
   }
-  return {success:true,sanctionNumber:no,adjusted:amount < enteredAmount,enteredAmount:enteredAmount,sanctionedAmount:roundedAmount,message:'Sanction particulars saved for ₹' + roundedAmount.toLocaleString('en-IN') + (amount < enteredAmount ? ' after reducing the entered ₹' + enteredAmount.toLocaleString('en-IN') + ' to the exact remaining eligibility. ' : '. ') + 'Generate a fresh PDF for these terms.'};
+  return {success:true,sanctionNumber:no,adjusted:amount < enteredAmount,enteredAmount:enteredAmount,sanctionedAmount:roundedAmount,message:'Sanction particulars saved for ₹' + roundedAmount.toLocaleString('en-IN') + (amount < enteredAmount ? ' after reducing the entered ₹' + enteredAmount.toLocaleString('en-IN') + ' to the exact remaining eligibility. ' : '. ') + 'Generate a fresh PDF for these terms.' + sharesNote};
 }
 
 function epfSanctionCheckEligibility_(applicationId) {

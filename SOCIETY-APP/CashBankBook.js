@@ -990,7 +990,7 @@ function epfCbLinkExisting_(token, admin, req) {
   if (diff > 0.01) epfCbPostLines_(token, admin, found, rest, note, true, null, restOpts); // check the difference lines before anything is changed
   chosen.forEach(function (c) {
     if (c.kind !== 'INTIMATION') return;
-    const r = epfReviewPaymentIntimation(token, c.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (linked by ' + admin.userId + ').', 'INTIMATION');
+    const r = epfBpFrom_(s.id, function () { return epfReviewPaymentIntimation(token, c.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (linked by ' + admin.userId + ').', 'INTIMATION'); });
     if (!r || !r.success) throw new Error('Payment ' + c.id + ' could not be verified: ' + (r && r.message || 'unknown error'));
   });
   if (diff > 0.01) {
@@ -1026,7 +1026,7 @@ function epfCbConfirmMatches_(token, admin, req) {
     if (!s.match) { problems.push(s.id + ': no longer matches'); return; }
     try {
       if (s.match.kind === 'INTIMATION') {
-        const r = epfReviewPaymentIntimation(token, s.match.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (same amount and date).', 'INTIMATION');
+        const r = epfBpFrom_(s.id, function () { return epfReviewPaymentIntimation(token, s.match.id, 'VERIFIED', 'Verified against the Punjab National Bank statement line ' + s.id + ' (same amount and date).', 'INTIMATION'); });
         if (!r || !r.success) throw new Error(r && r.message || 'verification failed');
         verified++;
       }
@@ -1103,7 +1103,7 @@ function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, l
     });
     if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
     const id = result.recordId || piId;
-    const verifiedResult = epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION');
+    const verifiedResult = epfBpFrom_(bankRowId, function () { return epfReviewPaymentIntimation(token, id, 'VERIFIED', 'Received in the Punjab National Bank statement (line ' + bankRowId + ').', 'INTIMATION'); });
     if (!verifiedResult || !verifiedResult.success) {
       // Do not leave an unverified payment behind: withdraw it (kept in history
       // as REJECTED) and say why, so the bank line can be recorded correctly.

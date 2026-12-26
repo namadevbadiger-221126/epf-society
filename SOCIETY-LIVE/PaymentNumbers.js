@@ -110,8 +110,12 @@ function epfPnBooks_(number) {
 }
 
 // Was this accepted payment really received, and is it with the right member?
-function epfPnVerdict_(row, others, books, statement) {
+function epfPnVerdict_(row, others, books, statement, book) {
   const status = epfNormalize_(epfReadCell_(row, 'Verification Status')), member = epfPnId_(row, 'Member ID');
+  if (book && ['rejected', 'correctionrequested'].indexOf(status) >= 0) {
+    const v = epfBpRefused_(book, row, others);
+    return { code: v.code === 'MONEY' || v.code === 'CHECK' ? 'REFUSED' : 'OPEN', text: v.text, act: v.act };
+  }
   if (epfPnFree_(row)) return { code: 'OPEN', text: status === 'rejected' ? 'Rejected: nothing of it is in the books.' : 'Not accepted yet: nothing of it is in the books.' };
   if (status !== 'verified') return { code: 'INFO', text: 'Removed after it was accepted.' };
   const strange = books.members.filter(function (m) { return !epfMemberIdMatches_(m, member); });
@@ -141,18 +145,19 @@ function epfAdminSharedPaymentNumbers(token) {
     const groups = epfPnGroups_();
     if (groups.length) try { statement = epfCbStatementRows_(epfFinanceBankQueueTables_(admin.userId, false)).filter(function (s) { return s.direction === 'CREDIT'; }); }
     catch (error) { bank = 'The bank statement could not be read (' + (error.message || error) + '), so accepted payments could not be checked with it.'; }
+    const book = groups.length ? epfSafeCall_(function () { return epfBpBook_(admin.userId); }, null) : null;
     const names = epfPnNames_();
     let wrong = 0, check = 0;
     const list = groups.map(function (g) {
       const pick = epfPnPick_(g.rows);
       return { number: g.number, live: g.live, byHand: g.live && pick.byHand, payments: g.rows.map(function (r) {
-        const member = epfPnId_(r, 'Member ID'), v = epfPnVerdict_(r, g.rows.filter(function (o) { return o !== r; }), epfPnFree_(r) ? { members: [], entries: [] } : epfPnBooks_(epfPnId_(r)), statement);
+        const member = epfPnId_(r, 'Member ID'), v = epfPnVerdict_(r, g.rows.filter(function (o) { return o !== r; }), epfPnFree_(r) ? { members: [], entries: [] } : epfPnBooks_(epfPnId_(r)), statement, book);
         if (v.code === 'WRONG') wrong++;
         if (v.code === 'CHECK') check++;
         const proof = String(epfReadCell_(r, 'Payment Proof URL') || '');
         return { number: epfPnId_(r), memberId: member, name: names[member] || '', date: epfPayDay_(epfReadCell_(r, 'Payment Date')), amount: Number(epfReadCell_(r, 'Total Amount')) || 0,
           reference: String(epfReadCell_(r, 'UPI Transaction ID / UTR') || ''), status: String(epfReadCell_(r, 'Verification Status') || ''), by: String(epfReadCell_(r, 'Verified By') || ''),
-          proof: /^https?:\/\//i.test(proof) ? proof : '', verdict: v.code, text: v.text };
+          proof: /^https?:\/\//i.test(proof) ? proof : '', verdict: v.code, text: v.text, reopen: !g.live && v.act === 'REOPEN' };
       }) };
     });
     return epfClientSafe_({ success: true, groups: list, bank: bank, wrong: wrong, check: check, live: list.filter(function (g) { return g.live; }).length });

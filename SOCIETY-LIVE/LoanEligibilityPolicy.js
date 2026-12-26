@@ -146,6 +146,7 @@ function epfApplyApprovedLoanEligibilityRelaxations_(record, eligibility) {
     }
   }
   e.ineligibilityReasons = reasons;
+  epfWsNote_(e);
   const baseMissing = !e.monthsToRetirement || e.epfoServiceMonths == null || e.societyServiceMonths == null || !(Number(e.basicSalary) > 0) || !!e.salaryMatrixMismatch || !(Number(e.shareCount) > 0) || !e.nomineeFound || !!e.missingData;
   const serviceIneligible = reasons.some(function (reason) { return /at least two years|at least one year/i.test(reason); });
   const zeroGrossEligibility = !(Number(e.grossEligibleAmount) > 0);

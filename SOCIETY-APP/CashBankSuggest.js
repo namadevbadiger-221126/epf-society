@@ -876,10 +876,10 @@ function epfCbAllocPost_(token, bankRowId, memberId, iso, amount, ref, alloc, me
   };
   const input = { paymentDate: iso, amount: amount, paymentMode: 'Bank transfer', reference: ref,
     reason: 'From PNB statement line ' + bankRowId + ': ' + alloc.reason, lines: alloc.lines };
-  const pv = epfAdminPreviewPaymentAllocation(token, id, 'INTIMATION', input);
+  const pv = epfBpFrom_(bankRowId, function () { return epfAdminPreviewPaymentAllocation(token, id, 'INTIMATION', input); });
   if (!pv || !pv.success) { withdraw(pv && pv.message); throw new Error('Not recorded: ' + (pv && pv.message || 'unknown error') + ' (the payment ' + id + ' that was started has been withdrawn; nothing is left to clean up.)'); }
   input.previewFingerprint = pv.fingerprint;
-  const done = epfAdminAcceptPaymentAllocation(token, id, 'INTIMATION', input);
+  const done = epfBpFrom_(bankRowId, function () { return epfAdminAcceptPaymentAllocation(token, id, 'INTIMATION', input); });
   if (!done || !done.success) {
     const msg = done && done.message || 'unknown error';
     if (!/saved plan/.test(msg)) { withdraw(msg); throw new Error('Not recorded: ' + msg + ' (the payment ' + id + ' that was started has been withdrawn.)'); }
@@ -917,10 +917,10 @@ function epfCbClosureLegacy_(token, admin, req, found) {
   const input = { paymentDate: iso, amount: amount, paymentMode: 'Bank transfer', reference: ref,
     reason: 'Loan closure from PNB statement line ' + bankRowId + '; legacy interest balance ₹' + legacy.toLocaleString('en-IN') + ' for ' + dmy(c.from) + ' to ' + dmy(c.to) + ', not charged earlier.',
     lines: [{ kind: 'FORECLOSURE', loanAccountId: c.loanRef, amount: amount, extraInterest: legacy, extraInterestFrom: c.from, extraInterestTo: c.to }] };
-  const pv = epfAdminPreviewPaymentAllocation(token, id, 'INTIMATION', input);
+  const pv = epfBpFrom_(bankRowId, function () { return epfAdminPreviewPaymentAllocation(token, id, 'INTIMATION', input); });
   if (!pv || !pv.success) { withdraw(pv && pv.message); throw new Error('Not recorded: ' + (pv && pv.message || 'unknown error') + ' (the payment ' + id + ' that was started has been withdrawn; nothing is left to clean up.)'); }
   input.previewFingerprint = pv.fingerprint;
-  const done = epfAdminAcceptPaymentAllocation(token, id, 'INTIMATION', input);
+  const done = epfBpFrom_(bankRowId, function () { return epfAdminAcceptPaymentAllocation(token, id, 'INTIMATION', input); });
   if (!done || !done.success) {
     const msg = done && done.message || 'unknown error';
     if (!/saved plan/.test(msg)) { withdraw(msg); throw new Error('Not recorded: ' + msg + ' (the payment ' + id + ' that was started has been withdrawn.)'); }

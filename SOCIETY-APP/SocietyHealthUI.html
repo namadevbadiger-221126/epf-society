@@ -105,11 +105,23 @@
     return icon ? '<span class="sh-bank" aria-hidden="true">' + icon.innerHTML + '</span>' : '';
   }
   function bank(d, key, name) {
-    const a = d.accounts[key];
+    const a = d.accounts[key], s = key === 'PNB' ? d.statement || {} : null;
+    if (s && s.date) return pnb(d, a, s, name);
+    const none = s ? (s.problem ? 'The bank statement could not be read: ' + s.problem : 'No bank statement is uploaded yet: this is the balance in the books only.') : '';
     return { logo: bankLogo(name), figure: money(a.closing, true), front: '<span class="sh-small">' + (a.last ? 'last entry ' + esc(a.last) : 'no entry since 01-10-2026') + '</span>',
-      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + '<span class="sh-small">As in the portal’s books.</span>',
-      warn: a.closing < -0.005 ? 'The balance is below zero: check the entries.' : '',
+      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + '<span class="sh-small">As in the portal’s books.' + (s ? '' : ' No statement is uploaded for this bank.') + '</span>',
+      warn: none || (a.closing < -0.005 ? 'The balance is below zero: check the entries.' : ''),
       open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
+  }
+  // PNB: the bank's own balance on the uploaded statement, against the books on that day.
+  function pnb(d, a, s, name) {
+    const off = Math.abs(s.difference) > 0.005, open = s.open ? s.open + (s.open > 1 ? ' bank lines' : ' bank line') + ' not yet confirmed in the books.' : '';
+    return { logo: bankLogo(name), figure: money(s.balance, true),
+      front: '<span class="sh-small">as per bank, statement up to ' + esc(s.date) + '<br>As per Society ' + esc(money(s.books, true)) + '</span>' + (off ? '' : '<span class="sh-small">✓ Bank and Society agree</span>'),
+      back: rows([['On ' + s.date, null, 'is-part'], ['As per bank', money(s.balance, true)], ['As per Society', money(s.books, true)], ['Difference', money(s.difference, true), 'is-sum']].concat(accountRows(a, 'Society books to today'), [['Both banks, Society books', money(d.bankTotal, true)]])) +
+        '<span class="sh-small">' + esc((s.uploadedTo && s.uploadedTo !== s.date ? 'Statement uploaded up to ' + s.uploadedTo + '; its last entry is of ' + s.date + '. ' : '') + open + (off ? ' Cash & Bank Book shows where the difference comes from.' : '')) + '</span>',
+      warn: off ? 'Difference ' + money(Math.abs(s.difference), true) + (s.difference > 0 ? ': more in the bank' : ': more in the Society’s books') : a.closing < -0.005 ? 'The balance in the books is below zero: check the entries.' : '',
+      open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; cbGuideOpened_ = true; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
   }
   function graph(s) {
     const pts = [s.opening].concat(s.months.map(function (m) { return m.total; }));

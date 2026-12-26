@@ -4,6 +4,9 @@
  * as move from share to contribution or contribution to share"). The other way
  * round is LoanToShares.js; both are on one screen (LoanToSharesUI.html).
  *
+ * input.head = another head than shares and share fee, amount in `fee`; input.member for
+ * an entry without a member (HeadMove.js).
+ *
  * Any administrator prepares it, a different administrator or the Audit Cell
  * approves it (Member Cleanup Requests, action SHARES_TO_LOAN). Only payments
  * from 01-10-2026; receipts in Tally are corrected in ReceiptSplit.js.
@@ -24,7 +27,7 @@ const EPF_SL_SHEET_ = 'Shares To Loan Corrections';
 const EPF_SL_SOURCE_ = 'SHARES_TO_LOAN';
 const EPF_SL_BACK_ = 'REVERSED_BACK_TO_SHARES';
 const EPF_SL_HEADERS_ = ['Correction ID', 'Member ID', 'Payment Journal ID', 'Payment ID', 'Payment Date', 'Payment Amount', 'Put Back', 'Shares Amount', 'Share Fee', 'Fee From Due', 'Fee Due Cancelled',
-  'To Principal', 'To Interest', 'Interest Shown', 'Interest Given Back', 'Loan Account ID', 'Loan Transaction ID', 'Journal Entry ID', 'Details', 'Request ID', 'Reason', 'Corrected By', 'Corrected At'];
+  'To Principal', 'To Interest', 'Interest Shown', 'Interest Given Back', 'Loan Account ID', 'Loan Transaction ID', 'Journal Entry ID', 'Details', 'Request ID', 'Reason', 'Corrected By', 'Corrected At', 'Other Head'];
 
 function epfSlMoney_(e) { return epfCbRound_((e.move.PNB || 0) + (e.move.CASH || 0) + (e.move.KCC || 0)); }
 function epfSlShares_(e) { return epfLsCredit_(e, 'Share Capital'); }
@@ -53,12 +56,13 @@ function epfSlEntriesOf_(entries, entryIds) {
   return entries.filter(function (e) { return e.sourceType === EPF_SL_SOURCE_ && mine[e.id]; });
 }
 
-// The member of a recorded bank line whose payment can be moved (Cash & Bank).
+// Whose receipts to open to correct the head of a recorded bank line (Cash & Bank):
+// the Member ID, or SOCIETY for an entry without a member.
 function epfSlLineMember_(line, entries) {
-  if (line.direction !== 'CREDIT' || line.status === 'DUPLICATE' || line.status === 'RESET' || !line.linked) return '';
+  if (line.status === 'DUPLICATE' || line.status === 'RESET' || !line.linked) return '';
   const ids = String(line.linked).split(/[,\s]+/).filter(Boolean), base = function (v) { return String(v || '').replace(/-S\d+$/, ''); };
-  const e = entries.find(function (x) { return (ids.indexOf(x.id) >= 0 || ids.indexOf(x.sourceId) >= 0 || ids.indexOf(base(x.sourceId)) >= 0) && (epfSlIsPayment_(x) || epfLsIsPayment_(x)); });
-  return e ? e.memberId : '';
+  const e = entries.find(function (x) { return (ids.indexOf(x.id) >= 0 || ids.indexOf(x.sourceId) >= 0 || ids.indexOf(base(x.sourceId)) >= 0) && !epfHmWhy_(x); });
+  return e ? e.memberId || 'SOCIETY' : '';
 }
 
 function epfSlLoans_(memberId) {
@@ -87,16 +91,19 @@ function epfAdminSharesToLoanList(token, memberId) {
 function epfSlPlan_(input) {
   const r2 = epfCbRound_, m = epfRsMoney_, id = String(input.target || '').trim(), S = EPF_PORTAL_SHEETS, num = function (r, f) { return Number(epfReadCell_(r, f)) || 0; };
   const e = epfCbJournalEntries_().find(function (x) { return x.id === id; });
-  if (!e || !epfSlIsPayment_(e)) throw new Error('Share payment ' + (id || '') + ' was not found in the books, or it was reversed. Reload the list.');
+  const other = String(input.head || '').trim() || String(epfReadCell_(epfSlMoved_()[id] || {}, 'Other Head') || '').trim(); // not shares or share fee
+  if (!e || !(other ? !epfHmWhy_(e) && epfHmMoney_(e) > 0 : epfSlIsPayment_(e))) throw new Error('Share payment ' + (id || '') + ' was not found in the books, or it was reversed. Reload the list.');
   const amount = function (v, what) { const n = Number(v === '' || v == null ? 0 : v); if (!isFinite(n) || n < 0) throw new Error(what + ': enter 0 or more.'); return r2(n); };
   const was = epfSlMoved_()[id] || null, share = amount(input.share, 'Shares'), fee = amount(input.fee, 'Share fee'), move = r2(share + fee);
-  const p = { entry: e, id: id, memberId: e.memberId, share: share, fee: fee, move: move, back: !move, was: was, charge: !!input.charge, notes: [], interest: 0, added: 0, addedInterest: 0, addedPrincipal: 0 };
+  const p = { head: other, entry: e, id: id, memberId: e.memberId || String(was ? epfReadCell_(was, 'Member ID') : input.member || '').trim(), share: share, fee: fee, move: move, back: !move, was: was, charge: !!input.charge, notes: [], interest: 0, added: 0, addedInterest: 0, addedPrincipal: 0 };
   if (p.back && !was) throw new Error('Enter how much of the share value and of the share fee was meant for the loan.');
   if (!p.back && was) throw new Error('Part of this payment is already moved to the loan (' + epfReadCell_(was, 'Correction ID') + '). Put it back first (0 and 0), then enter the right amounts.');
-  if (!p.back && epfLsMoved_()[id]) throw new Error('Part of this payment was moved from the loan to shares. Put that back first.');
+  if (!p.memberId) throw new Error('Choose the member this money belongs to.');
+  if (!p.back && epfHmMoved_()[id]) throw new Error('The head of this payment was corrected. Put that back first.');
+  if (!p.back && epfLsMoved_()[id]) throw new Error('Part of this payment was moved from the loan. Put that back first.');
   if (Math.abs(share / 100 - Math.round(share / 100)) > 1e-6) throw new Error('Shares are ₹100 each, so the share amount must be a multiple of ₹100. Put the share fee in its own box.');
   const bal = epfShareBalance_(p.memberId), oldShare = was ? num(was, 'Shares Amount') : 0, oldFee = was ? num(was, 'Share Fee') : 0;
-  const shareCr = epfSlShares_(e), feeCr = epfSlFee_(e), incomeCr = epfLsCredit_(e, 'Share Fee Income');
+  const shareCr = other ? 0 : epfSlShares_(e), feeCr = other ? ((epfHmParts_(e).find(function (x) { return x.key === other; }) || {}).amount || 0) : epfSlFee_(e), incomeCr = epfLsCredit_(e, 'Share Fee Income');
   p.name = e.sourceType === 'PAYMENT_INTIMATION' || e.sourceType === 'ADMIN_RECEIPT' ? e.sourceId : e.id;
   if ((share || oldShare) && bal.openingSharesAsOfDate && bal.openingSharesAsOfDate >= e.date) throw new Error('The opening shares of this member are dated ' + epfRsDay_(bal.openingSharesAsOfDate) + ', after this payment, so the shares would not follow. Put that date right first.');
   p.shareChange = r2(oldShare - share); // + = shares come back to the member
@@ -110,7 +117,7 @@ function epfSlPlan_(input) {
     if (!loan) throw new Error('Loan ' + p.account + ' is not in the Loans register.');
   } else {
     if (share > shareCr + 0.005) throw new Error('This payment has ' + m(shareCr) + ' of share value.');
-    if (fee > feeCr + 0.005) throw new Error('This payment has ' + m(feeCr) + ' of share fee.');
+    if (fee > feeCr + 0.005) throw new Error('This payment has ' + m(feeCr) + ' of ' + (other ? epfHmHead_(other).label : 'share fee') + '.');
     if (move > epfSlMoney_(e) + 0.005) throw new Error('Only ' + m(epfSlMoney_(e)) + ' came with this payment; the rest of its shares was paid earlier and cannot be moved with it.');
     if (p.countAfter < 0) throw new Error('The member has only ' + p.countBefore + ' shares, so ' + share / 100 + ' cannot be taken off.');
     if (!loans.length) throw new Error('This member has no open loan to move the money to.');
@@ -119,7 +126,7 @@ function epfSlPlan_(input) {
     if (!loan) throw new Error('This member has more than one open loan (' + loans.map(function (r) { return epfReadCell_(r, 'Loan Account ID'); }).join(', ') + '). Choose the loan.');
     p.account = String(epfReadCell_(loan, 'Loan Account ID')).trim();
     // The fee came from income, or it settled a fee that was due (then it is due again).
-    p.feeDue = r2(Math.max(0, fee - Math.max(0, incomeCr)));
+    p.feeDue = other ? 0 : r2(Math.max(0, fee - Math.max(0, incomeCr)));
     // Shares paid without the fee: the fee noted as due for them is not due any more.
     const noted = epfCbJournalEntries_().find(function (x) { return x.sourceId === 'SFD-' + e.sourceId; });
     p.dueCancelled = noted && share ? r2(Math.min(share * EPF_SHARE_FEE_PER_SHARE_ / 100, epfShareFeeDueOf_(p.memberId))) : 0;
@@ -175,17 +182,23 @@ function epfSlPlan_(input) {
     }
   }
   const s = p.back ? -1 : 1, sh = p.back ? oldShare : share, fe = p.back ? oldFee : fee;
+  if (other) {
+    p.side = p.back ? epfHmSideBack_(e, p.memberId, (JSON.parse(String(epfReadCell_(was, 'Details') || '{}')) || {}).side || {}) : epfHmSide_(e, p.memberId, other, -fee, input);
+    p.notes = p.notes.concat(p.side.notes);
+  }
   // Journal lines, + = credit. Interest given back lowers income and the loan.
   p.lines = [['Share Capital', -s * sh], ['Share Fee Income', -s * r2(fe - p.feeDue + p.dueCancelled)], [EPF_SHARE_FEE_DUE_ACCOUNT_, s * r2(p.dueCancelled - p.feeDue)],
     ['Loans Receivable', s * r2(p.toPrincipal + p.addedPrincipal)], ['Interest Income', s * r2(p.toInterest - p.addedPrincipal)]].filter(function (x) { return Math.abs(x[1]) > 0.004; });
+  if (other) p.lines = p.side.lines.concat(p.lines.filter(function (x) { return /^(Loans Receivable|Interest Income)$/.test(x[0]); }));
 
   p.rows = [['Shares from this payment', m(shareCr - oldShare), m(shareCr - share)], ['Share fee from this payment', m(feeCr - oldFee), m(feeCr - fee)], ['This payment on the loan', m(oldShare + oldFee), m(move)],
     ['Number of shares of the member', String(p.countBefore), String(p.countAfter)], ['Loan principal due (' + p.account + ')', m(p.principalBefore), m(p.principalAfter)], ['Loan interest due', m(p.interestBefore), m(p.interestAfter)]];
-  p.text = (p.back ? 'Put back: payment ' : 'Payment ') + p.name + ' of ' + epfRsDay_(e.date) + (e.reference ? ' (reference ' + e.reference + ')' : '') + ', recorded as ' + m(shareCr) + ' shares and ' + m(feeCr) + ' share fee. ' +
-    (p.back ? m(oldShare + oldFee) + ' goes back from the loan to shares and share fee.' : m(share) + ' of the shares and ' + m(fee) + ' of the share fee go to loan ' + p.account + ': ' + m(p.toInterest) + ' interest, ' + m(p.toPrincipal) + ' principal.') +
-    ' Bank and cash do not change. Shares ' + p.countBefore + ' → ' + p.countAfter + '. Loan ' + p.account + ': principal ' + m(p.principalBefore) + ' → ' + m(p.principalAfter) + ', interest due ' + m(p.interestBefore) + ' → ' + m(p.interestAfter) + '.' +
+  if (other) p.rows = [[p.side.label + ', in this entry', m(feeCr - oldFee), m(feeCr - fee)], p.rows[2]].concat(p.side.rows, p.rows.slice(4));
+  p.text = (p.back ? 'Put back: payment ' : 'Payment ') + p.name + ' of ' + epfRsDay_(e.date) + (e.reference ? ' (reference ' + e.reference + ')' : '') + ', recorded as ' + (other ? m(feeCr) + ' ' + p.side.label : m(shareCr) + ' shares and ' + m(feeCr) + ' share fee') + '. ' +
+    (p.back ? m(oldShare + oldFee) + ' goes back from the loan to ' + (other ? p.side.label : 'shares and share fee') + '.' : (other ? m(fee) + ' of it goes to loan ' : m(share) + ' of the shares and ' + m(fee) + ' of the share fee go to loan ') + p.account + ': ' + m(p.toInterest) + ' interest, ' + m(p.toPrincipal) + ' principal.') +
+    ' Bank and cash do not change.' + (other ? '' : ' Shares ' + p.countBefore + ' → ' + p.countAfter + '.') + ' Loan ' + p.account + ': principal ' + m(p.principalBefore) + ' → ' + m(p.principalAfter) + ', interest due ' + m(p.interestBefore) + ' → ' + m(p.interestAfter) + '.' +
     (p.interest ? ' Interest charged meanwhile on ' + m(p.toPrincipal) + ' from ' + epfRsDay_(e.date) + ' to ' + epfRsDay_(p.asOf) + ' is ' + m(p.interest) + ': ' + (p.charge ? 'given back on the loan.' : 'not given back.') : '') + (p.notes.length ? ' Note: ' + p.notes.join(' ') : '');
-  p.key = JSON.stringify([id, share, fee, p.charge, p.account, p.principalBefore, p.interestBefore, p.interest, p.countBefore, p.lines, was ? String(epfReadCell_(was, 'Correction ID')) : '', p.later.length]);
+  p.key = JSON.stringify([id, share, fee, p.charge, p.account, p.principalBefore, p.interestBefore, p.interest, p.countBefore, p.lines, was ? String(epfReadCell_(was, 'Correction ID')) : '', p.later.length].concat(other ? [other, p.memberId, p.side.data] : []));
   return p;
 }
 
@@ -204,7 +217,7 @@ function epfSlApply_(admin, input, reason, requestId) {
   try {
     const p = epfSlPlan_(input), S = EPF_PORTAL_SHEETS, r2 = epfCbRound_, num = function (r, f) { return Number(epfReadCell_(r, f)) || 0; }, e = p.entry, s = p.back ? -1 : 1, today = new Date();
     if (p.key !== String(input.key)) throw new Error('The records changed since this was prepared. Prepare it again.');
-    const id = epfNewId_('STL'), note = id + ' ' + epfRsDay_(today) + ': ' + (p.back ? 'put back from the loan to shares' : epfRsMoney_(p.share) + ' shares and ' + epfRsMoney_(p.fee) + ' share fee of this payment moved to loan ' + p.account);
+    const id = epfNewId_('STL'), note = id + ' ' + epfRsDay_(today) + ': ' + (p.back ? 'put back from the loan to ' + (p.head ? p.side.label : 'shares') : p.head ? epfRsMoney_(p.fee) + ' (' + p.side.label + ') of this payment moved to loan ' + p.account : epfRsMoney_(p.share) + ' shares and ' + epfRsMoney_(p.fee) + ' share fee of this payment moved to loan ' + p.account);
     const addNote = function (r) { return (String(epfReadCell_(r, 'Remarks') || '') + ' | ' + note).replace(/^ \| /, ''); };
     if (!epfFindSheet_(EPF_SL_SHEET_)) {
       const sheet = epfGetSpreadsheet_().insertSheet(EPF_SL_SHEET_);
@@ -213,13 +226,14 @@ function epfSlApply_(admin, input, reason, requestId) {
     }
     epfEnsureColumns_(EPF_SL_SHEET_, EPF_SL_HEADERS_);
     const journalId = epfJournalPost_({ sourceType: EPF_SL_SOURCE_, sourceId: id, memberId: p.memberId, loanAccountId: p.account, date: e.date, reference: e.reference, paymentMode: 'Administrator adjustment', preparedBy: admin.userId,
-      description: (p.back ? 'Put back to shares: payment ' : 'Loan repayment in share payment ') + p.name + ': ' + reason,
+      description: (p.back ? 'Put back from the loan: payment ' : 'Loan repayment in payment ') + p.name + ': ' + reason,
       lines: p.lines.map(function (x) { return { accountName: x[0], debit: x[1] < 0 ? -x[1] : 0, credit: x[1] > 0 ? x[1] : 0 }; }) }, true);
     if (p.shareChange) {
       epfEnsureColumns_(S.SHARE_TRANSACTIONS, ['Transaction ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Number of Shares', 'Share Value', 'Total Amount', 'Receipt Number', 'Verification Status', 'Verified By', 'Remarks']);
       epfAppendRecordUnlocked_(S.SHARE_TRANSACTIONS, { 'Transaction ID': 'SHR-' + id, 'Member ID': p.memberId, 'Transaction Date': e.date, 'Transaction Type': p.back ? 'Purchase' : 'Share Correction (withdrawal)', 'Number of Shares': Math.abs(p.shareChange) / 100, 'Share Value': 100,
         'Total Amount': Math.abs(p.shareChange), 'Payment Mode': e.move.CASH ? 'Cash' : 'Bank', 'Bank/UPI Reference': e.reference, 'Receipt Number': journalId, 'Verification Status': 'VERIFIED', 'Verified By': admin.userId, 'Remarks': 'Payment ' + p.name + ' · ' + note });
     }
+    if (p.head) epfHmSideApply_(admin, p.side, { e: e, memberId: p.memberId, id: id, note: note, journalId: journalId });
     epfEnsureLoanAccountLedger_();
     const txTable = epfEnsureColumns_(S.LOAN_TRANSACTIONS, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'EMI Month', 'EMI Months', 'EMI Month Allocation Details', 'Principal Amount', 'Interest Amount', 'Legacy Interest Paid', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference',
       'Verification Status', 'Verified By', 'Accounting Status', 'Accounting Reference', 'New Outstanding Principal', 'New Outstanding Interest', 'New Outstanding Penalty', 'Remarks']);
@@ -247,6 +261,7 @@ function epfSlApply_(admin, input, reason, requestId) {
         'Principal Disbursed': 0, 'Principal Repaid': p.toPrincipal, 'Interest Paid': p.toInterest, 'Penalty Assessed': 0, 'Penalty Paid': 0, 'Total Amount': p.move, 'Outstanding Principal After': own, 'Outstanding Interest After': p.later.length ? '' : p.interestAfter, 'Outstanding Penalty After': penalty,
         'Bank/UPI Reference': e.reference, 'Receipt Number': journalId, 'Verification Status': 'VERIFIED', 'Accounting Status': 'POSTED', 'Remarks': note }, true);
       details = { before: [p.principalBefore, p.interestBefore], after: [p.principalAfter, p.interestAfter], asOf: p.newAsOf && p.asOf ? epfRsDay_(p.asOf, 'yyyy-MM-dd') : '', addedInterest: p.addedInterest || 0, addedPrincipal: p.addedPrincipal || 0 };
+      if (p.head) details.side = p.side.data;
     } else {
       txId = String(epfReadCell_(p.tx, 'Transaction ID')).trim();
       const f = { 'Verification Status': EPF_SL_BACK_, 'Accounting Status': 'REVERSED', 'EMI Month': '', 'EMI Months': '', 'EMI Month Allocation Details': '{}' };
@@ -257,13 +272,13 @@ function epfSlApply_(admin, input, reason, requestId) {
     const loans = epfEnsureColumns_(S.LOANS, ['Outstanding As Of Date', 'Loan Closure Date', 'Loan Closure Transaction ID', 'Loan Closure Reason', 'Loan Closed By']), loan = loans.records.find(function (r) { return r._rowNumber === p.loan._rowNumber; });
     const lf = { 'Outstanding Principal': p.principalAfter, 'Outstanding Interest': p.interestAfter };
     if (p.newAsOf) lf['Outstanding As Of Date'] = p.newAsOf;
-    if (p.close) Object.assign(lf, { 'Loan Status': 'CLOSED', 'Loan Closure Date': e.date, 'Loan Closure Transaction ID': txId, 'Loan Closure Reason': 'Paid in full with money moved from share payment ' + p.name + ' (' + id + ').', 'Loan Closed By': admin.userId });
+    if (p.close) Object.assign(lf, { 'Loan Status': 'CLOSED', 'Loan Closure Date': e.date, 'Loan Closure Transaction ID': txId, 'Loan Closure Reason': 'Paid in full with money moved from payment ' + p.name + ' (' + id + ').', 'Loan Closed By': admin.userId });
     if (p.reopen) Object.assign(lf, { 'Loan Status': 'ACTIVE', 'Loan Closure Date': '', 'Loan Closure Transaction ID': '', 'Loan Closure Reason': '', 'Loan Closed By': '' });
     epfSetRecordFields_(loans, loan, lf);
     epfSlReceipts_(p, s, id, note, admin);
     epfAppendRecordUnlocked_(EPF_SL_SHEET_, { 'Correction ID': id, 'Member ID': p.memberId, 'Payment Journal ID': p.id, 'Payment ID': p.name, 'Payment Date': e.date, 'Payment Amount': epfSlMoney_(e), 'Put Back': p.back ? 'YES' : '', 'Shares Amount': p.share, 'Share Fee': p.fee,
       'Fee From Due': p.back ? 0 : p.feeDue, 'Fee Due Cancelled': p.back ? 0 : p.dueCancelled, 'To Principal': p.back ? 0 : p.toPrincipal, 'To Interest': p.back ? 0 : p.toInterest, 'Interest Shown': p.interest, 'Interest Given Back': p.back ? 0 : p.added,
-      'Loan Account ID': p.account, 'Loan Transaction ID': txId, 'Journal Entry ID': journalId, 'Details': JSON.stringify(details), 'Request ID': requestId, 'Reason': reason, 'Corrected By': admin.userId, 'Corrected At': today });
+      'Loan Account ID': p.account, 'Loan Transaction ID': txId, 'Journal Entry ID': journalId, 'Details': JSON.stringify(details), 'Request ID': requestId, 'Reason': reason, 'Corrected By': admin.userId, 'Corrected At': today, 'Other Head': p.head });
     epfCacheDirty_();
     return { success: true, message: 'Correction ' + id + ' posted (Journal ' + journalId + '). ' + p.text };
   } finally { lock.releaseLock(); }
@@ -284,7 +299,7 @@ function epfSlReceipts_(p, s, id, note, admin) {
   const mark = function (r) { return String(epfReadCell_(r, 'Remarks') || '') + ' | ' + note; };
   if (own) { mine.forEach(function (r) { epfSetRecordFields_(table, r, { 'Remarks': mark(r) }); }); return; }
   if (!mine.length) return;
-  [[['sharecontribution', 'sharecapital'], p.back ? Number(epfReadCell_(p.was, 'Shares Amount')) || 0 : p.share], [['sharefee', 'sharefeeincome', 'sharefeedue'], p.back ? Number(epfReadCell_(p.was, 'Share Fee')) || 0 : p.fee]].forEach(function (x) {
+  [[['sharecontribution', 'sharecapital'], p.back ? Number(epfReadCell_(p.was, 'Shares Amount')) || 0 : p.share], [p.head ? [epfNormalize_(epfHmHead_(p.head).receipt)] : ['sharefee', 'sharefeeincome', 'sharefeedue'], p.back ? Number(epfReadCell_(p.was, 'Share Fee')) || 0 : p.fee]].forEach(function (x) {
     const r = x[1] ? mine.find(function (y) { return x[0].indexOf(epfNormalize_(epfReadCell_(y, 'Account Head'))) >= 0; }) : null;
     if (r) epfSetRecordFields_(table, r, { 'Amount': epfCbRound_(num(r) - s * x[1]), 'Remarks': mark(r) });
   });
@@ -295,7 +310,7 @@ function epfSlReceipts_(p, s, id, note, admin) {
   const like = mine[0];
   [['Interest on Loan', p.toInterest], ['Loan Principal', p.toPrincipal]].forEach(function (x) {
     if (!x[1]) return;
-    epfAppendRecordUnlocked_(S.RECEIPTS, { 'Receipt Number': epfNewId_('RCP'), 'Transaction Date': epfReadCell_(like, 'Transaction Date'), 'Member ID': p.memberId, 'Account Head': x[0], 'Particulars': x[0] + ', moved from the share part of this payment (' + id + ')', 'Amount': x[1],
+    epfAppendRecordUnlocked_(S.RECEIPTS, { 'Receipt Number': epfNewId_('RCP'), 'Transaction Date': epfReadCell_(like, 'Transaction Date'), 'Member ID': p.memberId, 'Account Head': x[0], 'Particulars': x[0] + ', moved from the ' + (p.head ? p.side.label : 'share') + ' part of this payment (' + id + ')', 'Amount': x[1],
       'Payment Mode': epfReadCell_(like, 'Payment Mode'), 'Bank/UPI Reference': epfReadCell_(like, 'Bank/UPI Reference'), 'Verification Status': 'VERIFIED', 'Verified By': admin.userId, 'Accounting Status': 'POSTED', 'Remarks': marker + ' | ' + note });
   });
 }

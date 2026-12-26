@@ -83,6 +83,9 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
 | `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
+| `SOCIETY-APP/BankProof.js`, `BankProofUI.html` | A payment is confirmed only against the uploaded bank statement; one payment for several purposes told apart from a duplicate; refused payments checked; member details on pressing a Member ID or ledger name (both apps, same files). |
+| `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/LoanProvisionalShares.js` | Loan eligibility with share payments not yet confirmed from the bank; payout waits for them (both apps, same file). |
 | `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
@@ -2435,6 +2438,26 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - The list and the page that opens now name the member.
   Dry run `epfDryRunSharedNumbers` (34 checks); all pass in both apps; pressed through in a browser with made-up data. The live sheet was not
   seen; not yet tested in Apps Script.
+- 26-12-2026 (owner: "the only confirmation starts by uploading statements", "single payment for multiple purpose", "other receipts
+  and payment also want to fix", "allowed for applying loan eligibility even if the member intimation only"): **confirmed by the bank
+  statement, any head corrected, shares count for the loan at once** (both apps).
+  - **Members can always send a payment**; it shows to them at once as provisional, as before. Only the CONFIRMATION waits for the
+    uploaded statement (`epfBpRequire_` in every routine that accepts a bank payment; without a readable reference the administrator
+    chooses the bank line). Only cash is confirmed by hand. **Any new way to accept a payment must call it.**
+  - One bank line recorded in parts (shares + fee, loan + shares) is ONE payment; a real duplicate is settled in one place, top of
+    Payment Verification. Rejected, removed and sent-back payments are compared with the bank; one whose money came can be reopened.
+  - Finance and Registers → **Correct the Head of a Receipt or Payment** (action `HEAD_MOVE` of Member Cleanup Requests): from 01-10-2026,
+    no bank or cash moves. Not possible, with the reason shown (Claude's choice): to penalty or document charge, bank ↔ cash, to
+    another member, payouts sanctioned in the portal, joining payments; one correction at a time (put back first).
+  - **Health card, PNB**: balance as per the uploaded statement, the Society's books on that same day and the difference (same figures
+    as Cash & Bank → Balances); the books to today are on the back.
+  - **Loan eligibility counts share payments sent but not confirmed** (`epfCalculateLoanEligibility_`, one place; which count =
+    ProvisionalPayments.js; one bank reference once), named to member and administrator with the amount on confirmed shares alone.
+    Claude's choice, told to the owner: application and sanction go on, the **payout** is refused until confirmed shares reach
+    `Share Value Needed at Sanction` (`epfWsPayoutProblem_`; festival advance too). **A new route that saves a sanction must call
+    `epfWsSaveNeed_`.** Use `epfShareBalance_` for confirmed shares, never for eligibility.
+  Dry runs `epfDryRunBankProof` (42 checks), `epfDryRunHeadMove`, `epfDryRunWaitingShares` (21); screens tried in a browser with
+  made-up data. No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

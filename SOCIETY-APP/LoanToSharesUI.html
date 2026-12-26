@@ -1,10 +1,10 @@
 <script>
-// Payments from 01-10-2026 recorded under the wrong head, in both directions:
-// on the loan although they were for shares and share fee (LoanToShares.js), or
-// as shares although they were for the loan (SharesToLoan.js). One screen:
-// Finance and Registers → Move a Payment. The first list is also at the end of
-// Mismatch & Duplicate Review. Styles of ReceiptSplitUI. Nothing changes until a
-// second administrator or the Audit Cell approves.
+// A receipt or payment from 01-10-2026 recorded under the wrong head. One screen for
+// all of them: Finance and Registers → Correct the Head of a Receipt or Payment
+// (HeadMove.js). Between the loan and shares the share value and the share fee are
+// entered apart (LoanToShares.js, SharesToLoan.js). The list of loan payments that look
+// like shares is also at the end of Mismatch & Duplicate Review. Styles of
+// ReceiptSplitUI. Nothing changes until a second administrator or the Audit Cell approves.
 const LS_WAYS_ = {
   LOAN: {
     title: 'From the loan to shares: recorded on the loan, but it was for shares', action: 'LOAN_TO_SHARES', list: 'epfAdminLoanToSharesList', preview: 'epfAdminLoanToSharesPreview', button: 'Move to shares…', head: 'On the loan',
@@ -20,29 +20,109 @@ const LS_WAYS_ = {
   }
 };
 
-function loadPaymentMove_(memberId) {
+const HM_TITLE_ = 'Correct the Head of a Receipt or Payment';
+
+// who: a Member ID, 'SOCIETY' (entries without a member) or nothing.
+function loadPaymentMove_(who) {
   const content = document.getElementById('app-content');
-  content.innerHTML = '<h2>Move a Payment: Shares ↔ Loan</h2>' +
-    '<p style="text-align:justify">For a payment recorded from 01-10-2026 under the wrong head. Choose the member, press the button beside the payment, and look at the effect before you prepare it. Any administrator can prepare it; a different administrator then opens this same page and presses “Approve or reject…”, or the Audit Cell approves it. Bank and cash do not change, and no email is sent.</p>' +
-    '<form class="portal-form" id="ls-find"><label class="portal-field"><span>Member name or Member ID</span><input type="text" id="ls-member" list="ls-members" autocomplete="off" value="' + escapeHtml(memberId || '') + '"><datalist id="ls-members"></datalist></label><button type="submit" class="action-button">Show the payments</button></form>' +
-    '<section data-ls-box="SHARES"></section><section data-ls-box="LOAN"></section>';
-  const input = document.getElementById('ls-member');
+  content.innerHTML = '<h2>' + HM_TITLE_ + '</h2>' +
+    '<p style="text-align:justify">For a receipt or payment recorded from 01-10-2026 under the wrong head: shares, share fee, loan, fees, deposit, suspense, expenses. Choose the member, press “Correct the head…” beside the entry, choose the correct head and look at the effect. Any administrator can prepare it; a different administrator then opens this same page and presses “Approve or reject…”, or the Audit Cell approves it. Bank and cash do not change, and no email is sent.</p>' +
+    '<form class="portal-form" id="ls-find"><label class="portal-field"><span>Member name or Member ID</span><input type="text" id="ls-member" list="ls-members" autocomplete="off" value="' + escapeHtml(who && who !== 'SOCIETY' ? who : '') + '"><datalist id="ls-members"></datalist></label><button type="submit" class="action-button">Show all receipts and payments</button>' +
+    '<button type="button" class="secondary-action-button" data-society>Entries without a member (expenses, suspense, other)</button></form>' +
+    '<section data-hm-box></section><section data-ls-box="LOAN"></section>';
+  const input = document.getElementById('ls-member'), box = content.querySelector('[data-hm-box]'), looks = content.querySelector('[data-ls-box]');
+  const open = function (id) { hmLoad_(box, id); looks.innerHTML = ''; if (!id) lsLoad_(looks, '', 'LOAN'); };
   const show = function () {
-    const raw = input.value.trim(), opt = Array.from(document.querySelectorAll('#ls-members option')).find(function (o) { return o.value === raw || o.label.toLowerCase() === raw.toLowerCase(); }), id = opt ? opt.value : raw;
-    content.querySelectorAll('[data-ls-box]').forEach(function (box) { lsLoad_(box, id, box.dataset.lsBox); });
+    const raw = input.value.trim(), opt = Array.from(document.querySelectorAll('#ls-members option')).find(function (o) { return o.value === raw || o.label.toLowerCase() === raw.toLowerCase(); });
+    open(opt ? opt.value : raw);
   };
   document.getElementById('ls-find').onsubmit = function (event) { event.preventDefault(); show(); };
+  content.querySelector('[data-society]').onclick = function () { input.value = ''; open('SOCIETY'); };
   input.onchange = function () { if (Array.from(document.querySelectorAll('#ls-members option')).some(function (o) { return o.value === input.value.trim(); })) show(); };
   google.script.run.withSuccessHandler(function (r) {
     const list = document.getElementById('ls-members');
     if (list && r && r.members) r.members.forEach(function (m) { const o = document.createElement('option'); o.value = m.id; o.label = o.textContent = (m.name || m.id) + (m.closed ? ' (closed)' : ''); list.appendChild(o); });
   }).withFailureHandler(function () { /* the Member ID can still be typed */ }).epfFinanceGetMemberLedgerMembers(adminSessionToken);
-  show();
+  if (who === 'SOCIETY') open('SOCIETY'); else show();
 }
 
 // Opens a correction screen for one member from another screen.
-function epfOpenPaymentMove_(memberId) { showPage('admin-payment-move', 'Move a Payment: Shares ↔ Loan', memberId || ''); }
+function epfOpenPaymentMove_(who) { showPage('admin-payment-move', HM_TITLE_, who || ''); }
 function epfOpenEmiRevision_(memberId) { showPage('admin-emi-revision', 'Revise Monthly EMI', memberId || ''); }
+
+/* ---- any head to any other head (HeadMove.js) ---- */
+
+function hmLoad_(box, who) {
+  const turn = box.hmTurn = (box.hmTurn || 0) + 1, title = '<h3>' + (who === 'SOCIETY' ? 'Entries without a member' : who ? 'Receipts and payments of the member' : 'Corrected, or waiting for approval') + '</h3>';
+  box.innerHTML = title + '<p>Reading the receipts and payments…</p>';
+  const failed = function (text) { if (box.hmTurn === turn) box.innerHTML = title + '<p class="inline-message is-error">' + escapeHtml(text || 'The receipts and payments could not be read.') + '</p>'; };
+  google.script.run.withSuccessHandler(function (r) {
+    if (box.hmTurn !== turn) return;
+    if (!r || !r.success) { failed(r && r.message); return; }
+    hmRender_(box, r, who || '', title);
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminHeadMoveList(adminSessionToken, who || '');
+}
+
+function hmRender_(box, r, who, title) {
+  const rows = r.rows, reload = function () { hmLoad_(box, who); };
+  if (!rows.length) { box.innerHTML = title + '<p>' + (who ? 'No receipt or payment from 01-10-2026 was found.' : 'No correction is made or waiting. Choose a member above to see all receipts and payments.') + '</p>'; return; }
+  box.innerHTML = title + '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Entry</th><th scope="col">Amount</th><th scope="col">Recorded as</th><th scope="col">Correct</th></tr></thead><tbody>' +
+    rows.map(function (x, i) {
+      return '<tr><td>' + escapeHtml(x.date) + (x.name ? ' · ' + escapeHtml(x.name) : '') + '<span class="rs-was">' + escapeHtml([x.memberId, x.by, x.reference, x.payment, x.about].filter(Boolean).join(' · ')) + '</span></td>' +
+        '<td>' + mismatchMoney_(x.total) + '<span class="rs-was">' + (x.dir > 0 ? 'received' : 'paid') + '</span></td>' +
+        '<td>' + x.parts.map(function (p) { return escapeHtml(p.label) + ' ' + mismatchMoney_(p.amount); }).join('<br>') + (x.moved ? '<span class="rs-was">Corrected: ' + escapeHtml(x.moved.text) + ' (' + escapeHtml(x.moved.id) + ')</span>' : '') + '</td>' +
+        '<td>' + (x.why ? '<span class="rs-was">Not possible here: ' + escapeHtml(x.why) + '</span>' : x.waiting ? mtWaitingHtml_(x.waiting) : '<button type="button" class="secondary-action-button" data-hm="' + i + '">' + (x.moved ? 'Put back…' : 'Correct the head…') + '</button>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + (r.more ? '<p>' + r.more + ' older entries are not shown.</p>' : '') + '<div data-form></div>';
+  mtWireWaiting_(box, reload);
+  box.querySelectorAll('[data-hm]').forEach(function (b) { b.onclick = function () { hmForm_(box.querySelector('[data-form]'), rows[Number(b.dataset.hm)], r, reload); }; });
+  epfCaseTable_(box.querySelector('.rs-scroll'));
+}
+
+function hmForm_(box, x, r, reload) {
+  const heads = r.heads[x.dir > 0 ? 'in' : 'out'], title = '<section class="data-record"><h3>' + escapeHtml([x.name || x.memberId, x.date].filter(Boolean).join(', ')) + ', ' + mismatchMoney_(x.total) + (x.dir > 0 ? ' received' : ' paid') + '</h3>';
+  const run = '<button type="button" class="secondary-action-button" data-preview>Show the effect</button> <span class="inline-message" data-msg role="status"></span><div data-effect></div></section>';
+  const change = { action: 'HEAD_MOVE', preview: 'epfAdminHeadMovePreview', done: reload };
+  if (x.moved) {
+    box.innerHTML = title + '<p>Corrected before: ' + escapeHtml(x.moved.text) + '. This puts it back as it was. An entry holds one correction at a time: to change it, put it back first and then enter the right one.</p>' + run;
+    prepareChange_(box, Object.assign(change, { input: function () { return { target: x.id, back: true }; } }));
+    box.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const from = x.parts.find(function (p) { return !p.why; }) || x.parts[0];
+  box.innerHTML = title + '<div class="portal-form">' +
+    '<label class="portal-field"><span>Recorded now as</span><select data-v="from">' + x.parts.map(function (p) { return '<option value="' + escapeHtml(p.key) + '"' + (p === from ? ' selected' : '') + '>' + escapeHtml(p.label) + ', ' + mismatchMoney_(p.amount) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>Correct head</span><select data-v="to"><option value="">Choose the correct head</option>' + heads.map(function (h) { return '<option value="' + escapeHtml(h.key) + '">' + escapeHtml(h.label) + (h.why ? ' (not possible: see why)' : '') + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>Amount (₹)</span><input type="number" min="0" step="0.01" data-v="amount" value="' + (from ? from.amount : '') + '"></label>' +
+    '<label class="portal-field" data-if="member" hidden><span>Member it belongs to (Member ID)</span><input type="text" data-v="member" list="ls-members" autocomplete="off"></label>' +
+    '<label class="portal-field" data-if="loan" hidden><span>To which loan</span>' + (r.loans.length ? '<select data-v="loan"><option value="">Choose the loan</option>' + r.loans.map(function (l) { return '<option value="' + escapeHtml(l.id) + '">' + escapeHtml(l.id + (l.type ? ' · ' + l.type : '')) + ' · ' + mismatchMoney_(l.principal) + ' left</option>'; }).join('') + '</select>' : '<input type="text" data-v="loan" placeholder="Only if the member has more than one loan">') + '</label>' +
+    '<label class="portal-field" data-if="application" hidden><span>For which loan application</span>' + (r.applications.length ? '<select data-v="application"><option value="">Choose</option>' + r.applications.map(function (a) { return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.id) + ' · ' + mismatchMoney_(a.due) + ' due</option>'; }).join('') + '<option value="NONE">No application</option></select>' : '<input type="text" data-v="application" placeholder="Loan application number, if a fee is due">') + '</label>' +
+    '</div><p data-why class="inline-message" role="status"></p>' + run;
+  const el = function (f) { return box.querySelector('[data-v="' + f + '"]'); }, value = function (f) { const c = el(f).closest('[data-if]'); return c && c.hidden ? '' : el(f).value; };
+  const look = function () {
+    const f = x.parts.find(function (p) { return p.key === el('from').value; }) || {}, to = heads.find(function (h) { return h.key === el('to').value; });
+    // Loan and shares: ₹100 for each share and ₹5 of fee are entered apart.
+    const shares = /^SHARE(S|FEE)$/;
+    if (!f.why && to && ((f.key === 'LOAN' && shares.test(to.key)) || (shares.test(f.key) && to.key === 'LOAN'))) {
+      const part = function (k) { return (x.parts.find(function (p) { return p.key === k; }) || { amount: 0 }).amount; }, n = Math.round(f.amount / 525);
+      const y = { id: x.id, memberId: x.memberId, name: x.name, date: x.date, loan: part('LOAN'), share: part('SHARES'), fee: part('SHAREFEE'), suggest: f.key !== 'LOAN' ? null : to.key === 'SHAREFEE' ? { share: 0, fee: '' } : n && Math.abs(f.amount - n * 525) < 0.005 ? { share: n * 500, fee: n * 25 } : null };
+      lsForm_(box, y, f.key === 'LOAN' ? 'LOAN' : 'SHARES', r.loans, reload);
+      return;
+    }
+    const why = f.why || (to && to.key === f.key ? 'It is recorded under this head already.' : to && to.why) || '', note = box.querySelector('[data-why]');
+    note.className = 'inline-message' + (why ? ' is-error' : ''); note.textContent = why;
+    box.querySelector('[data-preview]').disabled = !!why || !to;
+    box.querySelector('[data-if="member"]').hidden = !(to && to.member && !x.member);
+    box.querySelector('[data-if="loan"]').hidden = !(to && to.key === 'LOAN' && r.loans.length !== 1);
+    box.querySelector('[data-if="application"]').hidden = !(to && to.key === 'PROCFEE' && (r.applications.length || !x.member));
+  };
+  el('from').onchange = function () { const f = x.parts.find(function (p) { return p.key === el('from').value; }); el('amount').value = f.amount; look(); };
+  el('to').onchange = look; look();
+  prepareChange_(box, Object.assign(change, { charge: 'Also put this interest right on the loan (charged when money leaves the loan, given back when it comes to the loan)',
+    input: function (charge) { return { target: x.id, memberId: x.memberId, from: value('from'), to: value('to'), amount: value('amount'), member: value('member'), loan: value('loan'), application: value('application'), charge: !!charge }; } }));
+  box.scrollIntoView({ block: 'start' });
+}
+
+/* ---- loan and shares, with the two amounts apart ---- */
 
 function lsLoad_(box, memberId, way) {
   const w = LS_WAYS_[way || 'LOAN'], title = '<h3>' + w.title + '</h3>', turn = box.lsTurn = (box.lsTurn || 0) + 1;
@@ -61,13 +141,13 @@ function lsRender_(box, r, memberId, way) {
   box.innerHTML = '<h3>' + w.title + '</h3><p style="text-align:justify">' + w.intro + '</p>' +
     // On Mismatch Review this list stands alone, so it has its own search.
     (page ? '' : '<p style="text-align:justify">Any administrator can prepare it; a different administrator then opens this same list and presses “Approve or reject…” on the payment, or the Audit Cell approves it. Bank and cash do not change.</p>' +
-      '<p><button type="button" class="secondary-action-button" data-page>A payment recorded as shares was for the loan…</button></p>' +
+      '<p><button type="button" class="secondary-action-button" data-page>Correct any other receipt or payment…</button></p>' +
       '<form class="portal-form" data-find><label class="portal-field"><span>Show every loan payment of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>') +
     (rows.length ? (memberId ? '' : '<p>' + w.some + '</p>') +
       '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">' + w.head + '</th><th scope="col">Correct</th></tr></thead><tbody>' +
       rows.map(function (x, i) {
         return '<tr><td>' + escapeHtml(x.name) + '<span class="rs-was">' + escapeHtml(x.memberId) + '</span></td><td>' + escapeHtml(x.date) + '<span class="rs-was">' + escapeHtml([x.by, x.reference, x.payment].filter(Boolean).join(' · ')) + '</span></td><td>' + amount(x) +
-          (x.moved ? '<span class="rs-was">Moved: ' + mismatchMoney_(x.moved.share) + ' shares, ' + mismatchMoney_(x.moved.fee) + ' fee (' + escapeHtml(x.moved.id) + ')</span>' : '') + '</td>' +
+          (x.moved ? '<span class="rs-was">Moved: ' + (x.moved.head ? mismatchMoney_(x.moved.fee) + ' ' + escapeHtml(x.moved.head) : mismatchMoney_(x.moved.share) + ' shares, ' + mismatchMoney_(x.moved.fee) + ' fee') + ' (' + escapeHtml(x.moved.id) + ')</span>' : '') + '</td>' +
           '<td>' + (x.waiting ? mtWaitingHtml_(x.waiting) : '<button type="button" class="secondary-action-button" data-open="' + i + '">' + (x.moved ? 'Put back…' : w.button) + '</button>') + '</td></tr>';
       }).join('') + '</tbody></table></div><div data-form></div>'
       : '<p class="success-note">' + (memberId ? w.noneOf : w.none) + '</p>');

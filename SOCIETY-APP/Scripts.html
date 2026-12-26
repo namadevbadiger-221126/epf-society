@@ -267,6 +267,7 @@
     {
       icon: '💰', title: 'Finance and Registers', children: [
         { icon: '🏦', title: 'Cash & Bank Book', action: 'admin-cash-bank-book' },
+        { icon: '🔀', title: 'Correct the Head of a Receipt or Payment', action: 'admin-payment-move' },
         { icon: '🧾', title: 'Member-wise Transactions', action: 'admin-member-transactions' },
         { icon: '📊', title: 'Interest on Loans: Earned, Working, Legacy', action: 'admin-interest-statement' },
         { icon: '🔍', title: 'Clean-up Audit', action: 'admin-cleanup-audit' },
@@ -277,7 +278,6 @@
         { icon: '📊', title: 'Financial Statements & Tally Import', action: 'admin-financial-statements' },
         { icon: '💼', title: 'Governance Finance', action: 'admin-governance-finance' },
         { icon: '⚖️', title: 'Mismatch & Duplicate Review', action: 'admin-mismatch-review' },
-        { icon: '🔀', title: 'Move a Payment: Shares ↔ Loan', action: 'admin-payment-move' },
         { icon: '⬇', title: 'Tally Download (date range)', action: 'admin-tally-export' }
       ]
     },
@@ -1570,16 +1570,16 @@
         return { id: row['Intimation ID'] || row['Request ID'] || '', member: row['Member ID'] || '', name: row._memberName || '', what: (row['Payment Category'] || 'Member payment') + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : ''), flag: row._Flag || '', level: row._Level };
       });
       const waiverCases = waiverRows.map(function (row) {
-        return { id: row['Waiver Request ID'] || '', member: row['Member ID'] || '', what: (row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested', level: epfLevelTurn_('1') };
+        return { id: row['Waiver Request ID'] || '', member: row['Member ID'] || '', name: row._name || '', what: (row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested', level: epfLevelTurn_('1') };
       });
       const shown = pendingRows.slice(0, 5).map(function (row) {
         const category = row['Payment Category'] || 'Member payment';
         const memberId = row['Member ID'] || 'Member ID not recorded';
         const amount = Number(row['Total Amount'] || row['Payment Amount'] || 0);
-        return '<li><strong>' + escapeHtml(category) + '</strong> · ' + escapeHtml(memberId) + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : '') + '</li>';
+        return '<li><strong>' + escapeHtml(category) + '</strong> · ' + (row._memberName ? escapeHtml(row._memberName) + ' · ' : '') + escapeHtml(memberId) + (amount > 0 ? ' · ₹' + amount.toLocaleString('en-IN') : '') + '</li>';
       }).join('');
       const shownWaivers = waiverRows.slice(0, 5).map(function (row) {
-        return '<li><strong>Penalty waiver</strong> · ' + escapeHtml(row['Member ID'] || 'Member ID not recorded') + ' · ' + escapeHtml(row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested</li>';
+        return '<li><strong>Penalty waiver</strong> · ' + (row._name ? escapeHtml(row._name) + ' · ' : '') + escapeHtml(row['Member ID'] || 'Member ID not recorded') + ' · ' + escapeHtml(row['Loan Account ID'] || 'Loan account not recorded') + ' · ₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + ' requested</li>';
       }).join('');
       const totalPending = pendingRows.length + waiverRows.length;
       alertNodes.forEach(function (node) {
@@ -1606,7 +1606,7 @@
         node.querySelector('button').addEventListener('click', loadAdminPaymentPendingAlert_);
         node.hidden = false;
       });
-    }).epfRunPortalAction(adminSessionToken, 'ADMIN', 'admin-payment-verification', {});
+    }).epfRunPortalAction(adminSessionToken, 'ADMIN', 'admin-payment-verification', { countOnly: true });
   }
 
   function loadAdminHomeActionAlert_() {
@@ -3128,7 +3128,7 @@
         return '<div class="summary-card"><strong>' + escapeHtml(item.value) + '</strong><span>' + escapeHtml(item.label) + '</span></div>';
       }).join('') + '</div>';
     }
-    if (action === 'admin-payment-verification') html += epfPnBoxHtml_(response.sharedNumbers)+loanPenaltyWaiverRequestsHtml_(response.penaltyWaivers || [])+documentPenaltyRequestsHtml_(response.documentWaivers || [])+'<section class="data-record"><h3>Verified EMI month reconciliation</h3><p>Review a posted receipt if its EMI months still appear due.</p><button type="button" class="secondary-action-button" onclick="openVerifiedEmiReconciliation_()">Review verified EMI months</button></section>';
+    if (action === 'admin-payment-verification') html += epfPnBoxHtml_(response.sharedNumbers)+epfBpTopHtml_(response.bankProof)+loanPenaltyWaiverRequestsHtml_(response.penaltyWaivers || [])+documentPenaltyRequestsHtml_(response.documentWaivers || [])+'<section class="data-record"><h3>Verified EMI month reconciliation</h3><p>Review a posted receipt if its EMI months still appear due.</p><button type="button" class="secondary-action-button" onclick="openVerifiedEmiReconciliation_()">Review verified EMI months</button></section>';
     if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
       html += '<form class="portal-form" onsubmit="event.preventDefault(); loadPortalAction(\'' + escapeHtml(action) + '\',\'' + escapeHtml(title) + '\',{applicationSearch:document.getElementById(\'loan-application-search\').value,applicationStatus:document.getElementById(\'loan-application-status\').value})"><label class="portal-field"><span>Find by application ID or member ID</span><input id="loan-application-search" value="' + escapeHtml(response.search || '') + '"></label><label class="portal-field"><span>Queue</span><select id="loan-application-status" onchange="this.form.requestSubmit()"><option value=""' + (!response.selectedStatus ? ' selected' : '') + '>Current actionable applications</option><option value="ALL"' + (response.selectedStatus === 'ALL' ? ' selected' : '') + '>All applications</option><option value="PENDING_CONSENT"' + (response.selectedStatus === 'PENDING_CONSENT' ? ' selected' : '') + '>Awaiting initial email consent</option><option value="PENDING_THREE_PARTY_CONSENT"' + (response.selectedStatus === 'PENDING_THREE_PARTY_CONSENT' ? ' selected' : '') + '>Awaiting nominee / surety consent</option><option value="REJECTED"' + (response.selectedStatus === 'REJECTED' ? ' selected' : '') + '>Rejected (reconsideration)</option><option value="INCOMPLETE_DETAILS"' + (response.selectedStatus === 'INCOMPLETE_DETAILS' ? ' selected' : '') + '>Incomplete details</option><option value="PENDING_SOCIETY_SCRUTINY"' + (response.selectedStatus === 'PENDING_SOCIETY_SCRUTINY' ? ' selected' : '') + '>Pending verification</option><option value="VERIFIED"' + (response.selectedStatus === 'VERIFIED' ? ' selected' : '') + '>Verified</option><option value="PROCESSING"' + (response.selectedStatus === 'PROCESSING' ? ' selected' : '') + '>Sanction in preparation</option><option value="SANCTIONED_PENDING_PROCESSING_FEE"' + (response.selectedStatus === 'SANCTIONED_PENDING_PROCESSING_FEE' ? ' selected' : '') + '>Awaiting processing fee</option><option value="PROCESSING_FEE_RECEIVED"' + (response.selectedStatus === 'PROCESSING_FEE_RECEIVED' ? ' selected' : '') + '>Processing fee received</option><option value="DISBURSEMENT_IN_PROGRESS"' + (response.selectedStatus === 'DISBURSEMENT_IN_PROGRESS' ? ' selected' : '') + '>Disbursement in progress</option><option value="DISBURSED"' + (response.selectedStatus === 'DISBURSED' ? ' selected' : '') + '>Disbursed</option></select></label><button class="secondary-action-button" type="submit">Find applications</button></form>';
     }
@@ -3427,6 +3427,7 @@
     else if (currentPortal !== 'MEMBER') epfTabulateViewOnlyRows_(content, action);
     if (currentPortal !== 'MEMBER') epfCaseLists_(content, action);
     if (action === 'admin-payment-verification') {
+      epfBpWire_(content);
       wireDocumentPenaltyRequests_(content);
       content.querySelectorAll('[data-loan-waiver-action]').forEach(function (button) {
         button.addEventListener('click', function () {
@@ -5218,8 +5219,9 @@
     const amountInput = status === 'VERIFIED' && appliedAmountId ? document.getElementById(appliedAmountId) : null;
     const appliedAmount = amountInput ? Number(amountInput.value) : '';
     if (status === 'VERIFIED' && amountInput && (!isFinite(appliedAmount) || appliedAmount < 0)) { window.alert('Enter a non-negative amount to apply. The Society will validate it against cash received and available credit in the selected head.'); return; }
-    const remarks = window.prompt(status === 'VERIFIED' ? 'Optional payment verification remarks:' : 'Reason for rejection:');
+    const remarks = window.prompt(status === 'VERIFIED' ? 'Optional payment verification remarks:' : epfBpRejectWords_(source, recordId));
     if (remarks === null) return;
+    if (status === 'REJECTED' && remarks.trim().length < 5) { window.alert('Write the reason. It is kept with the payment, so that everybody can see later why it was rejected.'); return; }
     google.script.run
       .withSuccessHandler(function (response) {
         if (!response || !response.success) {
@@ -5273,22 +5275,26 @@
       .epfReviewMembershipApplication(adminSessionToken, applicationId, decision, remarks);
   }
 
-  function reviewNewMemberPayment(applicationId, decision, inCash, shares) {
+  function reviewNewMemberPayment(applicationId, decision, inCash, shares, bankLine, saidBefore) {
     // Cash is recorded only by the administrator, with the office's cash receipt.
     const cashReceipt = inCash ? window.prompt('Number of the cash receipt given at the office:') : '';
     if (cashReceipt === null) return;
     if (inCash && !cashReceipt.trim()) { window.alert('Enter the cash receipt number.'); return; }
     const cashShares = inCash ? window.prompt('Number of shares paid for (5, 10, 15 …). The amount is ₹100 + ₹105 a share; 5 shares = ₹625.', String(shares || 5)) : '';
     if (cashShares === null) return;
-    const remarks = window.prompt(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
+    const remarks = bankLine ? saidBefore : window.prompt(decision === 'VERIFY' ? 'Payment verification remarks (optional):' : 'Reason for rejecting this payment intimation:');
     if (remarks === null) return;
     google.script.run.withSuccessHandler(function (response) {
-      if (!response || !response.success) { window.alert(response && response.message ? response.message : 'Payment review was not saved.'); return; }
+      if (!response || !response.success) {
+        if (response && response.choices && response.choices.length) epfBpAskLine_(response.message, response.choices, function (line) { reviewNewMemberPayment(applicationId, decision, inCash, shares, line, remarks); });
+        else window.alert(response && response.message ? response.message : 'Payment review was not saved.');
+        return;
+      }
       window.alert(response.message || 'Payment review recorded.');
       loadPortalAction('admin-member-application', 'Application for Member', {});
     }).withFailureHandler(function (error) {
       window.alert(error && error.message ? error.message : 'Payment review was not saved.');
-    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim(), cashShares);
+    }).epfReviewNewMemberPayment(adminSessionToken, applicationId, decision, remarks, cashReceipt.trim(), cashShares, bankLine || '');
   }
 
   function requestNewMemberNomineeCorrection(applicationId) {
@@ -5629,7 +5635,7 @@
           '<label class="portal-field"><span>Moratorium approved?</span><select id="sanction-moratorium"' + (festivalAdvance ? ' disabled' : '') + '><option>No</option><option' + (String(data.moratorium).toLowerCase() === 'yes' ? ' selected' : '') + '>Yes</option></select><small>Currently recorded: ' + escapeHtml(data.moratorium || 'No') + '</small></label>' +
           '<label class="portal-field"><span>Moratorium period (months)</span><input type="number" min="0" step="1" id="sanction-moratorium-months" value="' + escapeHtml(festivalAdvance ? 0 : (data.moratoriumMonths || 0)) + '"' + (festivalAdvance ? ' readonly' : '') + '><small>Currently recorded: ' + escapeHtml(data.moratoriumMonths || 0) + ' months</small></label>' +
           '<label class="portal-field"><span>Rebond approved?</span><select id="sanction-rebond"' + (festivalAdvance ? ' disabled' : '') + '><option>No</option><option' + (!rebondAllowedByType ? ' disabled' : '') + (String(data.rebond).toLowerCase() === 'yes' ? ' selected' : '') + '>Yes</option></select><small>No = treat as an Additional loan and cap the sanction at the exact remaining eligibility. Yes = only for an automatic Rebond / Refinance; the approved total includes the existing balance, which is deducted from new money.</small></label>' +
-          '<div class="data-record"><strong>Loan eligibility and exposure</strong><p>Automatic request type: ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.loanRequestType || 'Society verification required') + ' · Latest regular-loan date: ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.latestLoanAvailedDate || 'not recorded') + '</p><p>Existing regular-loan principal outstanding as of ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.regularPrincipalAsOfDate || 'today') + ': ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingRegularPrincipalOutstanding || '0') + '</p><p>Existing regular-loan total outstanding used for eligibility: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingRegularOutstanding || '0') + ' · Festival Advance outstanding (separate): ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingFestivalOutstanding || '0') + '</p><p>Gross eligibility: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.grossEligibleAmount || '0') + ' · Available for a non-rebond / Additional sanction: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.eligibleAmount || '0') + ' · Basic salary: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.basicSalary || app.basicSalary || 'not recorded') + ' · Share credit: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.shareCredit || '0') + '</p>' + ((data.loanSnapshot && data.loanSnapshot.openLoanDues || []).length ? '<h4>Existing regular-loan dues (informational; not a sanction blocker)</h4>' + data.loanSnapshot.openLoanDues.map(function (due) { return '<p><strong>' + escapeHtml(due.loanAccountId || 'Loan account') + '</strong> · Principal ₹' + Number(due.principal || 0).toLocaleString('en-IN') + ' · Interest ₹' + Number(due.interest || 0).toLocaleString('en-IN') + ' · Penalty ₹' + Number(due.penalty || 0).toLocaleString('en-IN') + ' · Total dues ₹' + Number(due.totalDue || 0).toLocaleString('en-IN') + ' · EMI ₹' + Number(due.emi || 0).toLocaleString('en-IN') + ' · Last EMI ' + escapeHtml(due.lastEmiPaidDate || 'not recorded') + (due.note ? '<br><small>' + escapeHtml(due.note) + '</small>' : '') + '</p>'; }).join('') : '<p>No active regular-loan dues are recorded.</p>') + '<p>Outstanding dues are shown for reference and payment follow-up; they do not block this application or sanction.</p></div>' +
+          '<div class="data-record"><strong>Loan eligibility and exposure</strong><p>Automatic request type: ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.loanRequestType || 'Society verification required') + ' · Latest regular-loan date: ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.latestLoanAvailedDate || 'not recorded') + '</p><p>Existing regular-loan principal outstanding as of ' + escapeHtml(data.loanSnapshot && data.loanSnapshot.regularPrincipalAsOfDate || 'today') + ': ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingRegularPrincipalOutstanding || '0') + '</p><p>Existing regular-loan total outstanding used for eligibility: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingRegularOutstanding || '0') + ' · Festival Advance outstanding (separate): ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.existingFestivalOutstanding || '0') + '</p><p>Gross eligibility: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.grossEligibleAmount || '0') + ' · Available for a non-rebond / Additional sanction: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.eligibleAmount || '0') + ' · Basic salary: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.basicSalary || app.basicSalary || 'not recorded') + ' · Share credit: ₹' + escapeHtml(data.loanSnapshot && data.loanSnapshot.shareCredit || '0') + '</p>' + (data.loanSnapshot && data.loanSnapshot.shareNote ? '<p role="note"><strong>Shares not yet confirmed:</strong> ' + escapeHtml(data.loanSnapshot.shareNote) + '</p>' : '') + ((data.loanSnapshot && data.loanSnapshot.openLoanDues || []).length ? '<h4>Existing regular-loan dues (informational; not a sanction blocker)</h4>' + data.loanSnapshot.openLoanDues.map(function (due) { return '<p><strong>' + escapeHtml(due.loanAccountId || 'Loan account') + '</strong> · Principal ₹' + Number(due.principal || 0).toLocaleString('en-IN') + ' · Interest ₹' + Number(due.interest || 0).toLocaleString('en-IN') + ' · Penalty ₹' + Number(due.penalty || 0).toLocaleString('en-IN') + ' · Total dues ₹' + Number(due.totalDue || 0).toLocaleString('en-IN') + ' · EMI ₹' + Number(due.emi || 0).toLocaleString('en-IN') + ' · Last EMI ' + escapeHtml(due.lastEmiPaidDate || 'not recorded') + (due.note ? '<br><small>' + escapeHtml(due.note) + '</small>' : '') + '</p>'; }).join('') : '<p>No active regular-loan dues are recorded.</p>') + '<p>Outstanding dues are shown for reference and payment follow-up; they do not block this application or sanction.</p></div>' +
           (festivalAdvance ? '<div class="loan-machine-alert" role="status">FESTIVAL ADVANCE: Existing separate amount and repayment rules apply. The regular-loan ₹5,00,000 per-spell rule does not apply.</div>' : '<div class="loan-machine-alert" role="alert"><strong>REGULAR LOAN SPELL LIMIT</strong><br>Maximum ₹5,00,000 in one disbursement spell. Any permitted remainder is handled in the same application and loan account after 30 complete days. The cap is ₹8,00,000 only for a separately approved Special Loan exception.</div><section class="data-record" id="sanction-loan-impact-preview" aria-live="polite"><strong>Proposed sanction impact (live preview; not saved)</strong><p>Enter or change the sanctioned amount and repayment terms to see the current request type, principal, new money, consolidated EMI amount and spell calculation.</p></section>') +
           '<section class="data-record sanction-signature-panel"><h3>Approving administrator’s digital signature</h3><p>Draw the signature of the administrator approving this sanction. The signature is stored with the authenticated administrator account, application, sanction number, and capture time, and embedded in the PDF. This portal-drawn signature is not a certificate-token DSC/eSign.</p>' +
           '<label class="portal-field"><span>Administrator name</span><input id="sanction-approver-name" maxlength="120" value="' + escapeHtml(data.approverSignature && data.approverSignature.name || data.currentAdminName || '') + '" required></label>' +
@@ -5962,7 +5968,7 @@
 
   // What is paid now, and the member's running loan it joins, kept apart.
   function loanPayoutSummaryHtml_(b, amount, festivalAdvance) {
-    if (festivalAdvance) return '';
+    if (festivalAdvance) return b.consolidationProblem ? '<p class="inline-message is-error" role="alert">' + escapeHtml(b.consolidationProblem) + '</p>' : '';
     const plan = b.consolidation, now = b.currentAccountBalance, sources = plan && plan.sources || [];
     const existing = Number((plan || now || {}).total) || 0;
     const line = function (label, value) { return '<br>' + label + ': <strong>' + value + '</strong>'; };
@@ -6709,7 +6715,7 @@
   function documentPenaltyRequestsHtml_(rows) {
     if (!rows || !rows.length) return '';
     return '<section class="data-record"><h3>Late loan documents: waiver requests (' + rows.length + ')</h3><p>The charge is ₹100 a day from the 31st day after disbursement. Enter how much the member is to pay: ₹0 waives it in full. The member pays it as a separate payment.</p>' + rows.map(function (r) {
-      return '<form class="portal-form data-record" data-document-waiver="' + escapeHtml(r.applicationId) + '"><p>' + memberFlag_(r._Flag) + '<strong>' + escapeHtml(r.memberId) + ' · ' + escapeHtml(r.applicationId) + '</strong><br>Paid out ' + escapeHtml(r.disbursed) + ' · documents submitted ' + escapeHtml(r.submitted) + ' · ' + Number(r.lateDays) + ' day(s) late · charge ₹' + Number(r.amount).toLocaleString('en-IN') + '</p><p>Member’s reason: ' + escapeHtml(r.reason) + '</p><label class="portal-field"><span>Amount to pay (₹)</span><input type="number" name="amountToPay" min="0" max="' + Number(r.amount) + '" step="1" required></label><label class="portal-field"><span>Society’s reason</span><textarea name="decisionRemarks" minlength="10" maxlength="1200" required></textarea></label><button class="action-button" type="submit">Record the decision</button><p class="inline-message" role="status"></p></form>';
+      return '<form class="portal-form data-record" data-document-waiver="' + escapeHtml(r.applicationId) + '"><p>' + memberFlag_(r._Flag) + '<strong>' + (r._name ? escapeHtml(r._name) + ' · ' : '') + escapeHtml(r.memberId) + ' · ' + escapeHtml(r.applicationId) + '</strong><br>Paid out ' + escapeHtml(r.disbursed) + ' · documents submitted ' + escapeHtml(r.submitted) + ' · ' + Number(r.lateDays) + ' day(s) late · charge ₹' + Number(r.amount).toLocaleString('en-IN') + '</p><p>Member’s reason: ' + escapeHtml(r.reason) + '</p><label class="portal-field"><span>Amount to pay (₹)</span><input type="number" name="amountToPay" min="0" max="' + Number(r.amount) + '" step="1" required></label><label class="portal-field"><span>Society’s reason</span><textarea name="decisionRemarks" minlength="10" maxlength="1200" required></textarea></label><button class="action-button" type="submit">Record the decision</button><p class="inline-message" role="status"></p></form>';
     }).join('') + '</section>';
   }
 
@@ -7515,7 +7521,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     const list = Array.isArray(rows) ? rows : [];
     const body = list.map(function (row) {
       const id = String(row['Waiver Request ID'] || ''), safe = id.replace(/[^A-Za-z0-9_-]/g, '_');
-      return '<tr><td><strong>' + escapeHtml(id) + '</strong><br>' + escapeHtml(row['Requested At'] || '') + '<br>' + memberFlag_(row._Flag) + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Loan Account ID'] || '') + '</td><td>' + escapeHtml(row['Penalty Basis'] || 'RECORDED') + '</td><td>₹' + Number(row['Penalty At Request'] || 0).toLocaleString('en-IN') + '</td><td>₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Member Justification'] || '') + '</td><td><label class="portal-field compact-field"><span>Amount approved to waive (₹)</span><input type="number" min="0.01" max="' + Number(row['Amount Requested To Waive'] || 0) + '" step="0.01" id="waiver-amount-' + safe + '" value="' + Number(row['Amount Requested To Waive'] || 0) + '"></label><label class="portal-field compact-field"><span>Administrator reason</span><textarea id="waiver-reason-' + safe + '" maxlength="1200" minlength="10" required></textarea></label><button class="action-button" type="button" data-loan-waiver-action="APPROVE" data-waiver-id="' + escapeHtml(id) + '">Approve selected amount</button><button class="secondary-action-button" type="button" data-loan-waiver-action="REJECT" data-waiver-id="' + escapeHtml(id) + '">Reject request</button></td></tr>';
+      return '<tr><td><strong>' + escapeHtml(id) + '</strong><br>' + escapeHtml(row['Requested At'] || '') + '<br>' + memberFlag_(row._Flag) + '</td><td>' + (row._name ? '<strong>' + escapeHtml(row._name) + '</strong><br>' : '') + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Loan Account ID'] || '') + '</td><td>' + escapeHtml(row['Penalty Basis'] || 'RECORDED') + '</td><td>₹' + Number(row['Penalty At Request'] || 0).toLocaleString('en-IN') + '</td><td>₹' + Number(row['Amount Requested To Waive'] || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Member Justification'] || '') + '</td><td><label class="portal-field compact-field"><span>Amount approved to waive (₹)</span><input type="number" min="0.01" max="' + Number(row['Amount Requested To Waive'] || 0) + '" step="0.01" id="waiver-amount-' + safe + '" value="' + Number(row['Amount Requested To Waive'] || 0) + '"></label><label class="portal-field compact-field"><span>Administrator reason</span><textarea id="waiver-reason-' + safe + '" maxlength="1200" minlength="10" required></textarea></label><button class="action-button" type="button" data-loan-waiver-action="APPROVE" data-waiver-id="' + escapeHtml(id) + '">Approve selected amount</button><button class="secondary-action-button" type="button" data-loan-waiver-action="REJECT" data-waiver-id="' + escapeHtml(id) + '">Reject request</button></td></tr>';
     }).join('');
     return '<section class="data-record"><h3>Loan penalty-waiver requests (' + list.length + ')</h3><p>Only amounts above ₹500 can be requested. Review the basis, member reason, and current account. A recorded-penalty waiver is journalled when approved. An estimated-penalty waiver is held for future assessment and does not change the books until a charge is actually assessed; rejection leaves the balance unchanged.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Request</th><th>Member</th><th>Loan account</th><th>Penalty basis</th><th>Penalty at request</th><th>Requested waiver</th><th>Member justification</th><th>Administrator decision</th></tr></thead><tbody>' + (body || '<tr><td colspan="8">No loan penalty-waiver requests are awaiting action.</td></tr>') + '</tbody></table></div></section>';
   }
@@ -7692,36 +7698,19 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
   function paymentRecentTransactionsHtml(rows) {
     const list = (rows || []).slice(0, 100);
     const active = function (row) { const st = String(row.Status || '').toUpperCase(); return st === 'VERIFIED' || st === 'POSTED'; };
-    const digits = function (v) { return String(v || '').replace(/\D/g, ''); };
-    // Same member, same bank reference, both still active: the money may be recorded twice.
-    const twins = {};
-    list.forEach(function (row, i) {
-      const ref = digits(row.Reference);
-      if (!active(row) || ref.length < 6) return;
-      const key = String(row['Member ID'] || '').toUpperCase() + '|' + ref;
-      (twins[key] = twins[key] || []).push(i);
-    });
-    const twinOf = {};
-    Object.keys(twins).forEach(function (k) { if (twins[k].length > 1) twins[k].forEach(function (i) { twinOf[i] = twins[k].filter(function (j) { return j !== i; }); }); });
-    const label = function (row) { return String(row['Payment Purpose'] || '') + ' ' + String(row['Record ID'] || ''); };
+    // Entries with one bank reference: the bank amount tells one payment in parts from the
+    // same money recorded twice (BankProof.js). A real double entry is settled at the top.
+    const groups = epfBpNow_ && epfBpNow_.groups || [];
+    const groupOf = function (row) { const key = String(row['Record Source'] || '').toUpperCase() + '|' + String(row['Record ID'] || ''); return active(row) ? groups.find(function (g) { return g.keys.indexOf(key) >= 0; }) : null; };
     const body = list.map(function (row, index) {
       const id = String(row['Record ID'] || ''), source = String(row['Record Source'] || ''), status = String(row.Status || '').toUpperCase();
       const canReverify = active(row);
       const canVoid = canReverify && ['INTIMATION','REQUEST'].indexOf(source) >= 0;
       const canRemoveReceipt = canReverify && source === 'RECEIPT';
-      const others = (twinOf[index] || []).map(function (j) { return list[j]; });
-      // Which of two same-reference entries is the extra one: an office receipt,
-      // or a payment the office made from a bank line while the member's own exists.
-      const fromBank = String(row['From Bank Line'] || '');
-      const isExtra = others.length && (source === 'RECEIPT' ||
-        (source === 'INTIMATION' && fromBank && others.some(function (o) { return o['Record Source'] !== 'RECEIPT' && !o['From Bank Line']; })));
-      const twinIsExtra = others.some(function (o) { return o['Record Source'] === 'RECEIPT' || (o['From Bank Line'] && !fromBank); });
-      const otherLabel = others.map(label).join(', ');
+      const group = groupOf(row), unsettled = group && group.state !== 'PARTS', fromBank = String(row['From Bank Line'] || '');
       const btn = function (text, onclick, primary) { return '<button type="button" class="' + (primary ? 'action-button' : 'secondary-action-button') + '" onclick="' + onclick + '">' + text + '</button>'; };
-      // One clear next step per row:
-      //  · office receipt that duplicates another entry → only "Remove this duplicate receipt" (or "Not a duplicate – verify");
-      //  · member payment whose twin is still active → only "Verify and submit" (the twin is removed on its own row);
-      //  · already verified → a "✓ Checked correct" badge; other actions folded under "Other actions".
+      // One clear next step per row: a real double entry → "Settle this case" at the top;
+      // checked → a "✓ Checked correct" badge; the other actions are folded under "Other actions".
       const reviewState = String(row['Review State'] || '');
       const more = function (inner) { return inner ? '<details class="payment-more"><summary>Other actions</summary>' + inner + '</details>' : ''; };
       const verifyBtn = function (text, primary) { return btn(text, 'paymentReverificationAction_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'CONFIRM_MATCH\',this)', primary); };
@@ -7729,36 +7718,29 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       const voidBtn = canVoid ? btn('Void accepted payment', 'voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this)') : '';
       const removeBtn = canRemoveReceipt ? btn('Remove receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'\',this)') : '';
       const periodBtn = row['Extra Interest'] && source === 'INTIMATION' ? btn('Interest period…', 'setExtraInterestPeriod_(\'' + escapeHtml(id) + '\',this)') : '';
-      const moveBtn = canReverify && /share|loan|emi|interest|foreclos|part payment/i.test(String(row['Payment Purpose'] || '')) ? btn('Move between shares and loan…', 'epfOpenPaymentMove_(\'' + escapeHtml(String(row['Member ID'] || '')) + '\')') : '';
+      const moveBtn = canReverify ? btn('Correct the head…', 'epfOpenPaymentMove_(\'' + escapeHtml(String(row['Member ID'] || '')) + '\')') : '';
       const checkedBadge = reviewState === 'CHECKED' ? '<span class="payment-state ok">✓ Checked correct</span><small class="payment-state-note">' + escapeHtml(row['Review Note'] || '') + '</small>'
         : reviewState === 'PROBLEM' ? '<span class="payment-state bad">⚠ Problem noted</span><small class="payment-state-note">' + escapeHtml(row['Review Note'] || '') + '</small>' : '';
       let actions;
       if (canReverify) {
-        if (isExtra && canRemoveReceipt) {
-          actions = btn('Remove this duplicate receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(otherLabel.replace(/'/g, '')) + '\',this)', true) +
-            more(verifyBtn('Not a duplicate – verify and submit') + periodBtn);
-        } else if (isExtra && canVoid) {
-          actions = btn('Remove this duplicate payment', 'voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this,\'' + escapeHtml(('Duplicate: made from bank statement line ' + fromBank + '; the same money is already recorded as ' + otherLabel + '.').replace(/'/g, '')) + '\')', true) +
-            '<small class="payment-state-note">Made by the office from bank line ' + escapeHtml(fromBank) + '. The member\'s own payment stays.</small>' +
-            more(verifyBtn('Not a duplicate – verify and submit') + periodBtn);
-        } else if (others.length && !twinIsExtra) {
-          actions = '<small class="payment-state-note">Both entries look like real payments. Void the wrong one; verify the one that stays.</small>' +
-            verifyBtn('Verify and submit', true) + voidBtn + more(periodBtn + problemBtn);
+        if (unsettled) {
+          actions = '<small class="payment-state-note">' + (group.state === 'NEED_STATEMENT' ? 'Upload the bank statement first. Remove nothing before that.' : 'Settle it at the top of this page.') + '</small>' +
+            btn(group.state === 'NEED_STATEMENT' ? 'See why' : 'Settle this case', 'document.getElementById(\'bp-settle\').scrollIntoView({block:\'start\'})', true) + more(periodBtn + problemBtn);
         } else if (reviewState === 'CHECKED') {
           actions = checkedBadge + more(periodBtn + problemBtn + moveBtn + voidBtn + removeBtn);
         } else {
           actions = (checkedBadge ? checkedBadge : '') + verifyBtn(reviewState === 'PROBLEM' ? 'Problem solved – verify and submit' : 'Verify and submit', true) +
-            (others.length ? '<small class="payment-state-note">The duplicate with the same reference is removed on its own row.</small>' : '') +
             periodBtn + more((reviewState === 'PROBLEM' ? '' : problemBtn) + moveBtn + voidBtn + removeBtn);
         }
       } else if (/VOID|REVERSED/.test(status)) actions = '<span class="payment-state off">Removed – kept in history only</span>';
       else actions = /REJECT/.test(status) ? '<span class="payment-state off">Rejected – nothing to do</span>' : '<span>Nothing to do until the payment is recorded.</span>';
-      const twinNote = others.length ? '<div role="status" class="payment-twin-note"><strong>⚠ Same bank reference as ' + escapeHtml(otherLabel) + '.</strong> The same money may be recorded twice. Keep one and remove the other' + (canRemoveReceipt ? ' (this office receipt can be removed here).' : '.') + '</div>' : '';
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '<br><small>' + escapeHtml(source === 'RECEIPT' ? 'Office receipt' : source === 'REQUEST' ? 'Member request' : fromBank ? 'Made from bank line ' + fromBank : 'Member payment') + '</small>' + memberFlag_(row._Flag) + '</td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] && !row['Review State'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Extra Interest'] ? '<br><small>Legacy interest balance: ' + escapeHtml(row['Extra Interest']) + '</small>' : '') + twinNote + '</td><td><div class="record-actions compact-actions">' + actions + '</div></td></tr>';
+      const twinNote = group ? '<div role="status" class="payment-twin-note"><strong>' + (unsettled ? '⚠ Same bank reference on another entry.' : 'One payment for ' + group.keys.length + ' purposes.') + '</strong> ' + escapeHtml(group.text) + '</div>' : '';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || '') + '</td><td>' + (row._name ? '<strong>' + escapeHtml(row._name) + '</strong><br>' : '') + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Payment Purpose'] || '') + '<br><small>' + escapeHtml(source === 'RECEIPT' ? 'Office receipt' : source === 'REQUEST' ? 'Member request' : fromBank ? 'Made from bank line ' + fromBank : 'Member payment') + '</small>' + memberFlag_(row._Flag) + '</td><td>₹' + Number(row.Amount || 0).toLocaleString('en-IN') + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + (row.Reference ? '<br><small>' + escapeHtml(row.Reference) + '</small>' : '') + '</td><td>' + escapeHtml(status) + (row['Receipt Number(s)'] ? '<br><small>Receipt: ' + escapeHtml(row['Receipt Number(s)']) + '</small>' : '') + (row['Latest Re-verification'] && !row['Review State'] ? '<br><small>Latest review: ' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Extra Interest'] ? '<br><small>Legacy interest balance: ' + escapeHtml(row['Extra Interest']) + '</small>' : '') + twinNote + '</td><td><div class="record-actions compact-actions">' + actions + '</div></td></tr>';
     }).join('');
     return '<section class="data-record"><h3>Recent member payment records</h3>' +
       '<ol class="payment-help"><li><strong>Verify and submit</strong> after checking a payment against the bank statement; the row then shows <strong>✓ Checked correct</strong>. Nothing in the accounts changes.</li>' +
-      '<li>If the same money is recorded twice (marked ⚠), keep the member\'s own payment and press <strong>Remove this duplicate receipt</strong> on the office receipt. Its Journal entry is reversed and it stays in history as VOIDED.</li>' +
+      '<li>One payment used for several purposes shows one line for each purpose. That is not a duplicate. Only when the bank received less than is recorded, the line says ⚠: press <strong>Settle this case</strong>, which is done once, at the top of this page.</li>' +
+      '<li>Recorded under the wrong head (shares, share fee, loan, any other)? Other actions → <strong>Correct the head…</strong></li>' +
       '<li><strong>Void accepted payment</strong> cancels a member\'s payment that turned out wrong; the member is told.</li>' +
       '<li>To tick the bank statement line for money already recorded here, go to Cash &amp; Bank Book → PNB Statement → <strong>Already in the portal – link…</strong> (nothing is posted again).</li></ol>' +
       '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Member</th><th>Purpose</th><th>Amount</th><th>Mode / reference</th><th>Status / receipt</th><th>What you can do</th></tr></thead><tbody>' + (body || '<tr><td colspan="7">No recent payment transactions are available.</td></tr>') + '</tbody></table></div></section>';
@@ -7787,6 +7769,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
         ? '<div role="note" class="payment-member-note is-split"><strong>Possible earlier payment match (information only):</strong> ' + escapeHtml(possibleMatches).replace(/ \| /g, '<br>') + '<br>Member confirmation: ' + escapeHtml(row['Duplicate Match Acknowledged'] || 'Not recorded') + '</div>' : '';
       const memberNoteText = String(row['Member Note'] || '');
       const memberNote = memberNoteText ? '<div class="payment-member-note' + (/SPLIT REQUESTED/.test(memberNoteText) ? ' is-split' : '') + '"><strong>' + (/SPLIT REQUESTED/.test(memberNoteText) ? 'Split requested. ' : 'From the uploaded receipt. ') + '</strong>' + escapeHtml(memberNoteText).replace(/ \| /g, '<br>') + '</div>' : '';
+      const bank = historyOnly ? null : epfBpOf_(source, id), bankNote = epfBpRowHtml_(bank);
       const memberSees = row['Member Sees'] ? '<div class="payment-member-note"><strong>The member sees: </strong>' + escapeHtml(row['Member Sees']) + '</div>' : '';
       let action = '<span class="success-note">Approved / recorded</span>';
       if (status === 'PENDING') {
@@ -7801,15 +7784,16 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
         // Two review rounds (owner, 22-12-2026): first Accept or Ask the member to edit; the corrected payment only Accept or Reject.
         const round = Number(row['Review Round']) || 0, intimation = source === 'INTIMATION';
         const rejectBtn = '<button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject</button>';
-        action = (intimation && round >= 2 ? '<p><small><strong>Second and last review</strong>: the member corrected this payment' + (row['Resubmitted At'] ? ' on ' + escapeHtml(row['Resubmitted At']) : '') + '. Accept or Reject.</small></p>' : '') +
-          '<button class="action-button" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">Review and accept</button>' +
+        const open = !bank || ['FOUND', 'CASH', 'CHOOSE'].indexOf(bank.state) >= 0, wait = bank && bank.state === 'NEED_STATEMENT';
+        action = (wait ? epfBpUploadButton_(true) : '') + (intimation && round >= 2 ? '<p><small><strong>Second and last review</strong>: the member corrected this payment' + (row['Resubmitted At'] ? ' on ' + escapeHtml(row['Resubmitted At']) : '') + '. Accept or Reject.</small></p>' : '') +
+          '<button class="' + (open ? 'action-button' : 'secondary-action-button') + '" type="button" data-review-id="' + escapeHtml(id) + '" data-review-source="' + escapeHtml(source) + '" onclick="openPaymentAllocationReview_(this.dataset.reviewId,this.dataset.reviewSource)">' + (open ? 'Review and accept' : 'Open the payment') + '</button>' +
           (intimation && round < 2 ? '<button class="secondary-action-button" type="button" onclick="askPaymentCorrection_(\'' + escapeHtml(id) + '\')">Ask the member to edit</button>' : rejectBtn);
       } else if (status === 'CORRECTION_REQUESTED') {
         action = '<p><small><strong>Waiting for the member to correct it</strong>' + (row['Correction Requested At'] ? ' (asked on ' + escapeHtml(row['Correction Requested At']) + ')' : '') + '. It comes back here for the second review.</small></p><button class="secondary-action-button" type="button" onclick="reviewPayment(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',\'REJECTED\')">Reject (member did not correct it)</button>';
       }
       // Two payments with one number: neither can be decided before each has its own (PaymentNumbers.js).
       if (source === 'INTIMATION' && sharedNumber[String(id).toUpperCase()] > 1) action = '<div class="payment-member-note is-split"><strong>This number is also on another payment.</strong> Give each payment its own number first: “Payments that share one number” at the top of this page.</div>';
-      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small><br>' + memberFlag_(row._Flag) + (row._Level ? '<br>' + epfLevelTag_(row._Level) : '') + '</td><td>' + (row._memberName ? '<strong>' + escapeHtml(row._memberName) + '</strong><br>' : '') + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + duplicateNotice + memberSees + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
+      return '<tr><td>' + escapeHtml(row['Payment Date'] || row['Request Date'] || '') + '</td><td><strong>' + escapeHtml(id) + '</strong><br><small>' + escapeHtml(source) + '</small><br>' + memberFlag_(row._Flag) + (row._Level ? '<br>' + epfLevelTag_(row._Level) : '') + '</td><td>' + (row._memberName ? '<strong>' + escapeHtml(row._memberName) + '</strong><br>' : '') + escapeHtml(row['Member ID'] || '') + (row['Loan Account ID'] ? '<br><small>Loan: ' + escapeHtml(row['Loan Account ID']) + '</small>' : '') + (row['EMI Months'] || row['EMI Month'] ? '<br><small>EMI: ' + escapeHtml(row['EMI Months'] || row['EMI Month']) + '</small>' : '') + '</td><td>' + escapeHtml(currentCategory) + (row['Original Payment Category'] && row['Original Payment Category'] !== currentCategory ? '<br><small>Original: ' + escapeHtml(row['Original Payment Category']) + '</small>' : '') + '</td><td>' + escapeHtml(row['Payment Intent'] || 'Not recorded') + '</td><td>₹' + escapeHtml(total.toLocaleString('en-IN')) + '</td><td>' + escapeHtml(row['Payment Mode'] || '') + '<br>' + escapeHtml(row['UPI Transaction ID / UTR'] || '') + '</td><td>' + escapeHtml(status) + '<br><small>' + escapeHtml(row['Verification Remarks'] || '') + '</small>' + bankNote + (bank && (bank.state === 'FOUND' || bank.state === 'USED') ? '' : duplicateNotice) + memberSees + memberNote + (row['Latest Re-verification'] ? '<br><small>' + escapeHtml(row['Latest Re-verification']) + '</small>' : '') + (row['Administrator Review Summary'] ? '<details><summary>Original and accepted details</summary><small>' + escapeHtml(row['Administrator Review Summary']) + '</small></details>' : '') + '</td><td>' + proof + proofConsentInfo + '<div class="record-actions compact-actions">' + action + '</div></td></tr>';
     }).join('');
     const table = '<div class="report-table-wrap"><table class="report-table payment-verification-table"><thead><tr><th>Date</th><th>Intimation / request</th><th>Member ID</th><th>Category</th><th>Payment step</th><th>Amount</th><th>Mode / UTR</th><th>Status / remarks</th><th>Review action</th></tr></thead><tbody>' + (body || '<tr><td colspan="9">No matching payment intimations.</td></tr>') + '</tbody></table></div>';
     if (historyOnly) return '<section class="data-record"><p>Confirmed, rejected, and previously recorded payment intimations are retained here for audit and download.</p><button class="secondary-action-button" type="button" onclick="downloadPaymentVerificationHistory()">Download history CSV</button>' + table + '</section>';
@@ -7865,7 +7849,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     const matrixText=e.payMatrixLevel&&e.payMatrixCell?'Level '+e.payMatrixLevel+' · Cell '+e.payMatrixCell:'Not recorded';
     const caption=e.salaryBasis||'Basic Salary from the Society member record; upload the latest salary slip for review.';
     const matrixWarning=e.salaryMatrixMismatch?'<p class="error-message">'+escapeHtml(e.salaryMatrixIssue||'The recorded Basic Pay does not match the 7th CPC matrix reference. Ask the Society to verify the designation, level, cell and latest salary slip before this application proceeds.')+'</p>':'';
-    const html='<section class="data-record"><h3>Single eligible amount and calculation</h3><p><strong>Maximum eligible new regular loan: '+money(net)+'</strong></p><p><strong>Designation:</strong> '+escapeHtml(e.designation||'Not recorded')+' · <strong>Last-month Basic Salary:</strong> '+money(salary)+' · <strong>7th CPC matrix:</strong> '+escapeHtml(matrixText)+' · <strong>Matrix reference:</strong> '+(Number(e.matrixBasicSalary)>0?money(e.matrixBasicSalary):'Not recorded')+'</p><p>'+escapeHtml(caption)+'</p>'+matrixWarning+'<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Eligibility component</th><th>Amount (₹)</th></tr></thead><tbody><tr><td>Basic Salary ceiling (20 × Society-recorded last-month Basic Salary)</td><td>'+money(salaryLimit)+'</td></tr><tr><td>Verified share credit</td><td>'+money(e.shareCredit)+'</td></tr><tr><td>Share-based ceiling (5 × verified share credit)</td><td>'+money(shareLimit)+'</td></tr><tr><td>Remaining-service / retirement ceiling</td><td>'+money(retirementLimit)+'</td></tr><tr><td>Society maximum</td><td>'+money(societyLimit)+'</td></tr><tr><td>Less: existing regular-loan outstanding</td><td>'+money(outstanding)+'</td></tr></tbody></table></div><p>The single eligible figure is the lowest applicable ceiling, less existing regular-loan outstanding. Final sanction remains subject to Society verification.</p></section>';
+    const html='<section class="data-record"><h3>Single eligible amount and calculation</h3><p><strong>Maximum eligible new regular loan: '+money(net)+'</strong></p><p><strong>Designation:</strong> '+escapeHtml(e.designation||'Not recorded')+' · <strong>Last-month Basic Salary:</strong> '+money(salary)+' · <strong>7th CPC matrix:</strong> '+escapeHtml(matrixText)+' · <strong>Matrix reference:</strong> '+(Number(e.matrixBasicSalary)>0?money(e.matrixBasicSalary):'Not recorded')+'</p><p>'+escapeHtml(caption)+'</p>'+matrixWarning+'<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Eligibility component</th><th>Amount (₹)</th></tr></thead><tbody><tr><td>Basic Salary ceiling (20 × Society-recorded last-month Basic Salary)</td><td>'+money(salaryLimit)+'</td></tr><tr><td>Share credit</td><td>'+money(e.shareCredit)+'</td></tr>'+(Number(e.provisionalShareCredit)>0?'<tr><td>of which not yet confirmed from the bank</td><td>'+money(e.provisionalShareCredit)+'</td></tr>':'')+'<tr><td>Share-based ceiling (5 × share credit)</td><td>'+money(shareLimit)+'</td></tr><tr><td>Remaining-service / retirement ceiling</td><td>'+money(retirementLimit)+'</td></tr><tr><td>Society maximum</td><td>'+money(societyLimit)+'</td></tr><tr><td>Less: existing regular-loan outstanding</td><td>'+money(outstanding)+'</td></tr></tbody></table></div><p>The single eligible figure is the lowest applicable ceiling, less existing regular-loan outstanding. Final sanction remains subject to Society verification.</p></section>';
     panel.insertAdjacentHTML('afterbegin',html);
   }
 

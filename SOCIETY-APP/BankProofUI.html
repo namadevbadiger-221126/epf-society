@@ -1,0 +1,203 @@
+<!-- The bank decides (owner, 26-12-2026). Server: BankProof.js.
+     1. Payment Verification: what the uploaded statement says about each waiting payment;
+        several entries of one bank reference (parts, or the same money twice) settled in one
+        place; refused payments whose money is in the bank.
+     2. Member details on pressing a Member ID, account number or Tally ledger name, on the
+        administrator's and the Audit Cell's screens.
+     Uses the portal's own classes and colours; the member window is that of MemberPayUI.html. -->
+<style>
+.bp-who{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.bp-who:hover,.bp-who:focus-visible{text-decoration-style:solid}
+</style>
+<script>
+let epfBpNow_ = null; // answer of the last Payment Verification page
+
+function epfBpUploadStatement_() { cbTab_ = 'BANK'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); }
+
+function epfBpUploadButton_(main) { return '<button type="button" class="' + (main ? 'action-button' : 'secondary-action-button') + '" onclick="epfBpUploadStatement_()">Upload the bank statement</button>'; }
+
+const EPF_BP_WORDS_ = { FOUND: 'In the bank', CHOOSE: 'Choose the bank line', DIFFERS: 'Other amount in the bank', USED: 'Already in the books', NEED_STATEMENT: 'Bank statement needed', NOT_IN_BANK: 'Not in the bank', OLD: 'Before 01-10-2026', CASH: 'Cash' };
+
+/* ---- Payment Verification: the top of the page ---- */
+
+function epfBpTopHtml_(bp) {
+  epfBpNow_ = bp || null;
+  if (!bp) return '';
+  const c = bp.counts || {}, part = function (k, words) { return c[k] ? '<li>' + c[k] + ' ' + words + '</li>' : ''; };
+  return '<section class="data-record" id="bp-top"><h3>Payments are accepted against the bank statement</h3>' +
+    (bp.problem ? '<p class="inline-message is-error" role="alert">' + escapeHtml(bp.problem) + '</p>' : '<p>' + (bp.upto ? 'The bank statement is uploaded up to <strong>' + escapeHtml(bp.upto) + '</strong>.' : '<strong>No bank statement is uploaded yet.</strong>') + ' Members can always send a payment, and it shows to them at once as provisional. Only the confirmation needs the statement: it is accepted when its money is there. Cash received at the office is checked by hand.</p>') +
+    '<ul>' + part('FOUND', 'in the bank: ready to accept') + part('CHOOSE', 'without a readable reference: choose the bank line, then accept') + part('NEED_STATEMENT', 'waiting for the bank statement: upload it first') +
+    part('NOT_IN_BANK', 'not in the bank: ask the member to correct, or reject') + part('DIFFERS', 'with another amount in the bank: correct the amount') + part('USED', 'whose bank money is in the books already') + part('OLD', 'dated before 01-10-2026') + part('CASH', 'in cash') + '</ul>' +
+    '<div class="record-actions">' + epfBpUploadButton_(!!c.NEED_STATEMENT || !bp.upto) + '<button type="button" class="secondary-action-button" onclick="epfOpenPaymentMove_()">Correct the head of a receipt or payment</button></div></section>' +
+    epfBpGroupsHtml_(bp.groups || []) +
+    '<details class="data-record" id="bp-refused"><summary><strong>Rejected or removed payments: is the money in the bank?</strong></summary><p>Every payment that was rejected, sent back or removed is compared with the bank statement and the books. A payment that was refused although its money came can be reopened here.</p><button type="button" class="secondary-action-button" data-bp-refused>Check the refused payments</button><div data-bp-out aria-live="polite"></div></details>';
+}
+
+/* ---- one waiting payment ---- */
+
+function epfBpOf_(source, id) { return epfBpNow_ && epfBpNow_.checks ? epfBpNow_.checks[source + '|' + id] || null : null; }
+
+function epfBpRowHtml_(c) {
+  if (!c) return '';
+  return '<div class="payment-member-note' + (c.state === 'FOUND' || c.state === 'CASH' ? '' : ' is-split') + '"><strong>' + (c.state === 'FOUND' ? '✓ ' : '') + escapeHtml(EPF_BP_WORDS_[c.state] || 'Bank') + '.</strong> ' + escapeHtml(c.text) + '</div>';
+}
+
+// Asked before a rejection: whether the money is in the bank.
+function epfBpRejectWords_(source, id) {
+  const c = epfBpOf_(source, id);
+  return (c && c.state === 'FOUND' ? 'ATTENTION: this money is in the bank (' + c.lineText + '). If only the purpose or the amount is wrong, do not reject it: open the payment and correct it there.\n\n' : c && c.state === 'NEED_STATEMENT' ? 'The bank statement for this payment is not uploaded yet, so nobody can say whether the money came.\n\n' : '') + 'Reason for rejection (it is kept with the payment and sent to the member):';
+}
+
+/* ---- several entries of one bank reference ---- */
+
+function epfBpGroupsHtml_(groups) {
+  const same = groups.filter(function (g) { return g.state !== 'PARTS'; });
+  if (!same.length) return '';
+  return '<section class="data-record" id="bp-settle"><h3>Same bank reference recorded more than once (' + same.length + ')</h3><p>One payment for several purposes is not a duplicate and is not listed here. Below, the bank shows less money than is recorded, or cannot say yet. Settle each case here; nothing has to be done on the single rows.</p>' +
+    same.map(function (g) {
+      const i = groups.indexOf(g), settle = g.state === 'DOUBLE' || g.state === 'NOT_IN_BANK';
+      return '<div class="payment-member-note is-split" data-bp-group="' + i + '"><p><strong>' + escapeHtml((g.items[0] || {}).name ? g.items[0].name + ' · ' : '') + 'Bank reference ' + escapeHtml(g.reference) + '.</strong> ' + escapeHtml(g.text) + '</p>' +
+        (settle ? '<p><strong>Tick what stays:</strong></p>' + g.items.map(function (x, n) {
+          return '<p><label><input type="checkbox" data-bp-stay="' + n + '"' + (g.stay.indexOf(x.key) >= 0 ? ' checked' : '') + '> ₹' + Number(x.amount).toLocaleString('en-IN') + ' · ' + escapeHtml(x.category) + ' · ' + escapeHtml(x.id) + ' · ' + escapeHtml(x.memberId) + ' · ' + escapeHtml(x.date) + ' · ' + (x.source === 'RECEIPT' ? 'office receipt' : x.fromBank ? 'made from the bank line' : 'member payment') + '</label></p>';
+        }).join('') + '<label class="portal-field"><span>Reason (at least 10 characters)</span><input type="text" data-bp-reason value="' + escapeHtml(g.state === 'DOUBLE' ? 'The bank received this money only once.' : '') + '"></label><p data-bp-sum></p><button type="button" class="action-button" data-bp-settle>Remove what is not ticked</button>' : epfBpUploadButton_(true)) +
+        '<p class="inline-message" role="status" data-bp-msg></p></div>';
+    }).join('') + '</section>';
+}
+
+function epfBpSettleState_(box) {
+  const g = epfBpNow_.groups[Number(box.dataset.bpGroup)], stay = g.items.filter(function (x, n) { return box.querySelector('[data-bp-stay="' + n + '"]').checked; });
+  const total = stay.reduce(function (t, x) { return t + Number(x.amount); }, 0), money = function (v) { return '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+  const wrong = stay.length === g.items.length ? 'Untick the entry that has to be removed.' : g.state === 'DOUBLE' && !stay.length ? 'At least one entry has to stay.' : g.state === 'DOUBLE' && total > g.bank + 0.01 ? 'What stays is more than the bank received.' : '';
+  box.querySelector('[data-bp-sum]').textContent = 'Stays: ' + money(total) + (g.state === 'DOUBLE' ? '. The bank received: ' + money(g.bank) : '') + '. ' + wrong;
+  box.querySelector('[data-bp-settle]').disabled = !!wrong;
+  return { g: g, stay: stay };
+}
+
+function epfBpWire_(root) {
+  root.querySelectorAll('[data-bp-group]').forEach(function (box) {
+    const button = box.querySelector('[data-bp-settle]'); if (!button) return;
+    box.querySelectorAll('[data-bp-stay]').forEach(function (c) { c.onchange = function () { epfBpSettleState_(box); }; });
+    epfBpSettleState_(box);
+    button.onclick = function () {
+      const s = epfBpSettleState_(box), msg = box.querySelector('[data-bp-msg]'), reason = box.querySelector('[data-bp-reason]').value.trim();
+      const say = function (text, bad) { msg.className = 'inline-message' + (bad ? ' is-error' : ''); msg.textContent = text; };
+      if (reason.length < 10) { say('Write the reason, at least 10 characters.', true); return; }
+      const out = s.g.items.filter(function (x) { return s.stay.indexOf(x) < 0; }).map(function (x) { return x.id; });
+      if (!window.confirm('Remove ' + out.join(', ') + '? The receipts are reversed and the entries stay in history as VOIDED. A member whose payment is removed is told by email.')) return;
+      button.disabled = true; say('Removing… please wait');
+      google.script.run.withFailureHandler(function (e) { button.disabled = false; say(e && e.message || 'No answer came. Open the payment list again to see what was done.', true); }).withSuccessHandler(function (r) {
+        if (!r || (!r.success && !(r.done || []).length)) { button.disabled = false; say(r && r.message || 'Nothing was removed.', true); return; }
+        window.alert(r.message); loadPortalAction('admin-payment-verification', 'Payment Verification', {});
+      }).epfAdminSettleSameReference(adminSessionToken, s.g.reference, s.stay.map(function (x) { return x.key; }), reason);
+    };
+  });
+  const refused = root.querySelector('[data-bp-refused]');
+  if (refused) refused.onclick = function () { epfBpRefusedShow_(root.querySelector('#bp-refused')); };
+}
+
+/* ---- refused although the bank has the money ---- */
+
+function epfBpRefusedShow_(box) {
+  const out = box.querySelector('[data-bp-out]'), button = box.querySelector('[data-bp-refused]'), esc = escapeHtml;
+  const bad = function (m) { button.disabled = false; out.innerHTML = '<p class="inline-message is-error" role="alert">' + esc(m) + '</p>'; };
+  button.disabled = true; out.innerHTML = '<p class="gw-loading">Comparing with the bank and the books… please wait</p>';
+  google.script.run.withFailureHandler(function (e) { bad(e && e.message || 'No answer came. Press the button again.'); }).withSuccessHandler(function (r) {
+    if (!r || !r.success) { bad(r && r.message || 'The refused payments could not be checked.'); return; }
+    button.disabled = false;
+    out.innerHTML = '<p>' + r.looked + ' refused payment(s) from 01-10-2026 were checked' + (r.upto ? ' with the statement up to ' + esc(r.upto) : '') + '. ' + (r.rows.length ? '<strong>' + r.rows.length + ' need a look.</strong>' : '<strong>None has money in the bank that is missing in the books.</strong>') + (r.waiting ? ' ' + r.waiting + ' cannot be checked before the statement for their dates is uploaded.' : '') + '</p>' +
+      (r.rows.length ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Payment</th><th>Member</th><th>Paid on</th><th>Amount</th><th>Bank reference</th><th>What the bank and the books say</th><th>What to do</th></tr></thead><tbody>' + r.rows.map(function (p) {
+        return '<tr><td><strong>' + esc(p.id) + '</strong><br><small>' + esc(p.category) + '</small></td><td>' + (p.name ? '<strong>' + esc(p.name) + '</strong><br>' : '') + esc(p.memberId) + '</td><td>' + esc(p.date) + '</td><td>₹' + Number(p.amount).toLocaleString('en-IN') + '</td><td>' + esc(p.reference || 'not given') + (p.proof ? '<br><a href="' + esc(p.proof) + '" target="_blank" rel="noopener">Open receipt</a>' : '') + '</td><td>' + (p.code === 'MONEY' ? '<strong>The money came. </strong>' : '') + esc(p.text) + '</td><td>' +
+          (p.act === 'REOPEN' ? '<button type="button" class="action-button" onclick="reconsiderRejectedPayment(\'' + esc(p.id) + '\',\'INTIMATION\')">Reopen this payment</button>' : p.act === 'BANK' ? '<button type="button" class="secondary-action-button" onclick="epfBpUploadStatement_()">Open Cash &amp; Bank</button>' : 'Look at the receipt') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '');
+    if (out.querySelector('.report-table-wrap')) epfCaseTable_(out.querySelector('.report-table-wrap'));
+  }).epfAdminRefusedPayments(adminSessionToken);
+}
+
+/* ---- choosing the bank line of a payment without a readable reference ---- */
+
+function epfBpChoicesHtml_(choices, name) {
+  return choices.map(function (x) { return '<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0"><input type="radio" name="' + name + '" value="' + escapeHtml(x.id) + '" style="flex:none;width:18px;height:18px;min-height:0;margin:3px 0 0"><span>' + escapeHtml(x.text) + (x.exact ? '' : ' (more than this payment; the rest stays open)') + '</span></label>'; }).join('');
+}
+
+function epfBpAskLine_(text, choices, then) {
+  const body = window.epfPay.card('Which bank line is it?', '', '<p>' + escapeHtml(text) + '</p>' + choices.map(function (x) { return '<button type="button" class="b" data-line="' + escapeHtml(x.id) + '">' + escapeHtml(x.text) + '</button>'; }).join(''));
+  body.querySelectorAll('[data-line]').forEach(function (b) { b.onclick = function () { window.epfPay.close(); then(b.dataset.line); }; });
+}
+
+/* ------------------------------ Member details ------------------------------ */
+
+function epfMemberCard_(key) {
+  const token = epfLevelToken_(), esc = escapeHtml, money = function (v) { return '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+  let body = window.epfPay.card('Member details', '', '<p>Reading the member’s record… please wait</p>');
+  const mine = function () { return body.isConnected; }, bad = function (m) { if (mine()) body = window.epfPay.card('Member details', '', '<p>' + esc(m) + '</p>'); };
+  google.script.run.withFailureHandler(function (e) { bad(e && e.message || 'No answer came. Press the member again.'); }).withSuccessHandler(function (r) {
+    if (!r || !r.success) { bad(r && r.message || 'The member could not be read.'); return; }
+    if (!mine()) return;
+    const m = r.member, row = function (k, v) { return v === '' || v == null ? '' : '<p>' + esc(k) + ': <b>' + esc(v) + '</b></p>'; }, head = function (t) { return '<p style="margin-top:16px"><b>' + esc(t) + '</b></p>'; };
+    body = window.epfPay.card(m.name || m.id, '', row('Member ID', m.id) + row('Status', m.status || 'not written') + row('Mobile', m.mobile) + row('Office', [m.designation, m.office].filter(Boolean).join(', ')) +
+      head('Shares') + row('Shares held', r.shares + ' (' + money(r.shareValue) + ')') + (r.shareFeeDue ? row('Share fee due', money(r.shareFeeDue)) : '') + (r.held ? row('Part payments kept', money(r.held)) : '') +
+      head('Loans, up to ' + r.asOf) + (r.loans.length ? r.loans.map(function (l) { return '<p>' + esc(l.ref + ' · ' + l.type) + '<br>Principal <b>' + money(l.principal) + '</b>, interest <b>' + money(l.interest) + '</b>' + (l.bulk ? '<br>Bulk repayment, no monthly EMI' : l.emi ? '<br>EMI <b>' + money(l.emi) + '</b>' + (l.overdue ? ', overdue <b>' + money(l.overdue) + '</b>' + (l.months ? ' (' + esc(l.months) + ')' : '') : ', nothing overdue') : '') + '<br>To close it <b>' + money(l.close) + '</b></p>'; }).join('') : '<p>No open loan.</p>') +
+      (r.fees.length ? head('Processing fee due') + r.fees.map(function (f) { return row(f.id, money(f.amount)); }).join('') : '') +
+      (r.waiting.length ? head('Payments waiting') + r.waiting.map(function (p) { return '<p>' + esc(p.date) + ' · <b>' + money(p.amount) + '</b> · ' + esc(p.id) + (p.reference ? ' · ' + esc(p.reference) : '') + '<br>' + esc(p.bank) + '</p>'; }).join('') : '') +
+      head('Latest receipts') + (r.recent.length ? r.recent.map(function (p) { return '<p>' + esc(p.date) + ' · <b>' + money(p.amount) + '</b> · ' + esc(p.what) + (p.reference ? ' · ' + esc(p.reference) : '') + '<br>' + esc(p.id) + ' · ' + (p.cash ? 'cash' : p.inBank ? 'in the bank' : 'not matched with the bank yet') + '</p>'; }).join('') : '<p>None from 01-10-2026.</p>') +
+      (r.auditor || currentPortal !== 'ADMIN' ? '' : '<button type="button" class="b" data-go="move">Correct the head of a payment</button><button type="button" class="b" data-go="all">All transactions of the member</button>'));
+    body.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { window.epfPay.close(); if (b.dataset.go === 'move') epfOpenPaymentMove_(m.id); else showPage('admin-member-transactions', 'Member-wise Transactions', m.id); }; });
+  }).epfAdminMemberCard(token, key);
+}
+
+// Member IDs, account numbers and Tally ledger names become pressable, wherever a
+// screen of the office shows them as text.
+const EPF_BP_ID_ = /\b(?:(?:SPAN|PLAN|FIXD|FLAN)-(?:CS)?\d{10}|CS\d{10}|(?:(?:SPAN|PLAN|FIXD|FLAN)-)?CLM-?\d{1,5})\b/gi;
+let epfBpLedgers_ = null, epfBpLedgerRe_ = null, epfBpLedgersFor_ = '';
+
+function epfBpLoadLedgers_(token) {
+  if (epfBpLedgersFor_ === token) return;
+  epfBpLedgersFor_ = token; epfBpLedgers_ = null; epfBpLedgerRe_ = null;
+  google.script.run.withFailureHandler(function () { /* the Member IDs still open */ }).withSuccessHandler(function (r) {
+    const names = r && r.names ? Object.keys(r.names).sort(function (a, b) { return b.length - a.length; }) : [];
+    if (!names.length || epfBpLedgersFor_ !== token) return;
+    epfBpLedgers_ = r.names;
+    epfBpLedgerRe_ = new RegExp('(^|[^A-Za-z0-9])(' + names.map(function (n) { return n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')(?![A-Za-z0-9])', 'gi');
+    epfBpMark_();
+  }).epfAdminMemberLedgers(token);
+}
+
+function epfBpMark_() {
+  const root = document.getElementById('app-content'), token = epfLevelToken_();
+  if (!root || !token || currentPortal !== 'ADMIN' || !root.textContent) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
+    return n.nodeValue.length > 6 && !n.parentElement.closest('.bp-who,button,a,select,datalist,textarea,script,style,svg,[contenteditable]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+  } }), found = [];
+  while (walk.nextNode()) {
+    const text = walk.currentNode.nodeValue, hits = [];
+    let m;
+    EPF_BP_ID_.lastIndex = 0;
+    while ((m = EPF_BP_ID_.exec(text))) hits.push([m.index, m[0], m[0]]);
+    if (epfBpLedgerRe_) { epfBpLedgerRe_.lastIndex = 0; while ((m = epfBpLedgerRe_.exec(text))) hits.push([m.index + m[1].length, m[2], epfBpLedgers_[m[2].toUpperCase()]]); }
+    if (hits.length) found.push([walk.currentNode, hits.sort(function (a, b) { return a[0] - b[0] || b[1].length - a[1].length; })]);
+  }
+  found.forEach(function (f) {
+    const text = f[0].nodeValue, out = document.createDocumentFragment();
+    let at = 0;
+    f[1].forEach(function (h) {
+      if (h[0] < at || !h[2]) return;
+      out.appendChild(document.createTextNode(text.slice(at, h[0])));
+      const s = document.createElement('span');
+      s.className = 'bp-who'; s.tabIndex = 0; s.setAttribute('role', 'button'); s.dataset.member = h[2]; s.title = 'Show the member’s details'; s.textContent = h[1];
+      out.appendChild(s); at = h[0] + h[1].length;
+    });
+    out.appendChild(document.createTextNode(text.slice(at)));
+    f[0].parentNode.replaceChild(out, f[0]);
+  });
+}
+
+(function () {
+  let timer = null;
+  const later = function () { clearTimeout(timer); timer = setTimeout(function () { const t = epfLevelToken_(); if (t && currentPortal === 'ADMIN') { epfBpLoadLedgers_(t); epfBpMark_(); } }, 250); };
+  const start = function () { const root = document.getElementById('app-content'); if (root) new MutationObserver(later).observe(root, { childList: true, subtree: true }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  // Before the line, fold or label around it takes the press.
+  document.addEventListener('click', function (e) { const s = e.target.closest && e.target.closest('.bp-who'); if (s) { e.preventDefault(); e.stopPropagation(); epfMemberCard_(s.dataset.member); } }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('bp-who')) { e.preventDefault(); e.stopPropagation(); epfMemberCard_(e.target.dataset.member); } }, true);
+})();
+</script>

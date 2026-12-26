@@ -118,8 +118,8 @@ function epfPnbResetPlan_(adminUserId) {
   const penaltyMoves = all.filter(function (e) { return e.sourceType === 'PENALTY_TO_LOAN' && entryIds[String(e.sourceId || '').replace(/-PM\d*$/, '')]; });
   penaltyMoves.forEach(function (e) { entryIds[e.id] = e; });
   // So does a part of it that was moved from the loan to shares.
-  // (or from shares to the loan).
-  const shareMoves = epfLsEntriesOf_(all, entryIds).concat(epfSlEntriesOf_(all, entryIds));
+  // (or to the loan, or to any other head).
+  const shareMoves = epfLsEntriesOf_(all, entryIds).concat(epfSlEntriesOf_(all, entryIds), epfHmEntriesOf_(all, entryIds));
   shareMoves.forEach(function (e) { entryIds[e.id] = e; });
   const reverse = entries.concat(penaltyMoves, shareMoves);
 
@@ -445,7 +445,7 @@ function epfPnbResetApply_(token, admin, reason, requestId, expectedKey) {
       const ltxIds = e.sourceType === 'LOAN_DISBURSEMENT' ? [e.sourceId] : [];
       const ledgerIds = plan.ledger.filter(function (r) { return String(epfReadCell_(r, 'Receipt Number') || '').trim() === e.id || ltxIds.indexOf(String(epfReadCell_(r, 'Ledger Entry ID') || '').trim()) >= 0; })
         .map(function (r) { return String(epfReadCell_(r, 'Ledger Entry ID') || '').trim(); });
-      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : e.sourceType === EPF_LS_SOURCE_ || e.sourceType === EPF_SL_SOURCE_ ? 'SHARE_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
+      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : e.sourceType === EPF_LS_SOURCE_ || e.sourceType === EPF_SL_SOURCE_ || e.sourceType === EPF_HM_SOURCE_ ? 'SHARE_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
         'Record ID': e.sourceId || e.id, 'Journal Entry ID': e.id, 'Reversal Journal ID': revOf[e.id] || '', 'Member ID': e.memberId, 'Loan Account ID': e.loanAccountId,
         'Entry Date': e.date, 'Amount': epfCbRound_(e.move.PNB), 'What': epfCbCategory_(e) + (e.reference ? ' · ref ' + e.reference : ''),
         'Before': payout ? JSON.stringify({ sourceType: e.sourceType, sourceId: e.sourceId, application: e.loanApplicationId || '', reference: e.reference, lines: lines, ltx: ltxIds, ledger: ledgerIds }) : '',

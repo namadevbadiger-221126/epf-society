@@ -83,7 +83,7 @@ function epfPvList_(memberId) {
     const pi = String(epfReadCell_(row, 'Intimation ID') || '').trim(), mine = epfPnAllocations_(row, by[pi]), s = epfPvState_(row, mine);
     if (!s.state) return;
     const date = epfParseLoanDate_(epfReadCell_(row, 'Payment Date'));
-    const item = { pi: pi, memberId: String(epfReadCell_(row, 'Member ID') || '').trim(), at: date, date: epfPayDay_(date), amount: epfCbRound_(Number(epfReadCell_(row, 'Total Amount')) || 0), state: s.state, text: s.text,
+    const item = { pi: pi, memberId: String(epfReadCell_(row, 'Member ID') || '').trim(), at: date, date: epfPayDay_(date), amount: epfCbRound_(Number(epfReadCell_(row, 'Total Amount')) || 0), reference: String(epfReadCell_(row, 'UPI Transaction ID / UTR') || '').trim(), state: s.state, text: s.text,
       purpose: mine.map(function (a) { return String(epfReadCell_(a, 'Payment Category') || ''); }).filter(Boolean).join(' + ') || 'Payment',
       parts: mine.map(function (a) {
         return { kind: epfPvKind_(a), loan: String(epfReadCell_(a, 'Loan Account ID') || '').trim(), amount: epfCbRound_(Number(epfReadCell_(a, 'Component Amount')) || 0), shares: Number(epfReadCell_(a, 'Number of Shares')) || 0,

@@ -50,8 +50,7 @@ function epfLoanLegacyInterestDetails_(memberId,loan,date,due) {
 }
 function epfAdminGetAllocationContext(token,id,source,account,dateInput) {
   try{
-    epfRequireAdmin_(token);
-    const rec=epfAllocationRecord_(id,source);
+    const admin=epfRequireAdmin_(token),rec=epfAllocationRecord_(id,source);
     // Whose payment this is, for the head of the page.
     const who={memberId:rec.memberId,name:String(epfReadCell_(epfGetMemberRecord_(rec.memberId)||{},'Full Name')||'').trim()};
     if(rec.state&&rec.state!=='DRAFT'){
@@ -76,7 +75,7 @@ function epfAdminGetAllocationContext(token,id,source,account,dateInput) {
     }
     original.allocationMode=String(epfReadCell_(rec.row,'Loan Allocation Mode')||'');
     return {success:true,who:who,original:original,loans:options,applications:apps,due:due,
-      numberOfShares:Number(epfReadCell_(rec.row,'Number of Shares'))||0,shares:account?null:epfShareReviewContext_(rec.memberId),
+      bank:account?null:epfBpContext_(admin,rec,original),numberOfShares:Number(epfReadCell_(rec.row,'Number of Shares'))||0,shares:account?null:epfShareReviewContext_(rec.memberId),
       applicationId:String(epfReadCell_(rec.row,'Loan Application ID')||'')};
   }catch(e){return {success:false,message:e.message};}
 }
@@ -175,12 +174,13 @@ function epfAdminPreviewPaymentAllocation(token,id,source,input) {
     if(rec.state&&rec.state!=='DRAFT')throw new Error('This allocation is already being processed. Resume the saved plan.');
     const original=epfReviewPaymentOriginal_(id,source).original;
     const plan=epfBuildPaymentAllocationPlan_(rec,input,admin.userId);
+    epfBpRequire_(admin,epfBpOfPlan_(rec,plan),input&&input.bankRowId);
     const email=epfSendPaymentConfirmationEmail_(rec.memberId,'Assigned on acceptance',epfAllocationEmailDetails_(plan,original,plan.lines),true);
     return {success:true,plan:plan,email:email,fingerprint:epfHash_(JSON.stringify(plan))};
   }catch(e){return {success:false,message:e.message};}
 }
 function epfAdminAcceptPaymentAllocation(token,id,source,input) {
-  let claimed=false,rec=null,plan=null,admin=null;
+  let claimed=false,rec=null,plan=null,admin=null,bankHit=null;
   try{
     admin=epfRequireAdmin_(token);rec=epfAllocationRecord_(id,source);
     const lock=LockService.getScriptLock();lock.waitLock(15000);
@@ -202,6 +202,7 @@ function epfAdminAcceptPaymentAllocation(token,id,source,input) {
           throw new Error('The allocation or loan balances changed after preview. Preview again before accepting.');
         plan.input=input;plan.original=original;
       }
+      bankHit=epfBpRequire_(admin,epfBpOfPlan_(rec,plan),plan.input&&plan.input.bankRowId);
       epfSetRecordFields_(rec.table,rec.row,{'Payment Allocation Plan':JSON.stringify(plan),'Payment Allocation State':'PROCESSING',
         'Payment Allocation Started At':new Date(),'Payment Allocation Error':'',
         'Administrator Review Original':JSON.stringify(plan.original),'Administrator Review Accepted':JSON.stringify(plan),
@@ -236,7 +237,7 @@ function epfAdminAcceptPaymentAllocation(token,id,source,input) {
       'Payment Allocation Email Attempted':new Date()});
     SpreadsheetApp.flush();
     const email=epfSendPaymentConfirmationEmail_(rec.memberId,receipts.join(', '),epfAllocationEmailDetails_(plan,plan.original,acceptedLines),false,rec.isInt?id:'');
-    return {success:true,message:'Payment allocation recorded. Receipts: '+receipts.join(', ')+'. '+(email.message|| (email.sent?'Confirmation emailed.':''))};
+    return {success:true,message:'Payment allocation recorded. Receipts: '+receipts.join(', ')+'.'+epfBpLink_(admin,bankHit,id,source)+' '+(email.message|| (email.sent?'Confirmation emailed.':''))};
   }catch(e){
     if(claimed&&rec){try{rec=epfAllocationRecord_(id,source);epfSetRecordFields_(rec.table,rec.row,{
       'Payment Allocation State':'NEEDS_REVIEW','Payment Allocation Error':String(e.message).slice(0,1000)});}catch(ignore){}}

@@ -578,7 +578,7 @@ function cbRenderBank_() {
     const i = rows.indexOf(s);
     const linkBtn = s.status === 'PENDING' ? ' <button type="button" class="secondary-action-button" data-link="' + i + '">Already in the portal – link…</button>' : '';
     let status;
-    if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '') + cbLoanLineHtml_(s, i) + (s.moveMember ? '<br><button type="button" class="secondary-action-button" data-move-payment="' + escapeHtml(s.moveMember) + '">Move between shares and loan…</button>' : '');
+    if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '') + cbLoanLineHtml_(s, i) + (s.moveMember ? '<br><button type="button" class="secondary-action-button" data-move-payment="' + escapeHtml(s.moveMember) + '">Correct the head…</button>' : '');
     else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
       escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
       linkBtn + ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not in portal – record…</button>';

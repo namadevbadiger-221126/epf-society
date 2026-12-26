@@ -5,7 +5,9 @@
  *
  * Read only: nothing is posted or written. No figure has a rule of its own;
  * each comes from the routine behind the full page, so the two agree:
- *   BALANCES  Cash & Bank → Balances (Tally closing 30-09-2026 + Journal)
+ *   BALANCES  Cash & Bank → Balances (Tally closing 30-09-2026 + Journal); for
+ *             PNB also the balance on the uploaded statement, the books on that
+ *             same day and the difference (owner, 26-12-2026)
  *   INTEREST  Interest on Loans → Interest earned, 01-04-2026 to today
  *   SHARES    Member Portfolio → all-member register, share total; money in the
  *             share accounts that is not ₹100 a share is shown on its own line,
@@ -35,10 +37,12 @@ function epfShBalances_() {
   if (tally.error) throw new Error('The Tally balances at 30-09-2026 could not be read: ' + tally.error);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  const accounts = {};
+  const accounts = {}, bank = epfShStatement_();
+  let onDay = tally.PNB;
   EPF_CB_ACCOUNTS_.forEach(function (a) { accounts[a.key] = { name: a.name, opening: tally[a.key], received: 0, paid: 0, closing: tally[a.key], last: null }; });
   epfCbJournalEntries_().forEach(function (e) {
     if (e.date < EPF_CB_BOOK_START_ || e.date > today) return;
+    if (bank.day && e.date <= bank.day) onDay += epfCbRound_(e.move.PNB);
     Object.keys(accounts).forEach(function (k) {
       const m = epfCbRound_(e.move[k]), a = accounts[k];
       if (!m) return;
@@ -52,7 +56,27 @@ function epfShBalances_() {
     a.closing = epfCbRound_(a.opening + a.received - a.paid);
     a.last = a.last ? Utilities.formatDate(a.last, tz, 'dd-MM-yyyy') : '';
   });
-  return { accounts: accounts, bankTotal: epfCbRound_(accounts.PNB.closing + accounts.KCC.closing) };
+  if (bank.day) {
+    bank.date = Utilities.formatDate(bank.day, tz, 'dd-MM-yyyy'); delete bank.day;
+    bank.books = epfCbRound_(onDay); bank.difference = epfCbRound_(bank.balance - bank.books);
+  }
+  return { accounts: accounts, statement: bank, bankTotal: epfCbRound_(accounts.PNB.closing + accounts.KCC.closing) };
+}
+
+// PNB as on the last line of the uploaded statement: the same line and the same
+// day as "statement against book" in Cash & Bank → Balances. Without a readable
+// statement the card still shows the books and says why.
+function epfShStatement_() {
+  try {
+    const tables = epfFinanceBankQueueTables_('', false), today = new Date();
+    const lines = epfCbBankOrder_(epfCbStatementRows_(tables)).filter(function (s) { return s.date <= today; });
+    const last = lines.filter(function (s) { return s.balance != null && isFinite(s.balance); }).pop();
+    if (!last) return { none: true, open: lines.length };
+    return { day: last.date, balance: epfCbRound_(last.balance), uploadedTo: epfPnbStatementMonths_(tables).coveredTo || '',
+      open: lines.filter(function (s) { return s.status === 'PENDING'; }).length };
+  } catch (error) {
+    return { problem: String(error && error.message || error) };
+  }
 }
 
 // From 01-04-2026. April to September is Tally's own interest (Interest on

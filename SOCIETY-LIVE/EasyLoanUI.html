@@ -121,13 +121,13 @@
   /* ---------------- the steps ---------------- */
   const VIEW = {
     type: function () {
-      const a = v.accounts, rows = [['Shares', a.shares ? a.shares + ' (' + money(a.shareValue) + ')' : 'None recorded']];
+      const a = v.accounts, rows = [['Shares', a.shares ? a.shares + ' (' + money(a.shareValue) + ')' : 'None recorded']], waiting = v.shareNote ? '<p class="hub-dim" role="note">' + esc(v.shareNote) + '</p>' : '';
       a.loans.forEach(function (l) { rows.push([l.type + ' ' + l.id, money(l.principal) + (l.interest > 0.5 ? ' + interest ' + money(l.interest) : '') + (l.asOf ? ' on ' + l.asOf : '')]); });
       if (!a.loans.length) rows.push(['Running loans', 'None']);
       rows.push(['Fixed deposit', a.deposit.balance > 0 ? money(a.deposit.balance) : 'None']);
       if (v.service.epfo != null) rows.push(['Service in EPFO', years(v.service.epfo)]);
       if (v.service.society != null) rows.push(['Member of the Society', years(v.service.society)]);
-      let h = past() + '<section class="hub-card"><h3>Your accounts today</h3>' + hubRows_(rows) + '</section>' +
+      let h = past() + '<section class="hub-card"><h3>Your accounts today</h3>' + hubRows_(rows) + waiting + '</section>' +
         '<fieldset class="ez-q"><legend>Which loan do you want?</legend><div class="ez-opts">' + v.types.map(function (t) {
           const n = TYPES[t.kind], can = t.open ? (t.kind === 'FESTIVAL' ? 'You can take it' : t.max > 0 ? 'You can take up to ' + money(t.max) : 'Choose it to see the conditions') : esc((t.why || [])[0] || 'Not open now');
           return opt('radio', 'kind', t.kind, d.kind === t.kind, n[0] + ' · ' + n[1], esc(n[2]) + '<br><b>' + can + '</b>', !t.open);

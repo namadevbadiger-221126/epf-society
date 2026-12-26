@@ -1403,7 +1403,7 @@ function epfFinanceReconcileBankRows(token, updates) {
       if (loanRepaymentCategory && pendingPortal) {
         if (String(portalMatch.loanAccountId || '').trim() !== loanAccountId) throw new Error('The member payment is linked to a different loan account. Refresh the match and choose the correct account.');
         if (Math.abs(Number(portalMatch.amount || 0) - (Number(epfReadCell_(row, 'Amount')) || 0)) > 0.01) throw new Error('The portal payment amount differs from the bank row. Use the bank row or choose both only if these were separate payments.');
-        const verified = epfReviewPaymentIntimation(token, matchedIntimationId, 'VERIFIED', 'Verified against bank reconciliation row ' + id + '.', 'INTIMATION', category);
+        const verified = epfBpFrom_(id, function () { return epfReviewPaymentIntimation(token, matchedIntimationId, 'VERIFIED', 'Verified against bank reconciliation row ' + id + '.', 'INTIMATION', category); });
         if (!verified || !verified.success) throw new Error(verified && verified.message || 'The matched loan payment could not be verified through the payment workflow.');
       }
       epfFinanceSetBankReconciliationRecord_(review, row, {

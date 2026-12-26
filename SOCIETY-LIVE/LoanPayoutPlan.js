@@ -148,9 +148,9 @@ function epfLpMissingPayouts_() {
     if (!/disburs/i.test(String(epfReadCell_(r, 'Transaction Type') || '')) || epfNormalize_(epfReadCell_(r, 'Verification Status')) !== 'verified') return;
     [epfReadCell_(r, 'Receipt Number'), epfReadCell_(r, 'Accounting Reference')].forEach(function (v) { v = String(v || '').trim(); if (v) onLoan[v] = true; });
   });
-  const out = [];
+  const out = [], moved = epfHmMoved_(); // not a loan any more: its head was corrected
   (epfCbJournalEntries_() || []).forEach(function (e) {
-    if (!(e.move.PNB < -0.005) || e.date < EPF_CB_BOOK_START_ || !e.memberId || onLoan[e.id]) return;
+    if (!(e.move.PNB < -0.005) || e.date < EPF_CB_BOOK_START_ || !e.memberId || onLoan[e.id] || moved[e.id]) return;
     if (e.sourceType !== 'CASHBANK_LOAN_PAID' && e.sourceType !== 'PNB_RESTORED_PAYOUT') return;
     if (!e.heads.some(function (h) { return /loans? ?receivable|loans and advances/i.test(h.account) && h.side === 'Dr'; })) return;
     const amount = epfLpRound_(-e.move.PNB);

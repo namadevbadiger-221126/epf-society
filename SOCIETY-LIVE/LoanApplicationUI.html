@@ -38,7 +38,7 @@ function loanEligibilityTable_(e, q) {
       );
     }
   }
-  return '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Loan request and proposed repayment</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
+  return (e.provisionalShareNote ? '<p class="record-check-note" role="note">' + escapeHtml(e.provisionalShareNote) + '</p>' : '') + '<div class="report-table-wrap loan-eligibility-table"><table class="report-table"><caption>Loan request and proposed repayment</caption><thead><tr><th>Particulars</th><th>Society record / calculation</th></tr></thead><tbody>' + rows.map(function (row) { return '<tr><td>' + escapeHtml(row[0]) + '</td><td data-label="' + escapeHtml(row[0]) + '"><strong>' + escapeHtml(row[1]) + '</strong></td></tr>'; }).join('') + '</tbody></table></div>';
 }
 // What stands above the amount box: the loan still outstanding, the limit from
 // the member's shares and the most that can be entered now in full thousands.
@@ -62,7 +62,7 @@ function loanAmountGuideHtml_(e) {
       ? 'Enter the total loan, which includes your existing loan: from ' + money(g.minimum) + ' to ' + money(g.maximum) + '. New money is the total less the existing loan, up to ' + money(g.maximum - g.carried) + '.'
       : (g.additional ? 'Enter only the new money you need; do not add your existing loan. ' : '') + 'Enter any amount from ' + money(g.minimum) + ' to ' + money(g.maximum) + '.') + ' Use full thousands, for example ' + escapeHtml(String(g.maximum)) + '.';
   return '<ul><li>Existing loan outstanding: ' + (g.outstanding ? money(g.outstanding) : '<strong>None</strong>') + '</li>' +
-    '<li>Eligibility as per your share contribution: ' + money(g.shareLimit) + ' (shares of ' + escapeHtml(loanMoney_(g.shareCredit)) + ' × 5' + (g.outstanding ? ', before the existing loan' : '') + ')</li>' +
+    '<li>Eligibility as per your share contribution: ' + money(g.shareLimit) + ' (shares of ' + escapeHtml(loanMoney_(g.shareCredit)) + ' × 5' + (g.outstanding ? ', before the existing loan' : '') + ')' + (Number(e.provisionalShareCredit) > 0 ? ', including ' + money(e.provisionalShareCredit) + ' of shares not yet confirmed from the bank' : '') + '</li>' +
     '<li>Most you can enter now: ' + money(g.maximum) + (g.maximum ? ' (rounded down to a full thousand)' : '') + '</li></ul>' +
     '<p>' + how + (g.otherLimitLower ? ' Your salary, retirement date or the Society’s ₹10,00,000 maximum allows less than your shares do.' : '') + '</p>' +
     '<p>Need more than this? Enter the amount you need, then send it as a request for special provision with your reason. The Society decides.</p>' +

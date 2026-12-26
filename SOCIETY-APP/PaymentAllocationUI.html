@@ -150,18 +150,30 @@ function openPaymentAllocationReview_(id,source) {
         field('Reference','<input name="reference" required value="'+esc(o.reference||'')+'">')+'</div>')+
       sec(3,'Where the money goes','<p class="pa-note">One component per head. Loan payments clear interest first. Interest the member worked out that the portal has not charged goes in <b>Legacy interest balance</b> (Foreclosure, Part payment or Administrator split).</p>'+
         '<div data-lines></div><div class="pa-actions"><button type="button" class="secondary-action-button" data-add>+ Add component</button></div><p data-total class="pa-total"></p>')+
+      bankSection()+
       sec(4,'Reason and confirm',field('Reason for acceptance or correction (at least 8 characters)','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="e.g. Interest not booked in the portal; member calculated and paid it with the foreclosure."></textarea>')+
         '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" type="submit">Preview allocation and email</button><button type="button" class="secondary-action-button" data-close>Cancel</button></div>')+
       '</form><section data-preview hidden></section></div>';
     const f=dialog.querySelector('[data-form]');dialog.querySelector('[data-close]').onclick=close;wireX();
     dialog.querySelector('[data-add]').onclick=()=>{if(lines.length>=12){fail('A maximum of 12 components is allowed.');return;}lines.push({kind:'',amount:'',numberOfShares:5,custom:{interest:0,penalty:0,principal:0},extraInterest:0});drawLines();invalidate();};
     f.addEventListener('input',invalidate);
+    const up=dialog.querySelector('[data-bank-upload]');if(up)up.onclick=()=>{close();epfBpUploadStatement_();};
+    // The receipt had no readable reference: the one of the chosen bank line is taken.
+    f.querySelectorAll('[name=bankLine]').forEach(x=>x.onchange=()=>{if(f.elements.reference.value.trim()===String(o.reference||'').trim())f.elements.reference.value=(context.bank.choices.find(c=>c.id===x.value)||{}).reference||'';});
     f.elements.date.addEventListener('change',()=>{lines.forEach(l=>{l.due=null;l.emiMonths=[];});drawLines();invalidate();});
     f.onsubmit=e=>{e.preventDefault();const input=collect();const b=f.querySelector('button[type=submit]');b.disabled=true;
       google.script.run.withSuccessHandler(r=>{b.disabled=false;if(!r||!r.success){fail(r&&r.message||'Validation failed.');return;}input.previewFingerprint=r.fingerprint;previewInput=input;showPreview(r.plan,input,r.email);})
       .withFailureHandler(e=>{b.disabled=false;fail(e.message||'Preview failed.');}).epfAdminPreviewPaymentAllocation(adminSessionToken,id,source,input);
     };
     drawLines();
+  }
+  // The bank decides (BankProof.js): checked again on the server with the corrected details.
+  function bankSection(){
+    const c=context.bank;if(!c)return '';
+    const ok=c.state==='FOUND'||c.state==='CASH';
+    return '<section class="pa-sec"><h3>What the bank statement says</h3><p class="pa-total '+(ok?'pa-ok':'pa-bad')+'">'+esc((ok?'✓ ':'')+(EPF_BP_WORDS_[c.state]||''))+'</p><p class="pa-note">'+esc(c.text)+'</p>'+
+      (!ok&&c.choices&&c.choices.length?'<p class="pa-note"><b>Compare with the receipt and choose the bank line of this payment:</b></p>'+epfBpChoicesHtml_(c.choices,'bankLine'):'')+
+      (c.state==='NEED_STATEMENT'?'<button type="button" class="action-button" data-bank-upload>Upload the bank statement</button>':'')+'</section>';
   }
   function invalidate(){
     previewInput=null;const p=dialog.querySelector('[data-preview]');if(p){p.hidden=true;p.replaceChildren();}
@@ -307,7 +319,7 @@ function openPaymentAllocationReview_(id,source) {
   function collect(){
     const f=dialog.querySelector('[data-form]');
     return {paymentDate:f.elements.date.value,amount:Number(f.elements.amount.value),paymentMode:f.elements.mode.value,
-      reference:f.elements.reference.value,reason:f.elements.reason.value,lines:JSON.parse(JSON.stringify(lines.map(l=>{
+      reference:f.elements.reference.value,reason:f.elements.reason.value,bankRowId:(f.querySelector('[name=bankLine]:checked')||{}).value||'',lines:JSON.parse(JSON.stringify(lines.map(l=>{
         const c=Object.assign({},l);delete c.due;delete c.request;return c;
       })))};
   }

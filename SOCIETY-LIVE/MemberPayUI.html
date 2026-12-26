@@ -216,10 +216,12 @@
   // An Android phone set to "Desktop site" calls itself a Linux computer.
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches); };
   const onAndroid = function () { return onPhone() && !onIphone(); };
-  // The one app button of this device: Android = any app (the phone asks which),
-  // iPhone = CRED by its own address, the only app that has paid from an iPhone
-  // button (owner, 25-12-2026). Google Pay and PhonePe refused there. Computer: none.
-  const appButton = function () { return onIphone() ? { key: 'cred', label: 'Pay with CRED' } : onPhone() ? { key: 'any', label: 'Open my UPI app' } : null; };
+  // The app buttons of this device: Android = any app (the phone asks which),
+  // iPhone = CRED and Google Pay by their own addresses. Computer: none. Both may
+  // refuse a payment opened by a link; "Pay again" on that failed payment in the
+  // app's history then pays it, amount included (owner, 26-12-2026).
+  const appButtons = function () { return onIphone() ? [{ key: 'cred', label: 'Pay with CRED' }, { key: 'gpay', label: 'Pay with Google Pay' }] : onPhone() ? [{ key: 'any', label: 'Open my UPI app' }] : []; };
+  const PAY_AGAIN = 'If the app says the payment failed: open that payment in the app’s history and press “Pay again”. The amount is already there. If it says pending or processing, wait and do not pay again.';
   let paying = null;
   body.addEventListener('click', function (e) {
     const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]'), copy = e.target.closest('[data-copy-id]');
@@ -227,27 +229,27 @@
     if (copy) copyId(copy);
     else if (app) {
       app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note));
-      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'Copy the UPI ID below and pay to it.'); }, 2500);
+      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'See the lines under the button.'); }, 2500);
     } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); });
   });
   // Short page (owner, 26-12-2026): amount, QR, the UPI ID to copy in moving
-  // colours with the amount to type, and the one app button of the device
-  // (appButton). An iPhone never gets the plain upi:// address: it opened WhatsApp.
-  function scanSteps(amount, app) {
+  // colours with the amount to type, and the app buttons of the device
+  // (appButtons). An iPhone never gets the plain upi:// address: it opened WhatsApp.
+  function scanSteps(amount, apps) {
     const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    return '<details class="fold"><summary>' + (app ? (app.key === 'any' ? 'App did not open, or payment refused?' : 'Another app, or payment refused?') : onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
+    return '<details class="fold"><summary>' + (apps.length ? 'Another way to pay on this phone' : onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
       list(['Open your UPI app on your phone and press Scan.', 'Point the phone at the QR on this screen. The amount is already in it.', 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', 'Come back here and press “I have paid”.']) :
       (amount > 2000 ? '' : '<p class="dim">With the QR picture:</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' + list(['Open your UPI app, press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', 'Check the Society name and pay.'])) +
       '<p class="dim">With the UPI ID:</p>' + list(['Press “Copy the UPI ID” below.', 'In your UPI app choose “Pay to UPI ID” and paste it.', 'Enter ' + money(amount) + ', check the Society name and pay.'])) + '</details>';
   }
   function qrHtml(r, amount, note) {
-    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), app = r.appLinks ? appButton() : null;
+    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), apps = r.appLinks ? appButtons() : [];
     paying = { r: r, amount: amount, note: note };
     return '<p class="big">' + money(amount) + '</p>' +
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p>' +
       '<p class="mid"><b>Scan this QR with any UPI app' + (onPhone() ? ' on another phone' : ' on your phone') + '</b></p>' +
-      (app ? '<a class="b go" target="_top" data-upi="' + app.key + '" href="' + esc(appLink(app.key, uri)) + '">' + app.label + '</a>' : '') + scanSteps(amount, app) +
+      apps.map(function (a) { return '<a class="b go" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, uri)) + '">' + a.label + '</a>'; }).join('') + (apps.length ? '<p class="n wait">' + PAY_AGAIN + '</p>' : '') + scanSteps(amount, apps) +
       '<p class="n good" data-pay-say role="status" hidden></p>' +
       '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(amount) + '</p>' + btn('copy', 'Copy the UPI ID', true) + '</div>' +
       '<p class="dim">Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>';
@@ -548,6 +550,6 @@
     page(title, kn, html, acts);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, appButton: appButton, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, appButtons: appButtons, PAY_AGAIN: PAY_AGAIN, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

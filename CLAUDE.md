@@ -2302,6 +2302,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   each device; Android unchanged). CRED also refused one payment on 26-12 morning. Google Pay and PhonePe were refused from the iPhone every time and are not
   offered there; Google Pay's payment of 22-12 was a scan. **The amount stands large beside the UPI ID to copy** ("Amount to type"): only the QR and the app
   button carry it by themselves. An Android phone on "Desktop site" keeps its button (checked). `PAYMENT_UPI_APP_LINKS` = NO takes both buttons off.
+  Same day (owner, personal portal live = 2.15.10: CRED and Google Pay on the iPhone fail when opened from the page, but **"Pay again" on that failed payment in
+  the app's history is paid**). So payee, amount, app and phone are fine; what is refused is the first payment because it was opened by a link. No single detail
+  is left to remove: links without `mc` / `mode` (2.11.5, test 1), with `mc` only, `mc` + `tr`, `mode=04`, `mode=04` + `tr` were all refused (mostly tried in Amazon Pay and Google Pay, not every one in every app); NPCI rule 7.9 has
+  the payee's bank refuse link payments for an offline non-verified merchant (likely cause, only PNB can confirm or change it). **Do not send `mode=00` or `02` in
+  a link**: it would call a link payment something else. Version 2.15.11 (both apps): iPhone has Pay with CRED and Pay with Google Pay (`epfPay.appButtons()`), and
+  under the buttons, on Android too, the "Pay again" way with the warning to wait when the app says pending. Link and QR unchanged. No ₹1 test asked.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

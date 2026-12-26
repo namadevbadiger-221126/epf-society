@@ -2279,6 +2279,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   test QR "Portal test 3", 2 minutes before the portal's fix (`ef857c5`, 9:05). The amount QR has had the same details in every version since.
   The button: 22-12 9:05 to 25-12 18:21 = QR details with `mode=04`; 2.6.1 to 2.11.4 the same + `tr`; 2.11.5 to 23:39 without `mc` / `mode`
   (our two wrong changes); from 2.15.1 the 22-12 request again. So there is no older working link left to put back.
+  26-12 morning, owner's iPhone, same bank account: app button 9:58 refused in PhonePe (₹5) and CRED ("payments are not allowed to this UPI
+  address"); PNB's own QR scanned in PhonePe 10:03, ₹1 **paid**. So the UPI ID is live; what is refused is a payment opened by a link (likely
+  UPI intent not enabled for this ID, PNB to confirm; the PhonePe payment of 24-12 by the button is not explained by it). Owner asked for one
+  test only: scan the portal's own ₹1 QR from another screen. If it pays: Settings `PAYMENT_UPI_APP_LINKS` = NO until PNB enables links.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

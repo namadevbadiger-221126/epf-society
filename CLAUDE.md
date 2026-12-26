@@ -2390,6 +2390,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   apps: login, payments, festival and regular loan to submission, details, nominee, vote, messages. Not covered:
   special provision, deposit loan, fee refund; reading by Google, real emails, a real phone. Not yet tested in
   Apps Script.
+  Same day (owner): **the Society's own names** in it, table `NM` in `SimpleAppUI.html` (Devanagari, how it is said, plain
+  English): Amsha Nidhi = shares, Sahaya Bandhu = loan, Runa Gati = loan movement, Runa Shesha = loan balance, Amsha Samriddhi =
+  share growth, Samriddhi Amsha = dividend, Sahaya Samriddhi = interest. **Always show the plain word under the name**
+  (`named`, `ON`). No dividend is recorded anywhere, so that option says so and leads to the meeting or to a message. Letters
+  (`SimpleFontsUI.html`, inside the app, both apps): English Book Antiqua where the device has it, else TeX Gyre Pagella (same
+  design); Sanskrit and ₹ Tiro Devanagari Sanskrit; Kannada Nudi 06, as in the present apps.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

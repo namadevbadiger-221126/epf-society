@@ -86,6 +86,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/StatementFiles.js` | **Uploaded statement files**: "Remove this file" takes away one upload and everything recorded from it; one copy of a bank line kept by itself (both apps, same file). |
 | `SOCIETY-APP/StatementFirst.js` | Reconciliation from the bank statement alone: every open line recorded in one press; statement money cannot be taken out; purpose changed by Admin-2 only (both apps, same file). |
 | `SOCIETY-APP/EmailOutbox.js`, `EmailOutboxUI.html` | **Emails to be sent**: every email waits here until an administrator presses Send (both apps, same files). |
 | `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
@@ -2570,6 +2571,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     certain). Action `SHARE_COUNT` of Member Cleanup Requests, sheet **Share Count Corrections** with what was there before; Audit Cell at once; no email. "Only to look at" = the share
     register and the money of the books differ from 01-10-2026, or number and amount do not fit.
   Dry run `epfDryRunShareCheck` (35 checks; all 2,127 pass in both apps); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "for a small mistake of bank statement upload instead of removing a file data and to allow only one file you are creating and adding too much
+  work"; "I want removing option"): **a wrong statement file is removed in one press** (both apps, `StatementFiles.js`).
+  - Cash & Bank → PNB Statement → **Uploaded statement files** → Remove this file (action `FILE_REMOVE`, a few recorded lines a call; the page goes on by itself). One press when
+    nothing is recorded yet; else one "Yes, remove it" (Claude's choice). Its lines get Status RESET with decision FILE_REMOVED (so every screen already leaves them out), what was recorded
+    FROM them is reversed through its own routine (later loan payments stay), its dates can be uploaded again (`epfSuGone_`). A line another file has too stays, once. What was not made
+    from the file (payment sent by the member, portal payout, joining payment) stays in the books and joins the right file again. Any administrator; no second approval, no email. Nothing is deleted.
+  - **One copy of a bank line**: extra copies are set aside by themselves when Cash & Bank opens (`epfSuTidy_`); the red list with Preview and reason is gone. Only when both
+    were recorded there is one button, "Take out the second recording" (`COPIES_OUT`).
+  - **Duplicate receipt/payment review** (Financial Statements): the status VOIDED was not recognised (only VOID), so pairs left over from the PNB reset were listed. A case with a cancelled record
+    is no case (`epfFinancePendingDuplicates_`, also for the count on Home). No reason is asked, no choice box: three buttons.
+  - Red errors: "? What to do" shows only an answer written for that message or one that fits well (`forError`); before, it showed the answer of another error.
+  - **Never ask for a reason with `window.prompt`**: on some devices that window does not open inside the app. **Never make the owner review copies one by one.**
+  Dry runs `epfDryRunRemoveFile` (17 checks), `epfDryRunCashBankRepeatUpload` (7). No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

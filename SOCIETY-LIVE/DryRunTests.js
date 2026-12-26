@@ -29,7 +29,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunFirstPassword', title: 'First password (Member ID): works until an own password is set, then never again', run: function (t) { epfDryScFirstPassword_(t); } },
   { fn: 'epfDryRunCashBankQuickEntry', title: 'Cash & Bank: record bank lines with Quick entry (ledger, Tally-style loan + shares, two members, expense)', run: function (t) { epfDryScCashBankQuickEntry_(t); } },
   { fn: 'epfDryRunCashBankLinkDifference', title: 'Cash & Bank: "Already in the portal – link…" and record the difference (bank ₹14,525, portal ₹14,000)', run: function (t) { epfDryScLinkDifference_(t); } },
-  { fn: 'epfDryRunCashBankRepeatUpload', title: 'Cash & Bank: same bank line uploaded twice – refuse the copy, then set it aside', run: function (t) { epfDryScRepeatUpload_(t); } },
+  { fn: 'epfDryRunCashBankRepeatUpload', title: 'Cash & Bank: the same bank line in two files is kept once by itself; recorded from both, the second recording goes in one press', run: function (t) { epfDryScRepeatUpload_(t); } },
   { fn: 'epfDryRunCashBankNotInBank', title: 'Cash & Bank: entry in the portal but not in the bank – listed, then removed', run: function (t) { epfDryScNotInBank_(t); } },
   { fn: 'epfDryRunShareFeeDue', title: 'Share fee due: shares paid without the fee, fee paid later, over-payment refused', run: function (t) { epfDryScShareFeeDue_(t); } },
   { fn: 'epfDryRunLoanPayoutIntoPlan', free: true, title: 'Loan paid from PNB joins the member’s open PLAN loan; older payouts listed and put on the loan', run: function (t) { epfDryScLoanPayoutIntoPlan_(t); } },
@@ -70,6 +70,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
+  { fn: 'epfDryRunRemoveFile', title: 'A wrong statement file is removed in one press with everything recorded from it; a cancelled record is no duplicate case', run: function (t) { epfDryScRemoveFile_(t); } },
   { fn: 'epfDryRunShareCheck', title: 'Members’ shares: the PNB reset takes joining shares along, the bank line brings them back once; members with too many shares are listed and corrected after a second approval', run: function (t) { epfDryScShareCheck_(t); } },
   { fn: 'epfDryRunBankLinePieces', title: 'One bank payment, all its pieces: what is missing, too much, dated wrongly or without a member is found and put right; the Audit Cell moves any record at once', run: function (t) { epfDryScBankPieces_(t); } },
   { fn: 'epfDryRunMemberMove', title: 'Payment in the name of the wrong member: fee named again without any posting; loan, shares, deposit and payout moved, bank and cash, with later payments, and back', run: function (t) { epfDryScMemberMove_(t); } },
@@ -391,26 +392,79 @@ function epfDryScLinkDifference_(t) {
 }
 
 function epfDryScRepeatUpload_(t) {
-  let first, copy;
+  let first, copy, a, b;
+  const state = function (id) { epfCacheDirty_(); const r = epfFinanceBankQueueTables_('DRYRUN-ADMIN', false).records.find(function (x) { return String(epfReadCell_(x, 'Reconciliation ID')) === id; }); return String(epfReadCell_(r, 'Status')); };
+  const line = function (day, amount, batch, x) { return epfDryBankLine_(Object.assign({ date: epfDryDate_(2026, 11, day), amount: amount, ref: '69000000030' + day, narration: 'BY INT DRYRUN FD INTEREST', balance: 500000 + amount, batch: batch, file: batch.toLowerCase() + '.xlsx', line: day }, x || {})); };
+  epfDrySetup_(t, function () { first = line(10, 3000, 'DRYRUN-NOV'); copy = line(10, 3000, 'DRYRUN-NOVDEC'); });
+  const book = t.step('Open Cash & Bank', function () { return epfAdminCashBankBook(t.token, '', ''); }); t.ok(book);
+  t.check('one copy is set aside by itself, nothing to review', state(first) === 'PENDING' && state(copy) === 'DUPLICATE' && !book.result.repeats.length && book.result.statement.length === 1, state(first) + ' ' + state(copy));
+  t.check('nothing posted to the Journal', !t.added(book, EPF_PORTAL_SHEETS.JOURNAL).length);
   epfDrySetup_(t, function () {
-    first = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3000, ref: '690000000301', narration: 'BY INT DRYRUN FD INTEREST', balance: 503000, batch: 'DRYRUN-BATCH-NOV', file: 'dryrun-nov.xlsx', line: 12 });
-    copy = epfDryBankLine_({ date: epfDryDate_(2026, 11, 10), amount: 3000, ref: '690000000301', narration: 'BY INT DRYRUN FD INTEREST', balance: 503000, batch: 'DRYRUN-BATCH-NOVDEC', file: 'dryrun-nov-dec.xlsx', line: 4 });
+    a = line(12, 700, 'DRYRUN-NOV'); b = line(12, 700, 'DRYRUN-NOVDEC');
+    [a, b].forEach(function (id) { epfDryJournal_('JRN-DRYRUN-R' + id, { date: epfDryDate_(2026, 11, 12), sourceType: 'CASHBANK_RECEIPT', sourceId: 'BANKROW-' + id, lines: [['Bank', 700, 0], ['Interest on Bank Deposits', 0, 700]] });
+      const q = epfFinanceBankQueueTables_('DRYRUN-ADMIN', false); epfFinanceSetBankReconciliationRecord_(q, q.records.find(function (x) { return String(epfReadCell_(x, 'Reconciliation ID')) === id; }), { 'Status': 'RECONCILED', 'Matched Portal Intimation ID': 'JRN-DRYRUN-R' + id }); });
   });
-  const book = t.step('Open Cash & Bank', function () { return epfAdminCashBankBook(t.token, '', ''); });
-  t.check('"Same bank line uploaded twice" lists the copy', (book.result && book.result.repeats || []).some(function (r) { return r.copy.id === copy && r.keep.id === first; }), JSON.stringify(book.result && book.result.repeats));
-  const rec = t.step('Record the first copy as bank interest', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: first, lines: [{ type: 'LEDGER', ledger: 'Interest on Bank Deposits', amount: 3000 }] }] }); });
-  t.check('first copy recorded', rec.result && (rec.result.done || []).length === 1, JSON.stringify(rec.result));
-  const again = t.step('Refused: record the second copy', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: copy, lines: [{ type: 'LEDGER', ledger: 'Interest on Bank Deposits', amount: 3000 }] }] }); });
-  t.check('second copy refused as uploaded twice', again.result && (again.result.failed || []).length === 1 && /uploaded twice/i.test(again.result.failed[0].message), JSON.stringify(again.result));
-  t.check('nothing posted for the copy', !t.added(again, EPF_PORTAL_SHEETS.JOURNAL).length);
-  const pv = t.step('Preview "Set aside the copies"', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_REPEATS', preview: true }); });
-  t.check('preview lists 1 copy and changes nothing', pv.result && (pv.result.plan || []).length === 1 && !pv.changes.some(function (c) { return c.changed.length || c.added.length; }));
-  const short = t.step('Refused: set aside with a reason under 10 characters', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_REPEATS', reason: 'repeat' }); });
-  t.refused(short, /10 characters/);
-  const go = t.step('Set aside the copies', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_REPEATS', reason: 'Second statement file repeated the November dates (dry run).' }); });
-  t.ok(go);
-  t.check('the copy gets Status DUPLICATE, the row stays', t.changed(go, 'Reconciliation Queue', 'Status').some(function (c) { return c.to === 'DUPLICATE'; }) && !go.changes.some(function (c) { return c.removed; }));
-  t.check('nothing posted to the Journal', !t.added(go, EPF_PORTAL_SHEETS.JOURNAL).length);
+  t.check('recorded from both files: left for one press', epfAdminCashBankBook(t.token, '', '').repeats.length === 1);
+  const go = t.step('Take out the second recording', function () { return epfAdminCashBankAction(t.token, { action: 'COPIES_OUT' }); }); t.ok(go); t.balanced(go);
+  t.check('one of the two is reversed, the other stays', go.result.finished && go.result.undone === 1 && (t.journal(go)['Interest on Bank Deposits'] || {}).dr === 700 && [state(a), state(b)].sort().join() === 'DUPLICATE,RECONCILED', JSON.stringify(go.result) + state(a) + state(b));
+}
+
+// A wrong statement file is removed with everything recorded from it; what
+// another file has too stays once, and the right file can be uploaded.
+function epfDryScRemoveFile_(t) {
+  const S = EPF_PORTAL_SHEETS, M = 'CS9000000001', G = 'DRYRUN-GOOD', W = 'DRYRUN-WRONG', id = {};
+  const rowOf = function (x) { return epfFinanceBankQueueTables_('DRYRUN-ADMIN', false).records.find(function (r) { return String(epfReadCell_(r, 'Reconciliation ID')) === x; }); };
+  const state = function (k) { epfCacheDirty_(); return String(epfReadCell_(rowOf(id[k]), 'Status')); };
+  const line = function (k, day, amount, batch, x) { id[k] = epfDryBankLine_(Object.assign({ date: epfDryDate_(2026, 11, day), amount: amount, ref: '6880000001' + (10 + day), narration: 'UPI/CR/6880000001' + (10 + day) + '/DRYRUN/MADEUPBANK/madeup@ybl', balance: 700000 + amount + day, batch: batch, file: batch.toLowerCase() + '.xlsx', line: day }, x || {})); };
+  const log = function (batch, from, to, raw) { epfDrySeed_('Statement Upload Log', { 'Import Batch': batch, 'Source File': batch.toLowerCase() + '.xlsx', 'Bank Ledger Name': 'Punjab National Bank A/c', 'From Date': epfDryDate_(2026, from[0], from[1]), 'To Date': epfDryDate_(2026, to[0], to[1]), 'Uploaded At': new Date(), 'Uploaded By': 'DRYRUN-ADMIN', 'Staged Rows': 5, 'Duplicate Rows Skipped': raw ? 1 : 0, 'Raw Worksheet': raw || '' }, epfDryArchive_()); };
+  let loan = '';
+  epfDrySetup_(t, function () {
+    epfDryMember_(M, 'DRYRUN ALPHA MADEUP', { 'Opening Share Balance': 10 });
+    loan = epfDryPortalLoan_(M);
+    line('interest', 5, 900, W); line('shares', 6, 525, W); line('emi', 7, 3000, W); line('emi2', 20, 3000, G);
+    line('open', 8, 440, W); line('both', 9, 1250, W); line('bothCopy', 9, 1250, G); line('raw', 10, 333, W); line('member', 11, 1050, W);
+    epfDrySeed_('Raw DRYRUN', { 'Date': epfDryDate_(2026, 11, 10), 'Deposit': '333.00', 'Balance': '7,00,343.00 Cr' }, epfDryArchive_());
+    log(W, [10, 1], [11, 15]); log(G, [11, 9], [11, 25], 'Raw DRYRUN');
+    epfDryJournal_('JRN-DRYRUN-OWN1', { date: epfDryDate_(2026, 11, 11), sourceType: 'NEW_MEMBERSHIP_PAYMENT', sourceId: 'MA-DRYRUN-9', lines: [['Bank', 1050, 0], ['Share Capital', 0, 1050]] });
+  });
+  const loanNow = function () { epfCacheDirty_(); return Number(epfReadCell_(epfReadTable_(S.LOANS, false).records.find(function (r) { return String(epfReadCell_(r, 'Loan Account ID')) === loan; }), 'Outstanding Principal')); };
+  const shares = function () { epfCacheDirty_(); return epfShareBalance_(M).shares; }, start = [loanNow(), shares()];
+  const post = function (k, lines) { const r = epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [{ bankRowId: id[k], lines: lines }] }); if ((r.done || []).length !== 1) throw new Error(k + ' ' + JSON.stringify(r)); };
+  t.ok(t.step('The lines are recorded', function () {
+    post('interest', [{ type: 'LEDGER', ledger: 'Interest on Bank Deposits', amount: 900 }]); post('shares', [{ type: 'MEMBER', memberId: M, purpose: 'SHARES', amount: 525 }]);
+    post('emi', [{ type: 'MEMBER', memberId: M, purpose: 'LOAN', loanRef: loan, amount: 3000 }]); post('emi2', [{ type: 'MEMBER', memberId: M, purpose: 'LOAN', loanRef: loan, amount: 3000 }]);
+    post('both', [{ type: 'LEDGER', ledger: 'Interest on Bank Deposits', amount: 1250 }]); return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'LINK_EXISTING', bankRowId: id.member, linkIds: ['JRN-DRYRUN-OWN1'] }); }));
+  const mid = [loanNow(), shares()];
+  const book = epfAdminCashBankBook(t.token, '', ''), f = (book.files || []).find(function (x) { return x.batch === W; });
+  t.check('both files are listed with what they brought', book.files.length === 2 && f && f.lines === 7 && f.recorded === 5 && state('bothCopy') === 'DUPLICATE', JSON.stringify(book.files) + state('bothCopy'));
+  let last = null, n = 0;
+  const go = t.step('Remove this file', function () { do { last = epfAdminCashBankAction(t.token, { action: 'FILE_REMOVE', batch: W }); n++; } while (last.success && !last.finished && n < 9); return last; }); t.ok(go); t.balanced(go);
+  t.check('nothing had to stay', last.finished && !last.kept.length && last.shared === 2, JSON.stringify(last));
+  t.check('its lines no longer count, recorded or not', ['interest', 'shares', 'emi', 'open', 'both', 'member'].every(function (k) { return state(k) === 'RESET'; }));
+  t.check('a line the other file has too stays, once, with its entry', state('bothCopy') === 'RECONCILED' && /^JRN/.test(String(epfReadCell_(rowOf(id.bothCopy), 'Matched Portal Intimation ID'))) && String(epfReadCell_(rowOf(id.raw), 'Import Batch')) === G && state('raw') === 'PENDING', state('bothCopy') + state('raw'));
+  const j = t.journal(go);
+  t.check('interest and shares are reversed; the shared line is not', (j['Interest on Bank Deposits'] || {}).dr === 900 && (j['Share Capital'] || {}).dr === 500, JSON.stringify(j));
+  t.check('shares and loan are back; the EMI of the right file stays', shares() === start[1] && mid[1] === start[1] + 5 && loanNow() > mid[0] && loanNow() < start[0] + 0.01, JSON.stringify([start, mid, loanNow(), shares()]));
+  t.check('what was not made from the file stays in the books', epfCbJournalEntries_().some(function (e) { return e.id === 'JRN-DRYRUN-OWN1'; }));
+  t.check('no email, no row deleted', !(go.emails || []).length && !go.changes.some(function (c) { return c.removed; }));
+  const months = epfPnbStatementMonths_(epfFinanceBankQueueTables_('DRYRUN-ADMIN', false));
+  t.check('its dates can be uploaded again', months.nextFrom === '2026-10-01' && !epfAdminCashBankBook(t.token, '', '').files.some(function (x) { return x.batch === W; }), JSON.stringify(months.nextFrom));
+  t.check('pressing again changes nothing', epfAdminCashBankAction(t.token, { action: 'FILE_REMOVE', batch: W }).finished === true);
+
+  /* the older duplicate list: a cancelled copy is no case */
+  epfDrySetup_(t, function () {
+    ['VOIDED', 'VERIFIED'].forEach(function (st, i) { epfDrySeed_(S.RECEIPTS, { 'Receipt Number': 'RCP-DRYRUN-D' + i, 'Transaction Date': epfDryDate_(2026, 11, 3), 'Member ID': M, 'Account Head': 'Share Fee', 'Particulars': 'Share fee (5%)', 'Amount': 25, 'Bank/UPI Reference': 'UDRYRUN1', 'Verification Status': st }); });
+    epfFinanceEnsure_();
+    const recs = epfReadTable_(S.RECEIPTS, false).records, at = function (n) { return recs.find(function (r) { return String(epfReadCell_(r, 'Receipt Number')) === n; })._rowNumber; };
+    epfDrySeed_(EPF_FINANCE_SHEETS_.DUPLICATES, { 'Duplicate Alert ID': 'DUP-DRYRUN-1', 'Pair Key': 'x', 'Source A': S.RECEIPTS, 'Row A': at('RCP-DRYRUN-D0'), 'Record A': 'RCP-DRYRUN-D0', 'Source B': S.RECEIPTS, 'Row B': at('RCP-DRYRUN-D1'), 'Record B': 'RCP-DRYRUN-D1', 'Member ID': M, 'Amount': 25, 'Status': 'PENDING' });
+  });
+  const none = t.step('Duplicate review: one of the two is VOIDED', function () { return epfFinanceScanDuplicateAlerts(t.token); }); t.ok(none);
+  const has = function (r, n) { return r.rows.some(function (x) { return x['Record A'] === n || x['Record B'] === n; }); };
+  t.check('not listed, and not found again', !has(none.result, 'RCP-DRYRUN-D0') && none.result.settled >= 1, JSON.stringify(none.result).slice(0, 400));
+  epfDrySetup_(t, function () { [2, 3].forEach(function (i) { epfDrySeed_(S.RECEIPTS, { 'Receipt Number': 'RCP-DRYRUN-D' + i, 'Transaction Date': epfDryDate_(2026, 11, 3), 'Member ID': M, 'Particulars': 'Share fee twice', 'Amount': 26, 'Bank/UPI Reference': 'UDRYRUN2', 'Verification Status': 'VERIFIED' }); }); });
+  const two = epfFinanceScanDuplicateAlerts(t.token), pair = two.rows.find(function (x) { return x['Record A'] === 'RCP-DRYRUN-D2'; });
+  t.check('two that both count are listed', !!pair, JSON.stringify(two).slice(0, 300));
+  t.ok(t.step('Decided without a reason', function () { return epfFinanceResolveDuplicateAlert(t.token, pair['Duplicate Alert ID'], 'MARK_DUPLICATE', '', 'A'); }));
 }
 
 function epfDryScNotInBank_(t) {
@@ -1476,6 +1530,7 @@ function epfDryScAuditRealloc_(t) {
 }
 
 
+function epfDryRunRemoveFile() { return epfDryRunOne_('epfDryRunRemoveFile'); }
 function epfDryRunShareCheck() { return epfDryRunOne_('epfDryRunShareCheck'); }
 function epfDryRunBankLinePieces() { return epfDryRunOne_('epfDryRunBankLinePieces'); }
 function epfDryRunMemberMove() { return epfDryRunOne_('epfDryRunMemberMove'); }

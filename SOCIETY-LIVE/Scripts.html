@@ -8415,8 +8415,9 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
     const target = document.getElementById('finance-duplicate-alerts');
     if (!target || !adminSessionToken) return;
     google.script.run.withSuccessHandler(function (result) {
-      const rows = result && result.rows || [];
-      if (!rows.length) { target.innerHTML = '<h3>Duplicate receipt/payment review</h3><p class="success-note">No unreviewed duplicate candidates were found. This scan is advisory; recurring payments remain valid unless an administrator marks a pair duplicate.</p>'; return; }
+      const rows = result && result.rows || [], n = Number(result && result.settled) || 0;
+      const settled = n ? n + (n === 1 ? ' case is' : ' cases are') + ' not listed: one of the two records was already cancelled, so the other one stands.' : '';
+      if (!rows.length) { target.innerHTML = '<h3>Duplicate receipt/payment review</h3><p class="success-note">Nothing to decide. ' + settled + '</p>'; return; }
       const body = rows.map(function (row) {
         const id = String(row['Duplicate Alert ID'] || '');
         const sourceDetails = function (side) {
@@ -8431,19 +8432,19 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
           const status = row[prefix + 'Status'] || '';
           return '<strong>Record ' + side + ':</strong> ' + escapeHtml(source) + ' row ' + escapeHtml(sourceRow) + (recordId ? ' · ' + escapeHtml(recordId) : '') + '<br>' + escapeHtml(date) + ' · ' + escapeHtml(category) + ' · ₹' + amount.toLocaleString('en-IN') + (reference ? '<br><small>Reference: ' + escapeHtml(reference) + '</small>' : '') + (status ? '<br><small>Status: ' + escapeHtml(status) + '</small>' : '');
         };
-        return '<tr data-duplicate-alert-id="' + escapeHtml(id) + '"><td>' + escapeHtml(row['Detected At'] || '') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + sourceDetails('A') + '<hr>' + sourceDetails('B') + '</td><td>' + escapeHtml(row['Reason'] || '') + '</td><td><button class="secondary-action-button" type="button" onclick="resolveFinanceDuplicate(this,\'ACCEPT\')">Accept as valid</button><label class="portal-field compact-field"><span>Choose duplicate copy</span><select data-role="duplicate-side"><option value="">Select record A or B</option><option value="A">Cancel record A</option><option value="B">Cancel record B</option></select></label><button class="action-button" type="button" onclick="resolveFinanceDuplicate(this,\'MARK_DUPLICATE\')">Mark selected copy duplicate / cancel</button><p class="inline-message" role="status" aria-live="polite"></p></td></tr>';
+        return '<tr data-duplicate-alert-id="' + escapeHtml(id) + '"><td><p><button class="secondary-action-button" type="button" data-dup onclick="resolveFinanceDuplicate(this,\'ACCEPT\')">Both are right</button></p><p><button class="action-button" type="button" data-dup onclick="resolveFinanceDuplicate(this,\'MARK_DUPLICATE\',\'A\')">Record A is the extra copy</button></p><p><button class="action-button" type="button" data-dup onclick="resolveFinanceDuplicate(this,\'MARK_DUPLICATE\',\'B\')">Record B is the extra copy</button></p><p class="inline-message" role="status" aria-live="polite"></p></td><td>' + sourceDetails('A') + '<hr>' + sourceDetails('B') + '</td><td>' + escapeHtml(row['Member ID'] || '') + '</td><td>' + escapeHtml(row['Reason'] || '') + '</td><td>' + escapeHtml(row['Detected At'] || '') + '</td></tr>';
       }).join('');
-      target.innerHTML = '<h3>Duplicate receipt/payment review (' + rows.length + ')</h3><p class="error-message">Compare both records before deciding. For a confirmed duplicate, select which copy is cancelled and enter the reason. A pending member payment intimation can be cancelled; posted receipts and accounting rows are retained for audit and require an authorised reversal for any balance correction. The member receives the two record details and your reason by email where available and in the member portal.</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Detected</th><th>Member ID</th><th>Compared payment records</th><th>Match reason</th><th>Administrator decision</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      target.innerHTML = '<h3>Duplicate receipt/payment review (' + rows.length + ')</h3><p>Both records of each case still count in the accounts. Press what is right; no reason is asked. ' + settled + '</p><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Your decision</th><th>Compared payment records</th><th>Member ID</th><th>Match reason</th><th>Detected</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }).withFailureHandler(function (error) { target.innerHTML = '<h3>Duplicate receipt/payment review</h3><p class="inline-message is-error">' + escapeHtml(error && error.message || 'The duplicate review queue could not load.') + '</p>'; }).epfFinanceScanDuplicateAlerts(adminSessionToken);
   }
 
-  function resolveFinanceDuplicate(button, decision) {
+  function resolveFinanceDuplicate(button, decision, side) {
     const row = button.closest('tr'), id = row && row.dataset.duplicateAlertId, note = row && row.querySelector('.inline-message');
     if (!id) return;
-    let reason = '', duplicateSide = '';
-    if (decision === 'MARK_DUPLICATE') { const sideSelect = row && row.querySelector('[data-role="duplicate-side"]'); duplicateSide = sideSelect && sideSelect.value || ''; if (!duplicateSide) { if (note) { note.textContent = 'Choose whether record A or record B is the duplicate copy.'; note.classList.add('is-error'); } return; } reason = window.prompt('Reason for marking the selected payment copy duplicate/cancelled:') || ''; if (reason.trim().length < 5) { if (note) { note.textContent = 'Enter a reason of at least 5 characters.'; note.classList.add('is-error'); } return; } }
-    button.disabled = true;
-    google.script.run.withSuccessHandler(function (result) { if (note) note.textContent = result && result.message || 'Decision recorded.'; row.remove(); }).withFailureHandler(function (error) { button.disabled = false; if (note) { note.textContent = error && error.message || 'Could not record the decision.'; note.classList.add('is-error'); } }).epfFinanceResolveDuplicateAlert(adminSessionToken, id, decision, reason, duplicateSide);
+    const buttons = Array.from(row.querySelectorAll('[data-dup]'));
+    buttons.forEach(function (b) { b.disabled = true; });
+    note.classList.remove('is-error'); note.textContent = 'Saving…';
+    google.script.run.withSuccessHandler(function (result) { note.textContent = result && result.message || 'Decision recorded.'; buttons.forEach(function (b) { b.remove(); }); }).withFailureHandler(function (error) { buttons.forEach(function (b) { b.disabled = false; }); note.textContent = error && error.message || 'Could not record the decision.'; note.classList.add('is-error'); }).epfFinanceResolveDuplicateAlert(adminSessionToken, id, decision, '', side || '');
   }
 
   function submitFinanceImport(event, kind) {

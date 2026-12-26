@@ -1827,6 +1827,52 @@ function epfFinanceDuplicateSourceRows_() {
   ];
 }
 
+// A record that was cancelled, voided, reversed or taken back is no longer
+// money, so it cannot be a duplicate of anything (owner, 26-12-2026: a share
+// fee voided by the PNB reset was listed against the one that stands; the
+// status VOIDED was not recognised, only VOID).
+const EPF_FINANCE_NOT_COUNTED_ = /VOID|REVERS|CANCEL|REJECT|WITHDR|DUPLICATE|NOT_RECEIVED|MOVED|TAKEN_BACK|^RESET$/;
+
+function epfFinanceStillCounts_(row) {
+  if (/REVERSAL/i.test(String(epfReadCell_(row, 'Source Type') || ''))) return false;
+  return !['Status','Verification Status','Request Status','Posting Status','Accounting Status'].some(function (name) {
+    return EPF_FINANCE_NOT_COUNTED_.test(String(epfReadCell_(row, name) || '').trim().toUpperCase());
+  });
+}
+
+function epfFinanceRecordId_(row) {
+  return String(epfFinanceCleanupFirst_(row, ['Transaction ID','Intimation ID','Receipt Number','Payment ID','Journal Entry ID','Voucher Number','Reconciliation ID','Import Batch']) || '');
+}
+
+// The cases still to be decided. A case where one of the two records has been
+// cancelled meanwhile is settled: the other one stands. Worked out from the
+// records each time; nothing is written.
+function epfFinancePendingDuplicates_() {
+  const sheets = {}, waiting = [];
+  let settled = 0;
+  const counts = function (name, rowNumber, id) {
+    if (!sheets[name]) {
+      const s = sheets[name] = { rows:{}, ids:{} };
+      (epfReadTable_(name, false).records || []).forEach(function (r) {
+        const x = { id:epfFinanceRecordId_(r), live:epfFinanceStillCounts_(r) };
+        s.rows[Number(r._rowNumber)] = x; if (x.id) s.ids[x.id] = s.ids[x.id] || x.live;
+      });
+    }
+    const at = sheets[name].rows[rowNumber];
+    if (at && (!id || at.id === id)) return at.live;
+    return id && Object.prototype.hasOwnProperty.call(sheets[name].ids, id) ? sheets[name].ids[id] : true;
+  };
+  epfReadTable_(EPF_FINANCE_SHEETS_.DUPLICATES, true).records.forEach(function (row) {
+    if (String(epfReadCell_(row, 'Status') || '').toUpperCase() !== 'PENDING') return;
+    const both = ['A','B'].every(function (side) {
+      const name = String(epfReadCell_(row, 'Source ' + side) || '');
+      return !name || counts(name, Number(epfReadCell_(row, 'Row ' + side)) || 0, String(epfReadCell_(row, 'Record ' + side) || ''));
+    });
+    if (both) waiting.push(row); else settled++;
+  });
+  return { rows:waiting, settled:settled };
+}
+
 function epfFinanceDuplicateItem_(sheetName, row) {
   const date = epfFinanceDate_(epfFinanceCleanupFirst_(row, ['Transaction Date','Payment Date','Entry Date','Date','Submitted Date','Created At','Imported At']));
   const amountText = epfFinanceCleanupFirst_(row, ['Amount','Total Amount','Payment Amount','Receipt Amount','Debit','Credit','Loan Amount','Principal Amount']);
@@ -1837,13 +1883,13 @@ function epfFinanceDuplicateItem_(sheetName, row) {
   const reference = String(epfFinanceCleanupFirst_(row, ['Reference','UPI Transaction ID / UTR','Bank/UPI Reference','Voucher Number','Receipt Number','Payment ID','Transaction ID']) || '').trim();
   const entryClass = String(epfFinanceCleanupFirst_(row, ['Receipt / Payment','Entry Class','Transaction Class','Voucher Type']) || '').trim();
   const status = String(epfFinanceCleanupFirst_(row, ['Status','Verification Status','Request Status','Posting Status','Accounting Status']) || '').trim().toUpperCase();
-  if (!date || !amount || /^(CANCELLED|CANCELED|DUPLICATE|VOID|REJECTED)$/i.test(status)) return null;
+  if (!date || !amount || !epfFinanceStillCounts_(row)) return null;
   const dateKey = Utilities.formatDate(date, 'Asia/Kolkata', 'yyyy-MM-dd');
   const identity = epfNormalize_(memberId || ledger || sheetName);
   const refKey = epfNormalize_(reference);
   const categoryKey = epfNormalize_(category);
   const fingerprint = [dateKey, amount.toFixed(2), identity, categoryKey, refKey].join('|');
-  return { sheetName:sheetName, rowNumber:Number(row._rowNumber || 0), recordId:String(epfFinanceCleanupFirst_(row, ['Transaction ID','Intimation ID','Receipt Number','Payment ID','Journal Entry ID','Voucher Number','Reconciliation ID','Import Batch']) || ''), memberId:memberId, date:date, dateKey:dateKey, amount:amount, category:category, reference:reference, entryClass:entryClass, status:status, fingerprint:fingerprint, hasReference:!!refKey };
+  return { sheetName:sheetName, rowNumber:Number(row._rowNumber || 0), recordId:epfFinanceRecordId_(row), memberId:memberId, date:date, dateKey:dateKey, amount:amount, category:category, reference:reference, entryClass:entryClass, status:status, fingerprint:fingerprint, hasReference:!!refKey };
 }
 
 function epfFinanceCollectDuplicateAlerts_(persist) {
@@ -1897,15 +1943,17 @@ function epfFinanceCollectDuplicateAlerts_(persist) {
     });
     table.sheet.getRange(table.sheet.getLastRow() + 1, 1, values.length, values[0].length).setValues(values);
   }
-  const current = epfReadTable_(EPF_FINANCE_SHEETS_.DUPLICATES, true).records.filter(function (row) { return String(epfReadCell_(row, 'Status') || '').toUpperCase() === 'PENDING'; }).map(function (row) {
+  const pending = epfFinancePendingDuplicates_();
+  const rows = pending.rows.map(function (row) {
     const out = {}; Object.keys(row).forEach(function (key) { if (key.charAt(0) !== '_') out[key] = row[key] instanceof Date ? Utilities.formatDate(row[key], 'Asia/Kolkata', 'yyyy-MM-dd HH:mm') : row[key]; }); return out;
   });
-  return current;
+  return { rows:rows, settled:pending.settled };
 }
 
 function epfFinanceScanDuplicateAlerts(token) {
   epfRequireAdmin_(token);
-  return { success:true, rows:epfFinanceCollectDuplicateAlerts_(true), message:'Duplicate review queue refreshed. Source transactions were not deleted.' };
+  const found = epfFinanceCollectDuplicateAlerts_(true);
+  return { success:true, rows:found.rows, settled:found.settled, message:'Duplicate review queue refreshed. Source transactions were not deleted.' };
 }
 
 function epfFinanceDuplicateMemberDetail_(row, side) {
@@ -1930,7 +1978,7 @@ function epfFinanceResolveDuplicateAlert(token, alertId, decision, note, duplica
   const table = epfReadTable_(EPF_FINANCE_SHEETS_.DUPLICATES, true), row = table.records.find(function (item) { return String(epfReadCell_(item, 'Duplicate Alert ID') || '') === id; });
   if (!row) throw new Error('Duplicate alert was not found. Refresh the queue.');
   if (String(epfReadCell_(row, 'Status') || '').toUpperCase() !== 'PENDING') throw new Error('This duplicate alert has already been reviewed.');
-  const reason = String(note || '').trim(); if (action === 'MARK_DUPLICATE' && reason.length < 5) throw new Error('Enter a reason of at least 5 characters before marking a payment duplicate/cancelled.');
+  const reason = String(note || '').trim() || (action === 'MARK_DUPLICATE' ? 'The same payment was recorded twice.' : '');
   const side = String(duplicateSide || '').trim().toUpperCase();
   if (action === 'MARK_DUPLICATE' && ['A','B'].indexOf(side) < 0) throw new Error('Select which of the two listed records is the duplicate copy.');
   const duplicate = action === 'MARK_DUPLICATE' ? epfFinanceDuplicateMemberDetail_(row, side) : null;
@@ -1990,7 +2038,7 @@ function epfFinanceResolveDuplicateAlert(token, alertId, decision, note, duplica
     } catch (mailError) { noticeStatusFinal = 'FAILED'; noticeError = String(mailError && mailError.message || mailError || 'Email delivery failed.').slice(0,500); }
   }
   epfSetRecordFields_(table, row, {'Member Notice Status':noticeStatusFinal,'Member Notice Sent At':noticeStatusFinal === 'SENT' ? new Date() : '', 'Member Notice Error':noticeError});
-  return { success:true, message:'The duplicate decision and administrator reason were recorded. ' + (sourceCancelled ? 'The unverified member intimation was cancelled. ' : 'Posted accounting entries were preserved for audit; any balance correction requires an authorised reversal. ') + (noticeStatusFinal === 'SENT' ? 'The detailed notice waits in Emails to be sent; the in-app notice remains available until the member acknowledges it.' : noticeStatusFinal === 'FAILED' ? 'Email could not be delivered; the detailed in-app notice remains available to the member.' : 'No verified member email is available; the detailed in-app notice remains available to the member.') };
+  return { success:true, message:sourceCancelled ? 'Noted. The member’s waiting payment was cancelled. ' : 'Noted as the extra copy. It is already in the accounts and still counts there: take it out with Payment Verification or Cash & Bank Book → PNB Statement. ' + (noticeStatusFinal === 'SENT' ? 'The detailed notice waits in Emails to be sent; the in-app notice remains available until the member acknowledges it.' : noticeStatusFinal === 'FAILED' ? 'Email could not be delivered; the detailed in-app notice remains available to the member.' : 'No verified member email is available; the detailed in-app notice remains available to the member.') };
 }
 
 function epfFinanceGetMemberDuplicateNotice(token, alertId) {

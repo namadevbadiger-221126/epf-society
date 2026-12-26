@@ -194,6 +194,9 @@ const EPF_LEVEL_AUDIT_NEXT_ = 'Admin-2 (the Audit Cell or an Admin-2 administrat
 const EPF_LEVEL_ACTIONS_ = [
   // Payments
   { oc: /openPaymentAllocationReview_\(/, d: 'Opens the payment so that you can see where the money goes. Nothing is recorded by opening it.', n: 'Accept it there.' },
+  { sel: '[data-file-remove]', d: 'The bank lines of this file go, with everything recorded from them. The original file stays in the archive. No email is sent.', n: 'Upload the right statement file.' },
+  { sel: '#cb-copies-out', d: 'The second recording of the same bank line is reversed; the first one stays. No email is sent.', n: 'Nothing more.' },
+  { sel: '[data-dup]', d: 'Only the mark on this case is saved. No account changes, except that a payment still waiting is cancelled.', n: 'The case leaves the list.' },
   { sel: '[data-pn-fix]', d: 'Each payment gets a number of its own. No amount, status or account changes and no email is sent.', n: 'Then review each payment as usual.' },
   { sel: '[data-bp-settle]', d: 'What is not ticked is taken out of the accounts and stays in history as VOIDED. The email to that member waits in Emails to be sent.', n: 'Nothing more. The bank line is matched with what stays.' },
   { tx: /^Accept and record components/i, d: 'Receipts are made, the money goes to the loan, shares or fee shown. The email to the member waits in Emails to be sent.', n: EPF_LEVEL_AUDIT_NEXT_ },

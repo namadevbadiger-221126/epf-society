@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '26-12-2026 23:04';
+const EPF_CODE_STAMP_ = '26-12-2026 23:45';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -789,6 +789,7 @@ function epfPnbStatementMonths_(tables) {
   if (tables && tables.archive && tables.archive.spreadsheet) {
     const log = epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log'));
     log.records.forEach(function (r) {
+      if (epfSuGone_(r)) return; // a removed file covers no dates
       if (epfCbAccountFor_(epfReadCell_(r, 'Bank Ledger Name')) !== 'PNB') return;
       const at = epfReadCell_(r, 'Uploaded At'), atD = at instanceof Date ? at : (at ? new Date(at) : null);
       if (resetAt && (!atD || isNaN(atD.getTime()) || atD < resetAt)) return;
@@ -874,7 +875,7 @@ function epfBankCheckUploadDates_(tables, ledger, from, to) {
   } else {
     const ranges = [];
     epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log')).records.forEach(function (r) {
-      if (epfNormalize_(epfReadCell_(r, 'Bank Ledger Name')) !== epfNormalize_(ledger)) return;
+      if (epfSuGone_(r) || epfNormalize_(epfReadCell_(r, 'Bank Ledger Name')) !== epfNormalize_(ledger)) return;
       const at = epfReadCell_(r, 'Uploaded At'), atD = at instanceof Date ? at : (at ? new Date(at) : null);
       const t = epfCbDate_(epfReadCell_(r, 'To Date'));
       if (t) ranges.push({ to: t, at: atD && !isNaN(atD.getTime()) ? atD : null });
@@ -890,7 +891,7 @@ function epfBankCheckUploadDates_(tables, ledger, from, to) {
       'Upload a statement that starts on ' + epfPrDay_(expected) + ' (From ' + epfPrDay_(expected) + '), so no bank line is left out.');
   }
   if (covered && (from < earliest || to <= covered)) {
-    throw new Error('These dates are already uploaded (saved up to ' + saved + '). ' + (expected > lastDay
+    throw new Error('These dates are already uploaded (saved up to ' + saved + '). Was the wrong file uploaded? Press "Remove this file" beside it (Uploaded statement files), then upload the right one. Otherwise: ' + (expected > lastDay
       ? 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(expected) + ' can be uploaded from the next day.'
       : 'Choose From ' + epfPrDay_(expected) + ' and a To date from ' + epfPrDay_(expected) + ' up to yesterday (' + epfPrDay_(lastDay) + ').'));
   }
@@ -910,7 +911,7 @@ function epfCbUploadMonth(token, encoded, fileName, sheetName, monthKey) {
   if (!month) throw new Error('Statements are uploaded from October 2026 up to yesterday. Choose one of those months.');
   const missing = info.months.filter(function (m) { return m.key < key && m.state !== 'DONE'; });
   if (missing.length) throw new Error('Upload ' + missing[0].label + ' first' + (missing[0].coveredTo ? ' (uploaded only up to ' + missing[0].coveredTo + ')' : '') + '. Statements go month by month from October 2026, so every line is reconciled in date order.');
-  if (month.state === 'DONE' || month.state === 'TO_DATE') throw new Error('These dates are already uploaded (' + month.label + ' is saved up to ' + month.coveredTo + '). ' + (info.next ? 'Upload from ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' next.' : 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' can be uploaded from the next day.'));
+  if (month.state === 'DONE' || month.state === 'TO_DATE') throw new Error('These dates are already uploaded (' + month.label + ' is saved up to ' + month.coveredTo + '). Was the wrong file uploaded? Press "Remove this file" beside it (Uploaded statement files), then upload the right one. Otherwise: ' + (info.next ? 'Upload from ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' next.' : 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' can be uploaded from the next day.'));
   // Only the days not uploaded yet are taken from the file.
   const from = info.earliestFrom > month.from ? info.earliestFrom : month.from;
   const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', { fromDate: from, toDate: month.to });

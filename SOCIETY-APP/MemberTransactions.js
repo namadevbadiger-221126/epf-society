@@ -267,7 +267,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         const total = r2(linked.reduce(function (t, e) { return t + Math.abs(e.move.PNB); }, 0));
         if (rep && rep.bothRecorded) {
           g.tone = 'bad'; g.where = 'CASHBANK';
-          g.advice = 'This bank line is in the archive twice (also ' + (rep.keep.file || 'another file') + ', line ' + rep.keep.statementRow + ') and BOTH copies were recorded, so the money is counted twice. In Cash & Bank → PNB Statement, set aside this copy ("Same bank line uploaded twice"), then remove the extra booking under "In portal, not in bank".';
+          g.advice = 'This bank line is in the archive twice (also ' + (rep.keep.file || 'another file') + ', line ' + rep.keep.statementRow + ') and BOTH copies were recorded, so the money is counted twice. Cash & Bank → PNB Statement → "Take out the second recording" puts it right in one press.';
         } else if (!linked.length && !g.items.length) {
           g.tone = 'warn'; g.where = 'CASHBANK';
           g.advice = 'Marked done (' + (s.decision || s.status) + ') but the portal entry it was linked to (' + (s.linked || 'none') + ') is no longer in the books (removed or reversed). Check it in Cash & Bank; record the line again if the money is real.';
@@ -287,7 +287,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         pend.forEach(function (p) { piTaken[p.id] = true; g.items.push(itemOfPi(p)); });
         if (rep) {
           g.tone = 'warn'; g.where = 'CASHBANK';
-          g.advice = 'Same bank line from the second statement file (first copy: ' + fmt(rep.keep.date) + ', ' + (rep.keep.file || 'earlier upload') + ', line ' + rep.keep.statementRow + '). Do not record it: set it aside in Cash & Bank → PNB Statement → "Same bank line uploaded twice".';
+          g.advice = 'Same bank line from the second statement file (first copy: ' + fmt(rep.keep.date) + ', ' + (rep.keep.file || 'earlier upload') + ', line ' + rep.keep.statementRow + '). It is not counted; the portal keeps one copy by itself when Cash & Bank is opened.';
           g.items.forEach(function (it) { it.keep = false; it.remove = false; });
         } else if (att.length > 1) {
           g.tone = 'bad'; g.where = 'CASHBANK';

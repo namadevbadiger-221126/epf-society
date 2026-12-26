@@ -88,9 +88,8 @@ const EPF_HELP_TOPICS_ = [
     steps: ['Removing an ordinary loan payment is allowed only when no loan entry comes after it (same day or later), because the balances after it would no longer add up.', 'When the payment is a DUPLICATE of money that IS in the bank (same member, same amount, the other payment is linked to a bank line), remove it from Cash & Bank → PNB Statement → "In portal, not in bank" → "Remove this duplicate". The portal checks the twin in the bank, removes the copy, and raises the balances of the later entries by what the copy had taken off.', 'After removing, read the message: it shows the interest that the copy had kept from being charged (about ₹… for … days). If the Society wants it, take it as "Extra interest" on the member\'s next payment.', 'If the payment is NOT a duplicate (the money really came), do not remove it.'],
     action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'NIB', k: 'void remove later same day movement loan account reverse reconcile duplicate' },
   { who: 'admin', err: /uploaded twice and the other copy|count the same money twice/i, q: 'Error: "This bank line was uploaded twice and the other copy is already recorded"',
-    path: 'Cash & Bank Book → PNB Statement → "Same bank line uploaded twice" (red box at the top)',
-    steps: ['The same bank line is in the archive twice (two statement files with overlapping dates) and the other copy is already recorded or linked.', 'Do not record this copy: it would count the same money twice.', 'In the red box "Same bank line uploaded twice" press Preview, then "Set aside the copies". The copy is marked DUPLICATE (not deleted).'],
-    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'uploaded twice other copy already recorded same money twice set aside duplicate line' },
+    path: 'Cash & Bank Book → PNB Statement', steps: ['The same bank line came from another statement file and is already recorded. The portal keeps one copy by itself: reload the page and this line is gone.', 'If a whole file was uploaded by mistake, press "Remove this file" beside it under "Uploaded statement files".'],
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'uploaded twice other copy already recorded same money twice duplicate line' },
   { who: 'admin', err: /owes ₹[\d,.]+ share fee|nothing recorded as due/i, q: 'Error: the share fee paid is more than the share fee due',
     path: 'Cash & Bank Book → Balances → Share fees due from members',
     steps: ['"Share fee due, paid now" can take only what the member still owes (shown in the message).', 'Put the rest under another purpose (shares, loan EMI…).', 'If the fee was never recorded as due, add it first: Balances → Share fees due from members → Add a share fee due, or choose plain "Shares" (₹105 a share incl. fee).'],
@@ -348,10 +347,13 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', q: 'A bank payment out was a loan paid to a member', path: 'Cash & Bank Book → PNB Statement → money-out line → "Loan paid to a member…"',
     steps: ['On the money-out line press "Loan paid to a member…".', 'Type the member name or CS number in Member, check the amount and press Record. It goes into the member\'s PLAN loan account, Tally-style.', 'If the loan was sanctioned through a portal loan application, record the disbursement in Loans → Process Loan Applications with fund account Punjab National Bank instead; it then matches this line.'],
     action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'loan disbursed paid out member payment out transfer neft rtgs plan no member option select member' },
-  { who: 'admin', q: 'The same bank statement lines were uploaded twice (two files with overlapping dates)', path: 'Cash & Bank Book → PNB Statement → "Same bank line uploaded twice" (red box at the top)',
-    steps: ['Open Cash & Bank → PNB Statement. The red box lists every line that is in the archive twice, with the copy to set aside and the copy kept.', 'You do not need to know which file you reconciled from: the copy already recorded or linked is always the one kept.', 'Press Preview, then "Set aside the copies". The copies are marked DUPLICATE in the archive (not deleted, nothing posted).', 'Lines marked "Recorded on both copies – check": after setting aside, open "In portal, not in bank"; a second booking of the same money shows there → Remove this duplicate.'],
-    note: 'New uploads now skip lines already uploaded from another file (same date, amount and bank balance or reference).',
-    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'statement uploaded twice two files repeated duplicate lines overlapping dates archive same transactions twice set aside' },
+  { who: 'admin', q: 'I uploaded a wrong statement file, or the same file twice: how do I remove it?', path: 'Cash & Bank Book → PNB Statement → Uploaded statement files → Remove this file',
+    steps: ['Under "Uploaded statement files" press "Remove this file" beside the wrong one. If some of its lines are already recorded, press "Yes, remove it" once.', 'Its bank lines go, with everything recorded from them; loans and shares go back. Payments members sent themselves and loans paid out in the portal stay and join the right file again.', 'Its dates are open again: upload the right file.', 'A bank line that is in two files is kept once by itself. If both were recorded, press "Take out the second recording".'],
+    note: 'Do not delete rows in the spreadsheet: the accounts would keep what was recorded from them.',
+    action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'BANK', k: 'remove delete statement file wrong upload uploaded twice two files repeated duplicate lines overlapping dates again' },
+  { who: 'admin', err: /both records of each case|is the extra copy|Choose whether record A/i, q: 'Duplicate receipt/payment review: which button do I press?', path: 'Financial Statements & Tally Import → Duplicate receipt/payment review',
+    steps: ['Two different payments: press "Both are right".', 'The same payment twice: press the record that is the extra copy. No reason is asked.', 'If the extra copy is already in the accounts, this only marks it. Take it out in Payment Verification or Cash & Bank Book.', 'A case where one record was already cancelled is not listed: the other one stands.'],
+    action: 'admin-financial-statements', title: 'Financial Statements & Tally Import', k: 'duplicate record a b reason cancel copy review' },
   { who: 'admin', q: 'One bank amount was recorded in the portal as two payments (shares + loan EMI) and shows "not in bank"', path: 'Cash & Bank Book → PNB Statement → "In portal, not in bank" → Received in ONE bank amount, recorded here in parts',
     steps: ['Do NOT remove these: the money was received. The bank line is one amount; the portal has it in parts (for example ₹8,900 loan EMI + ₹525 shares), so neither part matches on its own.', 'Press "Link to the bank line…" on a part. The bank line\'s link form opens with all the parts already ticked.', 'Check that they add up to the bank amount and press Link. Nothing is posted again; the bank line is marked with both payments.'],
     action: 'admin-cash-bank-book', title: 'Cash & Bank Book', setup: 'NIB', k: 'split parts two payments one bank amount shares loan emi not in bank no statement line remove not allowed link together' },
@@ -597,7 +599,7 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', q: 'Statement line marked done but its portal entries total another amount', path: 'Cash & Bank Book → Balances → Where the difference comes from',
     steps: ['The bank line is marked recorded/linked, but the portal entries named on it were removed later or total a different amount.', 'Click the bank line and each linked number to open them in the spreadsheet.', 'Entry removed later: Audit of Accounted Records or PNB Statement → record the line again. Wrong amount: record or remove the difference.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'marked done linked different amount removed reversed mismatch line' },
   { who: 'admin', q: 'One portal entry linked to two bank statement lines', path: 'Cash & Bank Book → Balances → Where the difference comes from',
-    steps: ['The same portal entry is counted against two bank lines, so one line has no money of its own in the book.', 'Usually the same bank line uploaded twice: set the copy aside (red box "Same bank line uploaded twice").', 'If both lines are real, record the second one separately.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'entry linked two lines twice duplicate' },
+    steps: ['The same portal entry is counted against two bank lines, so one line has no money of its own in the book.', 'Usually the same bank line from two files: press "Take out the second recording" at the top of PNB Statement.', 'If both lines are real, record the second one separately.'], action: 'admin-cash-bank-book', title: 'Cash & Bank Book', k: 'entry linked two lines twice duplicate' },
   { who: 'admin', q: 'Open the spreadsheet row of a record', path: 'Any red error or record number',
     steps: ['Click the red error message (or "? What to do" under it): the Help box shows the answer and "Check the records in the spreadsheet" with one button per number in the message.', 'In Cash & Bank → Balances, every entry and bank line number is a link that opens its row.', 'Numbers known: PI-, LTX-, RCP-, JRN-, LA-/PLAN-/FLAN-, CS…/CLM-, BANKREC- (bank line, in the bank statement archive), BANKROW-/CBL-, SHR-, MCR-, PRS-.', 'The row opens in a new tab to read and check; change data only through the portal screens.'], k: 'spreadsheet row open record number click error sheet' },
 
@@ -748,7 +750,7 @@ const EPF_SCREEN_WORDS_ = {
   'admin-advance-payment': 'loan paid advance payment out',
   'admin-withdrawal-share-payment': 'share refund resigned member',
   'admin-other-payments': 'expense expenditure payment out',
-  'admin-cash-bank-book': 'pnb kcc bank statement upload cash in hand balance reconcile reconciliation expense meeting cheque part payment kept share fee due loan payout reset guided restart quick entry split',
+  'admin-cash-bank-book': 'pnb kcc bank statement upload remove delete file cash in hand balance reconcile reconciliation expense meeting cheque part payment kept share fee due loan payout reset guided restart quick entry split',
   'admin-member-transactions': 'duplicate twice emi months order part payment count as emi late penalty start date approval waiting clean-up',
   'admin-interest-statement': 'interest earned received due legacy interest working calculation emi due receipts table member interest statement pdf',
   'admin-cleanup-audit': 'log approved corrections checked history',
@@ -777,7 +779,7 @@ const EPF_SCREEN_WORDS_ = {
   'recovery-cases': 'recovery notice loan follow-up overdue arrears reminder prepare'
 };
 
-let epfHelpBox_ = null;
+let epfHelpBox_ = null, epfHelpFromError_ = '';
 
 // The person signed in: member, admin, auditor (Audit Cell), recovery (Loan
 // Follow-up Officer) or login (nobody yet).
@@ -806,13 +808,15 @@ function epfHelpWords_(text) {
     .map(function (w) { return w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w; });
 }
 
-function epfHelpFind_(query, role) {
+// forError: the text is a red message, not a question. An answer written for
+// another message is then never shown, nor one that hardly fits (26-12-2026).
+function epfHelpFind_(query, role, forError) {
   const byError = EPF_HELP_TOPICS_.filter(function (t) { return t.err && t.err.test(String(query || '')) && epfHelpAllowed_(t, role); });
   if (byError.length) return byError.slice(0, 2);
   const words = epfHelpWords_(query);
   const topics = EPF_HELP_TOPICS_.filter(function (t) { return epfHelpAllowed_(t, role); });
   if (!words.length) return [];
-  return topics.map(function (t) {
+  return topics.filter(function (t) { return !forError || !t.err; }).map(function (t) {
     const bag = epfHelpWords_(t.q + ' ' + t.k + ' ' + t.path), title = epfHelpWords_(t.q);
     let score = 0;
     words.forEach(function (w) {
@@ -820,7 +824,7 @@ function epfHelpFind_(query, role) {
       else if (w.length >= 4 && bag.some(function (b) { return b.length >= 4 && (b.indexOf(w) === 0 || w.indexOf(b) === 0); })) score += 1;
     });
     return { t: t, score: score };
-  }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3).map(function (x) { return x.t; });
+  }).filter(function (x) { return x.score > (forError ? words.length : 0); }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3).map(function (x) { return x.t; });
 }
 
 // Does every typed word fit one of these words? The word being typed may be
@@ -907,7 +911,7 @@ function epfHelpRender_(query) {
   const q = String(query || '').trim();
   let html = '';
   if (q) {
-    const hits = epfHelpFind_(q, role), screens = role === 'login' ? [] : epfSearchScreens_(q, 4);
+    const hits = epfHelpFind_(q, role, q === epfHelpFromError_), screens = role === 'login' ? [] : epfSearchScreens_(q, 4);
     html = (screens.length ? '<p class="eh-note"><strong>Open a screen</strong></p><div class="eh-chips">' + screens.map(function (x) {
       return '<button type="button" class="eh-chip" data-eh-screen="' + escapeHtml(x.action) + '" data-eh-title="' + escapeHtml(x.title) + '">' + escapeHtml(x.title) + '</button>'; }).join('') + '</div>' : '') +
       (hits.length ? hits.map(epfHelpCard_).join('') : screens.length ? '' :
@@ -991,7 +995,7 @@ function epfHelpWireRecords_(out) {
 function epfHelpExplain_(btn, text) {
   const open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('eh-inline') ? btn.nextElementSibling : null;
   if (open) { open.remove(); return; }
-  const hits = epfHelpFind_(text, epfHelpRole_());
+  const hits = epfHelpFind_(text, epfHelpRole_(), !btn.hasAttribute('data-eh-ask'));
   const box = document.createElement('div');
   box.className = 'eh-inline'; box.setAttribute('role', 'note');
   box.innerHTML = (hits.length ? hits.map(epfHelpCard_).join('') : epfHelpRole_() === 'member'
@@ -1059,6 +1063,7 @@ function epfHelpWatchErrors_() {
             if (b) b.click();
             return;
           }
+          epfHelpFromError_ = msg;
           epfHelpBox_.querySelector('input').value = msg;
           epfHelpToggle_(true);
         };

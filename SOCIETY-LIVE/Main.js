@@ -1040,13 +1040,16 @@ function getMyAccountSnapshot(token) {
   // Loans: how much of the portal loans' disbursed amount has been repaid.
   // Tally opening balances have no original amount, so they count towards
   // the outstanding figure but not towards this share.
-  let loanBase = 0, loanOutstanding = 0, portalAccounts = 0;
+  let loanBase = 0, loanOutstanding = 0, portalAccounts = 0, dueToday = 0;
   try {
     epfGetMemberLoans_(memberId).forEach(function (loan) {
       portalAccounts += 1;
       const amount = Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
       const principal = Math.max(0, Number(epfReadCell_(loan, 'Outstanding Principal')) || 0);
       if (amount > 0) { loanBase += amount; loanOutstanding += Math.min(principal, amount); }
+      // With the interest up to today, so it is the amount the loan page shows.
+      const stored = principal + Math.max(0, Number(epfReadCell_(loan, 'Outstanding Interest')) || 0) + Math.max(0, Number(epfReadCell_(loan, 'Outstanding Penalty')) || 0);
+      try { dueToday += Number(epfLoanDueSnapshot_(memberId, loan, new Date()).totalDue) || 0; } catch (ignore) { dueToday += stored; }
     });
   } catch (ignore) {}
   const loans = summary && summary.loans ? summary.loans : null;
@@ -1088,7 +1091,7 @@ function getMyAccountSnapshot(token) {
     success: true,
     loans: {
       outstanding: loans ? loans.currentPrincipal : null,
-      totalDue: loans ? loans.currentTotalDue : null,
+      totalDue: loans ? Math.round((loans.tallyOpeningPrincipal + dueToday) * 100) / 100 : null,
       accounts: portalAccounts + (hasTallyOpening ? 1 : 0),
       repaidPercent: loanBase > 0 ? Math.max(0, Math.min(100, Math.round((1 - loanOutstanding / loanBase) * 100))) : null,
       openingAsOf: loans ? loans.tallyOpeningAsOfDate : null

@@ -1823,6 +1823,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (17 checks; all 548 pass in both apps); also tried in a browser with the
   owner's own archive (353 ledgers agree). Code stamp 23-12-2026 00:45. Not
   yet tested in Apps Script; the owner has still to load the file.
+  26-12-2026 (owner: Tally details for a member from 01-04-2026 only, the
+  administrator sees all with a choice of financial year; the message said
+  01-04-2026 for both, read as 01-04-2020 for administrators): one
+  **Financial year** list (`epfFinancialYearPick_`, Scripts.html, 2020-21 to
+  the running year, loads by itself) on Tally Ledger & Voucher History,
+  Member Portfolio and both screens inside View Member Portal. Members get no
+  such list and their date boxes start at 01-04-2026 (the server already
+  refused earlier dates). In a past year Member Portfolio shows that year's
+  loan movement, labels the totals "(all years)" and leaves out the
+  comparison with today's Members-sheet figures. Dry run 19 checks. Version
+  2.16.2. Not yet tested in Apps Script.
 - 23-12-2026 (owner: "Does all this changes can search in search box and ask
   help?"): **search box and Help find features, not only screen names** (both
   apps, `HelpAssistantUI.html`). The search box used to match only option

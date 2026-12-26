@@ -1511,11 +1511,37 @@
     else loadPortalAction(action, title, payload || {});
   }
 
+  // Administrators see every year from 01-04-2020, also inside View Member
+  // Portal; members only from 01-04-2026 (the server applies the same limit).
+  function epfFullTallyHistory_(admin) {
+    return !!admin || !!(typeof epfViewAs_ !== 'undefined' && epfViewAs_);
+  }
+
+  // "Financial year" list, 2020-21 to the running year: fills the From and To
+  // boxes with the whole year and calls onPick. Typing a date clears the choice.
+  function epfFinancialYearPick_(from, to, onPick) {
+    const today = new Date(), last = today.getFullYear() - (today.getMonth() < 3 ? 1 : 0);
+    const label = document.createElement('label');
+    label.className = 'portal-field';
+    let options = '<option value="">All years from 01-04-2020</option>';
+    for (let y = last; y >= 2020; y--) options += '<option value="' + y + '">' + y + '-' + String(y + 1).slice(2) + '</option>';
+    label.innerHTML = '<span>Financial year</span><select>' + options + '</select>';
+    const pick = label.querySelector('select');
+    pick.onchange = function () {
+      from.value = pick.value ? pick.value + '-04-01' : '';
+      to.value = pick.value ? (Number(pick.value) + 1) + '-03-31' : '';
+      onPick();
+    };
+    from.addEventListener('change', function () { pick.value = ''; });
+    to.addEventListener('change', function () { pick.value = ''; });
+    return label;
+  }
+
   function showTallyHistory_(role) {
     const content = document.getElementById('app-content');
-    const admin = role === 'ADMIN';
+    const admin = role === 'ADMIN', full = epfFullTallyHistory_(admin);
     content.innerHTML = '<h2>' + (admin ? 'Tally ledger and voucher history' : 'My historical Tally data') + '</h2>' +
-      '<p class="record-check-note">' + (admin ? 'Review imported Tally openings, vouchers, Society investments and member FDs. Historical amounts and voucher dates are read-only; mapping fields can be corrected by an administrator.' : 'This view shows only historical Tally rows mapped to your Society Member ID. Unmapped Tally rows are not shown here.') + '</p>' +
+      '<p class="record-check-note">' + (admin ? 'Review imported Tally openings, vouchers, Society investments and member FDs. Historical amounts and voucher dates are read-only; mapping fields can be corrected by an administrator.' : 'This view shows only historical Tally rows mapped to your Society Member ID. Unmapped Tally rows are not shown here.' + (full ? '' : ' It starts from 01-04-2026.')) + '</p>' +
       '<form class="portal-form" id="tally-history-filter"><div class="form-grid">' +
       (admin ? '<label class="portal-field"><span>Member ID (optional)</span><input name="memberId" autocomplete="off"></label><label class="portal-field"><span>Ledger filter (optional)</span><input name="ledger" autocomplete="off"></label><label class="portal-field"><span>Tally group (optional)</span><select name="group"><option value="">All groups</option></select></label><label class="portal-field"><span>Voucher type (optional)</span><select name="voucherType"><option value="">All voucher types</option></select></label>' : '') +
       '<label class="portal-field"><span>From date</span><input name="from" type="date"></label><label class="portal-field"><span>To date</span><input name="to" type="date"></label>' +
@@ -1525,31 +1551,22 @@
       const years = document.createElement('div');
       content.insertBefore(years, form);
       teyBox_(years, function () { if (form.isConnected) form.dispatchEvent(new Event('submit')); });
-      // Pick a whole Tally year, 2020-21 onwards.
-      const year = document.createElement('label');
-      year.className = 'portal-field';
-      let options = '<option value="">Any dates</option>';
-      for (let y = 2020; y <= 2026; y++) options += '<option value="' + y + '">' + y + '-' + String(y + 1).slice(2) + '</option>';
-      year.innerHTML = '<span>Financial year</span><select>' + options + '</select>';
-      const pick = year.querySelector('select');
-      pick.onchange = function () {
-        form.elements.from.value = pick.value ? pick.value + '-04-01' : '';
-        form.elements.to.value = pick.value ? (Number(pick.value) + 1) + '-03-31' : '';
-      };
-      form.elements.from.onchange = form.elements.to.onchange = function () { pick.value = ''; };
-      form.querySelector('.form-grid').insertBefore(year, form.elements.from.closest('label'));
     }
+    if (full) form.querySelector('.form-grid').insertBefore(epfFinancialYearPick_(form.elements.from, form.elements.to, function () { form.dispatchEvent(new Event('submit')); }), form.elements.from.closest('label'));
+    else form.elements.from.min = form.elements.to.min = '2026-04-01';
     form.onsubmit = function (event) {
       event.preventDefault();
       const button = form.querySelector('button');
       const note = form.querySelector('[role=status]');
       button.disabled = true; note.textContent = 'Loading historical Tally data…'; note.classList.remove('is-error');
+      const run = showTallyHistory_.run = (showTallyHistory_.run || 0) + 1; // only the latest choice is shown
       const filters = Object.fromEntries(new FormData(form));
       if (admin && String(filters.memberId || '').trim()) {
         filters.includeAllForMember = true;
         filters.includeRelatedLoanVouchers = true;
       }
       const done = function (response) {
+        if (run !== showTallyHistory_.run) return;
         button.disabled = false;
         if (!response || !response.success) { note.textContent = response && response.message || 'Historical data could not be loaded.'; note.classList.add('is-error'); return; }
         if (admin && Array.isArray(response.groups)) {
@@ -1565,7 +1582,7 @@
         note.textContent = response.message || ((response.rows || []).length + ' historical rows loaded.');
         renderTallyHistory_(response, admin);
       };
-      const fail = function (error) { button.disabled = false; note.textContent = error && error.message || 'Historical data could not be loaded.'; note.classList.add('is-error'); };
+      const fail = function (error) { if (run !== showTallyHistory_.run) return; button.disabled = false; note.textContent = error && error.message || 'Historical data could not be loaded.'; note.classList.add('is-error'); };
       if (admin) google.script.run.withSuccessHandler(done).withFailureHandler(fail).epfAdminGetTallyHistory(adminSessionToken, filters);
       else google.script.run.withSuccessHandler(done).withFailureHandler(fail).epfGetMemberTallyHistory(memberSessionToken, filters);
     };

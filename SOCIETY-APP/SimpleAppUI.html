@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<!-- The simple member app (owner, 26-12-2026): ?simple=1, see SimpleApp.js. Same file in both apps.
+     One question at a time. A screen is one entry of S below:
+       a area (colour and heading), n [step, of], q question, kn Kannada, x short note, b more HTML,
+       o options, in one thing to enter (number pad, one box, a date, a file), g main button,
+       alt second button, h the "Not sure?" explanation, end = no way back.
+     N lists what a screen needs from the server before it can be drawn.
+     A wrong choice opens a sheet (W) that says why and what to do; its reasons come from the server.
+     Payments use the portal's own QR and UPI rules (MemberPayUI.html), never a copy of them. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700;800&display=swap">
+<style>
+@font-face{font-family:NudiKn;src:local("NudiUni06e"),local("NUDI UNI 06 E"),local("Nudi Uni 06 e"),url("https://namadevbadiger-221126.github.io/epf-society/fonts/nudi-uni-06e-kannada.woff2") format("woff2");size-adjust:128%;unicode-range:U+0C80-0CFF,U+200C-200D}
+:root{color-scheme:light;--deep:#051a21;--mus:#f3c063;--ink:#0d1f26;--dim:#4f616a;--line:#dde5e8;--a:#0b5664;--b:#052a34;--gl:#3fd0c9}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--deep);color:var(--ink);font:17px/1.45 NudiKn,"Anek Latin",system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;text-align:left;padding:0}
+:is(button,input,textarea,select,a,label:focus-within):focus-visible,.file:focus-within{outline:3px solid var(--mus);outline-offset:2px}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}h1:focus,h2:focus{outline:0}
+svg{display:block;overflow:visible}[hidden]{display:none!important}
+#ph{position:relative;flex:1;min-height:0;width:100%;max-width:520px;margin:0 auto;background:#f3f6f8;display:flex;flex-direction:column;overflow:hidden}
+.band{position:relative;color:#fff;padding:16px 20px;flex:none;max-height:58%;border-radius:0 0 28px 28px;background:radial-gradient(120% 90% at 92% -10%,color-mix(in srgb,var(--gl) 42%,transparent),transparent 60%),linear-gradient(165deg,var(--a),var(--b));box-shadow:0 10px 26px -12px var(--b)}
+.scr{flex:1;overflow-y:auto;padding:14px 20px 22px;overscroll-behavior:contain}
+.bar{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-top:1px solid var(--line);background:#fff}
+.bar button{min-height:58px;text-align:center;font-weight:700;font-size:16px;line-height:1.2}.bar small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+.who{display:flex;gap:12px;align-items:center}.who b{font-size:23px;line-height:1.1;display:block}.who span{font-size:15px;opacity:.92}
+.hr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:12px}.hi{font-size:19px;font-weight:500;line-height:1.1;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tiles button{position:relative;overflow:hidden;border-radius:22px;padding:13px 15px;min-height:136px;background:radial-gradient(110% 80% at 100% 0,color-mix(in srgb,var(--gl) 38%,transparent),transparent 65%),linear-gradient(160deg,var(--a),var(--b));box-shadow:0 10px 20px -12px var(--b),inset 0 1px 0 #ffffff38;display:flex;flex-direction:column;justify-content:space-between;gap:8px;color:#fff}
+.tiles b{font-size:20px;line-height:1.1;display:block;font-weight:700}.tiles span{font-size:15px;line-height:1.25;display:block;opacity:.95}.tiles .pic{height:54px;opacity:1}
+.pay{display:flex;align-items:center;gap:13px;width:100%;margin-top:12px;padding:11px 12px 11px 15px;border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 8px 20px -14px #0d1f26}.pay>div{flex:1}.pay b{font-size:19px;display:block;line-height:1.2}.pay span{font-size:15px;color:var(--dim);display:block;line-height:1.25}.pay em{font-style:normal;font-weight:700;background:linear-gradient(180deg,#f9d58c,#eab04a);color:#2a1c00;padding:11px 18px;border-radius:14px}
+.need{margin:0 0 12px;border-color:#d8a23c;background:#fff8e8}
+.top{display:flex;align-items:center;gap:12px}.top b{font-size:20px;line-height:1.1}.top span{display:block;font-size:15px}
+.prog{margin-top:8px;font-size:15px;font-weight:600}.prog svg{width:100%;margin-top:2px}
+.chip{display:grid!important;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;color:#fff!important;background:linear-gradient(160deg,var(--a),var(--b));box-shadow:inset 0 1px 0 #ffffff55}.band .chip{background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff40}
+.q{font-size:27px;line-height:1.14;font-weight:700;margin-bottom:2px;overflow-wrap:anywhere}.kn{font-size:18px;color:var(--a)}
+.x{color:var(--dim);margin:6px 0 14px}.b{margin-top:12px}.b+.opts{margin-top:14px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:11px 16px;border-radius:18px;border:1.5px solid var(--line);background:#fff;box-shadow:0 6px 16px -14px #0d1f26}
+.opt:hover,.opt:active{border-color:var(--a)}.opt b{display:block;font-size:19px;line-height:1.2;overflow-wrap:anywhere}.opt span{color:var(--dim);font-size:16px;line-height:1.3;display:block;overflow-wrap:anywhere}
+.opt.r::before{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--a);box-shadow:inset 0 0 0 4px #fff}.opt.r.on::before{background:var(--a)}.opt.on{border-color:var(--a)}.opt .arr{flex:none;color:var(--a)}.opt>div{flex:1}
+.two{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.two .opt{min-height:54px;padding:8px 12px;gap:8px;border-radius:14px}
+.go{display:block;width:100%;min-height:58px;margin-top:16px;padding:12px 18px;border-radius:16px;background:linear-gradient(170deg,var(--a),var(--b));color:#fff;box-shadow:0 10px 18px -12px var(--b),inset 0 1px 0 #ffffff40;font-weight:700;font-size:19px;text-align:center}
+.alt,.ask{display:block;width:100%;min-height:50px;margin-top:8px;text-align:center;font-weight:600;text-decoration:underline;text-underline-offset:4px;color:var(--ink)}
+.tip{margin:6px 0 12px;padding:14px 16px;border-radius:14px;background:#e4eeee;overflow-wrap:anywhere}
+dl{background:#fff;border:1px solid var(--line);border-radius:18px;padding:2px 16px}dl div:last-child{border:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{font-weight:600;text-align:right;overflow-wrap:anywhere}dl+*,.card+*{margin-top:12px}
+.ok{display:grid;place-items:center;padding:14px 0 6px}.mid{text-align:center}
+.track li{display:flex;gap:12px;padding:0 0 18px;position:relative}.track li::before{content:"";flex:none;width:18px;height:18px;margin-top:3px;border-radius:4px;border:2px solid var(--a);background:#fff;z-index:1}.track li.d::before{background:var(--a)}.track li:not(:last-child)::after{content:"";position:absolute;left:8px;top:12px;bottom:-6px;width:2px;background:var(--line)}.track b{display:block;line-height:1.25}.track span{color:var(--dim);font-size:16px}
+.qr{width:min(270px,70vw);margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}.qr svg{width:100%;height:auto}
+.shot{display:block;max-width:100%;max-height:190px;margin:0 auto 12px;border-radius:12px;border:1px solid var(--line)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.keys button{min-height:56px;border-radius:16px;background:#fff;border:1px solid var(--line);font-size:24px;font-weight:700;text-align:center}.keys button:active{background:#e4eeee}.num{font-size:32px;font-weight:700;letter-spacing:2px;min-height:52px;border-bottom:3px solid var(--a);margin-bottom:14px}
+.txt{display:block;width:100%;min-height:58px;padding:10px 16px;border-radius:16px;border:2px solid var(--a);background:#fff;color:var(--ink);font-size:20px}textarea.txt{min-height:120px}
+.dates{display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:8px}.dates.m{grid-template-columns:1.5fr 1fr}.dates select{min-height:58px;padding:8px;border-radius:16px;border:2px solid var(--a);background:#fff;color:var(--ink);width:100%}.dates label{font-size:15px;color:var(--dim)}
+.file{position:relative;border-style:dashed;border-color:var(--a)}.file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.veil{position:absolute;inset:0;background:#0009;display:flex;align-items:flex-end;z-index:3}
+.sheet{width:100%;max-height:92%;overflow:auto;background:#fff;border-top:8px solid var(--mus);border-radius:26px 26px 0 0;padding:20px 20px 22px;animation:up .22s ease-out;overflow-wrap:anywhere}.sheet h2{font-size:25px;line-height:1.15}.sheet h3{font-size:18px;margin:14px 0 4px}.sheet li{padding:4px 0 4px 20px;position:relative}.sheet li::before{content:"";position:absolute;left:2px;top:13px;width:9px;height:9px;background:#c98a1e;border-radius:50%}
+@keyframes up{from{transform:translateY(60px)}}
+.wait{display:grid;justify-items:center;align-content:center;gap:14px;min-height:220px;text-align:center;font-weight:600}.veil .wait{width:100%;height:100%;color:#fff;background:#0009;padding:24px}
+.fig{font-size:42px;line-height:1.04;font-weight:700;letter-spacing:-.5px;overflow-wrap:anywhere}.sub{font-size:16px;opacity:.94;display:block}
+.ch{margin-top:12px;position:relative}.ch svg{width:100%;touch-action:pan-y;cursor:crosshair}.ax{display:flex;justify-content:space-between;font-size:14px;opacity:.9}
+.seg{display:inline-flex;gap:3px;padding:3px;border-radius:13px;background:#0003;box-shadow:inset 0 0 0 1px #ffffff26}.seg button{min-height:38px;padding:4px 14px;border-radius:10px;font-size:15px;font-weight:600}.seg [aria-pressed=true]{background:#fff;color:var(--b)}
+.duo{display:flex;gap:18px;align-items:center;margin-top:12px}.duo>div{flex:1}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px}.card h3{font-size:17px;margin-bottom:8px}
+.stk{display:flex;gap:2px;height:22px}.stk i{border-radius:4px;min-width:4px}.leg{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:16px}.leg span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--k);margin-right:7px}
+.hb{display:grid;gap:9px}.hb div{display:grid;grid-template-columns:1fr auto;gap:3px 10px}.hb i{grid-column:1/-1;height:12px;border-radius:0 4px 4px 0;min-width:3px}
+.wv{animation:wv 7s linear infinite}@keyframes wv{to{transform:translateX(-40px)}}
+.dr{stroke-dasharray:1;animation:dr .9s ease-out}@keyframes dr{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+#epfPayHost{--bg:#f3f6f8;--ink:#0d1f26;--dim:#4f616a;--line:#cfdadf;--card:#fff;--on:#0b5664;--soft:#e4eeee;--btn:linear-gradient(170deg,#0b5664,#052a34);--btni:#fff;--sans:NudiKn,"Anek Latin",system-ui,sans-serif}
+@media(max-height:640px){.band{padding:12px 20px}.tiles button{min-height:112px}.fig{font-size:34px}}
+@media(prefers-reduced-motion:reduce){.sheet,.wv,.dr{animation:none}}
+</style>
+</head>
+<body>
+<main id="ph" aria-live="off"></main>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+  // Names that MemberPayUI.html and the test page (TestPageUI.html) expect on a portal page.
+  const SETUP = <?!= setupJson ?>;
+  const MEMBER_TAB_SESSION_KEY_ = 'epfSimpleSession';
+  let currentPortal = '', isPreviewMode = false, memberSessionToken = '';
+  if (SETUP.logo) document.documentElement.style.setProperty('--epf-logo', 'url("' + SETUP.logo.replace(/["\\]/g, '') + '")');
+</script>
+<?!= include('StatusFlagUI'); ?>
+<?!= include('ReceiptCopyUI'); ?>
+<?!= include('MemberPayUI'); ?>
+<script>
+(function () {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100, rs = n => '₹' + r2(n).toLocaleString('en-IN'), num = n => Number(n || 0).toLocaleString('en-IN');
+const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const p2 = n => ('0' + n).slice(-2);
+const today = () => { const t = new Date(); return t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()); };
+// Dates come as yyyy-mm-dd, dd-mm-yyyy or dd-MMM-yyyy.
+const day = v => { const s = String(v || ''); let m = s.match(/^(\d{4})-(\d\d)-(\d\d)/); if (m) return Number(m[3]) + ' ' + MON[m[2] - 1] + ' ' + m[1]; m = s.match(/^(\d\d)-(\d\d)-(\d{4})$/); if (m) return Number(m[1]) + ' ' + MON[m[2] - 1] + ' ' + m[3]; m = s.match(/^(\d\d)-([A-Z][a-z]{2})-(\d{4})/); if (m) return Number(m[1]) + ' ' + MON.find(x => x.startsWith(m[2])) + ' ' + m[3]; return s; };
+const month = k => MON[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4);
+const digits = v => String(v || '').replace(/\D/g, '').slice(-10);
+const phone = v => { const n = digits(v); return n.length === 10 ? n.slice(0, 5) + ' ' + n.slice(5) : String(v || ''); };
+
+/* ---------------- pictures and charts, drawn from the member's own figures ---------------- */
+let gid = 0;
+const IC={user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',edit:'<path d="M4 20l1-4.5L15.5 5l3.500 3.500L8.500 19zM13 7.500l3.500 3.500"/>',heart:'<path d="M12 20s-7.500-4.500-7.500-10.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 7.500 2.800C19.500 15.500 12 20 12 20z"/>',chart:'<path d="M4 4v16h16M7.500 15.500l4-4.500 3 2.500L20 7"/>',plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',warn:'<path d="M12 4l9 16H3zM12 10v4.500M12 17.300v.1"/>',rupee:'<path d="M7 5h10M7 9.300h10M7 5h2.500c5.500 0 5.500 8.500 0 8.500H7l7 6.500"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5.300l3.500 2"/>',card:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>',cal:'<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',vote:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.200l3 3 5-6"/>',doc:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',bell:'<path d="M6 17v-6a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21.500h4"/>',qr:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.500v2.500M20 14v3M14 20h2.500M20 20v.1"/>',bank:'<path d="M3 10l9-6 9 6zM5.500 10v8M10 10v8M14 10v8M18.500 10v8M3 20.500h18"/>',rec:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',chat:'<path d="M4 5h16v11.500H10L5 20.500v-4H4z"/>',find:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>',star:'<path d="M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.600 2.600 0 1 1 3.700 2.400c-.9.400-1.200 1-1.200 2M12 17v.1"/>',end:'<path d="M5 21V4h12l-2.500 4L17 12H5"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/>',go:'<path d="M9 5l7 7-7 7"/>'};
+const ic=(k,w)=>`<svg aria-hidden="true" width="${w||24}" height="${w||24}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+const chip = k => `<span class="chip">${ic(k)}</span>`;
+const curve=p=>{let s=`M${p[0][0]} ${p[0][1]}`;for(let i=1;i<p.length;i++){const m=(p[i-1][0]+p[i][0])/2;s+=`C${m} ${p[i-1][1]} ${m} ${p[i][1]} ${p[i][0]} ${p[i][1]}`}return s};
+const CH={};
+// area chart from zero; press or slide to read a month
+const line=(v,l,o)=>{const id='c'+(++gid),H=o.h||110,mx=o.max||Math.max(...v)*1.08,p=v.map((y,i)=>[8+i*334/(v.length-1),+(H-4-y/mx*(H-16)).toFixed(1)]),c=o.c||'#ffd27a',at=o.at==null?v.length-1:o.at;CH[id]={v,l,p,o};
+ return `<div class="ch"><div aria-live="polite"><p class="fig" data-v>${o.f(v[at])}</p><span class="sub" data-l>${l[at]}</span></div><svg data-ch="${id}" tabindex="0" role="img" aria-label="${o.t}: ${v.map((y,i)=>l[i]+' '+o.f(y)).join(', ')}" viewBox="0 0 350 ${H}"><defs><linearGradient id="g${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="M8 ${H-4}H342" stroke="#ffffff40"/><path d="${curve(p)}L342 ${H-4}L8 ${H-4}Z" fill="url(#g${id})"/><path class="dr" pathLength="1" d="${curve(p)}" fill="none" stroke="${c}" stroke-width="2.500" stroke-linecap="round"/><path data-x stroke="#ffffff80" d="M${p[at][0]} ${p[at][1]}V${H-4}"/><circle data-d cx="${p[at][0]}" cy="${p[at][1]}" r="6" fill="${c}" stroke="#fff" stroke-width="2.500"/></svg><div class="ax">${o.ax.map(x=>`<span>${x}</span>`).join('')}</div></div>`};
+const wire=el=>el.querySelectorAll('[data-ch]').forEach(g=>{const c=CH[g.dataset.ch],b=g.closest('.ch');let i=c.o.at==null?c.v.length-1:c.o.at;const set=n=>{i=Math.max(0,Math.min(c.v.length-1,n));const [x,y]=c.p[i];g.querySelector('[data-d]').setAttribute('cx',x);g.querySelector('[data-d]').setAttribute('cy',y);g.querySelector('[data-x]').setAttribute('d',`M${x} ${y}V${(c.o.h||110)-4}`);b.querySelector('[data-v]').textContent=c.o.f(c.v[i]);b.querySelector('[data-l]').textContent=c.l[i]};
+ const mv=e=>{const r=g.getBoundingClientRect();set(Math.round(((e.clientX-r.left)/r.width*350-8)/334*(c.v.length-1)))};g.onpointerdown=g.onpointermove=mv;g.onkeydown=e=>{if(e.key=='ArrowLeft'||e.key=='ArrowRight'){e.preventDefault();set(i+(e.key=='ArrowLeft'?-1:1))}}});
+// a vessel that fills as the loan is repaid
+const tank=(pc,w,t)=>{const id='t'+(++gid),y=92-pc*.84,wav=a=>{let s=`M-60 ${y}`;for(let x=-60;x<160;x+=40)s+=`q10 ${-a} 20 0t20 0`;return s+'V110H-60Z'};return `<svg width="${w}" height="${w}" viewBox="0 0 100 100" role="img" aria-label="${pc} % repaid"><defs><clipPath id="${id}"><circle cx="50" cy="50" r="42"/></clipPath></defs><circle cx="50" cy="50" r="47" fill="none" stroke="#ffffff55" stroke-width="2"/><g clip-path="url(#${id})"><rect width="100" height="100" fill="#ffffff1c"/><path class="wv" style="animation-duration:11s" d="${wav(7)}" fill="#ffd27a" opacity=".4"/><path class="wv" d="${wav(5)}" fill="#e9a83c"/></g>${t?`<text x="50" y="${50}" text-anchor="middle" fill="#fff" font-size="21" font-weight="700" stroke="#3b0c20" stroke-width="4" paint-order="stroke">${pc} %</text><text x="50" y="66" text-anchor="middle" fill="#fff" font-size="12" font-weight="600" stroke="#3b0c20" stroke-width="3" paint-order="stroke">repaid</text>`:''}</svg>`};
+const ring=(f,w,big,sm,lab)=>`<svg width="${w}" height="${w}" viewBox="0 0 100 100" role="img" aria-label="${lab}"><circle cx="50" cy="50" r="42" fill="none" stroke="#ffffff2e" stroke-width="9"/><circle cx="50" cy="50" r="42" fill="none" stroke="#ffd27a" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="${f*100} 100" transform="rotate(-90 50 50)"/><text x="50" y="${sm?53:58}" text-anchor="middle" fill="#fff" font-size="${sm?28:24}" font-weight="700">${big}</text>${sm?`<text x="50" y="69" text-anchor="middle" fill="#fff" font-size="12.500">${sm}</text>`:''}</svg>`;
+// the step wave: lit up to where the member is
+const stepWave=(n,N)=>{const f=n/N,X=6+f*338,Y=x=>12+Math.sin((x-6)/338*Math.PI*2*Math.max(2,N/2))*6;let a='',b='';for(let x=6;x<=344;x+=2){const q=`${x} ${Y(x).toFixed(1)}`;b+=(b?'L':'M')+q;if(x<=X)a+=(a?'L':'M')+q}return `<svg aria-hidden="true" viewBox="0 0 350 24"><path d="${b}" fill="none" stroke="#ffffff45" stroke-width="2.500" stroke-linecap="round"/><path d="${a}" fill="none" stroke="#ffd27a" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X}" cy="${Y(X)}" r="6" fill="#ffd27a" stroke="#fff" stroke-width="2.500"/></svg>`};
+const two=(t,a,b,note)=>`<div class="card"><h3>${t}</h3><div class="stk"><i style="flex:${a[1]};background:#007fa3"></i><i style="flex:${b[1]};background:#c9741a"></i></div><div class="leg"><span style="--k:#007fa3">${a[0]} <b>${rs(a[1])}</b></span><span style="--k:#c9741a">${b[0]} <b>${rs(b[1])}</b></span></div>${note?`<p class="x" style="margin:8px 0 0">${note}</p>`:''}</div>`;
+const hb=(t,a,c)=>{const m=Math.max(...a.map(x=>x[1]));return `<div class="card"><h3>${t}</h3><div class="hb">${a.map(x=>`<div><span>${x[0]}</span><b>${x[2]}</b><i style="width:${x[1]/m*100}%;background:${x[3]||'var(--a)'}"></i></div>`).join('')}</div></div>`};
+const okPic=()=>`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 92 92"><circle cx="46" cy="46" r="44" fill="var(--gl)" opacity=".22"/><circle cx="46" cy="46" r="33" fill="var(--a)"/><path class="dr" pathLength="1" d="M31 47l10.500 10.500L62 36" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const steps = a => { const v = a.slice(-6), mx = Math.max(...v, 1); return `<svg aria-hidden="true" width="76" height="50" viewBox="0 0 76 50">${v.map((y, i) => `<rect x="${i * 13}" y="${50 - y / mx * 48}" width="9" height="${Math.max(2, y / mx * 48)}" rx="3" fill="#ffd27a" opacity="${.45 + i * .11}"/>`).join('')}</svg>`; };
+const ICONS = {
+  hejje: { n: 'Hejje', k: 'ಹೆಜ್ಜೆ', a: '#0f7f8c', b: '#052a34', g: '<rect x="13" y="39" width="8" height="12" rx="3" fill="#8fe9e0"/><rect x="24" y="32" width="8" height="19" rx="3" fill="#b6e6c0"/><rect x="35" y="25" width="8" height="26" rx="3" fill="#dfdb99"/><rect x="46" y="17" width="8" height="34" rx="3" fill="#ffd27a"/><path d="M12 29c6-1 7-8 13-8s6-7 13-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' },
+  jothe: { n: 'Jothe', k: 'ಜೊತೆ', a: '#a02a55', b: '#2e0a1c', g: '<circle cx="25" cy="32" r="12.500" fill="none" stroke="#ffd27a" stroke-width="6"/><circle cx="40" cy="32" r="12.500" fill="none" stroke="#ffb3a8" stroke-width="6"/><path d="M27.200 19.700A12.500 12.500 0 0 1 36.300 26.700" fill="none" stroke="#ffd27a" stroke-width="6"/>' },
+  kaimara: { n: 'Kaimara', k: 'ಕೈಮರ', a: '#4450c4', b: '#14163f', g: '<circle cx="32" cy="32" r="20" fill="none" stroke="#ffffff55" stroke-width="3"/><path d="M43 21L36 38l-15 5 7-17z" fill="#ffd27a"/><path d="M43 21L36 38l-8-12z" fill="#fff"/>' },
+  smart: { n: 'Smart Sadasya', k: 'ಸ್ಮಾರ್ಟ್ ಸದಸ್ಯ', a: '#12805f', b: '#04281f', g: '<circle cx="32" cy="22" r="8" fill="#ffd27a"/><path d="M13 45c5 0 5-9 9.500-9s5 12 9.500 12 5-12 9.500-12 5 9 9.500 9" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/>' },
+  plain: { n: 'EPF Society', k: 'ಸದಸ್ಯರ ಆ್ಯಪ್', a: '#0f7f8c', b: '#052a34', g: '<path d="M12 30l20-14 20 14M17 32v15M27 32v15M37 32v15M47 32v15M12 51h40" fill="none" stroke="#ffd27a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' }
+};
+const APP = ICONS[SETUP.name] || ICONS.plain;
+const icon = w => `<span style="flex:none;width:${w}px;height:${w}px;border-radius:${w * .25}px;overflow:hidden;background:radial-gradient(90% 80% at 80% 0,#ffffff55,transparent 60%),linear-gradient(160deg,${APP.a},${APP.b});box-shadow:inset 0 0 0 1.5px #ffffff50,0 8px 18px -10px #000"><svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 64 64">${APP.g}</svg></span>`;
+const AR = { profile: ['My profile', 'ನನ್ನ ವಿವರ', 'user', '#0b5664', '#052a34', '#3fd0c9'], shares: ['My shares', 'ನನ್ನ ಷೇರು', 'chart', '#0d6a4e', '#04281f', '#5fdc9a'], loan: ['My loans', 'ನನ್ನ ಸಾಲ', 'rupee', '#842346', '#2e0a1c', '#ff8f7a'], meet: ['Meetings', 'ಸಭೆಗಳು', 'cal', '#3a45ac', '#14163f', '#8fa2ff'], pay: ['Pay the Society', 'ಪಾವತಿಸಿ', 'card', '#2b4652', '#0a171d', '#7fc4d6'], help: ['Help', 'ಸಹಾಯ', 'help', '#0b5664', '#052a34', '#3fd0c9'], login: ['Log in', 'ಲಾಗಿನ್', 'lock', '#0b5664', '#052a34', '#3fd0c9'] };
+const css = a => `--a:${AR[a][3]};--b:${AR[a][4]};--gl:${AR[a][5]}`;
+const flag = (s, c) => s ? epfFlagHtml(s, { compact: !!c }) : '';
+const rows = a => '<dl>' + a.filter(r => r && r[1] !== '' && r[1] != null).map(r => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('') + '</dl>';
+const done = (t, x, f, b) => `<div class="ok">${okPic()}</div><h2 class="q mid" tabindex="-1">${esc(t)}</h2><p class="x mid">${esc(x)}</p>${flag(f)}${b || ''}`;
+const track = a => `<ul class="track">${a.map(x => `<li${x[2] ? ' class="d"' : ''}><div><b>${esc(x[0])}</b><span>${esc(x[1] || '')}</span></div></li>`).join('')}</ul>`;
+
+/* ---------------- state ---------------- */
+let st = ['login'], d = {}, C = {}, sheet = null, tip = false, busy = '', home = 'shares';
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) {} return ''; };
+const O = (t, h, go, i) => ({ t: esc(t), h: h ? esc(h) : '', go, i });
+const W = (t, why, todo, b, b2) => () => { sheet = { t, why, todo: todo || [], b: b || ['Go on', 'x'], b2 }; };
+const push = s => { st.push(s); };
+const PORTAL = ['Open the present app', () => { window.open(SETUP.portal || '#', '_top'); }];
+const inPortal = (t, why) => W(t, why, ['Open the present app', 'Log in there with the same number', 'Everything you did here is there too'], PORTAL, ['Go back', 'x']);
+
+// One call to the Society server.
+const call = (name, ...args) => new Promise((ok, no) => {
+  if (!window.google || !google.script || !google.script.run) { no(new Error('Open this page from the Society link.')); return; }
+  google.script.run.withSuccessHandler(r => r == null ? no(new Error('The Society server gave no answer. Please try again.')) : ok(r)).withFailureHandler(e => no(e instanceof Error ? e : new Error(e && e.message || 'The Society server did not answer.')))[name](...args);
+});
+const mine = (name, ...args) => call(name, memberSessionToken, ...args);
+const over = m => /session (has )?expired|session not found|sign in again|log in again/i.test(m || '');
+const plain = e => String(e && e.message || e || '').replace(/^(Uncaught )?(Error|Exception): /, '');
+const wrong = m => { if (over(m)) { leave(); W('Please log in once more', 'You were away for some time, so the app closed your account to keep it safe.', ['Your saved choices are still there'], ['Log in', 'x'])(); } else W('This did not go through', m || 'The Society server did not answer.', ['Read the reason above', 'Correct it, or try once more'], ['Go back', 'x'], memberSessionToken ? ['Tell the Society', 'help-what'] : null)(); };
+// Waits for the server with the words shown, then runs next(answer).
+async function work(words, promise, next, bad) {
+  busy = words; draw();
+  try {
+    const r = await promise; busy = '';
+    if (r && r.success === false) { if (!bad || !bad(r)) wrong(r.message); } else if (next) await next(r);
+  } catch (e) { busy = ''; wrong(plain(e)); }
+  draw();
+}
+// What screens need from the server; asked once, and again after a change.
+const LOAD = { main: () => mine('epfSimpleHome', 'MAIN'), graph: () => mine('epfSimpleHome', 'GRAPH'), rest: () => mine('epfSimpleHome', 'REST'), pay: () => mine('epfGetMemberPayScreen'), tx: () => mine('epfGetMyPayTransactions'), easy: () => mine('epfEasyLoanOpen'), news: () => mine('epfRunPortalAction', 'MEMBER', 'announcements') };
+function load(k) {
+  if (C[k]) return;
+  const box = C[k] = { s: 'wait' }, me = memberSessionToken;
+  const end = (s, v) => { if (C[k] !== box || me !== memberSessionToken) return; box.s = s; box.v = v; if (s === 'bad' && over(v)) { wrong(v); draw(); return; } const id = st[st.length - 1]; if ((N[id] || []).concat(Q[id] || []).includes(k)) draw(); };
+  LOAD[k]().then(r => r.success === false ? end('bad', r.message) : end('ok', r), e => end('bad', plain(e)));
+}
+const got = k => C[k] && C[k].s === 'ok' ? C[k].v : null;
+const fresh = (...k) => k.forEach(x => delete C[x]);
+function leave() { try { sessionStorage.removeItem(MEMBER_TAB_SESSION_KEY_); } catch (e) {} memberSessionToken = ''; C = {}; d = {}; st = ['login']; sheet = null; busy = ''; }
+function enter(token) { memberSessionToken = token; try { sessionStorage.setItem(MEMBER_TAB_SESSION_KEY_, token); } catch (e) {} C = {}; d = {}; st = ['home']; sheet = null; }
+
+/* ---------------- short ways to the figures ---------------- */
+const hub = () => got('main').hub, loans = () => hub().loans || [];
+const loan = () => loans().find(l => l.ref === d.ln) || loans()[0];
+const opts = () => got('pay').options, payLoan = () => opts().loans.find(l => l.ref === d.ln) || opts().loans.find(l => !l.festival) || opts().loans[0];
+const nameOf = l => l.festival ? 'Festival loan' : l.repayBy ? 'Loan against deposit' : l.loanType || l.label || 'Loan';
+const oneLoan = next => () => { const l = loans(); if (l.length === 1) { d.ln = l[0].ref; push(next); } else if (!l.length) W('You have no loan now', 'There is nothing to repay.', ['To take a loan, choose Take a new loan'], ['Take a new loan', 'ln-type'], ['Go back', 'x'])(); else { d.then = next; push('ln-which'); } };
+const pct = l => l.sanctioned > 0 && l.principal <= l.sanctioned ? Math.round((l.sanctioned - l.principal) / l.sanctioned * 100) : null;
+const det = () => got('rest').details, prof = () => det().profile || {};
+const DETAILS = ['Mobile Number', 'Email ID', 'Date of Birth', 'Employee ID', 'Designation', 'Marital Status', '7th CPC Pay Level'];
+const known = () => DETAILS.filter(k => String(prof()[k] || '').trim()).length + ((det().nominees || []).length ? 1 : 0);
+const noms = () => det().nominees || [];
+const meets = () => (got('rest').meetings.meetings || []);
+const coming = () => meets().filter(m => m.meetingDate >= today() && !/cancel|complete/i.test(m.status));
+const past = () => meets().filter(m => !coming().includes(m) && !/cancel/i.test(m.status)).reverse();
+const daysTo = v => Math.round((new Date(v + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
+const votes = () => got('rest').meetings.resolutions || [];
+const sentBack = () => { const r = got('rest'); return r && r.payments.success ? r.payments.rows.filter(x => x.status === 'CORRECTION_REQUESTED') : []; };
+
+/* ---------------- payments ---------------- */
+// primary = what the portal's payment functions call the purpose. easy = fee of a Smart Loan not yet sent.
+const P = (what, amt, primary, area) => { d.p = { what, amt: r2(amt), primary: primary || null, area: area || 'pay' }; push('pay-how'); };
+const note = () => { const id = digits(got('main') && got('main').memberId); return d.p.what.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 34) + (id.length === 10 ? ' ' + id : ''); };
+const readFile = file => new Promise((ok, no) => {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > 5 * 1024 * 1024) { no(new Error('This PDF is larger than 5 MB. Take a screenshot instead.')); return; }
+    const f = new FileReader(); f.onload = () => ok({ name: file.name, mimeType: 'application/pdf', dataUrl: String(f.result).replace(/^data:[^;]*;/, 'data:application/pdf;'), clean: '' }); f.onerror = () => no(new Error('The PDF could not be read.')); f.readAsDataURL(file); return;
+  }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => { const s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    ok({ name: String(file.name || 'receipt').replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', dataUrl: c.toDataURL('image/jpeg', 0.88), clean: hubCleanCopy_(img) }); };
+  img.onerror = () => { URL.revokeObjectURL(url); no(new Error('This picture type cannot be opened here. Take a screenshot of it and choose that.')); };
+  img.src = url;
+});
+function receipt(file) {
+  const p = d.p;
+  work('Reading your receipt. This can take 20 seconds.', (file.dataUrl ? Promise.resolve(file) : readFile(file)).then(f => { p.file = f; return p.easy ? mine('epfEasyLoanReceipt', { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean }) : mine('epfSmartPaymentUpload', { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean, expected: p.amt || 0 }); }), r => {
+    p.r = r; p.f = Object.assign({}, r.read); p.payer = ''; p.sep = '';
+    const again = ['Choose another receipt', 'x'];
+    if (r.refused && r.reason === 'AMOUNT') return W('This receipt is for another amount', r.text, ['If this is the wrong picture, choose the right one', 'If you really paid ' + rs(r.read.amount) + ', say so below: it is then recorded with that amount'], again, ['I paid ' + rs(r.read.amount), () => { p.amt = 0; receipt(p.file); }])();
+    if (r.refused && r.reason === 'UNCLEAR') return W('The receipt could not be read', 'The amount, the date and the UPI number are not clear in this picture.', ['In your UPI app open the payment and take a new screenshot', 'Or keep this picture and enter the three details yourself'], again, ['Enter the details', () => { nextPay(); }])();
+    if (r.refused) return W(r.title, r.text, ['Look at your bank account first', 'If money left your account, the office can check this receipt'], again, ['Ask the office to check it', () => { p.office = 1; nextPay(); }])();
+    nextPay();
+  }, r => { if (!r.duplicate && !/already with the Society/i.test(r.message || '')) return false; W('This receipt is already with the Society', r.message, ['You do not need to send it again', 'You see it under My shares or My loans'], ['Go home', 'home'], ['Choose another receipt', 'x'])(); return true; });
+}
+const typed = () => { const p = d.p; if (p.easy) { p.r = { pi: '', read: {} }; p.f = {}; nextPay(); return; } work('Opening…', mine('epfSmartPaymentTyped'), r => { p.r = r; p.f = {}; nextPay(); }); };
+// Only what is still open is asked, then the payment is worked out by the server.
+function nextPay() {
+  const p = d.p, f = p.f;
+  if (p.r.payer === 'OTHER' && !p.payer) return push('pay-who');
+  if (!(Number(f.amount) > 0)) { if (p.amt) f.amount = p.amt; else return push('pay-amt'); }
+  if (!f.date) return push('pay-date');
+  if (!f.reference) return push('pay-ref');
+  if (p.office) p.primary = { purpose: 'OFFICE' };
+  if (!p.primary) return push('pay-for');
+  if (p.easy) return push('pay-chk');
+  const pre = p.primary, o = p.r.options || opts(), amt = r2(f.amount), l = o.loans.find(x => x.ref === pre.loanRef);
+  pre.amount = pre.purpose === 'LOAN' || pre.purpose === 'FESTIVAL' ? Math.min(amt, r2(l ? l.payoff : amt)) : pre.purpose === 'PENALTY' ? Math.min(amt, r2(l && l.penaltyPayable)) : pre.purpose === 'SHAREFEE' ? (o.shares.feeDue > .005 ? Math.min(amt, o.shares.feeDue) : amt)
+    : pre.purpose === 'FEE' ? r2((o.fees.find(x => x.applicationId === pre.applicationId) || {}).amount || amt) : pre.purpose === 'SHARES' ? shareAmount(o, amt) : amt;
+  if (amt - pre.amount > .009 && !p.second) { p.left = r2(amt - pre.amount); return push('pay-rest'); }
+  work('Working out your balance…', mine('epfSmartPaymentPreview', payData()), r => { p.plan = r.plan; p.same = p.sep ? [] : (r.similar || []); push(p.same.length ? 'pay-same' : 'pay-chk'); });
+}
+// Shares take the whole amount when it can be placed, else whole groups of ₹525 (as in the portal).
+const shareAmount = (o, t) => { const near = (a, b) => Math.abs(a - b) < .009, kept = o.shares.kept || 0; return near(t % 525, 0) || near(t % 500, 0) || t + kept <= 525.005 || (o.shares.rest && t <= o.shares.rest.still + .005) ? t : Math.floor(t / 525) * 525; };
+const payData = () => { const p = d.p, f = p.f; return { pi: p.r.pi, resendOf: p.r.editOf || '', amount: r2(f.amount), paymentDate: f.date, reference: f.reference, paymentMode: f.mode || (p.way === 'BANK' ? 'NEFT / IMPS' : 'UPI'), primary: p.primary, secondary: p.second || undefined }; };
+function sendPay() {
+  const p = d.p, more = { consent: 'true' };
+  if (p.payer) more.payerConfirmed = 'true';
+  if (p.sep) more.separatePayment = 'true';
+  if (p.office) more.askOffice = 'true';
+  work('Sending to the Society…', p.easy ? mine('epfEasyLoanPaid', Object.assign({ pi: p.r.pi, paymentDate: p.f.date, paymentMode: payData().paymentMode, reference: p.f.reference }, more)) : mine('epfSmartPaymentSubmit', Object.assign(payData(), more)), r => {
+    if (p.easy) { C.easy = { s: 'ok', v: r }; fresh('main', 'rest'); st = ['home', 'loan']; d.p = null; nextLoan(); return; }
+    p.sent = r; fresh('main', 'pay', 'tx', 'rest', 'easy'); st = ['home', 'pay-ok'];
+  }, r => { if (!(r.similar || []).length) return false; p.same = r.similar; push('pay-same'); return true; });
+}
+const editPay = k => () => { d.p.f[k] = ''; d.p.fix = k; push({ amount: 'pay-amt', date: 'pay-date', reference: 'pay-ref' }[k]); };
+const setPay = k => v => { const p = d.p; p.f[k] = v; if (k === 'amount') { p.amt = 0; p.second = null; } st.pop(); if (st[st.length - 1] === 'pay-chk') st.pop(); nextPay(); };
+
+/* ---------------- the loan application (Smart Loan rules, kept by the server) ---------------- */
+const ez = () => got('easy');
+const say = o => work('Saving…', mine('epfEasyLoanSave', o), r => { C.easy = { s: 'ok', v: r }; nextLoan(); });
+const pick = (k, list, small) => list.map(v => O(v, '', () => say({ [k]: v })));
+const LK = { REGULAR: 'Regular loan', DEPOSIT: 'Loan against deposit', FESTIVAL: 'Festival loan' };
+function nextLoan() {
+  const v = ez(), q = v.d, m = v.missing || [], has = s => m.some(x => x.step === s), f = v.f || {};
+  const to = s => push(s);
+  if (!q.kind) return to('ln-type');
+  if (q.kind === 'REGULAR' && v.service.epfo != null && v.service.epfo < 24) {
+    if (!q.prior) return to('ln-prior');
+    if (q.prior === 'Yes' && !q.priorDept) return to('ln-pdept');
+    if (q.prior === 'Yes' && !q.priorFrom) return to('ln-pfrom');
+    if (q.prior === 'Yes' && !q.priorTo) return to('ln-pto');
+  }
+  if (has('account')) {
+    if (!q.relaxOn && (f.relaxNeeded || []).length) return to('ln-relax');
+    if (q.relaxOn === 'Yes' && !q.relaxReason) return to('ln-rwhy');
+    if (q.relaxOn === 'Yes' && q.relaxReason === 'Other' && String(q.relaxText || '').length < 5) return to('ln-rtext');
+    return to('ln-stop');
+  }
+  if (has('type')) return to('ln-stop');
+  if (q.kind === 'REGULAR') {
+    const s = q.slip || {};
+    if (!s.url || s.month !== v.slipMonth) return to('ln-slip');
+    if (!(s.basic > 0)) return to('ln-level');
+    if (!s.name) return to('ln-sname'); if (!s.designation) return to('ln-sdes'); if (!(s.gross > 0)) return to('ln-sgross');
+    if (d.slip !== s.url) return to('ln-read');
+  }
+  if (q.kind === 'FESTIVAL') {
+    if (!q.employment) return to('ln-emp');
+    if (q.employment === 'Retired' && !(Number(q.pension) > 0)) return to('ln-pension');
+  } else {
+    if (!q.caseHas) return to('ln-case');
+    if (q.caseHas === 'Yes' && String(q.caseBrief || '').length < 10) return to('ln-cbrief');
+    if (q.caseHas === 'Yes' && !q.caseState) return to('ln-cstate');
+    if (!q.banksHas) return to('ln-banks');
+    if (q.banksHas === 'Yes' && !(q.banks || []).length) { d.bk = {}; return to('ln-bank'); }
+    if (!q.purpose) return to('ln-why');
+    if (q.purpose === 'Others' && String(q.purposeText || '').length < 3) return to('ln-wtext');
+    if (!(Number(q.amount) > 0) || f.over) return to('ln-amt');
+    if (q.special === 'Yes' && Number(q.amount) > f.max && (!q.specialReason || (q.specialReason === 'Other' && String(q.specialText || '').length < 5))) return to(q.specialReason === 'Other' ? 'ln-sptext' : 'ln-spwhy');
+    if (!f.months) return to('ln-mon');
+    if (q.kind === 'DEPOSIT' && !q.repayFrom) return to('ln-from');
+  }
+  if (!v.preview) return to('ln-stop');
+  if (d.seen !== JSON.stringify(v.preview) && !(v.fee && v.fee.paid)) return to('ln-chk');
+  if (v.fee && v.fee.due > 0) { P('Loan processing fee', v.fee.due, null, 'loan'); d.p.easy = 1; return; }
+  if ((v.consents || []).length) {
+    if (!v.nominee || m.some(x => /Your nominee needs/.test(x.text))) return W('Your nominee needs a name and an email', 'The nominee is informed about the loan by email.', ['Add or correct the nominee first', 'Then come back: your choices here are kept'], ['Open my nominee', 'pr-nom'], ['Later', 'home'])();
+    if (q.kind === 'REGULAR' && (!q.surety || !v.surety || !v.surety.ok || v.consents.some(c => c.role === 'surety' && c.state === 'DECLINED'))) return to('ln-sur');
+    if (v.consents.some(c => c.state !== 'AGREED')) return to('ln-wait');
+  }
+  return to(m.length ? 'ln-stop' : 'ln-sign');
+}
+const slipFile = file => work('Reading your salary slip. This can take 20 seconds.', readFile(file).then(f => mine('epfEasyLoanSalarySlip', { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean })), r => { C.easy = { s: 'ok', v: r }; d.slip = ''; nextLoan(); });
+const LST = { REGULAR: { slip: 1, about: 2, why: 3, amt: 4, mon: 5, chk: 6, sur: 7, sign: 8, N: 8 }, DEPOSIT: { about: 1, why: 2, amt: 3, mon: 4, chk: 5, sur: 6, sign: 7, N: 7 }, FESTIVAL: { about: 1, chk: 2, sign: 3, N: 3 } };
+const ln = k => { const x = LST[ez().d.kind] || LST.REGULAR; return x[k] ? [x[k], x.N] : null; };
+const suretyFind = id => work('Looking for this member…', mine('epfEasyLoanSave', { surety: id }), r => { C.easy = { s: 'ok', v: r }; const s = r.surety; if (!s || !s.ok) return W((s && s.name || 'This member') + ' cannot be your surety', s && s.why || 'No active member was found with this number.', ['Choose another member', 'Your surety must be an active member of the Society'], ['Choose again', 'x'])(); push('ln-sure'); });
+const consents = again => work('Sending the emails…', mine('epfEasyLoanSendConsents', !!again), r => { C.easy = { s: 'ok', v: r }; if (st[st.length - 1] !== 'ln-wait') push('ln-wait'); if (again) W('The emails are sent again', 'The newest email is the one that counts.', ['Ask them to look in their inbox, and in Spam too'], ['Good', 'x'])(); });
+
+/* ---------------- details and nominee ---------------- */
+const marital = v => { const s = String(v || '').toLowerCase(); return /widow/.test(s) ? 'Widowed' : /divorc/.test(s) ? 'Divorced' : /unmarried|single/.test(s) ? 'Single' : /married/.test(s) ? 'Married' : ''; };
+const spouse = r => /spouse|wife|husband/i.test(r || '');
+function sendDetails(x, asIs) {
+  const data = Object.assign({ detailsUpdateConfirmation: 'true' }, x); if (!asIs) data.askRemarks = 'true';
+  work('Sending to the Society…', mine('epfSubmitPortalAction', 'MEMBER', 'member-details-update', data), r => { fresh('rest', 'easy', 'main'); d.res = r.message || ''; st = ['home', 'profile', 'pr-ok']; },
+    r => { if (!r.canSubmitAsIs) return false; W('Something needs a look', r.message, ['Correct it and send again', 'Or send it as it is: the Society then looks at it'], ['Correct it', 'x'], ['Send it as it is', () => sendDetails(x, true)])(); return true; });
+}
+const tell = (subject, message) => work('Sending to the Society…', mine('epfMemberSendEnquiry', { subject, message }), () => { fresh('rest'); st = ['home', 'help-ok']; });
+const NOM = () => d.nom;
+function nextNom() {
+  const n = NOM(), need = (k, s) => n[k] == null || n[k] === '' ? s : '';
+  const s = n.reason === 'Correction to Society record' && n.part ? '' : need('nomineeRelationship', 'nm-rel') || need('nomineeName', 'nm-name') || need('nomineeDob', 'nm-dob') || (age(n.nomineeDob) < 18 ? need('nomineeGuardianName', 'nm-gname') || need('nomineeGuardianRelationship', 'nm-grel') : '') || need('nomineeMobile', 'nm-mob') || need('nomineeEmail', 'nm-mail');
+  if (s) return push(s);
+  if (n.reason === 'Nominee deceased') { const e = need('nomineeDeathDate', 'nm-death') || need('nomineeDeathCertificateReference', 'nm-cert'); if (e) return push(e); }
+  if (n.reason === 'Legal separation / divorce' && !n.nomineeLegalReference) return push('nm-legal');
+  push('nm-chk');
+}
+const age = v => { const b = new Date(v + 'T00:00:00'), t = new Date(); return t.getFullYear() - b.getFullYear() - (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate()) ? 1 : 0); };
+const nset = k => v => { NOM()[k] = v; nextNom(); };
+const startNom = (reason, extra) => { d.nom = Object.assign({ reason }, extra); nextNom(); };
+const nomRel = () => { const s = NOM().to || marital(prof()['Marital Status']); return s === 'Married' ? ['Spouse'] : s === 'Single' ? ['Father', 'Mother'] : ['Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other']; };
+function sendNom() {
+  const n = NOM(), x = { nomineeUpdateReason: n.reason, nomineeTermsAccepted: 'true' };
+  Object.keys(n).forEach(k => { if (/^nominee/.test(k) && n[k]) x[k] = n[k]; });
+  if (n.to) { x.maritalStatus = n.to; x.maritalStatusFrom = n.from; x.maritalStatusTo = n.to; }
+  if (/Divorced|Widowed/.test(n.to || marital(prof()['Marital Status']))) x.nomineeLegalBindingAccepted = 'true';
+  sendDetails(x);
+}
+
+/* ---------------- log in ---------------- */
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const un64 = v => Uint8Array.from(atob(String(v).replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(v.length / 4) * 4, '=')), c => c.charCodeAt(0));
+// The password itself never leaves the phone (same proof as the portal's login).
+async function proof(word, c) {
+  if (!window.crypto || !crypto.subtle) throw new Error('This browser cannot check a password safely. Choose Code by email.');
+  const t = new TextEncoder(), typed = c.iterations === 1 ? word.toUpperCase().replace(/[\s-]/g, '') : word;
+  const key = await crypto.subtle.importKey('raw', t.encode(typed.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: un64(c.salt), iterations: Number(c.iterations), hash: 'SHA-256' }, key, 256);
+  const sign = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(await crypto.subtle.sign('HMAC', sign, t.encode(c.nonce + ':' + c.challengeId + ':' + c.memberId)));
+}
+const opened = r => { keep('epfSimpleMobile', d.mob || ''); enter(r.token); };
+const who = n => work('Looking for your number…', call('epfGatewayCheckMobile', n), r => {
+  d.mob = n; d.mail = r.status === 'ready';
+  if (r.status === 'ready') return push('login2');
+  if (r.status === 'noemail' || r.status === 'waiting') return push('login2');
+  if (r.status === 'unknown') return W('This number is not in the members’ list', phone(n) + ' is not recorded for any member.', ['Look once more at the ten numbers', 'If your number has changed, give the new one to the Society office', 'New members register in the present app'], ['Correct the number', 'x'], ['Open the present app', PORTAL[1]])();
+  W('Please contact the Society office', r.message || 'This number cannot be used to log in now.', ['Tell the office your name and this mobile number'], ['Correct the number', 'x'])();
+});
+const code = () => work('Sending the code…', call('generateMemberEmailOTP', d.mob), () => push('login3'));
+const checkCode = v => work('Opening your account…', call('createMemberLoginSession', d.mob, v, 'EMAIL'), opened, r => { W('This code is not right', r.message || 'The numbers do not match the email.', ['Use the newest email from the Society', 'Press the six numbers again'], ['Try again', 'x'], ['Send a new code', () => { st.pop(); code(); }])(); return true; });
+const checkWord = v => work('Checking your password…', call('getMemberPasswordChallenge', d.mob).then(async c => c.success ? call('createMemberPasswordLoginSession', d.mob, c.challengeId, await proof(v, c)) : c), opened, r => { W('You could not log in', r.message || 'The password is not right.', ['Look at small and capital letters', 'If you never made a password, it is CS and your mobile number'].concat(d.mail ? ['Or take the code by email'] : []), ['Try again', 'x'], d.mail ? ['Code by email', () => { st.pop(); code(); }] : null)(); return true; });
+
+/* ---------------- the screens ---------------- */
+const V = k => prof()[k] || '';
+const lastPay = () => { const r = got('rest').payments; return r.success ? r.rows.filter(x => !/REJECT|VOID/.test(x.status))[0] : null; };
+const payState = x => /REJECT/.test(x.status) ? 'Not accepted' : /VOID/.test(x.status) ? 'Taken back' : x.status === 'CORRECTION_REQUESTED' ? 'Please correct it' : x.status === 'PENDING' ? 'Being checked' : 'Accepted';
+const entries = a => a && a.length ? rows(a.map(x => [day(x.date) + (x.waiting ? ' (being checked)' : ''), x.shares ? (x.shares > 0 ? '+ ' : '') + num(x.shares) + ' shares' : (x.out ? 'Loan to you ' : '') + rs(x.amount)])) : '<p class="tip">No entries yet.</p>';
+const newest = a => a && a[0] && a[0].flag ? `<p class="x">The newest entry:</p>${flag(a[0].flag, 1)}` : '';
+const txShares = () => got('tx').shares.rows, txLoan = () => (got('tx').loans.find(x => x.ref === loan().ref) || { rows: [] }).rows;
+const primaryOf = l => ({ purpose: l.festival ? 'FESTIVAL' : 'LOAN', loanRef: l.ref });
+const run = (owe, rate, e) => { const a = [owe]; let x = owe, i = 0; while (x > 0 && a.length < 400) { const n = x * rate / 1200; i += n; x = Math.max(0, x + n - e); a.push(x); } return { a, n: a.length - 1, i: Math.round(i) }; };
+const when = n => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + n); return MON[t.getMonth()] + ' ' + t.getFullYear(); };
+const fixPay = pi => () => work('Opening your payment…', mine('epfMemberPaymentForEdit', pi), r => {
+  const o = r.options, l = o.loans.filter(x => r.hint === 'FESTIVAL' ? x.festival : !x.festival), pre = /^SHARE/.test(r.hint) ? { purpose: r.hint } : /LOAN|FESTIVAL/.test(r.hint) && l.length === 1 ? primaryOf(l[0]) : r.hint === 'FEE' && o.fees.length === 1 ? { purpose: 'FEE', applicationId: o.fees[0].applicationId } : null;
+  d.p = { what: 'Your payment', amt: 0, primary: pre, area: 'pay', r, f: Object.assign({}, r.read), fixing: 1 }; push('pay-fix');
+});
+const waits = () => {
+  const out = [], h = got('main') && hub();
+  sentBack().forEach(x => out.push(['Correct a payment', rs(x.amount) + ', ' + day(x.date), fixPay(x.pi)]));
+  if (h) { (h.applications || []).filter(a => a.needsAction).forEach(a => out.push(['Your loan application', a.status, 'ln-track'])); (h.suretyRequests || []).forEach(s => out.push(['You are asked as surety', s.borrower + ', ' + rs(s.amount), W('Answer this from your email', s.borrower + ' names you as surety for a loan of ' + rs(s.amount) + '.', ['Open the email from the Society', 'Read what a surety promises', 'Press “I confirm” or “I do not agree” there'], ['I understand', 'x'])])); }
+  const e = got('easy'); if (e) e.applications.filter(a => a.refund.open).forEach(a => out.push(['Your loan fee comes back', 'Choose where ' + rs(a.refund.amount) + ' goes', () => { d.ref = a; push('ln-refund'); }]));
+  return out;
+};
+
+const N = { profile: ['rest'], 'pr-see1': ['rest'], 'pr-see2': ['rest'], 'pr-see3': ['rest'], 'pr-see4': ['rest'], 'pr-ch': ['rest'], 'pr-nom': ['rest'], 'pr-nwhy': ['rest'], 'nm-rel': ['rest'], 'pr-mar': ['rest'], 'pr-lvl': ['rest'],
+  shares: ['main'], 'sh-see': ['main', 'graph'], 'sh-last': ['tx'], 'sh-buy': ['pay'], loan: ['main'], 'ln-which': ['main'], 'loan-see': ['main'], 'ln-end': ['main', 'pay'], 'ln-int': ['main', 'pay'], 'ln-last': ['main', 'tx'], 'ln-type': ['main', 'easy'], 'ln-track': ['main'],
+  meet: ['rest'], 'mt-next': ['rest'], 'mt-ag': ['rest'], 'mt-vote': ['rest'], 'mt-min': ['rest'], 'mt-news': ['rest', 'news'], pay: ['main', 'pay'], 'pay-loan': ['main', 'pay'], 'pay-bank': ['pay'], 'pay-for': ['main', 'pay'], 'pay-rest': ['main', 'pay'], 'help-seen': ['rest'], 'help-mine': ['rest'] };
+// Shown at once, drawn again when these arrive.
+const Q = { home: ['main', 'graph', 'rest'], loan: ['easy'], 'ln-track': ['easy'] };
+
+const CELLS = Array.from({ length: 40 }, (_, i) => i + 1), LEVELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '13A', '14', '15', '16', '17', '18'];
+const sendLine = 'It is used at once. The Society gives the final acceptance.';
+const textIn = (label, min, save, more) => Object.assign({ type: 'text', label, save, ok: v => v.trim().length < min ? 'Please write at least ' + min + ' letters.' : '' }, more);
+const mailIn = save => ({ type: 'text', label: 'Email', mode: 'email', save: v => save(v.trim()), ok: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? '' : 'An email looks like name@example.com. There is no space in it.' });
+const mobIn = save => ({ type: 'num', len: 10, save: v => /^[6-9]/.test(v) ? save(v) : W('This is not a mobile number', 'An Indian mobile number begins with 6, 7, 8 or 9.', ['Press Clear and enter it again'], ['Correct it', 'x'])() });
+
+const S = {
+/* log in */
+login: () => ({ a: 'login', n: [1, 3], q: 'Your mobile number', kn: 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ', x: 'The number the Society has for you. This phone remembers it.', in: { type: 'num', len: 10, start: keep('epfSimpleMobile'), save: who }, g: ['Continue'], h: 'The app finds you by your mobile number. If you have a new number, the Society office changes it for you.', alt: ['Open the present app', PORTAL[1]] }),
+login2: () => ({ a: 'login', n: [2, 3], q: 'How do you want to log in?', kn: 'ಹೇಗೆ ಲಾಗಿನ್ ಆಗಬೇಕು?', x: phone(d.mob), o: [O('Code by email', 'We send six numbers', d.mail ? code : W('No email is registered for you', 'A code can be sent only to an email the Society has for you.', ['Log in with your password now', 'Then add your email under My profile'], ['Use my password', 'login-pw'], ['Go back', 'x']), 'chat'), O('Password', 'The same as in the present app', 'login-pw', 'lock')] }),
+'login-pw': () => ({ a: 'login', n: [3, 3], q: 'Your password', kn: 'ಪಾಸ್‌ವರ್ಡ್', in: { type: 'text', label: 'Password', mode: 'password', save: checkWord, ok: v => v ? '' : 'Enter your password first.' }, g: ['Open the app'], alt: d.mail ? ['Send me a code instead', () => { st.pop(); code(); }] : null, h: 'If you never made a password, it is CS and your mobile number, for example CS9000000000. It is the same password as in the present app.' }),
+login3: () => ({ a: 'login', n: [3, 3], q: 'The code from your email', kn: 'ಕೋಡ್ ಒತ್ತಿ', x: 'Six numbers. Look in Spam too if you do not see it.', in: { type: 'num', len: 6, save: checkCode }, g: ['Open the app'], alt: ['Send a new code', () => { st.pop(); code(); }] }),
+
+/* profile */
+profile: () => ({ a: 'profile', q: 'What do you want to do?', kn: 'ಏನು ಮಾಡಬೇಕು?', o: [O('See my details', 'Name, Member ID, contact', 'pr-see1', 'user'), O('Correct a detail', 'Something is old or missing', 'pr-ch', 'edit'), O('My nominee', noms().length ? noms().map(n => n['Nominee Name']).join(', ') : 'None on record yet', 'pr-nom', 'heart')], h: 'To only look, choose <b>See my details</b>. Nothing can change there. If your email, marriage status or pay level is new, choose <b>Correct a detail</b>.' }),
+'pr-see1': () => ({ a: 'profile', n: [1, 4], hero: `<div class="duo">${ring(known() / 8, 104, known() + ' of 8', '', known() + ' of 8 details recorded')}<div><p class="fig" style="font-size:26px">${esc(V('Full Name'))}</p><span class="sub">${known()} of your 8 details are recorded</span></div></div>`, q: 'Your membership', kn: 'ಸದಸ್ಯತ್ವ', b: rows([['Member ID', V('Member ID')], ['Member since', day(V('Date of Admission'))], ['Status', V('Membership Status')], ['Date of birth', day(V('Date of Birth'))]]), g: ['Next: how we reach you', 'pr-see2'] }),
+'pr-see2': () => { const f = det().flags || {}; return { a: 'profile', n: [2, 4], q: 'How we reach you', kn: 'ಸಂಪರ್ಕ', b: rows([['Mobile', phone(V('Mobile Number')) || 'Not recorded'], ['Email', V('Email ID') || 'Not recorded'], ['Address', V('Residential Address') || 'Not recorded']]) + (f['Email ID'] ? '<p class="x">Your email:</p>' + flag(f['Email ID'], 1) : ''), g: ['Next: your work', 'pr-see3'] }; },
+'pr-see3': () => ({ a: 'profile', n: [3, 4], q: 'Your work', kn: 'ಉದ್ಯೋಗ', b: rows([['Employee ID', V('Employee ID')], ['Designation', V('Designation') || 'Not recorded'], ['Office', V('Office / Regional Office')], ['Joined EPFO', day(V('Date of Joining EPFO'))], ['Pay level', V('7th CPC Pay Level') || 'Not recorded'], ['Marriage status', V('Marital Status') || 'Not recorded']]), g: ['Next: your accounts', 'pr-see4'] }),
+'pr-see4': () => ({ a: 'profile', n: [4, 4], q: 'Your accounts', kn: 'ಖಾತೆಗಳು', b: rows([['Shares', V('Share Account (SPAN)')], ['Loan', V('Loan Account (PLAN)')]]), g: ['All correct, go home', 'home'], alt: ['Something is wrong', 'pr-ch'] }),
+'pr-ch': () => ({ a: 'profile', q: 'Which detail is wrong?', kn: 'ಯಾವ ವಿವರ ತಪ್ಪಾಗಿದೆ?', x: 'Choose one now. You can correct another afterwards.', o: [O('Marriage status', 'Now: ' + (V('Marital Status') || 'not recorded'), 'pr-mar'), O('Pay level', 'Now: ' + (V('7th CPC Pay Level') || 'not recorded'), 'pr-lvl'), O('Designation', 'Now: ' + (V('Designation') || 'not recorded'), 'pr-des'), O('Address', 'Now: ' + (V('Residential Address') || 'not recorded'), 'pr-adr'),
+  O('Mobile number', 'Now: ' + (phone(V('Mobile Number')) || 'not recorded'), 'pr-mob'), O('Email', 'Now: ' + (V('Email ID') || 'not recorded'), 'pr-eml'), O('Name, date of birth or Employee ID', '', W('The office corrects these', 'They are the proof of who you are, so they are changed only with a document.', ['Tell the Society which one is wrong', 'Keep the document ready: they ask for it'], ['Tell the Society', () => { d.subj = 'Nominee or my details'; push('help-say'); }], ['Choose another detail', 'x'])),
+  O('My share or loan balance', '', W('A balance is not changed here', 'Your balance comes from the Society’s books. It changes when a payment is accepted.', ['See the entries first', 'If one is missing or wrong, tell the Society'], ['See my share entries', 'sh-last'], ['See my loan', oneLoan('loan-see')]))], h: 'Choose what is <b>different today</b> from what is shown under each name.' }),
+'pr-lvl': () => ({ a: 'profile', n: [1, 3], q: 'Your pay level today?', kn: 'ವೇತನ ಶ್ರೇಣಿ', x: 'It is printed on your salary slip.', two: 1, o: LEVELS.map(l => O(l, '', () => { d.lvl = l; push('pr-cell'); })), h: 'Look at the top part of your salary slip for the words <b>Pay Level</b>.' }),
+'pr-cell': () => ({ a: 'profile', n: [2, 3], q: 'Which cell of level ' + d.lvl + '?', kn: 'ವೇತನ ಕೋಶ', x: 'The cell, or index, stands beside the pay level.', two: 1, o: CELLS.map(c => O(String(c), '', () => { d.f = ['Pay level', V('7th CPC Pay Level') || 'Not recorded', 'Level ' + d.lvl + ', cell ' + c, { payMatrixLevel: d.lvl, payMatrixCell: String(c) }]; push('pr-chk'); })) }),
+'pr-des': () => ({ a: 'profile', n: [1, 2], q: 'Your designation today?', kn: 'ಹುದ್ದೆ', in: textIn('Designation', 2, v => { d.f = ['Designation', V('Designation') || 'Not recorded', v.trim(), { designation: v.trim() }]; push('pr-chk'); }), g: ['Continue'] }),
+'pr-adr': () => ({ a: 'profile', n: [1, 2], q: 'Your address today?', kn: 'ವಿಳಾಸ', in: textIn('Address', 10, v => { d.f = ['Address', V('Residential Address') || 'Not recorded', v.trim(), { residentialAddress: v.trim() }]; push('pr-chk'); }, { rows: 3 }), g: ['Continue'] }),
+'pr-mob': () => ({ a: 'profile', n: [1, 2], q: 'Your new mobile number', kn: 'ಹೊಸ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ', x: 'You log in with this number, so the Society changes it for you.', in: mobIn(v => { d.msg = ['Nominee or my details', 'Please change my mobile number from ' + digits(V('Mobile Number')) + ' to ' + v + '.']; push('help-chk'); }), g: ['Continue'] }),
+'pr-eml': () => ({ a: 'profile', n: [1, 2], q: 'Your new email', kn: 'ಹೊಸ ಇಮೇಲ್', x: 'Codes go to this email, so the Society changes it for you.', in: mailIn(v => { d.msg = ['Nominee or my details', 'Please change my email to ' + v + '.']; push('help-chk'); }), g: ['Continue'] }),
+'pr-mar': () => { const m = marital(V('Marital Status')); return { a: 'profile', q: 'What is it now?', kn: 'ವೈವಾಹಿಕ ಸ್ಥಿತಿ', x: 'The record says: ' + (m || 'nothing yet') + '.', o: ['Single', 'Married', 'Divorced', 'Widowed'].map(t => O(t, '', () => {
+  if (t === m) return W('This is already recorded', 'Your record shows “' + m + '”. Nothing needs to change.', ['If something else is wrong, choose that'], ['Choose again', 'x'], ['Go home', 'home'])();
+  if (!m) { d.f = ['Marriage status', 'Not recorded', t, { maritalStatus: t }]; return push('pr-chk'); }
+  if (t === 'Married') return W('Congratulations', 'After a marriage your wife or husband becomes your nominee, so we ask for the nominee too.', ['Keep the name, date of birth, mobile and email ready'], ['Go on', () => startNom('Marital status change', { from: m, to: 'Married', nomineeRelationship: 'Spouse' })], ['Not now', 'x'])();
+  if (m === 'Married' && t === 'Divorced') return W('We need the court order number', 'After a divorce you choose a new nominee.', ['Keep the number of the order ready', 'Keep the details of the new nominee ready'], ['Go on', () => startNom('Legal separation / divorce', { from: m, to: t })], ['Not now', 'x'])();
+  if (m === 'Married' && t === 'Widowed') return W('We are sorry for your loss', 'The Society needs the date and the number of the death certificate, and a new nominee.', ['You can do this another day', 'Or ask the office to help you'], ['Go on', () => startNom('Nominee deceased', { from: m, to: t })], ['Not now', 'x'])();
+  W('From “' + m + '” this cannot be chosen', 'The record says ' + m + ', which cannot become ' + t + '.', ['If the record itself is wrong, tell the Society'], ['Tell the Society', () => { d.msg = ['Nominee or my details', 'My marriage status is recorded as ' + m + ' but it should be ' + t + '.']; push('help-chk'); }], ['Choose again', 'x'])();
+})) }; },
+'pr-chk': () => ({ a: 'profile', q: 'Is this right?', kn: 'ಇದು ಸರಿಯೇ?', x: sendLine, b: rows([['Before', d.f[1]], [d.f[0] + ' now', d.f[2]]]), g: ['Yes, send it', () => sendDetails(d.f[3])], alt: ['No, choose again', '<'] }),
+'pr-ok': () => ({ a: 'profile', b: done('Sent', d.res || sendLine, 'PROVISIONAL'), g: ['Go home', 'home'], end: 1 }),
+'pr-nom': () => ({ a: 'profile', q: noms().length > 1 ? 'Your nominees' : 'Your nominee', kn: 'ನಾಮನಿರ್ದೇಶಿತರು', x: noms().length ? '' : 'You have no nominee. The nominee receives your share money if you die.', b: noms().map(n => rows([['Name', n['Nominee Name']], ['Relation', n.Relationship], ['Date of birth', day(n['Date of Birth'])], ['Share', n['Nominee Share Percentage'] ? n['Nominee Share Percentage'] + ' %' : '100 %']])).join(''),
+  o: !noms().length ? [O('Add my nominee', 'One question at a time', () => startNom('Initial nomination'), 'plus')] : [O('It is correct', 'Nothing to do', 'home'), O('Something is wrong or has changed', '', noms().length > 1 ? inPortal('You have more than one nominee', 'Changing one of several nominees also changes how the 100 % is divided, so it is done on the longer form.') : 'pr-nwhy'), O('Add one more nominee', '', inPortal('Two nominees share the 100 %', 'You divide the 100 % between them on the longer form.')), O('Remove this nominee', '', W('A nominee is not removed alone', 'Every member must have a nominee, so that the money reaches the family.', ['If your nominee has changed, give the new one instead'], ['Something has changed', 'pr-nwhy'], ['Keep it as it is', 'x']))],
+  h: 'After a marriage or a death in the family, check whether the nominee is still the person you want.' }),
+'pr-nwhy': () => { const m = marital(V('Marital Status')), n = noms()[0]; return { a: 'profile', q: 'What has changed?', kn: 'ಏನು ಬದಲಾಗಿದೆ?', o: [O('A detail is written wrongly', 'Name, birth date, mobile or email', 'nm-part'), O('I got married', '', m === 'Married' ? W('The record already says married', 'So this is not the reason for the change.', ['If a detail is wrong, choose the first line'], ['Choose again', 'x']) : () => startNom('Marital status change', { from: m || 'Single', to: 'Married', nomineeRelationship: 'Spouse' })),
+  O('My nominee has died', '', () => startNom('Nominee deceased', m === 'Married' && spouse(n.Relationship) ? { from: m, to: 'Widowed' } : {})), O('I am divorced', '', m !== 'Married' ? W('The record does not say married', 'It says: ' + (m || 'nothing') + '.', ['If the record is wrong, tell the Society'], ['Tell the Society', () => { d.subj = 'Nominee or my details'; push('help-say'); }], ['Choose again', 'x']) : () => startNom('Legal separation / divorce', { from: m, to: 'Divorced' })),
+  O('I want another person', '', W('The Society does this with you', 'Another person as nominee needs two witnesses, so it is not done with one press.', ['Send the Society a ready message', 'They tell you when to come'], ['Send the message', () => { d.msg = ['Nominee or my details', 'I want to name another person as my nominee. Please tell me what to bring.']; push('help-chk'); }], ['Choose again', 'x']))] }; },
+'nm-part': () => ({ a: 'profile', q: 'What is written wrongly?', kn: 'ಯಾವುದು ತಪ್ಪು?', o: [['Name', 'nm-name'], ['Date of birth', 'nm-dob'], ['Mobile number', 'nm-mob'], ['Email', 'nm-mail']].map(x => O(x[0], '', () => { d.nom = { reason: 'Correction to Society record', part: 1 }; push(x[1]); })) }),
+'nm-rel': () => ({ a: 'profile', q: 'Who is the nominee to you?', kn: 'ಸಂಬಂಧ', o: nomRel().map(r => O(r === 'Spouse' ? 'Wife or husband' : r, '', () => nset('nomineeRelationship')(r))), h: 'For a single member the nominee is the father or the mother. For a married member it is the wife or husband. These are the Society’s rules.' }),
+'nm-name': () => ({ a: 'profile', q: 'Name of the nominee', kn: 'ಹೆಸರು', x: 'As it is on the Aadhaar card.', in: textIn('Name', 3, v => nset('nomineeName')(v.trim())), g: ['Continue'] }),
+'nm-dob': () => ({ a: 'profile', q: 'Date of birth of the nominee', kn: 'ಜನ್ಮ ದಿನಾಂಕ', in: { type: 'date', from: 1920, save: nset('nomineeDob') }, g: ['Continue'] }),
+'nm-gname': () => ({ a: 'profile', q: 'Who looks after the child?', kn: 'ಪಾಲಕರು', x: 'The nominee is under 18, so a guardian is needed. It cannot be you.', in: textIn('Name of the guardian', 3, v => nset('nomineeGuardianName')(v.trim())), g: ['Continue'] }),
+'nm-grel': () => ({ a: 'profile', q: 'Who is the guardian to the child?', kn: 'ಸಂಬಂಧ', o: ['Mother', 'Father', 'Grandparent', 'Uncle or aunt', 'Other'].map(r => O(r, '', () => nset('nomineeGuardianRelationship')(r))) }),
+'nm-mob': () => ({ a: 'profile', q: 'Mobile number of the nominee', kn: 'ಮೊಬೈಲ್', in: mobIn(nset('nomineeMobile')), g: ['Continue'] }),
+'nm-mail': () => ({ a: 'profile', q: 'Email of the nominee', kn: 'ಇಮೇಲ್', x: 'Their own email, not yours: the Society informs them about a loan.', in: mailIn(v => v.toLowerCase() === V('Email ID').toLowerCase() ? W('This is your own email', 'The nominee must be reached separately.', ['Enter the email of the nominee', 'If they have none, ask the office'], ['Correct it', 'x'])() : nset('nomineeEmail')(v)), g: ['Continue'] }),
+'nm-death': () => ({ a: 'profile', q: 'Date on the death certificate', kn: 'ಮರಣ ದಿನಾಂಕ', in: { type: 'date', from: 1990, save: nset('nomineeDeathDate') }, g: ['Continue'] }),
+'nm-cert': () => ({ a: 'profile', q: 'Number of the death certificate', kn: 'ಪ್ರಮಾಣಪತ್ರ ಸಂಖ್ಯೆ', in: textIn('Certificate number', 3, v => nset('nomineeDeathCertificateReference')(v.trim())), g: ['Continue'] }),
+'nm-legal': () => ({ a: 'profile', q: 'Number of the court order', kn: 'ಆದೇಶ ಸಂಖ್ಯೆ', in: textIn('Order number', 3, v => nset('nomineeLegalReference')(v.trim())), g: ['Continue'] }),
+'nm-chk': () => { const n = NOM(); return { a: 'profile', q: 'Is this right?', kn: 'ಇದು ಸರಿಯೇ?', b: rows([['Why', n.reason], n.to && ['Marriage status now', n.to], ['Name', n.nomineeName], ['Relation', n.nomineeRelationship === 'Spouse' ? 'Wife or husband' : n.nomineeRelationship], ['Date of birth', day(n.nomineeDob)], ['Mobile', n.nomineeMobile && phone(n.nomineeMobile)], ['Email', n.nomineeEmail], ['Guardian', n.nomineeGuardianName], ['Death certificate', n.nomineeDeathCertificateReference], ['Court order', n.nomineeLegalReference]]) + '<p class="tip">By sending, you declare that these details are true and that you name this person as your nominee under the rules of the Society.</p>', g: ['Yes, send it', sendNom], alt: ['No, start again', 'pr-nom'] }; },
+
+/* shares */
+shares: () => ({ a: 'shares', q: 'What do you want to do?', kn: 'ಏನು ಮಾಡಬೇಕು?', x: 'You have ' + num(got('main').shares) + ' shares, worth ' + rs(got('main').shares * 100) + '.', o: [O('See my shares', 'The graph and the last entries', 'sh-see', 'chart'), O('Buy more shares', 'In groups of five', 'sh-buy', 'plus'), O('My shares look wrong', 'Tell the Society', () => { d.subj = 'Shares'; push('help-say'); }, 'warn')], h: 'Shares are your part in the Society. One share is ₹100. More shares also mean a higher loan.' }),
+'sh-see': () => { const g = got('graph').graph.shares, v = got('main').shares; return { a: 'shares', hero: g ? line(g.map(x => x.value), g.map(x => num(Math.round(x.value / 100)) + ' shares, ' + (x.month ? month(x.month) : '1 April 2026')), { t: 'Value of my shares', f: rs, ax: ['April 2026', 'Today'], h: 130 }) : `<div style="margin-top:12px"><p class="fig">${rs(v * 100)}</p><span class="sub">${num(v)} shares today</span></div>`, x: g ? 'Slide on the graph to see any month.' : '', o: [O('Show the last entries', 'The latest five', 'sh-last', 'clock'), O('Buy more shares', '', 'sh-buy', 'plus'), O('This is not correct', 'Tell the Society', () => { d.subj = 'Shares'; push('help-say'); }, 'warn')] }; },
+'sh-last': () => ({ a: 'shares', q: 'Last entries', kn: 'ಇತ್ತೀಚಿನ ನಮೂದುಗಳು', b: entries(txShares()) + newest(txShares()), g: ['Go home', 'home'], alt: ['One is missing or wrong', () => { d.subj = 'Shares'; push('help-say'); }] }),
+'sh-buy': () => { const o = opts().shares, r = o.rest; return { a: 'shares', n: [1, 4], q: 'How many shares?', kn: 'ಎಷ್ಟು ಷೇರು?', x: '₹100 for each share and ₹5 share fee.', o: (r ? [O('Pay the rest, ' + rs(r.still), 'You already paid a part for ' + r.shares + ' shares', () => P('Rest of my shares', r.still, { purpose: 'SHARES' }, 'shares'))] : []).concat([5, 10, 20, 50].map(n => O(n + ' shares', rs(n * 105) + ' to pay', () => P(n + ' shares', n * 105, { purpose: 'SHARES' }, 'shares'))), O('Another number', 'In groups of five', 'sh-num'), O('Fewer than five', '', W('Shares go in groups of five', 'The smallest purchase is 5 shares, which is ₹525 with the fee.', ['Choose 5 shares', 'If you have only a part of the money, pay it: it is kept for you until the rest comes'], ['Take 5 shares', () => P('5 shares', 525, { purpose: 'SHARES' }, 'shares')], ['Choose again', 'x']))), h: 'You can take a loan up to five times the value of your shares: 10 more shares add ₹5,000 to that limit.' }; },
+'sh-num': () => ({ a: 'shares', n: [1, 4], q: 'How many shares?', kn: 'ಎಷ್ಟು ಷೇರು?', in: { type: 'num', len: 4, min: 1, save: v => { const n = Number(v), k = Math.max(5, Math.round(n / 5) * 5); if (n % 5 || n < 5) return W(num(n) + ' is not a group of five', 'Shares are sold as 5, 10, 15, 20 and so on.', ['The nearest number is ' + k + ' shares, ' + rs(k * 105)], ['Take ' + k + ' shares', () => P(k + ' shares', k * 105, { purpose: 'SHARES' }, 'shares')], ['Choose again', 'x'])(); P(n + ' shares', n * 105, { purpose: 'SHARES' }, 'shares'); } }, g: ['Continue'] }),
+
+/* loans */
+loan: () => ({ a: 'loan', q: 'What do you want to do?', kn: 'ಏನು ಮಾಡಬೇಕು?', o: [O('See my loan', loans().length ? 'What is left and the interest' : 'You have none now', oneLoan('loan-see'), 'chart'), O('Pay my loan', 'EMI, more, or close it', oneLoan('pay-loan'), 'card'), O('Take a new loan', got('easy') && got('easy').d.kind ? 'You have started one' : 'We tell you what you can get', 'ln-type', 'plus'), O('Where is my application?', '', 'ln-track', 'find')], h: 'If you already have a loan, new money can be added to it: choose <b>Take a new loan</b> and the app works out how much.' }),
+'ln-which': () => ({ a: 'loan', q: 'Which loan?', kn: 'ಯಾವ ಸಾಲ?', o: loans().map(l => O(nameOf(l), rs(l.principal) + ' left', () => { d.ln = l.ref; push(d.then || 'loan-see'); })) }),
+'loan-see': () => { const l = loan(); if (!l) return { a: 'loan', q: 'You have no loan now', kn: 'ಸಾಲ ಇಲ್ಲ', o: [O('Take a new loan', '', 'ln-type', 'plus')] }; const p = pct(l), n = l.nextDue; return { a: 'loan', hero: `<div class="duo">${p == null ? '' : tank(p, 128, 1)}<div><span class="sub">${esc(nameOf(l))}, still to repay</span><p class="fig" style="font-size:36px">${rs(l.principal)}</p><span class="sub">and ${rs(l.interest)} interest up to today</span></div></div>`,
+  b: rows([l.overdueAmount > .5 && ['Overdue', rs(l.overdueAmount)], n && ['Next EMI', rs(n.amount) + (n.date ? ' on ' + day(n.date) : '')], l.repayBy && ['Repay by', day(l.repayBy.by)], l.lastPaid && ['Last paid', rs(l.lastPaid.amount) + ' on ' + day(l.lastPaid.date)], l.penalty > .5 && ['Late charge', rs(l.penalty) + ', not asked now'], l.provisional && l.provisional.amount && ['Being checked', rs(l.provisional.amount)]]) + (l.repayBy ? `<p class="tip">${esc(l.repayBy.text)}</p>` : ''),
+  o: [!l.festival && !l.bulk && l.emi > l.principal * .08 / 12 && l.principal > 0 && O('When is it finished?', 'See it on a graph', 'ln-end', 'end'), !l.festival && O('How is the interest worked out?', '', 'ln-int', 'chart'), O('Show my last payments', '', 'ln-last', 'clock')].filter(Boolean), g: ['Pay now', 'pay-loan'] }; },
+'ln-end': () => { const l = loan(), pl = payLoan(), rate = pl.interestParts && pl.interestParts.rate || 8, up = f => Math.ceil(l.emi * f / 500) * 500, list = [l.emi, up(1.25), up(1.6)].filter((v, i, a) => a.indexOf(v) === i), e = list.includes(d.pace) ? d.pace : l.emi, k = run(l.principal, rate, e), b = run(l.principal, rate, l.emi);
+  return { a: 'loan', hero: line(k.a.concat(Array(Math.max(0, b.n - k.n)).fill(0)), b.a.map((_, i) => i ? (i >= k.n ? 'Loan finished, ' : 'Loan left in ') + when(i) : 'Loan left today'), { t: 'Loan left', f: x => rs(Math.round(x)), ax: ['Today', when(b.n)], h: 120, at: 0, max: l.principal * 1.08 }), q: 'Finished about ' + when(k.n), kn: 'ಸಾಲ ಮುಗಿಯುವ ದಿನ', x: 'Interest until then: about ' + rs(k.i) + (e > l.emi ? '. You save about ' + rs(b.i - k.i) + '.' : '. What if you pay more each month?'), o: list.map(v => O(rs(v) + ' a month', v === l.emi ? 'Your EMI today' : run(l.principal, rate, v).n + ' months, instead of ' + b.n, () => { d.pace = v; })), sel: list.indexOf(e), alt: ['Go back', '<'], h: 'This is only a picture: nothing changes when you press an amount. It counts on one payment every month at ' + rate + ' % a year. You may pay more than the EMI in any month.' }; },
+'ln-int': () => { const l = loan(), pl = payLoan(), i = pl.interestParts; return { a: 'loan', q: 'Your interest today', kn: 'ಬಡ್ಡಿ ಲೆಕ್ಕ', b: rows(i ? [['Loan left', rs(l.principal)], ['Rate', i.rate + ' % a year'], ['Days', i.days + (i.from ? ', from ' + day(i.from) : '')], ['Interest of these days', rs(i.fresh)], i.carried > .005 && ['Not paid earlier', rs(i.carried)], i.legacy > .005 && ['Older interest', rs(i.legacy)], ['Interest in all', rs(l.interest)]] : [['Loan left', rs(l.principal)], ['Interest', rs(l.interest)]]) + (i && !pl.bulk && l.emi > l.interest && l.interest > 0 ? two('If you paid one EMI of ' + rs(l.emi) + ' today', ['Repays the loan', r2(l.emi - l.interest)], ['Interest', r2(l.interest)]) : ''), x: 'Interest is only on the loan that is left, for the days since your last payment. There is no interest on interest.', g: ['Go back', '<'] }; },
+'ln-last': () => ({ a: 'loan', q: 'Last payments', kn: 'ಇತ್ತೀಚಿನ ಪಾವತಿಗಳು', b: entries(txLoan()) + newest(txLoan()), g: ['Go back', '<'], alt: ['One is missing or wrong', () => { d.subj = 'Payment or receipt'; push('help-say'); }] }),
+'ln-type': () => { const v = ez(), q = v.d; if (q.kind && !d.other) return { a: 'loan', q: 'You have started a loan', kn: 'ಸಾಲದ ಅರ್ಜಿ ಆರಂಭವಾಗಿದೆ', x: LK[q.kind] + (Number(q.amount) > 0 ? ', ' + rs(q.amount) : '') + '. Your choices are kept.', o: [O('Go on with it', '', nextLoan, 'go'), O('Choose another kind of loan', '', () => { d.other = 1; }, 'edit'), O('Stop this application', '', W('Stop this application?', 'The choices you made are closed.', v.fee && v.fee.paid ? ['The fee you paid is not lost: you then choose where it goes'] : ['You can begin again at any time'], ['Yes, stop it', () => work('Closing it…', mine('epfEasyLoanCancel'), r => { C.easy = { s: 'ok', v: r }; d.other = 0; st = ['home', 'loan', 'ln-track']; })], ['No, keep it', 'x']), 'warn')] };
+  const T = k => v.types.find(t => t.kind === k), one = (k, t, h) => { const x = T(k); return O(t, x.open ? h(x) : 'Not possible now. Press to see why', x.open ? () => { d.other = 0; d.seen = ''; d.slip = ''; say({ kind: k }); } : W('This loan is not possible now', x.why[0] || 'The Society’s rules do not allow it today.', x.why.slice(1).concat(k === 'REGULAR' ? ['For a small amount, see the festival loan'] : ['See the regular loan']), ['Choose again', 'x'], x.busy ? ['Where is my application?', 'ln-track'] : ['Tell the Society', () => { d.subj = 'Loan'; push('help-say'); }])); };
+  return { a: 'loan', q: 'Which loan?', kn: 'ಯಾವ ಸಾಲ?', o: [one('REGULAR', 'Regular loan', x => x.max > 0 ? 'You can take up to ' + rs(x.max) + ' now' : 'Repaid every month, with a surety'), one('FESTIVAL', 'Festival loan', () => '₹23,456 now, ₹24,000 back in one payment'), one('DEPOSIT', 'Loan against deposit', x => 'Up to ' + rs(x.max) + ', repaid within 3 months')], h: '<b>Regular</b>: a larger amount, repaid every month, with a surety. <b>Festival</b>: small, no surety, no fee, repaid once after about a month and a half. <b>Against deposit</b>: on your own fixed deposit.' }; },
+'ln-prior': () => ({ a: 'loan', q: 'Did you work for the government before EPFO?', kn: 'ಮೊದಲು ಸರ್ಕಾರಿ ಸೇವೆ ಇತ್ತೇ?', x: 'A regular loan needs two years of government service. Earlier service counts.', o: [O('Yes', 'Another department', () => say({ prior: 'Yes' })), O('No', '', () => say({ prior: 'No' }))] }),
+'ln-pdept': () => ({ a: 'loan', q: 'Which department was it?', kn: 'ಯಾವ ಇಲಾಖೆ?', in: textIn('Department', 3, v => say({ priorDept: v.trim() })), g: ['Continue'] }),
+'ln-pfrom': () => ({ a: 'loan', q: 'When did you join it?', kn: 'ಸೇರಿದ ತಿಂಗಳು', in: { type: 'date', month: 1, from: 1980, save: v => say({ priorFrom: v }) }, g: ['Continue'] }),
+'ln-pto': () => ({ a: 'loan', q: 'When did you leave it?', kn: 'ಬಿಟ್ಟ ತಿಂಗಳು', in: { type: 'date', month: 1, from: 1980, save: v => say({ priorTo: v }) }, g: ['Continue'] }),
+'ln-relax': () => { const v = ez(); return { a: 'loan', q: 'One rule is not yet met', kn: 'ಒಂದು ನಿಯಮ ಪೂರ್ಣವಾಗಿಲ್ಲ', b: `<p class="tip">${esc((v.f.blocked || [])[0] || '')}</p>`, o: [O('Ask the Society to allow it', v.f.relaxNeeded.map(k => v.lists.relaxNames[k]).join(', '), () => say({ relaxOn: 'Yes', relax: v.f.relaxNeeded })), O('Not now', '', 'home')], h: 'The Society can make an exception when there is a good reason. You choose the reason on the next page, and two people decide.' }; },
+'ln-rwhy': () => ({ a: 'loan', q: 'What is the reason?', kn: 'ಕಾರಣ ಏನು?', o: pick('relaxReason', ez().lists.relax) }),
+'ln-rtext': () => ({ a: 'loan', q: 'Please tell the reason', kn: 'ಕಾರಣ ತಿಳಿಸಿ', in: textIn('Reason', 5, v => say({ relaxText: v.trim() }), { rows: 3 }), g: ['Continue'] }),
+'ln-stop': () => { const m = ez().missing; return { a: 'loan', q: 'This is still open', kn: 'ಇನ್ನೂ ಬಾಕಿ ಇದೆ', b: `<div class="tip"><ul>${m.slice(0, 4).map(x => '<li>' + esc(x.text) + '</li>').join('')}</ul></div>`, o: [O('Choose another kind of loan', '', () => { d.other = 1; push('ln-type'); }), O('Change the amount', '', 'ln-amt'), O('Buy more shares', 'They raise your limit', 'sh-buy'), O('Ask the Society', '', () => { d.subj = 'Loan'; push('help-say'); })].filter(x => x.go !== 'ln-amt' || ez().d.kind !== 'FESTIVAL') }; },
+'ln-slip': () => ({ a: 'loan', n: ln('slip'), q: 'Your salary slip of ' + ez().slipMonthLabel, kn: 'ಸಂಬಳ ಚೀಟಿ', x: 'The app reads it, so you type nothing.', in: { type: 'file', label: 'Choose the salary slip', hint: 'PDF from the HR portal, or a clear photo', save: slipFile }, h: 'The slip is under <b>Pay slip</b> in the HR portal. It must be the slip of last month. A clear photo of the printed slip also works.' }),
+'ln-level': () => ({ a: 'loan', n: ln('slip'), q: 'Which pay level is on the slip?', kn: 'ವೇತನ ಶ್ರೇಣಿ', x: 'This could not be read.', two: 1, o: LEVELS.map(l => O(l, '', () => { d.lvl = l; push('ln-cell'); })) }),
+'ln-cell': () => ({ a: 'loan', n: ln('slip'), q: 'Which cell of level ' + d.lvl + '?', kn: 'ವೇತನ ಕೋಶ', two: 1, o: CELLS.map(c => O(String(c), '', () => say({ slip: { level: d.lvl, cell: c } }))) }),
+'ln-sname': () => ({ a: 'loan', n: ln('slip'), q: 'Your name on the slip', kn: 'ಹೆಸರು', in: textIn('Name', 3, v => say({ slip: { name: v.trim() } }), { val: ez().d.slip.name || ez().name }), g: ['Continue'] }),
+'ln-sdes': () => ({ a: 'loan', n: ln('slip'), q: 'Your designation on the slip', kn: 'ಹುದ್ದೆ', in: textIn('Designation', 2, v => say({ slip: { designation: v.trim() } }), { val: ez().d.slip.designation }), g: ['Continue'] }),
+'ln-sgross': () => ({ a: 'loan', n: ln('slip'), q: 'Gross salary on the slip', kn: 'ಒಟ್ಟು ಸಂಬಳ', x: 'Before anything is cut.', in: { type: 'num', len: 6, min: 1, money: 1, save: v => { d.gross = Number(v); push('ln-snet'); } }, g: ['Continue'] }),
+'ln-snet': () => ({ a: 'loan', n: ln('slip'), q: 'Net salary on the slip', kn: 'ಕೈಗೆ ಬಂದ ಸಂಬಳ', x: 'What comes to your bank.', in: { type: 'num', len: 6, min: 1, money: 1, save: v => { const n = Number(v); if (n > d.gross) return W('The net cannot be more than the gross', 'The gross is ' + rs(d.gross) + '. The net is what is left after the deductions.', ['Look at the slip once more'], ['Correct the net', 'x'], ['Correct the gross', '<'])(); say({ slip: { gross: d.gross, net: n, deduction: d.gross - n } }); } }, g: ['Continue'] }),
+'ln-read': () => { const s = ez().d.slip; return { a: 'loan', n: ln('slip'), q: 'This is what we read', kn: 'ಓದಿದ ವಿವರ', b: rows([['Name', s.name], ['Designation', s.designation], ['Pay level', s.level && s.level + ', cell ' + s.cell], ['Basic pay', rs(s.basic)], ['Gross salary', rs(s.gross)], ['Deductions', rs(s.deduction)], ['Net salary', rs(s.net)]]), g: ['It is correct', () => { d.slip = s.url; nextLoan(); }], alt: ['Something is wrong', 'ln-fix'] }; },
+'ln-fix': () => ({ a: 'loan', n: ln('slip'), q: 'What is wrong?', kn: 'ಯಾವುದು ತಪ್ಪು?', o: [O('Pay level or cell', '', 'ln-level'), O('Gross or net salary', '', 'ln-sgross'), O('Name', '', 'ln-sname'), O('Designation', '', 'ln-sdes'), O('It is the wrong slip', '', 'ln-slip')] }),
+'ln-emp': () => ({ a: 'loan', n: ln('about'), q: 'Are you working or retired?', kn: 'ಸೇವೆಯಲ್ಲಿದ್ದೀರಾ?', o: [O('Working', '', () => say({ employment: 'In service' })), O('Retired', '', () => say({ employment: 'Retired' }))] }),
+'ln-pension': () => ({ a: 'loan', n: ln('about'), q: 'Your pension each month', kn: 'ಮಾಸಿಕ ಪಿಂಚಣಿ', in: { type: 'num', len: 6, min: 1, money: 1, save: v => say({ pension: Number(v) }) }, g: ['Continue'] }),
+'ln-case': () => ({ a: 'loan', n: ln('about'), q: 'Is a departmental case going on against you?', kn: 'ಇಲಾಖಾ ಪ್ರಕರಣ ಇದೆಯೇ?', o: [O('No', '', () => say({ caseHas: 'No' })), O('Yes', '', () => say({ caseHas: 'Yes' }))], h: 'It means a case your office has opened against you. The Society needs to know it before it decides.' }),
+'ln-cbrief': () => ({ a: 'loan', n: ln('about'), q: 'What is the case about?', kn: 'ಪ್ರಕರಣ ಯಾವುದು?', x: 'One short sentence is enough.', in: textIn('About the case', 10, v => say({ caseBrief: v.trim() }), { rows: 3 }), g: ['Continue'] }),
+'ln-cstate': () => ({ a: 'loan', n: ln('about'), q: 'Where is the case now?', kn: 'ಪ್ರಕರಣ ಎಲ್ಲಿದೆ?', o: pick('caseState', ez().lists.cases) }),
+'ln-banks': () => ({ a: 'loan', n: ln('about'), q: 'Do you repay a loan to a bank?', kn: 'ಬೇರೆ ಬ್ಯಾಂಕ್ ಸಾಲ ಇದೆಯೇ?', o: [O('No', '', () => say({ banksHas: 'No' })), O('Yes', '', () => say({ banksHas: 'Yes', banks: [] }))] }),
+'ln-bank': () => ({ a: 'loan', n: ln('about'), q: 'Which bank?', kn: 'ಯಾವ ಬ್ಯಾಂಕ್?', o: ez().lists.banks.map(b => O(b, '', () => { d.bk = { bank: b }; push('ln-bkind'); })) }),
+'ln-bkind': () => ({ a: 'loan', n: ln('about'), q: 'What kind of loan is it?', kn: 'ಯಾವ ಸಾಲ?', x: d.bk.bank, o: ez().lists.bankPurposes.map(b => O(b, '', () => { d.bk.purpose = b; push('ln-bemi'); })) }),
+'ln-bemi': () => ({ a: 'loan', n: ln('about'), q: 'How much is its EMI?', kn: 'ಮಾಸಿಕ ಕಂತು', o: ez().lists.bankEmi.map(b => O(b, '', () => { d.bk.emi = b; push('ln-bmore'); })) }),
+'ln-bmore': () => { const all = (d.bks || []).concat(d.bk); return { a: 'loan', n: ln('about'), q: 'Is there another bank loan?', kn: 'ಇನ್ನೊಂದು ಸಾಲ ಇದೆಯೇ?', b: rows(all.map(b => [b.bank, b.purpose])), o: [O('No, that is all', '', () => { d.bks = []; say({ banks: all }); }), all.length < 5 && O('Yes, one more', '', () => { d.bks = all; d.bk = {}; push('ln-bank'); })].filter(Boolean) }; },
+'ln-why': () => ({ a: 'loan', n: ln('why'), q: 'What is the loan for?', kn: 'ಸಾಲ ಯಾವುದಕ್ಕೆ?', o: ez().lists.purposes.map(p => O(p === 'Others' ? 'Something else' : p, '', () => say({ purpose: p }))) }),
+'ln-wtext': () => ({ a: 'loan', n: ln('why'), q: 'What is it for?', kn: 'ಯಾವುದಕ್ಕೆ?', x: 'A few words.', in: textIn('Purpose', 3, v => say({ purposeText: v.trim() })), g: ['Continue'] }),
+'ln-amt': () => { const v = ez(), f = v.f, reg = v.d.kind === 'REGULAR', list = [50000, 100000, 200000, 300000, 500000].filter(n => n < f.max * .95).slice(-3).concat(f.max > 0 ? f.max : []), more = W('That is more than you can take now', reg ? 'Your shares, your salary and the loan you still owe allow ' + rs(f.max) + '.' : 'You can take 90 % of your deposit: ' + rs(f.max) + '.', (reg ? ['Take ' + rs(f.max) + ' now', 'Or buy more shares first, if the shares are the limit'] : ['Choose a smaller amount']).concat(reg && f.specialMax > f.max ? ['Or ask for a special provision: two people in the Society decide'] : []), reg && f.specialMax > f.max ? ['Ask for a special provision', 'ln-spamt'] : ['Buy more shares', 'sh-buy'], ['Choose again', 'x']);
+  return { a: 'loan', n: ln('amt'), q: 'How much do you need?', kn: 'ಎಷ್ಟು ಬೇಕು?', b: f.max > 0 && f.owed > 0 ? two('What your account allows', ['You can take', f.max], ['You owe', f.owed]) : '', o: list.map(n => O(rs(n), n === f.max ? 'The most you can take now' : '', () => say({ amount: n, special: 'No', months: 0, emi: 0 }))).concat(f.max > 0 ? O('Another amount', '', 'ln-num') : [], O('More than ' + rs(f.max), '', more)), h: 'Take only what you need. ' + (f.owed > 0 ? 'The new money joins your present loan, and there is one EMI for both.' : '') }; },
+'ln-num': () => ({ a: 'loan', n: ln('amt'), q: 'How much do you need?', kn: 'ಎಷ್ಟು ಬೇಕು?', x: 'Up to ' + rs(ez().f.max) + '.', in: { type: 'num', len: 7, min: 1, money: 1, save: v => { const n = Number(v), m = ez().f.max; if (n > m) return W(rs(n) + ' is more than you can take', 'The most is ' + rs(m) + ' now.', ['Take ' + rs(m), 'Or enter less'], ['Take ' + rs(m), () => say({ amount: m, special: 'No', months: 0, emi: 0 })], ['Correct it', 'x'])(); if (n % 1000) return W('Please use full thousands', rs(n) + ' is not a full thousand.', ['For example ' + rs(Math.ceil(n / 1000) * 1000)], ['Correct it', 'x'])(); say({ amount: n, special: 'No', months: 0, emi: 0 }); } }, g: ['Continue'] }),
+'ln-spamt': () => ({ a: 'loan', n: ln('amt'), q: 'How much do you ask for?', kn: 'ವಿಶೇಷ ಅವಕಾಶ', x: 'More than ' + rs(ez().f.max) + ', up to ' + rs(ez().f.specialMax) + '. The Society decides.', in: { type: 'num', len: 7, min: 1, money: 1, save: v => { const n = Number(v), f = ez().f; if (n > f.specialMax || n <= f.max || n % 1000) return W('This amount does not fit', 'Choose full thousands, more than ' + rs(f.max) + ' and at most ' + rs(f.specialMax) + '.', ['Press Clear and enter it again'], ['Correct it', 'x'])(); say({ amount: n, special: 'Yes', months: 0, emi: 0 }); } }, g: ['Continue'] }),
+'ln-spwhy': () => ({ a: 'loan', n: ln('amt'), q: 'Why do you need more?', kn: 'ಕಾರಣ ಏನು?', o: pick('specialReason', ez().lists.special) }),
+'ln-sptext': () => ({ a: 'loan', n: ln('amt'), q: 'Please tell the reason', kn: 'ಕಾರಣ ತಿಳಿಸಿ', in: textIn('Reason', 5, v => say({ specialText: v.trim() }), { rows: 3 }), g: ['Continue'] }),
+'ln-mon': () => { const v = ez(), f = v.f, dep = v.d.kind === 'DEPOSIT', int = t => Math.max(0, dep ? t.emi - f.newMoney : t.emi * t.months - f.consolidated); return { a: 'loan', n: ln('mon'), q: dep ? 'Within how many months do you repay?' : 'In how many months?', kn: 'ಎಷ್ಟು ತಿಂಗಳು?', x: dep ? 'You repay it in one payment.' : f.owed > 0 ? 'The EMI is for your present loan and the new money together.' : '', o: f.terms.map(t => O(dep ? t.months + (t.months === 1 ? ' month' : ' months') : rs(t.emi) + ' a month', dep ? 'About ' + rs(t.emi) + ' by ' + day(t.by) : t.months + ' months. About ' + rs(int(t)) + ' interest in all', () => say({ mode: 'TERM', months: t.months }))), h: dep ? '' : 'Fewer months means a higher EMI but less interest in all. Choose an EMI you can pay easily every month.' }; },
+'ln-from': () => ({ a: 'loan', n: ln('mon'), q: 'From where do you repay it?', kn: 'ಮರುಪಾವತಿ ಎಲ್ಲಿಂದ?', o: [O('My own money', 'By the last day', () => say({ repayFrom: 'OWN' })), O('My deposit', 'The Society takes it from the deposit on the last day', () => say({ repayFrom: 'DEPOSIT' }))] }),
+'ln-chk': () => { const v = ez(), fee = v.fee && v.fee.due; return { a: 'loan', n: ln('chk'), q: 'Is this right?', kn: 'ಇದು ಸರಿಯೇ?', b: rows(v.preview.filter(r => r[0] !== 'Member').concat(v.d.kind === 'FESTIVAL' ? [['Fee', 'None'], ['Surety', 'Not needed']] : [['Processing fee', rs(v.fee.fee)]])), g: [fee > 0 ? 'Yes, pay the fee of ' + rs(fee) : 'Yes, go on', () => { d.seen = JSON.stringify(v.preview); nextLoan(); }], alt: v.d.kind === 'FESTIVAL' ? ['Go back', '<'] : ['Change something', 'ln-edit'] }; },
+'ln-edit': () => ({ a: 'loan', q: 'What do you want to change?', kn: 'ಏನು ಬದಲಿಸಬೇಕು?', o: [O('The amount', '', 'ln-amt'), O('The months', '', 'ln-mon'), O('What the loan is for', '', 'ln-why'), ez().d.kind === 'REGULAR' && O('The salary slip', '', 'ln-fix'), O('My other bank loans', '', 'ln-banks')].filter(Boolean) }),
+'ln-sur': () => { const v = ez(); return { a: 'loan', n: ln('sur'), q: 'Who is your surety?', kn: 'ಜಾಮೀನುದಾರರು ಯಾರು?', x: 'The person gets an email and presses “I confirm”.', o: (v.sureties || []).map(s => O(s.name, 'Was your surety before', () => suretyFind(s.id))).concat(O('Another member', 'By mobile number', 'ln-find', 'find')), h: 'A surety promises to repay if you do not. Ask the person before you choose them.' }; },
+'ln-find': () => ({ a: 'loan', n: ln('sur'), q: 'Mobile number of your surety', kn: 'ಜಾಮೀನುದಾರರ ಮೊಬೈಲ್', x: 'The app then shows the name, so you see it is the right person.', in: mobIn(v => suretyFind('CS' + v)), g: ['Find the member'] }),
+'ln-sure': () => { const s = ez().surety; return { a: 'loan', n: ln('sur'), q: 'Is this your surety?', kn: 'ಇವರೇ ನಿಮ್ಮ ಜಾಮೀನುದಾರರೇ?', b: rows([['Name', s.name], ['Member ID', s.id], ['Email', s.email]]), g: ['Yes, ask them', () => consents()], alt: ['No, choose another', 'ln-sur'] }; },
+'ln-wait': () => { const v = ez(), none = v.consents.every(c => c.state === 'NONE'), old = v.consents.some(c => c.state === 'EXPIRED' || c.state === 'NONE'), T = { AGREED: 'Has answered', WAITING: 'Email sent, waiting for the answer', EXPIRED: 'The email has ended. Send it again', DECLINED: 'Did not agree', NONE: 'Email not sent yet' }; return { a: 'loan', n: ln('sur'), q: none ? 'Now we tell them by email' : 'Waiting for the answers', kn: 'ಉತ್ತರಕ್ಕಾಗಿ ಕಾಯುತ್ತಿದ್ದೇವೆ', x: none ? '' : 'You can close the app. Your application is kept.', b: track(v.consents.map(c => [(c.role === 'surety' ? v.surety && v.surety.name : v.nominee && v.nominee.name) + ', ' + c.role, T[c.state] + (c.role === 'nominee' && c.state !== 'AGREED' ? '. The nominee is only informed' : ''), c.state === 'AGREED'])), g: old ? ['Send the emails', () => consents()] : ['Look again', () => work('Looking for the answers…', mine('epfEasyLoanOpen'), r => { C.easy = { s: 'ok', v: r }; if (r.consents.every(c => c.state === 'AGREED')) nextLoan(); else W('Not yet', 'The answers have not all come.', ['Ask them to open the email from the Society', 'It may be in Spam'], ['Good', 'x'])(); })], alt: old ? null : ['Send the emails again', () => consents(true)] }; },
+'ln-sign': () => ({ a: 'loan', n: ln('sign'), q: 'Everything is ready', kn: 'ಎಲ್ಲ ಸಿದ್ಧವಾಗಿದೆ', x: 'You sign with a code. It goes to ' + ez().email + '.', b: rows((ez().preview || []).filter(r => r[0] !== 'Member')), g: ['Send me the code', () => work('Sending the code…', mine('epfEasyLoanCode'), () => push('ln-code'))] }),
+'ln-code': () => ({ a: 'loan', n: ln('sign'), q: 'Sign with the code', kn: 'ಕೋಡ್ ಒತ್ತಿ', x: 'The six numbers from your email are your signature: you agree to repay the loan as shown.', in: { type: 'num', len: 6, save: v => work('Sending your application…', mine('epfEasyLoanSubmit', v), r => { d.res = r.message; fresh('easy', 'main', 'rest'); d.seen = d.slip = ''; st = ['home', 'loan', 'ln-ok']; }) }, g: ['Send my application'], alt: ['Send a new code', () => { st.pop(); work('Sending the code…', mine('epfEasyLoanCode'), () => push('ln-code')); }] }),
+'ln-ok': () => ({ a: 'loan', b: done('Your application is sent', 'The Society checks it now. You follow it under “Where is my application?”.', 'PROVISIONAL'), g: ['Show me where it is', 'ln-track'], alt: ['Go home', 'home'], end: 1 }),
+'ln-track': () => { const a = hub().applications || [], e = got('easy'), back = e ? e.applications.filter(x => x.refund.open || x.refund.waiting || x.refund.status) : [], mineAct = a.some(x => x.needsAction); return { a: 'loan', q: a.length ? 'Where it is now' : 'No application is with the Society', kn: 'ಅರ್ಜಿ ಎಲ್ಲಿದೆ?', b: a.map(x => `<div class="card"><h3>${esc(x.loanType)}, ${rs(x.amount)}</h3>${flag(x.flag, 1)}${track([['You sent it', x.applicationId, 1], [x.status, x.next]])}</div>`).join('') + back.map(x => `<div class="card"><h3>Fee of ${esc(x.id)}</h3><p>${esc(x.refund.open ? rs(x.refund.amount) + ' comes back to you' : x.refund.waiting ? 'You can choose once the Society has found the fee in the bank.' : x.refund.note)}</p></div>`).join(''), x: a.length && !mineAct ? 'Nothing for you to do now.' : '',
+  o: back.filter(x => x.refund.open).map(x => O('Choose where the fee goes', rs(x.refund.amount), () => { d.ref = x; push('ln-refund'); }, 'cash')).concat(a.filter(x => x.feeDue).map(x => O('Pay the processing fee', rs(x.feeDue), () => P('Loan processing fee', x.feeDue, { purpose: 'FEE', applicationId: x.applicationId }, 'loan'), 'card')), mineAct ? O('Do the next step', 'It opens in the present app', inPortal('This step is in the present app', 'Signing the loan papers and sending documents are longer forms. They stay in the present app, under Track Loan Application.'), 'doc') : [], !a.length ? O('Take a new loan', '', 'ln-type', 'plus') : []), g: ['Go home', 'home'] }; },
+'ln-refund': () => { const r = d.ref.refund, send = w => work('Recording your choice…', mine('epfEasyLoanRefund', d.ref.id, w), x => { d.res = x.message; fresh('easy', 'main', 'pay', 'tx'); st = ['home', 'loan', 'ln-rok']; }), sure = (t, w) => W(t + '?', 'This choice cannot be changed afterwards.', ['The amount is ' + rs(r.amount)], ['Yes, do that', () => send(w)], ['Choose again', 'x']); return { a: 'loan', q: 'Where should ' + rs(r.amount) + ' go?', kn: 'ಹಣ ಎಲ್ಲಿಗೆ?', x: 'You paid it as the fee of an application that is closed.', o: [r.shares && O('To my shares', r.shares.text || '', sure('Put it to my shares', 'SHARES')), r.loan && O('To my running loan', 'It becomes smaller', sure('Put it to my loan', 'LOAN')), O('Back to my bank', 'The Society pays it to you', sure('Pay it to my bank', 'BANK'))].filter(Boolean) }; },
+'ln-rok': () => ({ a: 'loan', b: done('Recorded', d.res || ''), g: ['Go home', 'home'], end: 1 }),
+
+/* meetings */
+meet: () => { const c = coming()[0], v = votes().filter(x => x.canVote && !x.voted).length; return { a: 'meet', q: 'What do you want to see?', kn: 'ಏನು ನೋಡಬೇಕು?', o: [O('The next meeting', c ? day(c.meetingDate) : 'None is fixed yet', c ? 'mt-next' : W('No meeting is fixed yet', 'When the Society calls a meeting, you see the day and the place here.', ['The invitation also comes to your email'], ['Good', 'x'], ['What was decided earlier', 'mt-min']), 'cal'), O('Vote', v ? v + (v === 1 ? ' question is open' : ' questions are open') : 'Nothing is open now', 'mt-vote', 'vote'), O('What was decided', 'Minutes and results', 'mt-min', 'doc'), O('News and rules', 'Notices, bye-laws', 'mt-news', 'bell')], h: 'To know when and where to come, choose <b>The next meeting</b>. To give your opinion from home, choose <b>Vote</b>.' }; },
+'mt-next': () => { const m = coming()[0]; if (!m) return { a: 'meet', q: 'No meeting is fixed yet', kn: 'ಸಭೆ ನಿಗದಿಯಾಗಿಲ್ಲ', g: ['Go home', 'home'] }; const n = daysTo(m.meetingDate), wd = new Date(m.meetingDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' }); return { a: 'meet', n: [1, 2], hero: `<div class="duo">${ring(Math.max(.03, 1 - Math.min(n, 30) / 30), 122, String(n), n === 1 ? 'day left' : 'days left', n + ' days left')}<div><span class="sub">${esc(wd)}${m.meetingTime ? ', ' + esc(m.meetingTime) : ''}</span><p class="fig" style="font-size:30px">${esc(day(m.meetingDate))}</p></div></div>`, q: m.title || m.meetingType, kn: 'ಸಭೆ', b: rows([['Place', m.venue], ['Kind', m.meetingType]]) + (m.notice ? `<p class="tip" style="white-space:pre-line">${esc(m.notice)}</p>` : ''), g: ['What will be discussed?', 'mt-ag'] }; },
+'mt-ag': () => { const m = coming()[0], a = String(m && m.agenda || '').split(/\r?\n|;/).map(x => x.trim()).filter(Boolean); return { a: 'meet', n: [2, 2], q: 'What will be discussed', kn: 'ಕಾರ್ಯಸೂಚಿ', b: a.length ? track(a.map(x => [x])) : '<p class="tip">The subjects are not published yet.</p>', g: ['Go home', 'home'], alt: votes().some(x => x.canVote && !x.voted) ? ['Vote on the open question', 'mt-vote'] : null }; },
+'mt-vote': () => ({ a: 'meet', n: [1, 3], q: votes().length ? 'Which question?' : 'No question to vote on', kn: 'ಯಾವ ಪ್ರಶ್ನೆ?', o: votes().map(v => O(v.title || v.question, v.voted ? 'You have voted' : v.canVote ? 'Open until ' + v.closesAt : v.status === 'OPEN' ? 'Opens on ' + v.opensAt : 'Closed', v.voted ? W('You have already voted', 'Each member has one vote for each question, and yours is recorded.', ['The result is shown when the Society publishes it'], ['Good', 'x'], ['See the results', 'mt-min']) : v.canVote ? () => { d.v = v; push('mt-choose'); } : v.status === 'OPEN' ? W('This vote is not open yet', 'It opens on ' + v.opensAt + '.', ['Come back on that day'], ['Good', 'x']) : W('This vote has closed', 'It was open until ' + v.closesAt + '.', ['Read the result when it is published'], ['See the results', 'mt-min'], ['Go back', 'x']))), g: votes().length ? null : ['Go home', 'home'] }),
+'mt-choose': () => ({ a: 'meet', n: [2, 3], q: d.v.question || d.v.title, kn: 'ನಿಮ್ಮ ಮತ', o: d.v.options.map(v => O(v, '', () => { d.vo = v; push('mt-sure'); })), h: 'Choose one answer. On the next page you see it once more before it is sent.' }),
+'mt-sure': () => ({ a: 'meet', n: [3, 3], q: 'Your vote is “' + d.vo + '”', kn: 'ನಿಮ್ಮ ಮತ', x: 'A vote cannot be changed after it is sent. It is recorded with your Member ID.', g: ['Send my vote', () => work('Sending your vote…', mine('epfCastSocietyVote', d.v.resolutionId, d.vo), () => { fresh('rest'); st = ['home', 'mt-ok']; })], alt: ['Choose again', '<'] }),
+'mt-ok': () => ({ a: 'meet', b: done('Your vote is recorded', 'The result is shown here when the Society publishes it.'), g: ['Go home', 'home'], end: 1 }),
+'mt-min': () => { const r = votes().filter(v => v.status === 'PUBLISHED'), p = past().filter(m => m.minutes); return { a: 'meet', q: 'What was decided', kn: 'ನಿರ್ಣಯಗಳು', b: r.map(v => hb(esc(v.title || v.question), v.options.map((o, i) => [esc(o), (v.counts || {})[o] || 0, num((v.counts || {})[o] || 0) + ' votes', i ? '#c9741a' : '']))).join('') + (r.length || p.length ? '' : '<p class="tip">Nothing is published yet.</p>'), o: p.map(m => O(m.title || m.meetingType, day(m.meetingDate), () => { d.mt = m; push('mt-read'); }, 'doc')), g: ['Go back', '<'] }; },
+'mt-read': () => ({ a: 'meet', q: d.mt.title || d.mt.meetingType, kn: 'ಸಭೆಯ ನಡಾವಳಿ', x: day(d.mt.meetingDate), b: `<p class="tip" style="white-space:pre-line">${esc(d.mt.minutes)}</p>`, g: ['Go back', '<'] }),
+'mt-news': () => { const n = got('news').rows || [], r = got('rest').meetings.rules || []; return { a: 'meet', q: n.length + r.length ? 'News and rules' : 'No news now', kn: 'ಸುದ್ದಿ ಮತ್ತು ನಿಯಮಗಳು', o: n.map(x => O(x.Title, '', () => { d.nw = x; push('mt-one'); }, 'bell')).concat(r.map(x => O(x.title, x.acknowledged ? 'Read' : x.requiredReading ? 'Please read once' : x.category, () => { d.rule = x; push('mt-rule'); }, 'doc'))), g: n.length + r.length ? null : ['Go home', 'home'] }; },
+'mt-one': () => ({ a: 'meet', q: d.nw.Title, kn: 'ಸುದ್ದಿ', x: day(d.nw['Start Date']), b: `<p class="tip" style="white-space:pre-line">${esc(d.nw.Message)}</p>`, g: ['Go back', '<'] }),
+'mt-rule': () => ({ a: 'meet', q: d.rule.title, kn: 'ನಿಯಮ', x: 'The document opens in a new page. When you have read it, come back and press the button.', b: /^https:\/\//.test(d.rule.url) ? `<a class="opt" href="${esc(d.rule.url)}" target="_blank" rel="noopener">${chip('doc')}<div><b>Open the document</b></div></a>` : '<p class="tip">The Society has not attached the document yet.</p>', g: d.rule.acknowledged ? ['Go back', '<'] : ['I have read it', () => work('Recording…', mine('epfAcknowledgeSocietyRule', d.rule.ruleId), () => { d.rule.acknowledged = true; fresh('rest'); st.pop(); })] }),
+
+/* pay */
+pay: () => { const o = opts(), s = o.shares; return { a: 'pay', n: [1, 4], q: 'What do you want to pay?', kn: 'ಯಾವುದಕ್ಕೆ ಪಾವತಿ?', o: o.loans.map(l => O(l.festival ? 'Festival loan' : l.label || 'My loan', l.dueNow > .5 && !l.festival ? rs(l.dueNow) + ' is due now' : l.festival ? rs(l.payoff) + ' to repay' : 'EMI, more, or close it', () => { d.ln = l.ref; push('pay-loan'); }, 'rupee')).concat(O('Shares', s.rest ? rs(s.rest.still) + ' is still to pay' : 'From ₹525', 'sh-buy', 'chart'), s.feeDue > .005 ? O('Share fee', rs(s.feeDue) + ' is due', () => P('Share fee', s.feeDue, { purpose: 'SHAREFEE' }), 'star') : [], o.fees.map(f => O('Loan processing fee', rs(f.amount), f.alreadySubmitted ? W('You have already paid this fee', 'Your payment is with the Society. Please do not pay twice.', ['You see it in Help, under “I paid, but do not see it”'], ['Good', 'x']) : () => P('Loan processing fee', f.amount, { purpose: 'FEE', applicationId: f.applicationId }), 'doc')),
+  o.loans.filter(l => l.penaltyPayable > .005).map(l => O('Late charge', rs(l.penaltyPayable), () => P('Late charge', l.penaltyPayable, { purpose: 'PENALTY', loanRef: l.ref }), 'warn')), O('I have already paid', 'Send the receipt', () => { d.p = { what: 'Your payment', amt: 0, primary: null, area: 'pay' }; push('pay-rec'); }, 'rec')), h: 'If the money has already left your bank, choose <b>I have already paid</b>. Never pay twice.' }; },
+'pay-loan': () => { const l = payLoan(); if (!l) return { a: 'pay', q: 'You have no loan to pay', kn: 'ಸಾಲ ಇಲ್ಲ', g: ['Go home', 'home'] }; const off = r2(l.payoff), next = (l.months || []).find(m => !m.isDue), one = !l.bulk && !l.festival ? Math.min(off, l.dueNow > .5 ? r2(l.dueNow) : next ? r2(next.amount) : r2(l.emi)) : 0, pr = primaryOf(l), step = off > 500 && !l.festival;
+  return { a: 'pay', n: [1, 4], q: 'How much?', kn: 'ಎಷ್ಟು?', x: l.dueNow > .5 && !l.festival ? rs(l.dueNow) + ' is due up to today.' : l.festival || l.bulk ? '' : 'Nothing is due today.', o: [one > .5 && O((l.dueNow > .5 ? 'What is due, ' : 'The next EMI, ') + rs(one), l.dueNow > .5 ? 'Then nothing is overdue' : next ? next.month : '', () => P('Loan EMI', one, pr)), one > .5 && one + l.emi < off && O('And one EMI more, ' + rs(one + l.emi), 'The next month is paid too', () => P('Loan EMI', one + l.emi, pr)), step && O('Another amount', 'As much as you like', 'pay-num'), off > .5 && O((l.festival ? 'Repay it, ' : 'Close the loan, ') + rs(off), 'With interest up to today', () => P(l.festival ? 'Festival loan' : 'Closing the loan', off, pr))].filter(Boolean), h: 'Interest is taken first, then the loan becomes smaller. If you pay less than what is due, the rest stays due.' }; },
+'pay-num': () => { const l = payLoan(); return { a: 'pay', n: [1, 4], q: 'How much do you pay?', kn: 'ಎಷ್ಟು ಪಾವತಿಸುತ್ತೀರಿ?', x: 'Up to ' + rs(l.payoff) + ', which closes the loan.', in: { type: 'num', len: 7, min: 1, money: 1, save: v => { const n = Number(v), off = r2(l.payoff), go = () => P('Part payment of the loan', n, primaryOf(l)); if (n > off) return W('That is more than you owe', 'The whole loan with interest is ' + rs(off) + ' today.', ['Pay ' + rs(off) + ' to close it', 'Or enter less'], ['Close the loan, ' + rs(off), () => P('Closing the loan', off, primaryOf(l))], ['Correct it', 'x'])(); if (l.dueNow > .5 && n < l.dueNow) return W('You can, but a part stays due', rs(l.dueNow) + ' is due now. After this payment ' + rs(l.dueNow - n) + ' is still due.', ['Pay what is due, if you can', 'If this month is difficult, tell the Society'], ['Pay ' + rs(l.dueNow), () => P('Loan EMI', l.dueNow, primaryOf(l))], ['Pay ' + rs(n) + ' only', go])(); go(); } }, g: ['Continue'] }; },
+'pay-how': () => ({ a: d.p.area, n: [2, 4], q: 'Pay ' + rs(d.p.amt), kn: 'ಹೇಗೆ ಪಾವತಿಸುತ್ತೀರಿ?', x: d.p.what, o: [O('UPI', 'Google Pay, PhonePe, CRED and others', () => { d.p.way = 'UPI'; push('pay-qr'); }, 'qr'), O('Bank transfer', 'Internet banking, NEFT or IMPS', () => { d.p.way = 'BANK'; push('pay-bank'); }, 'bank'), O('I have already paid', 'Send the receipt', 'pay-rec', 'rec'), O('Cash', '', W('Cash is taken only at the office', 'The app cannot take cash.', ['Pay at the office and take the cash receipt', 'The office enters it, and you see it here'], ['Pay by UPI', () => { d.p.way = 'UPI'; push('pay-qr'); }], ['Choose again', 'x']), 'cash')] }),
+'pay-qr': () => ({ a: d.p.area, n: [3, 4], q: 'Scan and pay ' + rs(d.p.amt), kn: 'ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಪಾವತಿಸಿ', x: 'With any UPI app. The amount is already in the code.', b: '<div class="qr" data-qr></div><p class="tip" data-noqr hidden>The code cannot be shown now. Please pay by bank transfer, or ask the office.</p>', o: [O('I am on the phone with my UPI app', 'Other ways to pay from this phone', () => { const p = d.p; window.epfPay.showQr({ amount: p.amt, title: p.what, kn: 'ಪಾವತಿ', note: note(), paidText: 'I have paid', paid: () => go('pay-rec'), back: () => {} }); }, 'card')], g: ['I have paid', 'pay-rec'], h: 'Open your UPI app on another phone and scan. On this same phone, press the line above: it shows how to use a saved picture of the code or the Society’s UPI ID.' }),
+'pay-bank': () => { const b = got('pay').bank; return { a: d.p.area, n: [3, 4], q: 'Send ' + rs(d.p.amt) + ' to the Society', kn: 'ಬ್ಯಾಂಕ್ ಮೂಲಕ', b: b ? rows([['Name', b.name], ['Bank', b.bank], ['Account', b.account], ['IFSC', b.ifsc], ['Amount', rs(d.p.amt)]]) : '<p class="tip">The Society’s bank account is not entered here yet. Please pay by UPI, or ask the office for the account number.</p>', o: b ? [['Copy the account number', b.account], ['Copy the IFSC', b.ifsc]].map(x => O(d.copied === x[1] ? 'Copied' : x[0], x[1], () => { d.copied = x[1]; try { navigator.clipboard.writeText(x[1]).catch(() => {}); } catch (e) { d.copied = ''; } })) : [O('Pay by UPI', '', () => { d.p.way = 'UPI'; push('pay-qr'); }, 'qr')], g: b ? ['I have paid', 'pay-rec'] : null }; },
+'pay-rec': () => ({ a: d.p.area, n: [4, 4], q: 'Choose the receipt', kn: 'ರಸೀದಿ ಆರಿಸಿ', x: 'The screenshot from your UPI app or bank. The app reads it for you.', in: { type: 'file', label: 'Choose the picture', hint: d.p.amt ? 'It must show ' + rs(d.p.amt) : 'Amount, date and number must be visible', save: receipt }, alt: ['I have no picture', typed], h: 'In your UPI app open <b>History</b>, press the payment, and take a screenshot. The amount, date and UPI number must be visible.' }),
+'pay-amt': () => ({ a: d.p.area, n: [4, 4], q: 'How much did you pay?', kn: 'ಎಷ್ಟು ಪಾವತಿಸಿದಿರಿ?', in: { type: 'num', len: 7, min: 1, money: 1, save: v => setPay('amount')(Number(v)) }, g: ['Continue'] }),
+'pay-date': () => ({ a: d.p.area, n: [4, 4], q: 'On which day did you pay?', kn: 'ಯಾವ ದಿನ?', o: d.dt ? null : [O('Today', day(today()), () => setPay('date')(today())), O('Yesterday', '', () => { const t = new Date(); t.setDate(t.getDate() - 1); setPay('date')(t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate())); })], in: { type: 'date', from: 2026, save: setPay('date') }, g: ['Use this day'] }),
+'pay-ref': () => ({ a: d.p.area, n: [4, 4], q: 'The UPI or bank number', kn: 'ಯುಪಿಐ ಸಂಖ್ಯೆ', x: 'For UPI it has 12 numbers. Your app calls it UTR or UPI transaction ID.', in: d.p.way === 'BANK' || d.p.abc ? textIn('Number', 6, v => setPay('reference')(v.trim())) : { type: 'num', len: 12, save: setPay('reference') }, g: ['Continue'], alt: d.p.way === 'BANK' || d.p.abc ? null : ['My number has letters', () => { d.p.abc = 1; }] }),
+'pay-who': () => ({ a: d.p.area, q: 'Did this person pay for you?', kn: 'ಇವರು ನಿಮ್ಮ ಪರವಾಗಿ ಪಾವತಿಸಿದರೇ?', x: 'The receipt shows: ' + (d.p.r.payerName || 'another name'), o: [O('Yes, for me', '', () => { d.p.payer = 1; st.pop(); nextPay(); }), O('No', '', W('Then this is not your receipt', 'A payment can be recorded only for the person it was made for.', ['Choose your own receipt'], ['Choose another receipt', () => { while (st.length > 1 && st[st.length - 1] !== 'pay-rec') st.pop(); if (st[st.length - 1] !== 'pay-rec') push('pay-rec'); }], ['Go back', 'x']))] }),
+'pay-for': () => { const o = d.p.r && d.p.r.options || opts(), s = (w, p) => () => { d.p.what = w; d.p.primary = p; st.pop(); nextPay(); }; return { a: d.p.area, q: 'What was it for?', kn: 'ಯಾವುದಕ್ಕೆ?', x: rs(d.p.f.amount), o: o.loans.map(l => O(l.festival ? 'Festival loan' : l.label || 'My loan', '', s('Loan payment', primaryOf(l)), 'rupee')).concat(O('Shares', '', s('Shares', { purpose: 'SHARES' }), 'chart'), O('Share fee', '', s('Share fee', { purpose: 'SHAREFEE' }), 'star'), o.fees.filter(f => !f.alreadySubmitted).map(f => O('Loan processing fee', rs(f.amount), s('Loan processing fee', { purpose: 'FEE', applicationId: f.applicationId }), 'doc')), O('I am not sure', 'The office places it', s('For the office to place', { purpose: 'OFFICE' }), 'help')) }; },
+'pay-rest': () => { const p = d.p, o = p.r.options || opts(), pre = p.primary, s = (w, x) => () => { p.second = Object.assign(x, { amount: p.left }); st.pop(); nextPay(); }; return { a: p.area, q: 'Where should ' + rs(p.left) + ' go?', kn: 'ಉಳಿದ ಹಣ ಎಲ್ಲಿಗೆ?', x: 'You paid ' + rs(p.f.amount) + '. ' + rs(pre.amount) + ' is for: ' + p.what + '.', o: o.loans.filter(l => l.ref !== pre.loanRef && !l.festival && l.payoff + .005 >= p.left).map(l => O(l.label || 'My loan', 'It becomes smaller', s('', { purpose: 'LOAN', loanRef: l.ref }))).concat(pre.purpose !== 'SHARES' ? O('To my shares', '', s('', { purpose: 'SHARES' })) : [], pre.purpose !== 'SHAREFEE' && o.shares.feeDue + .005 >= p.left ? O('To my share fee', '', s('', { purpose: 'SHAREFEE' })) : [], O('Let the office place it', '', s('', { purpose: 'OFFICE' }))) }; },
+'pay-same': () => ({ a: d.p.area, q: 'Is this a new payment?', kn: 'ಇದು ಹೊಸ ಪಾವತಿಯೇ?', x: 'A payment that looks the same is already with the Society.', b: d.p.same.map(x => rows([['Payment', x.id], ['Date', day(x.date)], ['Amount', rs(x.amount)], ['Now', x.status], ['Alike', x.why]])).join(''), o: [O('Yes, I paid a second time', '', () => { d.p.sep = 1; st.pop(); if (d.p.easy) { if (st[st.length - 1] !== 'pay-chk') push('pay-chk'); } else if (st[st.length - 1] === 'pay-chk') { /* the check is shown again */ } else nextPay(); }), O('No, it is the same one', '', W('Then nothing more is needed', 'The Society already has this payment.', ['You do not need to send it again'], ['Go home', 'home'], ['Go back', 'x']))] }),
+'pay-chk': () => { const p = d.p, f = p.f, parts = p.easy ? [] : p.plan.parts, main = parts[0]; return { a: p.area, n: [4, 4], q: 'Is this your payment?', kn: 'ಇದು ನಿಮ್ಮ ಪಾವತಿಯೇ?', b: (p.file && /^data:image/.test(p.file.dataUrl) ? `<img class="shot" alt="Your receipt" src="${p.file.dataUrl}">` : '') + rows([['For', p.office ? 'The office checks it' : p.what], ['Amount', rs(f.amount)], ['Date', day(f.date)], ['Number', f.reference]]) + parts.map(x => `<p class="tip">${esc(rs(x.amount) + ': ' + x.text)}${x.mode === 'PART' && x.still ? '<br>Still to pay for the shares: ' + rs(x.still) : ''}${x.mode === 'NOFEE' && x.feeDue ? '<br>Share fee still to pay: ' + rs(x.feeDue) : ''}</p>`).join('') + (main && main.before != null && main.after != null && main.before !== main.after ? hb(main.purpose === 'SHARES' ? 'Your shares' : 'Your loan with interest', [['Now', main.before, main.purpose === 'SHARES' ? num(main.before) : rs(main.before), '#9fb3bb'], ['After this payment', main.after, main.purpose === 'SHARES' ? num(main.after) : rs(main.after)]]) : ''), x: 'By sending, you agree that the Society checks it with the bank.', g: ['Yes, send it', sendPay], alt: ['Something is wrong', 'pay-wrong'] }; },
+'pay-wrong': () => ({ a: d.p.area, q: 'What is wrong?', kn: 'ಯಾವುದು ತಪ್ಪು?', o: [d.p.easy ? null : O('The amount', rs(d.p.f.amount), d.p.r.pi && !d.p.fixing && d.p.r.read && Number(d.p.r.read.amount) > 0 ? W('The amount was read from your receipt', 'The receipt says ' + rs(d.p.r.read.amount) + '.', ['If it is another payment, choose the other receipt', 'If the reading is wrong, correct it: the office then compares it with the picture'], ['Choose another receipt', 'pay-rec'], ['Correct the amount', editPay('amount')]) : editPay('amount')), O('The date', day(d.p.f.date), editPay('date')), O('The number', d.p.f.reference, editPay('reference')), d.p.easy ? null : O('What it is for', d.p.what, () => { d.p.primary = null; d.p.second = null; d.p.office = 0; st.pop(); st.pop(); nextPay(); }), d.p.fixing ? null : O('It is the wrong receipt', '', 'pay-rec')].filter(Boolean) }),
+'pay-fix': () => ({ a: 'pay', q: 'The Society asks you to look again', kn: 'ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ನೋಡಿ', b: `<p class="tip">${esc(d.p.r.note || 'Please check the details of this payment.')}</p>` + rows([['Amount', rs(d.p.f.amount)], ['Date', day(d.p.f.date)], ['Number', d.p.f.reference]]), x: 'You can correct it once. Then the Society decides.', g: ['Correct it', 'pay-wrong'], alt: ['Everything is right, send it again', () => nextPay()] }),
+'pay-ok': () => { const s = d.p.sent, x = (d.p.plan && d.p.plan.parts || [])[0] || {}; return { a: d.p.area, b: done(d.p.office || s.office ? 'Sent to the office' : 'Received, subject to bank check', d.p.office || s.office ? 'The office looks at your receipt and tells you.' : rs(d.p.f.amount) + ' for: ' + d.p.what + '. It is final when the Society has accepted it.', 'PROVISIONAL', rows([['Payment number', s.pi || d.p.r.pi]]) + (x.after != null && x.before !== x.after ? hb(x.purpose === 'SHARES' ? 'Your shares' : 'Your loan with interest', [['Before', x.before, x.purpose === 'SHARES' ? num(x.before) : rs(x.before), '#9fb3bb'], ['After acceptance', x.after, x.purpose === 'SHARES' ? num(x.after) : rs(x.after)]]) : '')), g: ['Go home', 'home'], end: 1 }; },
+
+/* help */
+help: () => ({ a: 'help', q: 'What is the matter?', kn: 'ಏನು ಸಹಾಯ ಬೇಕು?', o: [O('I paid, but do not see it', '', 'help-seen', 'rec'), O('I do not know where to go', '', 'help-find', 'find'), O('Tell the Society something', 'You choose, little to write', 'help-what', 'chat'), O('My messages', 'And the answers', 'help-mine', 'doc'), O('Something this app does not have', '', inPortal('The present app has everything', 'This app has only what members need most. Longer forms and older history stay in the present app.'), 'end')] }),
+'help-seen': () => { const r = got('rest').payments.rows || []; return { a: 'help', q: 'Your latest payments', kn: 'ಇತ್ತೀಚಿನ ಪಾವತಿಗಳು', x: 'A payment shows a red light first. It turns yellow and then green when the Society has checked it.', b: r.length ? rows(r.slice(0, 5).map(x => [day(x.date) + ', ' + rs(x.amount), payState(x)])) + (r[0].flag ? '<p class="x">The newest one:</p>' + flag(r[0].flag, 1) : '') : '<p class="tip">You have sent no payment through the app yet.</p>', o: r.filter(x => x.status === 'CORRECTION_REQUESTED').map(x => O('Correct the payment of ' + rs(x.amount), day(x.date), fixPay(x.pi), 'edit')).concat(O('It is not here: send the receipt', '', () => { d.p = { what: 'Your payment', amt: 0, primary: null, area: 'pay' }; push('pay-rec'); }, 'rec'), O('Tell the Society', '', () => { d.subj = 'Payment or receipt'; push('help-say'); }, 'chat')) }; },
+'help-find': () => ({ a: 'help', q: 'What are you looking for?', kn: 'ಏನು ಹುಡುಕುತ್ತಿದ್ದೀರಿ?', o: [O('How much loan can I get?', '', 'ln-type'), O('How much do I owe?', '', () => { if (got('main')) oneLoan('loan-see')(); else push('loan-see'); }), O('How many shares do I have?', '', 'sh-see'), O('Change my nominee', '', 'pr-nom'), O('When is the meeting?', '', 'mt-next'), O('Pay the Society', '', 'pay')] }),
+'help-what': () => ({ a: 'help', n: [1, 3], q: 'What is it about?', kn: 'ಯಾವ ವಿಷಯ?', o: ['Payment or receipt', 'Loan', 'Shares', 'Nominee or my details', 'Fixed deposit', 'Complaint', 'Other'].map(t => O(t, '', () => { d.subj = t; push('help-say'); })) }),
+'help-say': () => ({ a: 'help', n: [2, 3], q: 'What should we tell them?', kn: 'ಏನು ತಿಳಿಸಬೇಕು?', x: d.subj, o: ({ 'Payment or receipt': ['I paid, but the payment is not shown.', 'The amount of a payment is not correct.', 'I need a receipt for my payment.'], Loan: ['I cannot pay the EMI this month. Please advise me.', 'My loan balance is not correct.', 'I have a question about taking a loan.'], Shares: ['The number of my shares is not correct.', 'A share payment is missing.'], 'Nominee or my details': ['My name is not written correctly.', 'My date of birth or Employee ID is not correct.', 'I want help with my nominee.'], 'Fixed deposit': ['I want to open a fixed deposit.', 'Please tell me about my fixed deposit.'] }[d.subj] || []).concat('Please call me on my mobile number.').map(t => O(t, '', () => { d.msg = [d.subj, t]; push('help-chk'); })).concat(O('I want to write it myself', '', 'help-write', 'edit')) }),
+'help-write': () => ({ a: 'help', n: [2, 3], q: 'Write your message', kn: 'ನಿಮ್ಮ ಸಂದೇಶ', x: d.subj, in: textIn('Your message', 10, v => { d.msg = [d.subj, v.trim()]; push('help-chk'); }, { rows: 5 }), g: ['Continue'] }),
+'help-chk': () => ({ a: 'help', q: 'Send this to the Society?', kn: 'ಸೊಸೈಟಿಗೆ ಕಳುಹಿಸಬೇಕೇ?', x: d.msg[0], b: `<p class="tip">“${esc(d.msg[1])}”</p>`, g: ['Yes, send it', () => tell(d.msg[0], d.msg[1])], alt: ['No, choose again', '<'] }),
+'help-ok': () => ({ a: 'help', b: done('The Society has your message', 'The answer comes to your email, and to Help under “My messages”.', 'PROVISIONAL'), g: ['Go home', 'home'], end: 1 }),
+'help-mine': () => { const r = got('rest').messages.rows || []; return { a: 'help', q: r.length ? 'Your messages' : 'You have sent no message yet', kn: 'ನಿಮ್ಮ ಸಂದೇಶಗಳು', b: r.slice(0, 6).map(x => `<div class="card"><h3>${esc(x.subject || x.title)}, ${esc(day(x.date))}</h3><p>${esc(x.message)}</p><p class="tip">${x.reply ? '<b>Answer:</b> ' + esc(x.reply) : esc(x.status)}</p></div>`).join(''), g: ['Write a new one', 'help-what'] }; }
+};
+
+/* ---------------- drawing ---------------- */
+let acts = [], shown = '';
+const act = f => acts.push(f) - 1;
+const bt = (c, h, f, more) => `<button type="button" class="${c}" ${more || ''} data-i="${act(f)}">${h}</button>`;
+const clear = () => { d.k = undefined; d.t = undefined; d.dt = undefined; };
+function go(t) {
+  const from = st[st.length - 1]; sheet = null; tip = false;
+  if (typeof t === 'function') t();
+  else if (t === '<') { if (st.length > 1) st.pop(); }
+  else if (t === 'home') { st = ['home']; d.other = 0; }
+  else if (t !== 'x') st.push(t);
+  if (st[st.length - 1] !== from) clear();
+  draw();
+}
+const waitBox = t => `<div class="wait" role="status">${tank(40, 84)}<p>${esc(t)}</p></div>`;
+const badBox = (k, m) => `<p class="tip">${esc(m || 'The Society server did not answer.')}</p>` + bt('go', 'Try again', () => { fresh(...k); draw(); });
+
+function homePage() {
+  const m = got('main'), g = got('graph') && got('graph').graph, r = got('rest'), h = m && m.hub, ls = h ? h.loans || [] : [], main = ls.find(l => !l.festival) || ls[0], owe = ls.reduce((s, l) => s + (l.principal || 0), 0), byLoan = home === 'loan';
+  const nm = String(h && h.name || '').trim(), series = g && (byLoan ? g.loan : g.shares);
+  const top = !m ? (C.main && C.main.s === 'bad' ? '' : `<div class="ch">${waitBox('Opening your account…')}</div>`) : series ? line(series.map(x => x.value), series.map(x => byLoan ? 'Loan left, ' + (x.month ? month(x.month) : '1 April 2026') + (x.added ? ' (' + rs(x.added) + ' new)' : '') : num(Math.round(x.value / 100)) + ' shares, ' + (x.month ? month(x.month) : '1 April 2026')), { t: byLoan ? 'Loan left' : 'Value of my shares', f: rs, ax: ['April 2026', 'Today'], h: 72 })
+    : `<div class="ch"><p class="fig">${rs(byLoan ? owe : m.shares * 100)}</p><span class="sub">${byLoan ? (owe > 0 ? 'Loan left today' : 'You have no loan') : num(m.shares) + ' shares today'}</span></div>`;
+  const p = main && pct(main), c = r && r.meetings.success !== false ? coming()[0] : null, dash = '<span style="opacity:.7">…</span>';
+  const T = { profile: r && r.details.success ? [ring(known() / 8, 54, known() + '/8', '', known() + ' of 8 details recorded'), known() + ' of 8 recorded'] : [ic('user', 44), ''], shares: m ? [g && g.shares ? steps(g.shares.map(x => x.value)) : ic('chart', 44), num(m.shares) + ' shares'] : [ic('chart', 44), ''], loan: m ? [p != null ? tank(p, 54) : ic('rupee', 44), !ls.length ? 'No loan now' : p != null ? p + ' % repaid' : rs(owe) + ' left'] : [ic('rupee', 44), ''], meet: c ? [ring(Math.max(.03, 1 - Math.min(daysTo(c.meetingDate), 30) / 30), 54, String(daysTo(c.meetingDate)), '', daysTo(c.meetingDate) + ' days left'), daysTo(c.meetingDate) ? 'Next in ' + daysTo(c.meetingDate) + ' days' : 'Today'] : [ic('cal', 44), r ? 'None fixed yet' : ''] };
+  const due = main && main.overdueAmount > .5 ? rs(main.overdueAmount) + ' is due now' : main && main.nextDue ? 'EMI ' + rs(main.nextDue.amount) + ' due on ' + day(main.nextDue.date) : 'Loan, shares, fees', w = waits();
+  return `<div class="band"><div class="who">${icon(48)}<div><b>${APP.n}</b><span>${APP.k}</span></div></div><div class="hr"><h1 class="hi" tabindex="-1">Namaste${nm ? ', ' + esc(nm) : ''}</h1><div class="seg">${bt('', 'Shares', () => { home = 'shares'; draw(); }, `aria-pressed="${!byLoan}"`)}${bt('', 'Loan', () => { home = 'loan'; draw(); }, `aria-pressed="${byLoan}"`)}</div></div>${top}</div><div class="scr">` +
+    (C.main && C.main.s === 'bad' ? badBox(['main', 'graph', 'rest'], C.main.v) + '<div style="height:14px"></div>' : '') +
+    (w.length ? bt('pay need', chip('bell') + `<div><b>${esc(w[0][0])}</b><span>${esc(w[0][1])}${w.length > 1 ? '. ' + (w.length - 1) + ' more after this' : ''}</span></div><em>Open</em>`, () => go(w[0][2])) : '') +
+    '<div class="tiles">' + ['profile', 'shares', 'loan', 'meet'].map(k => bt('', `<div class="pic">${T[k][0]}</div><div><b>${AR[k][0]}</b><span>${AR[k][1]}</span><span>${T[k][1] ? esc(T[k][1]) : dash}</span></div>`, () => go(k), `style="${css(k)}"`)).join('') + '</div>' +
+    bt('pay', chip('card') + `<div><b>${AR.pay[0]}</b><span>${esc(due)}</span></div><em>Pay</em>`, () => go('pay')) + `</div><div class="bar">${bt('', 'Help<small>ಸಹಾಯ</small>', () => go('help'))}${bt('', 'Log out<small>ಲಾಗ್ ಔಟ್</small>', () => { leave(); draw(); })}</div>`;
+}
+
+function inputBox(i, s) {
+  if (i.type === 'num') { if (d.k === undefined) d.k = i.start && i.start.length <= i.len ? i.start : '';
+    return `<p class="num" aria-live="polite" data-num></p><div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'Clear', 0, '⌫'].map(x => `<button type="button" data-key="${x}"${x === '⌫' ? ' aria-label="Remove the last number"' : ''}>${x}</button>`).join('')}</div>`; }
+  if (i.type === 'text') { if (d.t === undefined) d.t = i.val || ''; const a = `class="txt" data-txt aria-label="${esc(i.label)}" autocomplete="${i.mode === 'password' ? 'current-password' : 'off'}"`; return i.rows ? `<textarea ${a} rows="${i.rows}">${esc(d.t)}</textarea>` : `<input ${a} type="${i.mode || 'text'}" value="${esc(d.t)}">`; }
+  if (i.type === 'date') { const v = d.dt || (d.dt = {}), y = new Date().getFullYear(), opt = (k, a, f) => `<select data-dt="${k}" aria-label="${k === 'd' ? 'Day' : k === 'm' ? 'Month' : 'Year'}"><option value="">${k === 'd' ? 'Day' : k === 'm' ? 'Month' : 'Year'}</option>${a.map(n => `<option value="${n}"${String(v[k]) === String(n) ? ' selected' : ''}>${f ? f(n) : n}</option>`).join('')}</select>`; const list = (a, b) => Array.from({ length: b - a + 1 }, (_, n) => a + n);
+    return `<div class="dates${i.month ? ' m' : ''}">${i.month ? '' : opt('d', list(1, 31))}${opt('m', list(1, 12), n => MON[n - 1])}${opt('y', list(i.from, y).reverse())}</div>`; }
+  return `<label class="opt file">${chip('doc')}<div><b>${esc(i.label)}</b><span>${esc(i.hint || '')}</span></div><input type="file" accept="image/*,application/pdf,.pdf" aria-label="${esc(i.label)}" data-file></label>`;
+}
+// What was entered goes on only when it is complete; else the reason is shown.
+function enterIt(i) {
+  const no = (t, why, todo) => { W(t, why, todo, ['Go on', 'x'])(); draw(); };
+  if (i.type === 'num') { const k = d.k || ''; if (i.min ? Number(k) < i.min : k.length < i.len) return no('The number is not complete', i.min ? 'Press the numbers first.' : `It has ${i.len} numbers. You have pressed ${k.length}.`, ['Press the missing numbers']); return go(() => i.save(k)); }
+  if (i.type === 'text') { const bad = i.ok && i.ok(d.t || ''); if (bad) return no('One more look, please', bad, ['Correct it in the box']); return go(() => i.save(d.t)); }
+  if (i.type === 'date') { const v = d.dt || {}; if (!v.m || !v.y || (!i.month && !v.d)) return no('The date is not complete', i.month ? 'Choose the month and the year.' : 'Choose the day, the month and the year.', ['Press each list and choose']); if (i.month) return go(() => i.save(v.y + '-' + p2(v.m))); const t = new Date(v.y, v.m - 1, v.d); if (t.getMonth() !== v.m - 1) return no('This day does not exist', MON[v.m - 1] + ' ' + v.y + ' has no day ' + v.d + '.', ['Choose the day again']); if (t > new Date()) return no('This day is in the future', 'Choose a day up to today.', ['Look at the year and the month']); return go(() => i.save(v.y + '-' + p2(v.m) + '-' + p2(v.d))); }
+}
+
+function draw() {
+  const ph = $('#ph'), id = st[st.length - 1], old = ph.querySelector('.scr'), top = old && shown === id ? old.scrollTop : 0, moved = shown !== id; acts = []; shown = id;
+  if (memberSessionToken) (Q[id] || []).concat(N[id] || []).forEach(load);
+  let s = null, html = '';
+  ph.style.cssText = css(id === 'home' ? (home === 'loan' ? 'loan' : 'profile') : 'profile');
+  if (id === 'home') html = homePage();
+  else {
+    const need = N[id] || [], bad = need.find(k => C[k] && C[k].s === 'bad'), ready = need.every(k => got(k)), area = AR[id.replace(/-.*/, '')] ? id.replace(/-.*/, '') : { pr: 'profile', nm: 'profile', sh: 'shares', ln: 'loan', mt: 'meet' }[id.slice(0, 2)] || 'help';
+    s = !ready ? { a: area, q: bad ? 'This could not be opened' : '', b: bad ? badBox(need.filter(k => C[k] && C[k].s === 'bad'), C[bad].v) : waitBox('Opening…') } : S[id]();
+    const A = AR[s.a]; ph.style.cssText = css(s.a);
+    html = `<div class="band"><div class="top">${s.a === 'login' ? icon(48) : chip(A[2])}<div><b>${s.a === 'login' ? APP.n : A[0]}</b><span>${s.a === 'login' ? esc(SETUP.society || '') : A[1]}</span></div></div>${s.n ? `<div class="prog">Step ${s.n[0]} of ${s.n[1]}${stepWave(...s.n)}</div>` : ''}${s.hero || ''}</div><div class="scr">` +
+      (s.q ? `<h1 class="q" tabindex="-1">${esc(s.q)}</h1>${s.kn ? `<p class="kn">${s.kn}</p>` : ''}` : '') + (s.x ? `<p class="x">${esc(s.x)}</p>` : '<div style="height:12px"></div>') + (s.b || '') +
+      (s.o && s.o.length ? `<div class="opts${s.two ? ' two' : ''}"${s.b ? ' style="margin-top:14px"' : ''}>${s.o.map((o, i) => bt('opt' + (o.i ? '' : ' r') + (s.sel === i ? ' on' : ''), (o.i ? chip(o.i) : '') + `<div><b>${o.t}</b>${o.h ? `<span>${o.h}</span>` : ''}</div>` + (o.i ? `<span class="arr">${ic('go', 20)}</span>` : ''), e => { const b = e.currentTarget; if (b.dataset.on) return; b.dataset.on = 1; b.classList.add('on'); setTimeout(() => go(o.go), 140); }, s.sel == null ? '' : `aria-pressed="${s.sel === i}"`)).join('')}</div>` : '') +
+      (s.in ? `<div${s.o && s.o.length ? ' style="margin-top:14px"' : ''}>${inputBox(s.in, s)}</div>` : '') +
+      (s.g ? bt('go', esc(s.g[0]), () => s.g[1] ? go(s.g[1]) : enterIt(s.in)) : '') + (s.alt ? bt('alt', esc(s.alt[0]), () => go(s.alt[1])) : '') +
+      (s.h ? bt('ask', tip ? 'Close the explanation' : 'Not sure? Explain it to me', () => { tip = !tip; draw(); const t = $('.tip.h'); if (t) t.scrollIntoView({ block: 'nearest' }); }, `aria-expanded="${tip}"`) + (tip ? `<p class="tip h">${s.h}</p>` : '') : '') +
+      `</div><div class="bar">${s.end || st.length < 2 ? '' : bt('', 'Back<small>ಹಿಂದೆ</small>', () => go('<'))}${s.a === 'login' ? (st.length < 2 ? bt('', 'Go on<small>ಮುಂದೆ</small>', () => enterIt(s.in)) : '') : bt('', 'Home<small>ಮುಖಪುಟ</small>', () => go('home'))}${s.a === 'help' || s.a === 'login' ? '' : bt('', 'Help<small>ಸಹಾಯ</small>', () => go('help'))}</div>`;
+  }
+  if (busy) html += `<div class="veil"><div class="wait" role="status" tabindex="-1">${tank(45, 96)}<p>${esc(busy)}</p></div></div>`;
+  else if (sheet) html += `<div class="veil"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h2 id="sh" tabindex="-1">${esc(sheet.t)}</h2><p style="margin-top:6px">${esc(sheet.why)}</p>${sheet.todo.length ? `<h3>What you can do</h3><ul>${sheet.todo.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${bt('go', esc(sheet.b[0]), () => go(sheet.b[1]))}${sheet.b2 ? bt('alt', esc(sheet.b2[0]), () => go(sheet.b2[1])) : ''}</div></div>`;
+  ph.innerHTML = html;
+  const over = busy || sheet; if (over) ph.querySelectorAll(':scope>.band,:scope>.scr,:scope>.bar').forEach(x => { x.inert = true; });
+  const scr = ph.querySelector('.scr'); if (scr) scr.scrollTop = top;
+  wire(ph); ph.querySelectorAll('[data-i]').forEach(b => { b.onclick = e => acts[b.dataset.i](e); });
+  if (s && s.in) wireInput(ph, s.in);
+  const qr = ph.querySelector('[data-qr]');
+  // The payment page hides the place when the Society's UPI ID is not entered: say so.
+  if (qr) { new MutationObserver(() => { if (qr.hidden) ph.querySelector('[data-noqr]').hidden = false; }).observe(qr, { attributes: true, attributeFilter: ['hidden'] }); window.epfPay.amountQr(qr, d.p.amt, note()); }
+  const f = over ? ph.querySelector('.sheet h2,.veil .wait') : moved ? ph.querySelector('[data-txt]') || ph.querySelector('h1,.scr h2') : null; if (f) f.focus({ preventScroll: true });
+}
+function wireInput(ph, i) {
+  const n = ph.querySelector('[data-num]'); if (n) { const show = () => { const k = d.k || ''; n.textContent = !k ? '\u00a0' : i.money ? rs(k) : i.len === 10 ? phone(k) : k; }; show(); const press = x => { d.k = x === 'Clear' ? '' : x === '⌫' ? (d.k || '').slice(0, -1) : (d.k || '').length < i.len ? (i.min && !d.k && x === '0' ? '' : (d.k || '') + x) : d.k; show(); }; ph.querySelectorAll('[data-key]').forEach(b => { b.onclick = () => press(b.dataset.key); }); numKeys = x => x === 'Enter' ? enterIt(i) : press(x); } else numKeys = null;
+  const t = ph.querySelector('[data-txt]'); if (t) { t.oninput = () => { d.t = t.value; }; if (!i.rows) t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); enterIt(i); } }; }
+  ph.querySelectorAll('[data-dt]').forEach(x => { x.onchange = () => { d.dt[x.dataset.dt] = Number(x.value) || ''; }; });
+  const f = ph.querySelector('[data-file]'); if (f) f.onchange = () => { if (f.files[0]) { const file = f.files[0]; go(() => i.save(file)); } };
+}
+// A computer keyboard may press the number pad too.
+let numKeys = null;
+document.addEventListener('keydown', e => { if (busy || sheet || !numKeys || !$('[data-num]') || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return; if (/^\d$/.test(e.key)) numKeys(e.key); else if (e.key === 'Backspace') numKeys('⌫'); else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) numKeys('Enter'); });
+
+/* ---------------- start; the test page signs in through these ---------------- */
+window.completeMemberLogin_ = r => { enter(r.token); draw(); };
+window.logout = () => { leave(); draw(); };
+window.loadPortalDashboard = () => { C = {}; st = ['home']; draw(); };
+window.epfSimple = { st: () => st.slice(), go };
+try { memberSessionToken = sessionStorage.getItem(MEMBER_TAB_SESSION_KEY_) || ''; } catch (e) {}
+if (memberSessionToken) st = ['home'];
+draw();
+})();
+</script>
+</body>
+</html>

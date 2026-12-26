@@ -2,6 +2,8 @@
 function doGet(e) {
   // Test members (TestMembers.js): the same page on their own made-up records.
   if (e && e.parameter && e.parameter.epfTest) return epfTestPage_(e);
+  // The simple member app: a page of its own (SimpleApp.js).
+  if (e && e.parameter && String(e.parameter.simple || '') === '1') return epfRenderSimpleApp_();
   if (e && e.parameter && String(e.parameter.guide || '') === '1') {
     const guide = HtmlService.createTemplateFromFile('UserGuide');
     guide.portalUrl = ScriptApp.getService().getUrl() || '';

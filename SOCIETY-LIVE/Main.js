@@ -2,6 +2,8 @@
 function doGet(e) {
   // Test members (TestMembers.js): the same page on their own made-up records.
   if (e && e.parameter && e.parameter.epfTest) return epfTestPage_(e);
+  // The simple member app: a page of its own (SimpleApp.js).
+  if (e && e.parameter && String(e.parameter.simple || '') === '1') return epfRenderSimpleApp_();
   // ?guide=1 (old links to the removed User Guide) now opens the portal itself.
   if (e && e.parameter.intake === '1') {
     const intakeOutput = HtmlService.createHtmlOutputFromFile('MembersIntake').setTitle('Update member details').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

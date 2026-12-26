@@ -2287,6 +2287,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the UPI ID), then the moving UPI ID to copy. Settings `PAYMENT_UPI_APP_LINKS` = **YES** brings the buttons back (blank = off; replaces
   "NO switches them off"), once PNB has enabled link payments. QR and link unchanged. **UPI is closed: no tests, no changes unless the owner
   writes about it or PNB answers.**
+  Same day (owner did not accept closing it): the pages really served were read as an iPhone reads them. Personal portal live = 2.15.7, same payment
+  code as git, no failed deployment; both launchers same as git. accounts@ app not read: its live address is not in the repo (the address in the old
+  reminder pages is an older app without this payment page). Pressed in a browser, "Open my UPI app" sends the same link in the same way as on 24-12.
+  **Missed before:** on an iPhone the named buttons (since 25-12) start PhonePe at its own address (`phonepe://pay?`), not the general `upi://pay?` of 24-12.
+  Not proven as the cause; a general address opens WhatsApp on the owner's iPhone, and no page can choose the app there. Nothing changed.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

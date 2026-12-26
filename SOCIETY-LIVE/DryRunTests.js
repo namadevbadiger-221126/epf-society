@@ -23,6 +23,7 @@ const EPF_DRY_MEMBER_C_ = 'CS9000000003';
 
 const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunTestMembers', title: 'Test members: made and removed in one press, the Society’s own books unchanged', run: function (t) { epfDryScTestMembers_(t); } },
+  { fn: 'epfDryRunSimpleApp', title: 'Simple member app: home page figures, graphs and meetings; own record only, nothing changed', run: function (t) { epfDryScSimpleApp_(t); } },
   { fn: 'epfDryRunFirstPassword', title: 'First password (Member ID): works until an own password is set, then never again', run: function (t) { epfDryScFirstPassword_(t); } },
   { fn: 'epfDryRunCashBankQuickEntry', title: 'Cash & Bank: record bank lines with Quick entry (ledger, Tally-style loan + shares, two members, expense)', run: function (t) { epfDryScCashBankQuickEntry_(t); } },
   { fn: 'epfDryRunCashBankLinkDifference', title: 'Cash & Bank: "Already in the portal – link…" and record the difference (bank ₹14,525, portal ₹14,000)', run: function (t) { epfDryScLinkDifference_(t); } },
@@ -4457,4 +4458,39 @@ function epfDryScAdminLevels_(t) {
   const really = t.step('What it says is what the portal does: the preparer is refused', function () { return epfAdminDecideCleanup(two, 'MCR-DRYLV-2', 'APPROVE', 'Made-up check'); });
   t.check('Admin-2 cannot approve what Admin-2 prepared', really.result.success === false, JSON.stringify(really.result));
   t.check('nothing is changed by looking', [who, one, sec, list].every(function (s) { return !s.changes.some(function (c) { return c.added.length || c.changed.length || c.removed; }); }));
+}
+
+/* The simple member app (?simple=1): what its home page reads. */
+function epfDryRunSimpleApp() { return epfDryRunOne_('epfDryRunSimpleApp'); }
+function epfDryScSimpleApp_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, token = 'DRYRUN-SIMPLE-A', tokenB = 'DRYRUN-SIMPLE-B', M = EPF_MEETING_SHEETS_;
+  const LOANS = 'Loans & Advances (Asset)', SHARES = 'Share Capital Account';
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    epfDryPortalLoan_(A, { 'Opening Principal': 95000, 'Outstanding Principal': 95000, 'Opening Balance Date': epfDryDate_(2026, 10, 1), 'Outstanding As Of Date': epfDryDate_(2026, 9, 30) });
+    epfDryBridge_('Portal Opening Import', { 'Ledger Name': 'L DRYRUN ALPHA', 'Group Name': LOANS, 'Member ID': A, 'Opening Dr': 100000, 'Opening Cr': 0 });
+    epfDryBridge_('Portal Opening Import', { 'Ledger Name': 'S DRYRUN ALPHA', 'Group Name': SHARES, 'Member ID': A, 'Opening Dr': 0, 'Opening Cr': 3000 });
+    epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 8, 10), 'Voucher Type': 'Receipt', 'Invoice Number': 'SA-1', 'Ledger Name': 'L DRYRUN ALPHA', 'Member ID': A, 'Ledger Amt': 5000, 'DrCr': 'CR', 'Narration': 'EMI', _group: LOANS });
+    epfDryBridgeRow_('Portal Voucher Import', { 'Date': epfDryDate_(2026, 6, 12), 'Voucher Type': 'Receipt', 'Invoice Number': 'SA-2', 'Ledger Name': 'S DRYRUN ALPHA', 'Member ID': A, 'Ledger Amt': 2000, 'DrCr': 'CR', 'Narration': 'Shares', _group: SHARES });
+    epfMeetingEnsureSheets_();
+    epfDrySeed_(M.MEETINGS, { 'Meeting ID': 'MTG-DRYRUN-1', 'Meeting Type': 'Annual General Meeting', 'Title': 'Made-up meeting', 'Meeting Date': epfDryDate_(2027, 3, 5), 'Recipient Scope': 'ALL_ACTIVE_MEMBERS', 'Notice Status': 'SENT', 'Meeting Status': 'SCHEDULED' });
+    [[token, A], [tokenB, B]].forEach(function (x) { epfCache_().put('MEMBER_SESSION_' + x[0], x[1], 900); epfCache_().remove('MEMBER_SESSION_STOP_' + x[1]); epfPuSessionStart_(x[0]); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + x[0]); });
+  });
+  const read = function (label, who, part) { return t.step(label, function () { epfCacheDirty_(); return epfSimpleHome(who, part); }); };
+  const main = read('Home page: loans and shares', token, 'MAIN'), graph = read('Home page: graph', token, 'GRAPH'), rest = read('Home page: details, meetings, payments, messages', token, 'REST'), steps = [main, graph, rest];
+  const dates = steps.map(function (s) { return epfDryDatesIn_(s.result, ''); });
+  t.check('all three parts reach the browser (no date inside)', steps.every(function (s) { return s.result.success; }) && dates.every(function (d) { return !d.length; }), JSON.stringify(dates) + steps.map(function (s) { return s.result.message || ''; }).join('|'));
+  t.check('50 shares and the loan of ₹95,000', main.result.shares === 50 && main.result.hub.loans.length === 1 && main.result.hub.loans[0].principal === 95000, JSON.stringify([main.result.shares, main.result.hub.loans]).slice(0, 500));
+  const g = graph.result.graph || {}, at = function (line, month) { return ((line || []).find(function (x) { return x.month === month; }) || {}).value; };
+  t.check('shares graph: ₹3,000, then ₹5,000 from June to today', at(g.shares, '') === 3000 && at(g.shares, '2026-05') === 3000 && at(g.shares, '2026-06') === 5000 && g.shares[g.shares.length - 1].value === 5000, JSON.stringify(g.shares));
+  t.check('loan graph: ₹1,00,000, then ₹95,000 from August to today', at(g.loan, '2026-07') === 100000 && at(g.loan, '2026-08') === 95000 && g.loan[g.loan.length - 1].value === 95000, JSON.stringify(g.loan));
+  t.check('the meeting is there, with its date as text', (rest.result.meetings.meetings || []).some(function (m) { return m.title === 'Made-up meeting' && m.meetingDate === '2027-03-05'; }), JSON.stringify(rest.result.meetings).slice(0, 400));
+  const other = read('Another member', tokenB, 'MAIN'), otherGraph = read('Another member, graph', tokenB, 'GRAPH');
+  t.check('another member sees only their own record; a ledger that does not come to the balance gives no graph', other.result.memberId === B && !other.result.hub.loans.length && !otherGraph.result.graph.shares && !otherGraph.result.graph.loan, JSON.stringify([other.result.memberId, otherGraph.result]));
+  const no = ['', 'wrong', t.token].map(function (x) { epfCacheDirty_(); return epfSimpleHome(x, 'MAIN'); });
+  t.check('nothing without a member sign-in', no.every(function (r) { return r.success === false && !r.hub; }), JSON.stringify(no));
+  t.check('looking changes nothing (only a missing PLAN number is filled in, as My Loan Account does)', steps.concat(other, otherGraph).every(function (s) { return !s.changes.some(function (c) { return c.added.length || c.removed || c.changed.some(function (x) { return x.field !== 'PLAN Number'; }); }); }), JSON.stringify(steps.map(function (s) { return s.changes; })).slice(0, 500));
+  const page = epfRenderSimpleApp_; let opened = 0;
+  try { epfRenderSimpleApp_ = function () { opened++; return 'SIMPLE'; }; t.check('?simple=1 opens the simple app', doGet({ parameter: { simple: '1' } }) === 'SIMPLE' && opened === 1); }
+  finally { epfRenderSimpleApp_ = page; }
 }

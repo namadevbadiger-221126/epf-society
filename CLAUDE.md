@@ -69,6 +69,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
+| `SOCIETY-APP/SimpleApp.js`, `SimpleAppUI.html` | **Simple member app** (branch `simple-member-app` only): separate page `?simple=1` for members, one question at a time (both apps, same files). |
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
@@ -2373,6 +2374,22 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
   scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
   390 and 1300 px with made-up data.
+- 26-12-2026 (owner: a separate, simple app, "no need to type anything only to select and go", "step by step",
+  "Should not change anything in the existing"; then "Create this new as a separate branch"): **simple member app**
+  (`SimpleApp.js`, `SimpleAppUI.html`, both apps, same files). **Branch `simple-member-app`: do not merge into `main`
+  until the owner says so.** Own look (deep colours, gold graphs, waves), no portal theme in it. The page is
+  `…/exec?simple=1` inside the two existing projects, because passwords and sessions live there; the existing code
+  has only one new line in `doGet`. Home: My profile, My shares, My loans, Meetings, Pay the Society, Help. **Every
+  rule stays in the portal's own functions** (`epfSmartPayment…`, `epfEasyLoan…`, `epfPay`, member details, votes,
+  enquiry); `epfSimpleHome` only reads. A wrong choice opens a sheet that says why and what can be done (`W(…)`);
+  typing is only asked where nothing can be chosen (names, email, own reason). A graph is shown only when the ledger
+  comes to today's balance. Left to the present app, with a link: several nominees, steps after a sanction, new
+  membership, withdrawal. **Name and icon not chosen**: `EPF_SIMPLE_NAME_` = hejje / jothe / kaimara / smart; the
+  phone icon page (like `society/`) is made after that. At the merge: `tools/set-version.py`, a Help topic, the
+  launcher. Dry run `epfDryRunSimpleApp` (9 checks). Pressed through in a browser with the test members in both
+  apps: login, payments, festival and regular loan to submission, details, nominee, vote, messages. Not covered:
+  special provision, deposit loan, fee refund; reading by Google, real emails, a real phone. Not yet tested in
+  Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

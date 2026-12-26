@@ -2269,6 +2269,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   only in `mode=04` (opened by a link). `mode=02` in a link would call it a scan: do not do that. Google's guide also shows `tr`,
   which our link leaves out; `mc` + `mode=04` + `tr` was never tried in Google Pay. `upi-test/` is now this one ₹1 test. Paid →
   add `tr` for Google Pay only; refused → PNB has to answer.
+  Same day: six more screenshots of the owner. Failed from links: Amazon Pay and Google Pay 25-12 about 20:12, Amazon Pay 23:25,
+  PhonePe 23:45 and 26-12 00:27 ("The receiver is not accepting payments on this UPI ID"), Google Pay 26-12 09:24. The PhonePe
+  link of 00:27 held the same details as that of 24-12, so our page did not cause that one. The Google Pay payment of 22-12 was one
+  of the **scanned** test QRs, not a link. CRED was reported paid by link about midnight of 25-12, between two PhonePe failures
+  (receipt not seen), so "every app stopped at 20:00" is not proven. Open: has PNB stopped the UPI ID, or only links? The PNB statement
+  tells (any UPI receipt since 25-12 20:00). The question is with PNB; **no more ₹1 tests until PNB answers** (`upi-test/` too).
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

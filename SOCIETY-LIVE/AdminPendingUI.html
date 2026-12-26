@@ -25,6 +25,9 @@ input.ap-search{width:100%;margin:0 0 6px}
 .ap-facts p{margin:0 0 6px;text-align:left}
 .ap-shown{outline:3px solid #D99147;outline-offset:3px}
 /* Case lists: the whole case inside the width of the screen, scrolling down only (owner, 25-12-2026). */
+.ap-bar.ap-bar{position:sticky;top:var(--ap-top,0px);z-index:4}
+.ap-bar.ap-bar.ap-stuck{background:var(--cx-hd,#fff);box-shadow:0 0 0 6px var(--cx-hd,#fff),0 calc(var(--ap-top,0px)/-2) 0 6px var(--cx-hd,#fff),0 calc(var(--ap-top,0px)*-1) 0 6px var(--cx-hd,#fff)}
+.ap-fit .payment-member-note{box-sizing:border-box;width:100%;max-height:7.5em;overflow-y:auto;overflow-wrap:anywhere}
 .ap-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:8px 0;padding:0;border:0}
 .ap-bar label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer;font-weight:600}
 .ap-step{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -47,7 +50,8 @@ dialog .report-table-wrap.ap-fit{max-height:max(240px,calc(90vh - 370px))}
 .ap-fit>table.ap-stack>tbody>tr>td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;opacity:.8}
 .ap-fit>table.report-table>tbody>tr>td.ap-keep{white-space:nowrap}
 .ap-fit .lv-tag{white-space:normal}
-@media(max-width:520px){.ap-step strong{order:-1;flex:1 0 100%}}
+@media(max-width:520px){.ap-bar.ap-bar{gap:2px 14px}.ap-bar label{min-height:36px;font-size:14px}.ap-step button.secondary-action-button{padding:6px 10px;font-size:13px;min-height:38px}.ap-step strong{font-size:14px}
+#app-content:has(.ap-bar) .portal-home-return{position:static!important}}
 .ap-fit .ap-facts{position:static;width:auto}
 .ap-bit+.ap-bit::before{content:"· "}
 .ap-list.ap-one{max-height:none}
@@ -163,10 +167,33 @@ function epfCaseBar_(list, rows, options) {
   step.addEventListener('click', function (event) {
     const b = event.target.closest('button');
     if (!b) return;
-    if (b.dataset.step) draw(Number(b.dataset.step)); else if (current) opt.open(current);
+    if (b.dataset.step) {
+      draw(Number(b.dataset.step));
+      // A new case is read from its first line.
+      const start = list || current, above = start ? bar.getBoundingClientRect().bottom + 8 - start.getBoundingClientRect().top : 0;
+      if (above > 0 && !bar.closest('dialog')) window.scrollBy({ top: -above, behavior: 'instant' });
+    } else if (current) opt.open(current);
   });
-  const before = opt.head || list;
+  const before = opt.head || list, page = before.closest('#app-content');
   before.parentNode.insertBefore(bar, before);
+  // The choice stays in view while a long case is scrolled; on a wide screen it stands under the "Close and return" button.
+  let top = 0;
+  const stuck = function () {
+    if (!bar.isConnected) { window.removeEventListener('scroll', stuck, true); return; }
+    const dialog = bar.closest('dialog');
+    const edge = dialog ? dialog.getBoundingClientRect().top + dialog.clientTop + parseFloat(getComputedStyle(dialog).paddingTop) : top;
+    bar.classList.toggle('ap-stuck', bar.getBoundingClientRect().top <= edge + 1);
+  };
+  const place = function () {
+    if (!bar.isConnected) { window.removeEventListener('resize', place); return; }
+    const close = page && window.innerWidth > 520 && page.querySelector('.portal-home-return');
+    top = close ? close.offsetHeight + 6 : 0;
+    bar.style.setProperty('--ap-top', top + 'px');
+    stuck();
+  };
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', stuck, { passive: true, capture: true });
+  window.setTimeout(place, 0);
   // A search in the same box leaves out cases; the one shown alone follows it.
   bar.parentNode.addEventListener('input', function (event) { if (one && event.target.type === 'search') window.setTimeout(function () { draw(0); }, 0); });
 }
@@ -179,10 +206,12 @@ function epfCaseTable_(wrap, options) {
   const heads = Array.from(table.tHead.rows[0].cells).map(function (c) { return c.textContent.trim(); });
   const rows = Array.from(table.tBodies[0].rows).filter(function (tr) { return tr.cells.length === heads.length; });
   Array.from(table.tBodies[0].rows).forEach(function (tr) { if (rows.indexOf(tr) < 0) tr.classList.add('ap-below'); });
+  let notes = false; // remarks need the whole width
   rows.forEach(function (tr) {
     Array.from(tr.cells).forEach(function (cell, i) {
       if (cell.tagName === 'TD') cell.dataset.label = heads[i];
       if (cell.querySelector('button,input,select,textarea')) cell.classList.add('ap-wide');
+      else if (cell.querySelector('.payment-member-note')) { cell.classList.add('ap-wide'); notes = true; }
       else if (/^\S{1,12}$/.test(cell.textContent.trim())) cell.classList.add('ap-keep');
     });
   });
@@ -190,7 +219,7 @@ function epfCaseTable_(wrap, options) {
   const fit = function () {
     if (!wrap.clientWidth) return;
     table.classList.remove('ap-stack');
-    table.classList.toggle('ap-stack', wrap.classList.contains('ap-one') || wrap.clientWidth / heads.length < 95 || table.scrollWidth > wrap.clientWidth + 1);
+    table.classList.toggle('ap-stack', wrap.classList.contains('ap-one') || notes || wrap.clientWidth / heads.length < 95 || table.scrollWidth > wrap.clientWidth + 1);
   };
   let width = -1;
   new ResizeObserver(function () { if (wrap.clientWidth !== width) { width = wrap.clientWidth; fit(); } }).observe(wrap);

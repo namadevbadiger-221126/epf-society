@@ -7780,7 +7780,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       const proofConsentInfo = row['Payer Proof Consent'] ? '<br><small>Payer proof consent: ' + escapeHtml(row['Payer Proof Consent']) + (row['Payer Proof Consent At'] ? ' · ' + escapeHtml(row['Payer Proof Consent At']) : '') + '</small>' : '';
       const possibleMatches = String(row['Possible Earlier Payments'] || '');
       const duplicateNotice = possibleMatches && possibleMatches !== 'No likely match found'
-        ? '<div role="status" style="background:#fff7e3;border-left:4px solid #c5911f;padding:8px;margin-top:6px"><strong>Possible earlier payment match (information only):</strong> ' + escapeHtml(possibleMatches) + '<br>Member confirmation: ' + escapeHtml(row['Duplicate Match Acknowledged'] || 'Not recorded') + '</div>' : '';
+        ? '<div role="note" class="payment-member-note is-split"><strong>Possible earlier payment match (information only):</strong> ' + escapeHtml(possibleMatches).replace(/ \| /g, '<br>') + '<br>Member confirmation: ' + escapeHtml(row['Duplicate Match Acknowledged'] || 'Not recorded') + '</div>' : '';
       const memberNoteText = String(row['Member Note'] || '');
       const memberNote = memberNoteText ? '<div class="payment-member-note' + (/SPLIT REQUESTED/.test(memberNoteText) ? ' is-split' : '') + '"><strong>' + (/SPLIT REQUESTED/.test(memberNoteText) ? 'Split requested. ' : 'From the uploaded receipt. ') + '</strong>' + escapeHtml(memberNoteText).replace(/ \| /g, '<br>') + '</div>' : '';
       const memberSees = row['Member Sees'] ? '<div class="payment-member-note"><strong>The member sees: </strong>' + escapeHtml(row['Member Sees']) + '</div>' : '';

@@ -2254,7 +2254,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   place, and what was added later is folded under "Other ways to pay" (open on a computer). Do not add to this page unasked.
   26-12-2026 (owner's four screenshots, iPhone): the page in them is **version 2.15.1** of the personal portal, so 2.15.4 was not live there.
   Google Pay with that link (today 9:24): "Receiver's UPI ID or VPA is not available", although it showed the bank's verified name; CRED
-  and PhonePe paid with the same link. The Amazon Pay and 11:16 PM pictures are of older links. Version 2.15.5 (both apps): the plain `upi://` address
+  and PhonePe paid with the same link. The Amazon Pay and 11:16 PM pictures are of older links. Version 2.15.6 (both apps): the plain `upi://` address
   is never offered on an iPhone (payment page and Detailed form), so WhatsApp cannot get it. No link or QR changed. The logo does not
   disturb the QR: read back by two readers with and without it. Why Google Pay is refused is for PNB / Google Pay to say.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
@@ -2316,6 +2316,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`epfCaseLists_`, called at the end of `renderPortalData`). **A new pending list must use them.** Not changed: ledgers and
   registers such as Member-wise Transactions, which still scroll sideways on a phone. No server code changed. Checked in
   a browser at 390 and 1300 px with made-up data; not yet tested in Apps Script.
+  26-12-2026 (owner's screenshot: remarks unreadable, a tall block, top line lost on scrolling): the "possible earlier
+  payment" note had a fixed pale background under the dark look's light text; it now uses `.payment-member-note`
+  (**no fixed colours in notes**). In case lists a remarks cell takes the whole width, one payment on a line, at most
+  about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
+  scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
+  390 and 1300 px with made-up data.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

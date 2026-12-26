@@ -2275,6 +2275,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   of the **scanned** test QRs, not a link. CRED was reported paid by link about midnight of 25-12, between two PhonePe failures
   (receipt not seen), so "every app stopped at 20:00" is not proven. Open: has PNB stopped the UPI ID, or only links? The PNB statement
   tells (any UPI receipt since 25-12 20:00). The question is with PNB; **no more ₹1 tests until PNB answers** (`upi-test/` too).
+  Same day (owner: "the 22nd was fixed at your level … left later"): read from git, version by version. The ₹1 paid 22-12 at 9:03 was the
+  test QR "Portal test 3", 2 minutes before the portal's fix (`ef857c5`, 9:05). The amount QR has had the same details in every version since.
+  The button: 22-12 9:05 to 25-12 18:21 = QR details with `mode=04`; 2.6.1 to 2.11.4 the same + `tr`; 2.11.5 to 23:39 without `mc` / `mode`
+  (our two wrong changes); from 2.15.1 the 22-12 request again. So there is no older working link left to put back.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

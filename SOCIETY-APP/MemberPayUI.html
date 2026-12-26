@@ -124,8 +124,7 @@
   // version 2.6.0: the QR's request with mode=04, as a plain upi:// address, no
   // reference (tr). The owner paid with it in PhonePe on 24-12-2026. Do not change
   // it without a paid ₹1 test. 'any' = that button; the others name the app.
-  // On an iPhone 'any' opened WhatsApp (owner, 25-12-2026): there the names come
-  // first and 'any' is only the last one under More apps.
+  // On an iPhone 'any' opened WhatsApp (owner, 25-12-2026): it is never offered there.
   function appLink(key, uri) {
     const app = UPI_APPS.find(function (a) { return a[0] === key; }), query = String(uri).split('?')[1].replace('&mode=02', '&mode=04');
     if (key === 'any' || onIphone()) return app[3] + '?' + query;
@@ -253,7 +252,7 @@
   function qrHtml(r, amount, note) {
     const svg = qrSvg(upiUri(r, amount, note), 'QR code to pay the Society ' + money(amount)), phone = onPhone(), links = phone && r.appLinks;
     paying = { r: r, amount: amount, note: note };
-    const apps = '<div class="apps">' + UPI_APPS.filter(function (a) { return !links || onIphone() || a[0] !== 'any'; }).map(function (a, i) {
+    const apps = '<div class="apps">' + UPI_APPS.filter(function (a) { return !links || a[0] !== 'any'; }).map(function (a, i) {
       const hide = i > 3 ? ' hidden' : ''; // four at a time (owner, 25-12-2026); the rest under More apps
       return links ? '<a class="b"' + hide + ' target="_top" data-upi="' + a[0] + '" href="' + esc(appLink(a[0], upiUri(r, amount, note))) + '">' + a[1] + '</a>' : '<button class="b"' + hide + ' type="button" data-steps="' + a[0] + '">' + a[1] + '</button>';
     }).join('') + '<button class="b" type="button" data-more-apps style="grid-column:1/-1">More apps</button></div>';
@@ -565,6 +564,6 @@
     page(title, kn, html, acts);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onIphone: onIphone, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

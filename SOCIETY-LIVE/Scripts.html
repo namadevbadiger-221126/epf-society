@@ -4330,6 +4330,8 @@
           '<p class="upi-payment-note" id="upi-static-qr-section">The payment QR comes by itself when the amount is entered. Pay exactly that amount.</p>' +
           '<p class="upi-payment-note">Payment is not recorded automatically from the UPI app. Return here, enter the UPI transaction reference, select UPI as the payment mode, and submit the intimation. It will appear in Administrator → Payment Verification.</p>';
         const appChoice = document.getElementById('society-upi-app-choice');
+        // An iPhone hands a plain UPI address to WhatsApp: only named apps there.
+        if (appChoice && window.epfPay.onIphone()) appChoice.querySelector('[value="any"]').remove();
         if (appChoice) appChoice.addEventListener('change', updateSocietyUpiPayButton_);
         updateSocietyUpiPayButton_();
       })

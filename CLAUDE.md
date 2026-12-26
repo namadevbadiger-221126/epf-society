@@ -2252,6 +2252,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Then the owner: "try with its earlier version also". Version 2.15.4 (both apps): **the payment page is again the one of 24-12-2026**
   (commit 8c308d5): QR, UPI ID, one line, the button (same anchor and link). Two differences: on an iPhone the app names stand in the button's
   place, and what was added later is folded under "Other ways to pay" (open on a computer). Do not add to this page unasked.
+  26-12-2026 (owner's four screenshots, iPhone): the page in them is **version 2.15.1** of the personal portal, so 2.15.4 was not live there.
+  Google Pay with that link (today 9:24): "Receiver's UPI ID or VPA is not available", although it showed the bank's verified name; CRED
+  and PhonePe paid with the same link. The Amazon Pay and 11:16 PM pictures are of older links. Version 2.15.5 (both apps): the plain `upi://` address
+  is never offered on an iPhone (payment page and Detailed form), so WhatsApp cannot get it. No link or QR changed. The logo does not
+  disturb the QR: read back by two readers with and without it. Why Google Pay is refused is for PNB / Google Pay to say.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

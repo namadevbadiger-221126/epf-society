@@ -2373,6 +2373,21 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
   scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
   390 and 1300 px with made-up data.
+- 26-12-2026 (owner's six screenshots, points 1, 2 and 6): **three screens put right**.
+  - **Confirm active membership** (both apps) was an empty form with a mobile number box and named nobody. It now lists
+    the members whose Membership Status is empty (`epfAdminMembersWithoutStatus`, AdminPendingCases.js; screen in
+    AdminPendingUI.html), shows the chosen member's details, and tick and button carry the name.
+    `confirmMissingMemberStatus(token, memberId, shownName)` refuses another name or an ID on two rows, and writes the
+    Audit Log. The same members are in the pending work on Home ("Active membership to confirm"), so that count goes up.
+  - **Text not visible in Dark and Crystal** (personal portal only): about 40 kinds of boxes from the first design had a
+    fixed white or cream background under the look's light text (historical loan page, reminders, Tally loan
+    summary, nominee notices, signature box and others). Block `#darkBoxes` at the end of `ModernTheme.html` gives them
+    the look's own card colour; no new colour, Light unchanged. **A new box uses `var(--cx-soft)` and `var(--cx-ink)`,
+    never a fixed colour.** Also there: second buttons that send a form were gold with pale text; the "Close and
+    return" button let the text under it show through. A plain label now stands above its box in two-column forms.
+  - **Account numbers** in Member's permanent accounts (both apps) follow the width of their tile (`cqi`).
+  Every administrator and member option was opened with made-up data and its contrast measured. Dry run
+  `epfDryRunPendingCases` 22 checks; all 1,696 pass in both apps. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

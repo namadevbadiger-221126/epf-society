@@ -119,6 +119,7 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-loan-waiver-action="REJECT"]', d: 'The request is refused with your reason. The penalty stays as it is.', n: 'The member pays it as a separate payment.' },
   { sel: '[data-document-waiver] button[type="submit"]', d: 'Sets the late documents charge the member has to pay. 0 means nothing is to be paid. The member gets an email.', n: 'If an amount is left, the member pays it separately.' },
   { sel: '[data-reviewed]', d: 'The feedback shown is marked as read: the red flag becomes yellow. No email is sent and nothing else changes.', n: 'Nothing more.' },
+  { sel: '[data-record]', on: /^admin-confirm-active$/, d: 'The membership status of the member named on the button becomes Active. No email is sent.', n: 'Nothing more.' },
   // Loan applications
   { oc: /verifyAndStartLoanSanction\(/, d: 'The application is marked checked by you, and the amount and fee are saved. The member gets no email yet.', n: 'Admin-1 prepares the sanction letter on the next page.' },
   { oc: /reviewLoanApplication\([^)]*'VERIFIED'[^)]*Festival/, d: 'The festival advance is marked checked by you. No money is paid.', n: 'Admin-2 (a second administrator) pays it out.' },

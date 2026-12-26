@@ -4029,6 +4029,24 @@ function epfDryScPendingCases_(t) {
   t.check('the historical loans are counted there too', map.result.counts['Legacy loan completion'] === a.toPrepare + a.signed + a.corrections + a.deliveryFailed, JSON.stringify(map.result.counts));
   t.check('no date objects reach the browser', noDates(sum.result) && noDates(old.result) && noDates(map.result));
   t.check('nothing is changed by looking', still(sum) && still(old) && still(map));
+  // Confirm active membership: whose case it is (owner, 26-12-2026).
+  const C = 'CS9000000031', noId = 'CS9000000032';
+  epfDrySetup_(t, function () {
+    epfDrySeed_(S.MEMBERS, { 'Member ID': C, 'Full Name': 'DRYRUN GAMMA MADEUP', 'Mobile Number': '9000000031', 'Membership Status': '', 'Date of Admission': epfDryDate_(2021, 4, 1) });
+    epfDrySeed_(S.MEMBERS, { 'Member ID': noId, 'Full Name': 'DRYRUN TWIN ONE', 'Mobile Number': '9000000032', 'Membership Status': '' });
+    epfDrySeed_(S.MEMBERS, { 'Member ID': noId, 'Full Name': 'DRYRUN TWIN TWO', 'Mobile Number': '9000000032', 'Membership Status': '' });
+    epfDrySeed_(S.MEMBERS, { 'Member ID': 'CLM-0099', 'Full Name': 'DRYRUN CLOSED MADEUP', 'Membership Status': '' });
+  });
+  const wait = t.step('Members without a membership status', function () { return epfAdminMembersWithoutStatus(t.token, ''); }); t.ok(wait);
+  const gamma = (wait.result.members || []).find(function (m) { return m.memberId === C; });
+  t.check('the member is named, with number and admission date; a closed member and an active one are not listed', gamma && gamma.name === 'DRYRUN GAMMA MADEUP' && gamma.mobile === '9000000031' && gamma.admitted === '01-04-2021' && !wait.result.members.some(function (m) { return m.memberId === 'CLM-0099' || m.memberId === A; }), JSON.stringify(wait.result));
+  const home = epfGetAdminPendingActionSummary(t.token).items.find(function (x) { return x.label === 'Active membership to confirm'; });
+  t.check('the same members are in the pending work, by name', home && home.cases.length === wait.result.members.length && home.cases.some(function (c) { return c.member === C && c.name === 'DRYRUN GAMMA MADEUP'; }), JSON.stringify(home));
+  t.check('a mobile number shows whom it belongs to, with the status', (function () { const f = epfAdminMembersWithoutStatus(t.token, '9000000001').found; return f.length === 1 && f[0].memberId === A && f[0].status === 'Active'; })());
+  const refuses = function (id, name) { try { confirmMissingMemberStatus(t.token, id, name); return ''; } catch (e) { return String(e.message); } };
+  t.check('nothing is recorded without a member, for another name, or when two rows have the ID', /Choose the member/.test(refuses('', '')) && /has changed/.test(refuses(C, 'SOMEBODY ELSE')) && /2 rows/.test(refuses(noId, 'DRYRUN TWIN ONE')) && epfAdminMembersWithoutStatus(t.token, '').members.length === wait.result.members.length);
+  const did = t.step('Record as active', function () { return { success: true, message: confirmMissingMemberStatus(t.token, C, 'DRYRUN GAMMA MADEUP') }; });
+  t.check('recorded for that member, who leaves the list; the answer and the Audit Log name the member', /DRYRUN GAMMA MADEUP \(CS9000000031\)/.test(did.result.message) && !epfAdminMembersWithoutStatus(t.token, '').members.some(function (m) { return m.memberId === C; }) && epfReadTable_('Audit Log', false).records.some(function (r) { return String(epfReadCell_(r, 'Member ID')) === C && /GAMMA/.test(String(epfReadCell_(r, 'Action Performed'))); }), did.result.message);
 }
 
 /* ---------------- Smart Loan (24-12-2026) ---------------- */

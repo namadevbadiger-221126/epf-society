@@ -1965,22 +1965,6 @@
     google.script.run.withSuccessHandler(function (result) { alert(result && result.message || 'Mapping updated.'); reload(); }).withFailureHandler(function (error) { alert(error && error.message || 'The mapping could not be updated.'); }).epfAdminUpdateTallyBridgeRow(adminSessionToken, { sheetName: row.sourceSheet, sourceRow: row.sourceRow, field: field, value: value });
   }
 
-  function showMembershipConfirmation() {
-    const content = document.getElementById('app-content');
-    content.innerHTML = '<h2>Confirm active membership</h2><form class="portal-form"><label>Registered mobile number<input name="mobile" type="tel" pattern="[0-9]{10}" maxlength="10" required></label><label><input type="checkbox" required> I have verified that this member is active in the Society records.</label><button class="action-button">Record active status</button><p role="status"></p></form>';
-    const form = content.querySelector('form'), button = form.querySelector('button'), note = form.querySelector('p');
-    form.onsubmit = function (event) {
-      event.preventDefault();
-      button.disabled = true;
-      note.classList.remove('is-error');
-      google.script.run.withSuccessHandler(function (message) {
-        note.textContent = message; form.reset(); button.disabled = false;
-      }).withFailureHandler(function (error) {
-        note.textContent = error.message; note.classList.add('is-error'); button.disabled = false;
-      }).confirmMissingMemberStatus(adminSessionToken, form.elements.mobile.value);
-    };
-  }
-
   function showAddMember() {
     const fields = ['Member ID', 'Full Name', 'Email ID', 'Employee ID', 'Mobile Number'];
     const content = document.getElementById('app-content');

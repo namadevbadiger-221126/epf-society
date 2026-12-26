@@ -53,6 +53,9 @@ function epfAdminPendingQueues_(admin) {
   const memberships = epfAdminPendingMembershipRows_().map(function (r) {
     return one(text(r, 'Application ID'), text(r, 'Member ID'), text(r, 'Applicant Name'), 'Membership application', text(r, 'Application Date'));
   });
+  const noStatus = epfMembersWithoutStatus_().map(function (r) {
+    return one('', text(r, 'Member ID'), text(r, 'Full Name') || text(r, 'Member Name'), join([text(r, 'Mobile Number'), 'membership status is not recorded']), '', epfLvTurn_(me, '1', 'Check the Society records, then record this member as active.'));
+  });
   const payments = epfPaymentReviewRows_().filter(function (r) { return r['Verification Status'] === 'PENDING'; }).map(function (r) {
     return one(text(r, 'Intimation ID') || text(r, 'Request ID'), text(r, 'Member ID'), '', join([text(r, 'Payment Category'), money(epfReadCell_(r, 'Total Amount') || epfReadCell_(r, 'Payment Amount'))]), text(r, 'Payment Date'));
   });
@@ -70,6 +73,7 @@ function epfAdminPendingQueues_(admin) {
     { label: 'Smart Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Smart Loan: Fee Refunds' },
     { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Smart Loan: Deposit Loans' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },
+    { label: 'Active membership to confirm', cases: noStatus, action: 'admin-confirm-active', title: 'Confirm active membership' },
     { label: 'Membership / nominee review', cases: memberships, action: 'admin-member-application', title: 'Membership Applications' },
     { label: 'Historical Tally loan confirmations', cases: legacy, action: 'admin-legacy-loans', title: 'Complete Tally Loan Details' }
   ].filter(function (q) { return q.cases.length > 0; });
@@ -108,4 +112,32 @@ function epfPendingLegacyGroups_(candidates) {
     society: epfPendingLegacyCases_(names, ['SIGNED_PENDING_ADMIN_REVIEW', 'CORRECTION_REQUESTED', 'EMAIL_FAILED']),
     member: epfPendingLegacyCases_(names, ['PENDING_MEMBER_REVIEW'])
   };
+}
+
+/*
+ * Confirm active membership (owner, 26-12-2026: the screen did not say whose status was confirmed).
+ * The members whose Membership Status is empty in the Members sheet, each with name and details; the
+ * administrator chooses one and records Active for that person. A mobile number or Member ID typed in
+ * shows the member it belongs to first. Not listed: closed members and people who are not members.
+ */
+function epfMembersWithoutStatus_() {
+  return epfReadTable_('Members', false).records.filter(function (r) {
+    const id = String(epfReadCell_(r, 'Member ID') || '').trim(), name = String(epfReadCell_(r, 'Full Name') || epfReadCell_(r, 'Member Name') || '').trim();
+    return (id || name) && !String(epfReadCell_(r, 'Membership Status') || '').trim() && !epfIsClosedMember_(r) && !epfIsNotSocietyMember_(r);
+  });
+}
+function epfMemberStatusCard_(r) {
+  const text = function (field) { const v = epfReadCell_(r, field); return v instanceof Date ? epfPendingDay_(v) : String(v == null ? '' : v).trim(); };
+  return { memberId: text('Member ID'), name: text('Full Name') || text('Member Name'), mobile: text('Mobile Number'), employeeId: text('Employee ID'), office: text('Office / Regional Office'),
+    designation: text('Designation'), admitted: text('Date of Admission'), shares: text('Opening Share Balance'), span: text('SPAN Number'), plan: text('PLAN Number'), status: text('Membership Status') };
+}
+function epfAdminMembersWithoutStatus(adminToken, search) {
+  try {
+    epfRequireAdmin_(adminToken);
+    const wanted = String(search || '').trim();
+    if (!wanted) return epfClientSafe_({ success: true, members: epfMembersWithoutStatus_().map(epfMemberStatusCard_) });
+    const found = intakeMatches_(epfReadTable_('Members', false).records, /^\d{10}$/.test(wanted) ? 'CS' + wanted : wanted);
+    if (!found.length) throw new Error('No member has this mobile number or Member ID.');
+    return epfClientSafe_({ success: true, found: found.map(epfMemberStatusCard_) });
+  } catch (error) { return { success: false, message: error.message || 'The members could not be read.' }; }
 }

@@ -50,6 +50,14 @@ dialog .report-table-wrap.ap-fit{max-height:max(240px,calc(90vh - 370px))}
 .ap-fit>table.ap-stack>tbody>tr>td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;opacity:.8}
 .ap-fit>table.report-table>tbody>tr>td.ap-keep{white-space:nowrap}
 .ap-fit .lv-tag{white-space:normal}
+/* A link that looks like a button keeps the shape of a button inside a list. */
+.ap-fit a:is(.action-button,.secondary-action-button){display:inline-block;box-sizing:border-box;max-width:100%;padding:10px 14px;text-align:center;text-decoration:none}
+.ap-found>.data-record{padding:14px}
+.ap-sure{display:flex;align-items:flex-start;gap:10px;margin:12px 0;cursor:pointer}
+.ap-sure input{flex:none;width:20px;height:20px;margin:2px 0 0}
+.ap-other{margin:16px 0}
+.ap-other>summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:700}
+.ap-other .portal-field{margin:0 0 10px}
 @media(max-width:520px){.ap-bar.ap-bar{gap:2px 14px}.ap-bar label{min-height:36px;font-size:14px}.ap-step button.secondary-action-button{padding:6px 10px;font-size:13px;min-height:38px}.ap-step strong{font-size:14px}
 #app-content:has(.ap-bar) .portal-home-return{position:static!important}}
 .ap-fit .ap-facts{position:static;width:auto}
@@ -97,18 +105,22 @@ function epfPendingRadios_(root, selector, open) {
 }
 function epfPendingWire_(root, find, screen) {
   root.querySelectorAll('.ap-cases').forEach(function (box) {
-    const key = box.dataset.pendingBox, search = box.querySelector('.ap-search'), list = box.querySelector('.ap-list');
-    epfCaseBar_(list, function () { return Array.from(list.children); }, { open: function (row) { row.querySelector('.ap-radio').click(); } });
-    epfPendingRadios_(box, '.ap-case .ap-radio', function (radio) {
+    const key = box.dataset.pendingBox;
+    epfPendingWireList_(box, function (i) {
       const where = screen(key);
-      epfPendingOpen_(where[0], where[1], find(key, Number(radio.dataset.case)) || {});
+      epfPendingOpen_(where[0], where[1], find(key, i) || {});
     });
-    if (search) search.addEventListener('input', function () {
-      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      box.querySelectorAll('.ap-case').forEach(function (row) {
-        const text = row.textContent.toLowerCase();
-        row.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
-      });
+  });
+}
+function epfPendingWireList_(box, open) {
+  const search = box.querySelector('.ap-search'), list = box.querySelector('.ap-list');
+  epfCaseBar_(list, function () { return Array.from(list.children); }, { open: function (row) { row.querySelector('.ap-radio').click(); } });
+  epfPendingRadios_(box, '.ap-case .ap-radio', function (radio) { open(Number(radio.dataset.case)); });
+  if (search) search.addEventListener('input', function () {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    box.querySelectorAll('.ap-case').forEach(function (row) {
+      const text = row.textContent.toLowerCase();
+      row.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
     });
   });
 }
@@ -295,6 +307,76 @@ function epfPendingPoint_(node) {
     node.focus({ preventScroll: true });
     window.setTimeout(function () { node.classList.remove('ap-shown'); }, 6000);
   }, 450);
+}
+
+/* Confirm active membership: who is waiting, the details of the chosen member, and a button that names the member
+   (server: epfAdminMembersWithoutStatus, confirmMissingMemberStatus). */
+function showMembershipConfirmation() {
+  const content = document.getElementById('app-content'), action = 'admin-confirm-active';
+  const wanted = epfPendingFocus_ && epfPendingFocus_.action === action ? epfPendingFocus_.member : '';
+  content.innerHTML = '<h2>Confirm active membership</h2><p>These members have no membership status in the Members sheet. Choose a member, compare the details with the Society records, then record the status.</p>' +
+    '<div data-list><p role="status">Loading members…</p></div><div class="ap-found" data-found></div>' +
+    '<details class="ap-other"><summary>Find another member by mobile number or Member ID</summary><div class="portal-field"><label for="ap-find">Mobile number or Member ID</label><input id="ap-find" type="text" maxlength="30" autocomplete="off"></div>' +
+    '<button type="button" class="secondary-action-button" data-find>Show the member</button><p class="inline-message" role="status" data-note hidden></p></details>';
+  const list = content.querySelector('[data-list]'), found = content.querySelector('[data-found]'), note = content.querySelector('[data-note]');
+  const here = function () { return list.isConnected && activeTileAction === action; };
+  const tell = function (box, text, bad) { box.hidden = !text; box.textContent = text; box.classList.toggle('is-error', !!bad); };
+  const card = function (m) {
+    const who = m.name || m.memberId, active = /^active$/i.test(m.status);
+    const line = function (label, value) { return value ? '<div class="profile-row"><strong>' + label + '</strong><span>' + escapeHtml(value) + '</span></div>' : ''; };
+    found.innerHTML = '<section class="data-record" data-row-card><h3>' + escapeHtml(m.name || 'Name not recorded') + '</h3>' + line('Member ID', m.memberId || 'Not recorded') + line('Mobile number', m.mobile || 'Not recorded') + line('Employee ID', m.employeeId) +
+      line('Designation', m.designation) + line('Office', m.office) + line('Date of admission', m.admitted) + line('Opening shares', m.shares) + line('Share account', m.span) + line('Loan account', m.plan) + line('Membership status', m.status || 'Not recorded') +
+      (m.status ? '<p>' + (active ? escapeHtml(who) + ' is already active. Nothing is to be done.' : 'The recorded status is ' + escapeHtml(m.status) + '. It is not changed here.') + '</p>' :
+       !m.memberId ? '<p>This row has no Member ID. Give it one first, then confirm the membership.</p>' :
+        '<label class="ap-sure"><input type="checkbox"> <span>I have checked that ' + escapeHtml(who) + ' (' + escapeHtml(m.memberId) + ') is an active member in the Society records.</span></label>' +
+        '<button type="button" class="action-button" data-record disabled>Record ' + escapeHtml(who) + ' as active</button><p class="inline-message" role="status" hidden></p>') + '</section>';
+    const tick = found.querySelector('.ap-sure input'), button = found.querySelector('[data-record]');
+    if (!button) return;
+    const said = button.nextElementSibling;
+    tick.onchange = function () { button.disabled = !tick.checked; };
+    button.onclick = function () {
+      button.disabled = tick.disabled = true;
+      tell(said, 'Recording… please wait');
+      google.script.run.withSuccessHandler(function (message) {
+        if (!here()) return;
+        found.innerHTML = '<p class="inline-message" role="status">' + escapeHtml(message) + '</p>';
+        load();
+      }).withFailureHandler(function (error) { tick.disabled = false; button.disabled = !tick.checked; tell(said, error && error.message || 'The status could not be recorded.', true); })
+        .confirmMissingMemberStatus(adminSessionToken, m.memberId, m.name);
+    };
+  };
+  const answer = function (done) {
+    return function (r) { if (!here()) return; if (!r || !r.success) { done(null, r && r.message || 'The members could not be read. Please try again.'); return; } done(r); };
+  };
+  const load = function (first) {
+    const done = answer(function (r, problem) {
+      if (problem) { list.innerHTML = '<p class="inline-message is-error" role="status"></p>'; list.firstChild.textContent = problem; return; }
+      const cases = r.members.map(function (m) { return { id: '', member: m.memberId, name: m.name, what: m.mobile ? 'mobile ' + m.mobile : 'no mobile number', date: '' }; });
+      if (!cases.length) { list.innerHTML = '<p class="empty-state">Every member has a membership status. Nothing is waiting.</p>'; return; }
+      list.innerHTML = epfPendingCases_('no-status', 'Members without a status', cases);
+      const box = list.querySelector('.ap-cases');
+      box.open = true;
+      epfPendingWireList_(box, function (i) { card(r.members[i]); epfPendingPoint_(found.firstChild); });
+      const at = first ? r.members.findIndex(function (m) { return m.memberId === first; }) : -1;
+      if (at >= 0) { box.querySelectorAll('.ap-radio[data-case]')[at].checked = true; card(r.members[at]); }
+    });
+    google.script.run.withSuccessHandler(done).withFailureHandler(function (error) { done({ message: error && error.message }); }).epfAdminMembersWithoutStatus(adminSessionToken, '');
+  };
+  const find = function () {
+    const text = content.querySelector('#ap-find').value.replace(/^\s*\+91[\s-]*/, '').trim();
+    if (!text) { tell(note, 'Type a mobile number or a Member ID.', true); return; }
+    tell(note, 'Looking for the member…');
+    const done = answer(function (r, problem) {
+      if (problem) { tell(note, problem, true); return; }
+      if (r.found.length > 1) { tell(note, 'More than one row has this number: ' + r.found.map(function (m) { return (m.name || 'no name') + ' (' + (m.memberId || 'no Member ID') + ')'; }).join(', ') + '. Type the Member ID.', true); return; }
+      tell(note, ''); card(r.found[0]); epfPendingPoint_(found.firstChild);
+    });
+    google.script.run.withSuccessHandler(done).withFailureHandler(function (error) { done({ message: error && error.message }); }).epfAdminMembersWithoutStatus(adminSessionToken, text);
+  };
+  content.querySelector('[data-find]').onclick = find;
+  content.querySelector('#ap-find').onkeydown = function (event) { if (event.key === 'Enter') { event.preventDefault(); find(); } };
+  addCloseToHomeButton_(action);
+  load(wanted);
 }
 
 /* Member details awaiting action: a list with one radio button for each case; only the chosen case is shown. */

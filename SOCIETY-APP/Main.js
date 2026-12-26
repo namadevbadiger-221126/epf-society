@@ -2543,20 +2543,25 @@ function createLoanApplicationForConsent(token, form) {
 }
 
 
-function confirmMissingMemberStatus(adminToken, mobile) {
-  epfRequireAdmin_(adminToken);
-  const id = intakeMobileId_(mobile);
+// memberId: the member shown on the screen (AdminPendingUI.html). The name must still be the one shown.
+function confirmMissingMemberStatus(adminToken, memberId, shownName) {
+  const admin = epfRequireAdmin_(adminToken), id = String(memberId || '').trim();
+  if (!id) throw Error('Choose the member first.');
   return intakeLock_(function () {
     const table = epfReadTable_('Members', true);
-    const matches = intakeMatches_(table.records, id);
-    intakeRequireMatch_(matches);
-    const member = matches[0];
+    const matches = table.records.filter(function (r) { return String(epfReadCell_(r, 'Member ID') || '').trim() === id; });
+    if (!matches.length) throw Error('No member has the Member ID ' + id + '.');
+    if (matches.length > 1) throw Error('The Member ID ' + id + ' is on ' + matches.length + ' rows of the Members sheet. Correct that first; nothing was recorded.');
+    const member = matches[0], name = String(epfReadCell_(member, 'Full Name') || epfReadCell_(member, 'Member Name') || '').trim();
+    if (name !== String(shownName || '').trim()) throw Error('The record of ' + id + ' has changed. Open this page again and check the name; nothing was recorded.');
     const current = String(epfReadCell_(member, 'Membership Status') || '').trim();
-    if (current.toLowerCase() === 'active') return 'This member is already active.';
-    if (current) throw Error('The recorded status is ' + current + '. Please review the Society record.');
+    if (current.toLowerCase() === 'active') return name + ' (' + id + ') is already active.';
+    if (current) throw Error('The recorded status of ' + name + ' is ' + current + '. Please review the Society record.');
+    if (epfIsClosedMember_(member)) throw Error(name + ' (' + id + ') is a closed member; nothing was recorded.');
     const updated = epfEnsureColumns_('Members', ['Membership Status']);
     epfSetRecordFields_(updated, member, {'Membership Status':'Active'});
-    return 'Active membership recorded for ' + id + '.';
+    try { epfAppendRecord_('Audit Log', { 'Log ID': epfNewId_('LOG'), 'Date & Time': new Date(), 'User ID': admin.userId, 'Member ID': id, 'Action Performed': 'Active membership recorded for ' + name, 'Module': 'Confirm active membership', 'Record ID': id }); } catch (ignore) {}
+    return 'Active membership recorded for ' + name + ' (' + id + ').';
   });
 }
 

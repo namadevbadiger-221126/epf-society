@@ -2281,8 +2281,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (our two wrong changes); from 2.15.1 the 22-12 request again. So there is no older working link left to put back.
   26-12 morning, owner's iPhone, same bank account: app button 9:58 refused in PhonePe (₹5) and CRED ("payments are not allowed to this UPI
   address"); PNB's own QR scanned in PhonePe 10:03, ₹1 **paid**. So the UPI ID is live; what is refused is a payment opened by a link (likely
-  UPI intent not enabled for this ID, PNB to confirm; the PhonePe payment of 24-12 by the button is not explained by it). Owner asked for one
-  test only: scan the portal's own ₹1 QR from another screen. If it pays: Settings `PAYMENT_UPI_APP_LINKS` = NO until PNB enables links.
+  UPI intent not enabled for this ID, PNB to confirm; the PhonePe payment of 24-12 by the button is not explained by it). No test asked.
+  Same day (owner: "dont go prolong with a same issue"; version 2.15.8, both apps): **the buttons that open a UPI app are off**, also in
+  the Detailed form. The page says "Scan this QR with any UPI app", a fold gives the steps for the same phone (QR picture up to ₹2,000, or
+  the UPI ID), then the moving UPI ID to copy. Settings `PAYMENT_UPI_APP_LINKS` = **YES** brings the buttons back (blank = off; replaces
+  "NO switches them off"), once PNB has enabled link payments. QR and link unchanged. **UPI is closed: no tests, no changes unless the owner
+  writes about it or PNB answers.**
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

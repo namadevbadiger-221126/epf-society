@@ -219,7 +219,7 @@
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches); };
   let paying = null;
   // The steps for one app. Links that open the app with the payment in it are
-  // offered unless Settings PAYMENT_UPI_APP_LINKS is NO (paying.r.appLinks).
+  // offered only when Settings PAYMENT_UPI_APP_LINKS is YES (paying.r.appLinks).
   function appSteps(key) {
     const name = key === 'any' ? 'your UPI app' : appName(key), m = body.querySelector('[data-pay-say]'), amount = paying.amount;
     const check = 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', back = 'Come back here and press “I have paid”.';
@@ -252,6 +252,15 @@
   // UPI ID or the QR picture, because Google Pay and Amazon Pay refused the link.
   // Add an app to LINK_PAYS only after a paid ₹1 test in it. On Android the plain
   // button that paid on 24-12-2026 is used; on an iPhone it opens WhatsApp.
+  // While links are off (26-12-2026: every app refused them, the scanned QR paid)
+  // the page names no app: scan the QR, or on this phone the picture / UPI ID.
+  function scanSteps(amount) {
+    const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
+    return '<details class="fold"><summary>' + (onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
+      list(['Open your UPI app on your phone and press Scan.', 'Point the phone at the QR on this screen. The amount is already in it.', 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', 'Come back here and press “I have paid”.']) :
+      (amount > 2000 ? '' : '<p class="dim">With the QR picture:</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' + list(['Open your UPI app, press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', 'Check the Society name and pay.'])) +
+      '<p class="dim">With the UPI ID:</p>' + list(['Press “Copy the UPI ID” below.', 'In your UPI app choose “Pay to UPI ID” and paste it.', 'Enter ' + money(amount) + ', check the Society name and pay.'])) + '</details>';
+  }
   function qrHtml(r, amount, note) {
     const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), links = onPhone() && r.appLinks;
     paying = { r: r, amount: amount, note: note };
@@ -260,11 +269,12 @@
     return '<p class="big">' + money(amount) + '</p>' +
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p>' +
-      '<details class="fold"><summary>' + (links ? 'Pay with a UPI app' : 'Steps for my UPI app') + '</summary>' +
+      '<p class="mid"><b>Scan this QR with any UPI app' + (onPhone() ? ' on another phone' : ' on your phone') + '</b></p>' +
+      (!r.appLinks ? scanSteps(amount) : '<details class="fold"><summary>' + (links ? 'Pay with a UPI app' : 'Steps for my UPI app') + '</summary>' +
         (links ? '<p class="dim">Opens with ' + money(amount) + ' filled in' + (onIphone() ? '' : ' (choose PhonePe or CRED)') + ':</p>' +
           (onIphone() ? '<div class="apps">' + link('phonepe', 'PhonePe') + link('cred', 'CRED') + '</div>' : link('any', 'Open my UPI app', true)) +
           '<p class="dim">Other apps, by the UPI ID or the QR picture:</p>' + steps(['gpay', 'amazon', 'bhim', 'any']) :
-          steps(['gpay', 'phonepe', 'bhim', 'cred', 'amazon', 'any'])) + '</details>' +
+          steps(['gpay', 'phonepe', 'bhim', 'cred', 'amazon', 'any'])) + '</details>') +
       '<p class="n good" data-pay-say role="status" hidden></p>' +
       '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy the UPI ID', true) + '</div>' +
       '<p class="dim">Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>';

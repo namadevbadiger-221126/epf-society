@@ -2485,8 +2485,9 @@ function epfSocietyPaymentDetails_() {
     const merchantSetting = settingValue(['PAYMENT_UPI_MERCHANT_CODE']) || String(APP_CONFIG.SOCIETY_UPI_MERCHANT_CODE || '');
     const merchantCode = /^\d{4}$/.test(merchantSetting) && merchantSetting !== '0000' ? merchantSetting : '';
     return { success: true, payeeName: payeeName, upiId: upiId, merchantCode: merchantCode, qrDataUrl: qrDataUrl, qrUrl: qrUrl,
-      // The page opens the member's UPI app; PAYMENT_UPI_APP_LINKS = NO shows steps instead.
-      appLinks: !/^(no|off|false)$/i.test(settingValue(['PAYMENT_UPI_APP_LINKS'])) };
+      // Buttons that open a UPI app: off, because every app refuses a payment opened by a link
+      // (26-12-2026). PAYMENT_UPI_APP_LINKS = YES brings them back once PNB allows link payments.
+      appLinks: /^(yes|on|true)$/i.test(settingValue(['PAYMENT_UPI_APP_LINKS'])) };
   } catch (error) {
     return { success: false, message: error.message || 'Payment details could not be loaded.' };
   }

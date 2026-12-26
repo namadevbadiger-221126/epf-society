@@ -389,7 +389,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         return inRange(d) && /emi|repayment|partpayment|foreclosure/.test(epfNormalize_(epfReadCell_(row, 'Transaction Type')));
       }).map(function (row) {
         const total = Number(epfReadCell_(row, 'Total Amount')) || 0, penalty = Number(epfReadCell_(row, 'Penalty Amount')) || 0;
-        const months = Object.keys(epfSafeCall_(function () { return epfVerifiedEmiMonthAllocations_(row, emiAmount, total, penalty); }, {}) || {}).sort();
+        const months = Object.keys(epfSafeCall_(function () { return epfVerifiedEmiMonthAllocations_(row, epfLoanEmiOf_(loan), total, penalty); }, {}) || {}).sort();
         const pi = (String(epfReadCell_(row, 'Remarks') || '').match(/Payment Intimation: (\S+?)(?:\s|\||$)/) || [])[1] || '';
         const d = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
         return { d: d, date: fmt(d), id: String(epfReadCell_(row, 'Transaction ID') || ''), type: String(epfReadCell_(row, 'Transaction Type') || ''),
@@ -574,15 +574,15 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
     return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId;
   });
   if (loans.length !== 1) throw new Error('The member and loan account must match exactly one loan record (found ' + loans.length + ').');
-  const loan = loans[0], emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
-  if (!(emi > 0)) throw new Error('The loan record has no monthly EMI amount.');
+  const loan = loans[0], emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0, emiOf = epfLoanEmiOf_(loan);
+  if (!(emi > 0)) throw new Error('The loan record has no monthly EMI amount. Enter it in Member Records → Revise Monthly EMI.');
   const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
   const mine = table.records.filter(function (r) {
     return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId &&
       epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'verified';
   });
   const alloc = function (r) {
-    return epfVerifiedEmiMonthAllocations_(r, emi, Number(epfReadCell_(r, 'Total Amount')) || 0, Number(epfReadCell_(r, 'Penalty Amount')) || 0);
+    return epfVerifiedEmiMonthAllocations_(r, emiOf, Number(epfReadCell_(r, 'Total Amount')) || 0, Number(epfReadCell_(r, 'Penalty Amount')) || 0);
   };
   const inSet = [], usedOutside = Object.create(null), parts = [];
   const wantAll = convertIds == null || convertIds === 'ALL';
@@ -615,12 +615,12 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
   let start = String(startMonth || '').trim();
   if (start && !/^\d{4}-\d{2}$/.test(start)) throw new Error('Start month must be yyyy-mm (for example 2026-10).');
   if (!start) start = minOld && minOld < lower ? minOld : lower;
-  let cursor = start, room = Math.max(0, emi - (usedOutside[cursor] || 0)), guard = 0;
+  let cursor = start, room = Math.max(0, emiOf(cursor) - (usedOutside[cursor] || 0)), guard = 0;
   const plan = inSet.map(function (x) {
     let left = x.convert != null ? x.convert : Math.round(Object.keys(x.old).reduce(function (t, k) { return t + x.old[k]; }, 0) * 100) / 100;
     const next = {};
     while (left > 0.005 && guard++ < 2000) {
-      if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emi - (usedOutside[cursor] || 0)); continue; }
+      if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emiOf(cursor) - (usedOutside[cursor] || 0)); continue; }
       // Owner's rule (22-12-2026): only whole EMIs count for a month; money
       // short of the next EMI stays a part payment of the loan (no month).
       if (left + 0.5 < room && !EPF_EMI_SHORT_TO_MONTH_) break;
@@ -812,6 +812,8 @@ const EPF_MT_ACTIONS_ = {
   REALLOCATE: 'Reallocate an accounted receipt after audit',
   TALLY_SPLIT: 'Correct how a Tally receipt was divided between shares, share fee and loan',
   LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee',
+  SHARES_TO_LOAN: 'Move a payment from shares and share fee to the loan',
+  REVISE_EMI: 'Revise the monthly EMI of a loan',
   DEPOSIT_ADJUST: 'Adjust a loan against deposit with the member’s fixed deposit'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
@@ -843,7 +845,7 @@ function epfMtReqOut_(row) {
 // so for the share / loan corrections the books are looked at, not only the
 // status: the correction row is written last, the Journal entry first.
 //   canDecide: it can be approved (again), because nothing of it was posted.
-const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
+const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
 
 function epfMtPosted_(action, requestId) {
   if (action === 'DEPOSIT_ADJUST') {
@@ -970,6 +972,14 @@ function epfMtReqPreview_(token, action, input) {
     const p = epfLsPlan_(input), b = p.back ? p.was : null;
     return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
   }
+  if (action === 'SHARES_TO_LOAN') {
+    const p = epfSlPlan_(input), b = p.back ? p.was : null;
+    return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
+  }
+  if (action === 'REVISE_EMI') {
+    const p = epfErPlan_(input);
+    return { memberId: p.memberId, amount: p.emi, loan: p.account, key: p.key, text: p.text };
+  }
   if (action === 'DEPOSIT_ADJUST') {
     const p = epfEzdPlan_(input);
     return { memberId: p.memberId, amount: p.amount, loan: p.loanId, key: p.key, text: p.text };
@@ -1077,6 +1087,8 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       else if (action === 'REALLOCATE') result = epfAuditReallocApply_(token, admin, details, reason, requestId);
       else if (action === 'TALLY_SPLIT') result = epfPrWithBridgeMemo_(function () { return epfRsApply_(admin, details, reason, requestId); });
       else if (action === 'LOAN_TO_SHARES') result = epfLsApply_(admin, details, reason, requestId);
+      else if (action === 'SHARES_TO_LOAN') result = epfSlApply_(admin, details, reason, requestId);
+      else if (action === 'REVISE_EMI') result = epfErApply_(admin, details, reason, requestId);
       else if (action === 'DEPOSIT_ADJUST') result = epfEzdApply_(admin, details, reason, requestId);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
@@ -1137,6 +1149,8 @@ const EPF_MT_MEMBER_WORDS_ = {
   REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)',
   TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan',
   LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  SHARES_TO_LOAN: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  REVISE_EMI: 'The monthly EMI of your loan was revised',
   DEPOSIT_ADJUST: 'Your loan against deposit was adjusted with your fixed deposit'
 };
 

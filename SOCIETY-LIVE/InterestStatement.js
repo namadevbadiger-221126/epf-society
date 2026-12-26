@@ -484,6 +484,7 @@ function epfIsEmiDues_(loan, today) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
   const bulk = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
   const emi = bulk ? 0 : r2(Math.max(0, Number(epfReadCell_(loan, 'EMI Amount')) || 0));
+  const emiOf = bulk ? function () { return 0; } : epfLoanEmiOf_(loan); // EMI of each month (EmiRevision.js)
   const first = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')), baseline = epfLoanEmiScheduleBaseline_(loan);
   const months = {};
   const month = function (key) {
@@ -498,7 +499,7 @@ function epfIsEmiDues_(loan, today) {
   if (emi > 0) epfLoanEmiPenaltySchedule_(loan, [], today, baseline).rows.forEach(function (x) { if (month(x.monthKey).due > today) delete months[x.monthKey]; });
   let paidAll = 0;   // every receipt towards the loan, for the overdue (LoanOverdue.js)
   const out = function (m, due) {
-    const left = r2(Math.max(0, emi - m.paid));
+    const left = r2(Math.max(0, emiOf(m.key) - m.paid));
     return { month: epfMtMonthLabel_(m.key), dueDate: Utilities.formatDate(m.due, tz, 'dd-MM-yyyy'), due: due, first: !m.seen, left: left < 0.02 ? 0 : left, early: m.due > today };
   };
   return {
@@ -507,9 +508,9 @@ function epfIsEmiDues_(loan, today) {
     pay: function (x) {
       if (emi > 0 && x.record && (!baseline || x.date > baseline)) paidAll += epfLoanPaidTowardsEmi_(x.record, x.total, x.penalty);
       if (!(emi > 0) || !epfVerifiedEmiDesignation_(x.record, epfNormalize_(x.label)) || (baseline && x.date <= baseline)) return [];
-      const given = epfVerifiedEmiMonthAllocations_(x.record, emi, x.total, x.penalty);
+      const given = epfVerifiedEmiMonthAllocations_(x.record, emiOf, x.total, x.penalty);
       return Object.keys(given).sort().map(function (key) {
-        const m = month(key), before = r2(Math.max(0, emi - m.paid));
+        const m = month(key), before = r2(Math.max(0, emiOf(key) - m.paid));
         m.paid += given[key];
         const line = Object.assign(out(m, before), { paid: r2(given[key]) });
         m.seen = true;
@@ -521,17 +522,17 @@ function epfIsEmiDues_(loan, today) {
       const all = Object.keys(months).sort().map(function (k) { return months[k]; }).filter(function (m) { return m.seen || (owes && m.due <= today); });
       all.filter(function (m) { return !m.seen; }).forEach(function (m) {
         const at = lines.findIndex(function (l) { return l.day > m.due; });
-        lines.splice(at < 0 ? lines.length : at, 0, { kind: 'DUE', day: m.due, emis: [out(m, emi)] });
+        lines.splice(at < 0 ? lines.length : at, 0, { kind: 'DUE', day: m.due, emis: [out(m, emiOf(m.key))] });
       });
-      const left = function (m) { const v = r2(Math.max(0, emi - m.paid)); return owes && v >= 0.02 ? v : 0; };
+      const left = function (m) { const v = r2(Math.max(0, emiOf(m.key) - m.paid)); return owes && v >= 0.02 ? v : 0; };
       // Overdue = total EMI due to today less everything paid towards the loan
       // (LoanOverdue.js), the same figure as the member's loan screen.
       const dueNow = Object.keys(months).sort().map(function (k) { return months[k]; }).filter(function (m) { return m.due <= today; });
-      const byTotal = epfOverdueByTotal_(dueNow.map(function (m) { return { key: m.key, amount: emi }; }), paidAll).rows;
+      const byTotal = epfOverdueByTotal_(dueNow.map(function (m) { return { key: m.key, amount: emiOf(m.key) }; }), paidAll).rows;
       const late = owes ? byTotal.filter(function (r) { return r.unpaid >= 0.02; }) : [];
       if (!owes) lines.forEach(function (l) { (l.emis || []).forEach(function (e) { e.left = 0; }); });
       lines.forEach(function (l) { delete l.day; });
-      return { lines: lines, emiTotal: r2(all.length * emi), emiLeft: r2(all.reduce(function (s, m) { return s + left(m); }, 0)),
+      return { lines: lines, emiTotal: r2(all.reduce(function (s, m) { return s + emiOf(m.key); }, 0)), emiLeft: r2(all.reduce(function (s, m) { return s + left(m); }, 0)),
         overdue: r2(late.reduce(function (s, r) { return s + r.unpaid; }, 0)), overdueMonths: late.map(function (r) { return epfMtMonthLabel_(r.key); }) };
     }
   };

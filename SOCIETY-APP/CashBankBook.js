@@ -702,7 +702,7 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
   stmt.forEach(function (x) {
-    if (x.status !== 'PENDING') { x.loanLine = epfMxLineState_(x, entries); return; }
+    if (x.status !== 'PENDING') { x.loanLine = epfMxLineState_(x, entries); x.moveMember = epfSlLineMember_(x, entries); return; }
     const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
     x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
   });

@@ -81,6 +81,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
+| `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
@@ -2373,6 +2375,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
   scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
   390 and 1300 px with made-up data.
+- 26-12-2026 (owner's screenshots: "no option to fix revised emi", "payment made was against share contribution but it is
+  booked as loan repayment … make an option for such diversion", "only one loan but it is showing two"): **EMI, payments moved
+  both ways, one loan counted once** (both apps).
+  - **Revise Monthly EMI** (Member Records; also from Member Portfolio → Loan). Likely cause of the wrong details: EMI and
+    months are stored apart and nothing worked one out from the other; loans opened from Tally without a regular receipt amount
+    had EMI 0 and no screen to enter it. Loans whose EMI and months do not fit are listed first. "Recorded wrongly" = whole
+    loan; "changed from a month" keeps the older EMI in Loans column `EMI History`. **Use `epfLoanEmiOf_(loan)(month)`, not
+    `EMI Amount`, wherever a past month's EMI is needed.** Action `REVISE_EMI` of Member Cleanup Requests; no money changes.
+    The historical loan forms point out months that do not fit the EMI and offer the right number.
+  - **Move a Payment: Shares ↔ Loan** (Finance and Registers; also from reconciled lines in Cash & Bank and "Other actions" in
+    Payment Verification). New direction `SHARES_TO_LOAN` (sheet **Shares To Loan Corrections**): payments from 01-10-2026, one
+    Journal on the payment's date without bank or cash, interest first and the rest principal, also with later loan entries
+    (interest charged meanwhile is given back only when ticked), a part payment on the loan, closes it when nothing is left.
+    0 and 0 = put back. While moved, void / remove / reallocate are refused; the PNB reset takes it along.
+  - **One loan shown as two / total too high on Home**: the Tally opening on the Members sheet was added to the PLAN loan that
+    already contains it, until the two are linked. `epfOpeningInsideLoan_` counts it once (display only; "Link" in Mismatch
+    Review stays). Home's total due now has the interest to today, like the loan page.
+  Dry runs `epfDryRunEmiRevision` (25 checks), `epfDryRunSharesToLoan` (62); all 1,777 pass in both apps; screens tried in a
+  browser with made-up data. No member record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

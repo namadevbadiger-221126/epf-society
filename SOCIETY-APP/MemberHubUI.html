@@ -233,7 +233,7 @@ function renderLoanHub_(r) {
     loanHtml += '<div class="hub-loan"><div class="hub-loan-head"><strong>' + hubEsc_(l.loanType) + '</strong>' + chip + '</div>' +
       '<div class="hub-figures">' +
       '<div class="hub-figure"><small>Principal outstanding</small><strong>' + hubMoney_(l.principal) + '</strong></div>' +
-      (l.festival ? '' : '<div class="hub-figure"><small>Monthly EMI</small><strong>' + hubMoney_(l.emi) + '</strong></div>') +
+      (l.festival ? '' : '<div class="hub-figure"><small>Monthly EMI</small><strong>' + (l.emi > 0 ? hubMoney_(l.emi) : 'Not fixed yet') + '</strong></div>') +
       (l.nextDue ? '<div class="hub-figure"><small>Next EMI · ' + hubEsc_(l.nextDue.month) + '</small><strong>' + hubEsc_(l.nextDue.date) + '</strong></div>' : '') +
       (l.overdueCount ? '<div class="hub-figure"><small>Overdue with penalty</small><strong>' + hubMoney_(l.overdueAmount) + '</strong></div>' : '') +
       '<div class="hub-figure"><small>To close today</small><strong>' + hubMoney_(l.payoff) + '</strong></div>' + hubAfterWaiting_(l) +

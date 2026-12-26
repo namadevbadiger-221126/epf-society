@@ -1352,6 +1352,36 @@ function epfLegacyLoanSnapshot_(memberId, member) {
   return { value: memberNumber, date: memberDate, valid: false, source: memberValue !== '' && memberValue != null ? 'Members' : '' };
 }
 
+// The loan account that already holds the member's opening loan balance of
+// Tally, or '' when none does (owner, 26-12-2026: one loan was shown as two).
+// The opening on the Members sheet and the PLAN account opened from Tally are
+// the same loan; until they are linked (Mismatch & Duplicate Review) they must
+// still be counted once. Display only: nothing is written or linked here.
+function epfOpeningInsideLoan_(memberId, amount, openingDate) {
+  if (!(amount > 0)) return '';
+  const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+  const loans = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.filter(function (row) {
+    return epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), memberId) && !epfIsApartLoan_(row) &&
+      !/cancel|void|duplicate|reject/.test(epfNormalize_(epfReadCell_(row, 'Loan Status')));
+  });
+  const id = function (row) { return String(epfReadCell_(row, 'Loan Account ID') || '').trim(); };
+  const start = new Date(2026, 9, 1).getTime();
+  const same = loans.find(function (row) {
+    if (epfNormalize_(epfReadCell_(row, 'Source')) === 'tallyaccountsetup') return true; // opened with the whole Tally balance
+    const opened = epfParseLoanDate_(epfReadCell_(row, 'Opening Balance Date')), first = epfReadCell_(row, 'Opening Principal');
+    return !!opened && opened.getTime() <= start && first !== '' && first != null &&
+      Math.abs(r2(Number(first) - (Number(epfReadCell_(row, 'Opening Correction Amount')) || 0)) - r2(amount)) < 0.01;
+  });
+  if (same) return id(same);
+  // The rule already used for loan eligibility (epfRegularLoanBalanceSources_):
+  // the only open regular loan, started before the opening and dated after it.
+  const open = loans.filter(epfLoanIsOpen_);
+  if (open.length !== 1 || !openingDate) return '';
+  const began = epfParseLoanDate_(epfReadCell_(open[0], 'Disbursement Date')) || epfParseLoanDate_(epfReadCell_(open[0], 'Sanction Date'));
+  const dated = epfParseLoanDate_(epfReadCell_(open[0], 'Outstanding As Of Date'));
+  return began && dated && began.getTime() <= openingDate.getTime() && dated.getTime() >= openingDate.getTime() ? id(open[0]) : '';
+}
+
 /**
  * One balance source for member and administrator views.
  *
@@ -1390,7 +1420,9 @@ function epfMemberBalanceSummary_(memberId) {
       status: epfToClientValue_(epfReadCell_(loan, 'Loan Status'))
     };
   });
-  const tallyOpeningLoan = legacyValid ? Math.max(0, legacyNumber) : 0;
+  const recordedOpening = legacyValid ? Math.max(0, legacyNumber) : 0;
+  const openingInside = epfOpeningInsideLoan_(id, recordedOpening, epfParseLoanDate_(legacyDate));
+  const tallyOpeningLoan = openingInside ? 0 : recordedOpening;
   return {
     memberId: id,
     shares: {
@@ -1404,7 +1436,7 @@ function epfMemberBalanceSummary_(memberId) {
     loans: {
       tallyOpeningPrincipal: tallyOpeningLoan,
       tallyOpeningAsOfDate: epfToClientValue_(legacyValid ? legacyDate : null),
-      tallyOpeningSource: legacy.source || '',
+      tallyOpeningSource: openingInside ? 'Already part of ' + openingInside : (legacy.source || ''),
       portalPrincipal: portalPrincipal,
       portalInterest: portalInterest,
       portalPenalty: portalPenalty,
@@ -5450,6 +5482,7 @@ function epfLoanEmiScheduleBaseline_(loan) {
 
 // Read the allocation actually recorded on a verified receipt. Older receipts
 // may have only EMI Months / EMI Month; never infer months from the receipt date.
+// emi: the loan's EMI, or a function giving the EMI of a month (EmiRevision.js).
 function epfVerifiedEmiMonthAllocations_(row, emi, total, penalty) {
   const text=String(epfReadCell_(row,'EMI Month Allocation Details')||'').trim();
   if(text) {
@@ -5465,13 +5498,14 @@ function epfVerifiedEmiMonthAllocations_(row, emi, total, penalty) {
     } catch(ignoreInvalidJson) {}
   }
   const months=epfLoanEmiMonthKeys_({ 'EMI Months':epfReadCell_(row,'EMI Months'), emiMonth:epfReadCell_(row,'EMI Month') });
-  if(!months.length || !(emi>0)) return {};
+  const emiOf=typeof emi==='function'?emi:function(){return emi;};
+  if(!months.length || !months.some(function(m){return emiOf(m)>0;})) return {};
   // Legacy interest and penalty are separate from the scheduled EMI amount.
   const legacyPaid=Math.max(0,Number(epfReadCell_(row,'Legacy Interest Paid'))||0);
   let remaining=Math.max(0,(Number(total)||0)-(Number(penalty)||0)-legacyPaid);
   const result={};
   months.forEach(function(month) {
-    const applied=Math.min(emi,remaining);
+    const applied=Math.min(Math.max(0,Number(emiOf(month))||0),remaining);
     if(applied>0) result[month]=applied;
     remaining=Math.max(0,remaining-applied);
   });
@@ -5491,6 +5525,7 @@ function epfVerifiedEmiDesignation_(row,type) {
 function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDateInput) {
   const firstEmi = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
   const emi = Math.max(0, Number(epfReadCell_(loan, 'EMI Amount')) || 0);
+  const emiOf = epfLoanEmiOf_(loan); // the EMI of each month (EmiRevision.js)
   const asOf = epfParseLoanDate_(asOfInput);
   if (!firstEmi || !(emi > 0) || !asOf) return {rows:[], totalUnassessed:0};
   const timeZone = Session.getScriptTimeZone() || 'Asia/Kolkata';
@@ -5505,7 +5540,7 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
   while (due.getFullYear() < asOfDate.getFullYear() || (due.getFullYear() === asOfDate.getFullYear() && due.getMonth() <= asOfDate.getMonth())) {
     if (!baselineDate || due.getTime() > baselineDate.getTime()) {
       const penaltyStart = due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
-      installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, paid:0, paidDate:null, assessed:0});
+      installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, emi:emiOf(monthKey(due)), paid:0, paidDate:null, assessed:0});
     }
     if (guard++ >= 600) break;
     const nextMonth = due.getMonth() + 1;
@@ -5518,7 +5553,7 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
   if (due.getTime() >= nextMonthStart.getTime() && due.getTime() < new Date(nextMonthStart.getFullYear(), nextMonthStart.getMonth() + 1, 1).getTime() &&
       (!baselineDate || due.getTime() > baselineDate.getTime())) {
     const penaltyStart = due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
-    installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, paid:0, paidDate:null, assessed:0});
+    installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, emi:emiOf(monthKey(due)), paid:0, paidDate:null, assessed:0});
   }
   if (!installments.length) return {rows:[], totalUnassessed:0};
 
@@ -5527,13 +5562,13 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
       (!baselineDate || localDate(event.date).getTime() > baselineDate.getTime());
   }).sort(function (a, b) { return a.date.getTime() - b.date.getTime(); });
   payments.forEach(function (event) {
-    const monthAllocations=epfVerifiedEmiMonthAllocations_(event.row,emi,event.total,event.penalty);
+    const monthAllocations=epfVerifiedEmiMonthAllocations_(event.row,emiOf,event.total,event.penalty);
     Object.keys(monthAllocations).sort().forEach(function (key) {
         const item = installments.find(function (row) { return row.monthKey === key; });
         if (!item) return;
-        const applied = Math.min(Math.max(0, emi - item.paid), Math.max(0, Number(monthAllocations[key]) || 0));
+        const applied = Math.min(Math.max(0, item.emi - item.paid), Math.max(0, Number(monthAllocations[key]) || 0));
         item.paid += applied;
-        if (applied > 0 && item.paid >= emi - 0.01 && !item.paidDate) item.paidDate = localDate(event.date);
+        if (applied > 0 && item.paid >= item.emi - 0.01 && !item.paidDate) item.paidDate = localDate(event.date);
     });
   });
 
@@ -5567,22 +5602,23 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
   const penaltyByTotal = typeof EPF_OVERDUE_BY_TOTAL_ === 'undefined' || EPF_OVERDUE_BY_TOTAL_;
   const coveredOn = {};
   if (penaltyByTotal && emi > 0) {
-    let creditSoFar = 0, nextIndex = 0;
+    let creditSoFar = 0, nextIndex = 0, needed = installments[0].emi;
     (verifiedEvents || []).filter(function (event) {
       return event && event.repayment && event.date && event.date.getTime() <= asOfDate.getTime() &&
         (!baselineDate || localDate(event.date).getTime() > baselineDate.getTime());
     }).sort(function (a, b) { return a.date.getTime() - b.date.getTime(); }).forEach(function (event) {
       creditSoFar += epfLoanPaidTowardsEmi_(event.row, event.total, event.penalty);
-      while (nextIndex < installments.length && creditSoFar + 0.005 >= emi * (nextIndex + 1)) {
+      while (nextIndex < installments.length && creditSoFar + 0.005 >= needed) {
         coveredOn[installments[nextIndex].monthKey] = localDate(event.date);
         nextIndex++;
+        if (nextIndex < installments.length) needed += installments[nextIndex].emi;
       }
     });
   }
   let totalUnassessed = 0;
   const rows = installments.map(function (item) {
-    const paid = Math.min(emi, item.paid);
-    const unpaid = Math.max(0, emi - paid);
+    const paid = Math.min(item.emi, item.paid);
+    const unpaid = Math.max(0, item.emi - paid);
     const penaltyEnd = penaltyByTotal ? (coveredOn[item.monthKey] || asOfDate) : (item.paidDate && unpaid <= 0.01 ? item.paidDate : asOfDate);
     const daysLate = penaltyEnd.getTime() > item.penaltyStart.getTime() ? Math.floor((penaltyEnd.getTime() - item.penaltyStart.getTime()) / 86400000) : 0;
     // No late penalty unless the Society has set LATE_PENALTY_START_DATE (owner, 21-12-2026).
@@ -5594,7 +5630,7 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
     const pending = Math.max(0, gross - taggedAssessed - unassignedApplied);
     totalUnassessed += pending;
     return {
-      monthKey:item.monthKey, month:item.month, emi:emi, dueDate:dateLabel(item.dueDate),
+      monthKey:item.monthKey, month:item.month, emi:item.emi, dueDate:dateLabel(item.dueDate),
       paidAmount:Math.round(paid * 100) / 100, unpaidAmount:Math.round(unpaid * 100) / 100,
       status:unpaid <= 0.01 ? 'PAID' : (paid > 0.01 ? 'PARTIALLY PAID' : 'UNPAID'),
       daysLate:daysLate, grossPenalty:Math.round(gross * 100) / 100,
@@ -5610,10 +5646,10 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
       (!baselineDate || localDate(event.date).getTime() > baselineDate.getTime());
   }).reduce(function (sum, event) { return sum + epfLoanPaidTowardsEmi_(event.row, event.total, event.penalty); }, 0);
   const byTotal = epfOverdueByTotal_(installments.filter(function (item) { return item.dueDate.getTime() <= asOfDate.getTime(); })
-    .map(function (item) { return {monthKey:item.monthKey, month:item.month, emi:emi, dueDate:dateLabel(item.dueDate), amount:emi}; }), paidTowardsEmi);
+    .map(function (item) { return {monthKey:item.monthKey, month:item.month, emi:item.emi, dueDate:dateLabel(item.dueDate), amount:item.emi}; }), paidTowardsEmi);
   const overdueRows = (typeof EPF_OVERDUE_BY_TOTAL_ === 'undefined' || EPF_OVERDUE_BY_TOTAL_)
     ? byTotal.rows.filter(function (r) { return r.unpaid > 0.01; }).map(function (r) {
-        return {monthKey:r.monthKey, month:r.month, emi:emi, dueDate:r.dueDate, paidAmount:r.paid, unpaidAmount:r.unpaid, status:r.paid > 0.01 ? 'PARTIALLY PAID' : 'UNPAID'};
+        return {monthKey:r.monthKey, month:r.month, emi:r.emi, dueDate:r.dueDate, paidAmount:r.paid, unpaidAmount:r.unpaid, status:r.paid > 0.01 ? 'PARTIALLY PAID' : 'UNPAID'};
       })
     : rows.filter(function (r) { const p = String(r.dueDate).split('-'); return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0])).getTime() <= asOfDate.getTime(); });
   return {rows:rows, totalUnassessed:Math.round(totalUnassessed * 100) / 100, overdueRows:overdueRows, paidTowardsEmi:Math.round(paidTowardsEmi * 100) / 100};
@@ -5743,10 +5779,10 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
       verifiedPaymentHistory.push({date:Utilities.formatDate(event.date,Session.getScriptTimeZone()||'Asia/Kolkata','dd-MM-yyyy'),
         type:String(epfReadCell_(event.row,'Transaction Type')||''),receipt:String(epfReadCell_(event.row,'Receipt Number')||''),
         amount:event.total,principal:event.principal,interest:event.interest,penalty:event.penalty,
-        months:epfVerifiedEmiDesignation_(event.row,event.type)?epfVerifiedEmiMonthAllocations_(event.row,Math.max(0,Number(epfReadCell_(loan,'EMI Amount'))||0),event.total,event.penalty):{}});
+        months:epfVerifiedEmiDesignation_(event.row,event.type)?epfVerifiedEmiMonthAllocations_(event.row,epfLoanEmiOf_(loan),event.total,event.penalty):{}});
     }
     if(!epfVerifiedEmiDesignation_(event.row,event.type))return;
-    const monthAllocations=epfVerifiedEmiMonthAllocations_(event.row,Math.max(0,Number(epfReadCell_(loan,'EMI Amount'))||0),event.total,event.penalty);
+    const monthAllocations=epfVerifiedEmiMonthAllocations_(event.row,epfLoanEmiOf_(loan),event.total,event.penalty);
     if(!receiptCutoff || event.date.getTime()>receiptCutoff.getTime()) Object.keys(monthAllocations).forEach(function (key) { paymentByMonth[key] = (paymentByMonth[key] || 0) + monthAllocations[key]; });
     if (!lastEmiEvent || event.date.getTime() > lastEmiEvent.date.getTime()) lastEmiEvent = event;
   });
@@ -5828,7 +5864,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
       if ((!balanceSnapshotDate || due.getTime() > balanceSnapshotDate.getTime()) && (!openingDate || due.getTime() >= openingDate.getTime())) {
         const monthKey = Utilities.formatDate(due, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM');
         const paidForMonth = Number(paymentByMonth[monthKey]) || 0;
-        const unpaid = Math.max(0, emi - paidForMonth);
+        const unpaid = Math.max(0, epfLoanEmiOf_(loan)(monthKey) - paidForMonth);
         if (unpaid > 0.01) {
           dueInstallmentCount += 1;
           scheduledArrears += unpaid;

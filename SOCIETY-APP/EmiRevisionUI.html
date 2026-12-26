@@ -1,0 +1,109 @@
+<script>
+// Revise Monthly EMI (server: EmiRevision.js). Lists every open loan with a
+// monthly EMI, those that do not fit together first. Nothing changes until a
+// second administrator or the Audit Cell approves. Styles of ReceiptSplitUI.
+let erData_ = null;
+
+function loadEmiRevision_(memberId) {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<h2>Revise Monthly EMI</h2>' +
+    '<p style="text-align:justify">Correct an EMI that was recorded wrongly, enter one that is missing, or record that the EMI was changed from a certain month. The number of months is worked out again from the loan balance and the interest rate, so the two always fit together. No payment, balance or interest changes.</p>' +
+    '<p style="text-align:justify">Any administrator can prepare it. A different administrator then presses “Approve or reject…” in this same list, or the Audit Cell approves it.</p>' +
+    '<label class="portal-field"><span>Search member name, Member ID or loan</span><input type="search" id="er-search" autocomplete="off" value="' + escapeHtml(memberId || '') + '"></label>' +
+    '<div id="er-list"><p>Reading the loans…</p></div><div id="er-form"></div>';
+  document.getElementById('er-search').oninput = erDraw_;
+  erFetch_(memberId);
+}
+
+function erFetch_(memberId) {
+  const failed = function (text) { const box = document.getElementById('er-list'); if (box) box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(text || 'The loans could not be read.') + '</p>'; };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!document.getElementById('er-list')) return;
+    if (!r || !r.success) { failed(r && r.message); return; }
+    erData_ = r; erDraw_();
+    // Opened for one member: straight to the form.
+    const own = memberId ? r.rows.filter(function (x) { return x.memberId === memberId; }) : [];
+    if (own.length === 1 && !own[0].waiting) erForm_(own[0]);
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminEmiRevisionList(adminSessionToken);
+}
+
+function erDraw_() {
+  const box = document.getElementById('er-list'), q = document.getElementById('er-search').value.trim().toLowerCase();
+  if (!box || !erData_) return;
+  const all = erData_.rows, wrong = all.filter(function (x) { return x.problem; }).length;
+  const rows = all.filter(function (x) { return q ? [x.name, x.memberId, x.loan].join(' ').toLowerCase().indexOf(q) >= 0 : (x.problem || x.waiting); });
+  document.getElementById('er-form').innerHTML = '';
+  box.innerHTML = '<p>' + (wrong ? wrong + ' of ' + all.length + ' loans need a look: the EMI is missing, or the EMI and the months do not fit together.' : 'All ' + all.length + ' loans have an EMI that fits the number of months.') + (q ? '' : ' Search for a member to revise any other loan.') + '</p>' +
+    (rows.length ? '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Principal left</th><th scope="col">Monthly EMI</th><th scope="col">Months recorded</th><th scope="col">Months needed</th><th scope="col">Revise</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        return '<tr><td>' + escapeHtml(x.name) + '<span class="rs-was">' + escapeHtml(x.memberId + ' · ' + x.loan) + '</span></td><td>' + mismatchMoney_(x.principal) + '<span class="rs-was">' + escapeHtml(String(x.rate)) + ' % interest</span></td><td>' + (x.emi ? mismatchMoney_(x.emi) : 'Not recorded') +
+          x.history.map(function (h) { return '<span class="rs-was">Before ' + escapeHtml(h.before) + ': ' + mismatchMoney_(h.emi) + '</span>'; }).join('') + '</td><td>' + (x.months || 'Not recorded') + '</td><td>' + (x.fits === '' ? '–' : x.fits) +
+          (x.problemText ? '<span class="rs-was"><strong>' + escapeHtml(x.problemText) + '</strong></span>' : '') + '</td><td>' + (x.waiting ? mtWaitingHtml_(x.waiting) : '<button type="button" class="secondary-action-button" data-open="' + all.indexOf(x) + '">Revise the EMI…</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : (q ? '<p class="success-note">No open loan with a monthly EMI was found for this search. Bulk repayment loans and festival advances have no monthly EMI.</p>' : ''));
+  mtWireWaiting_(box, function () { erFetch_(''); });
+  box.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { erForm_(all[Number(b.dataset.open)]); }; });
+  if (rows.length) epfCaseTable_(box.querySelector('.rs-scroll'));
+}
+
+function erForm_(x) {
+  const box = document.getElementById('er-form'), names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], p = erData_.thisMonth.split('-').map(Number);
+  // From October 2026, when the portal took over, to six months ahead.
+  const months = [];
+  for (let m = 2026 * 12 + 10; m <= p[0] * 12 + p[1] - 1 + 6; m++) months.push([Math.floor(m / 12) + '-' + String(m % 12 + 1).padStart(2, '0'), names[m % 12] + ' ' + Math.floor(m / 12)]);
+  box.innerHTML = '<section class="data-record"><h3>' + escapeHtml(x.name || x.memberId) + ', ' + escapeHtml(x.loan) + '</h3>' +
+    '<p>Now: principal ' + mismatchMoney_(x.principal) + ' at ' + escapeHtml(String(x.rate)) + ' %, EMI ' + (x.emi ? mismatchMoney_(x.emi) : 'not recorded') + ', ' + (x.months ? x.months + ' months recorded' : 'months not recorded') + (x.fits === '' ? '' : ', ' + x.left + ' more months needed with this EMI') + '.</p>' +
+    '<div class="portal-form"><label class="portal-field"><span>New monthly EMI (₹)</span><input type="number" min="1" step="0.01" data-v="amount" value=""></label>' +
+    '<label class="portal-field"><span>Or enter the months still to pay, and the EMI is worked out</span><input type="number" min="1" max="600" step="1" data-months></label>' +
+    '<label class="portal-field"><span>What happened</span><select data-v="month"><option value="">The EMI was recorded wrongly: right from the start of the loan</option>' + months.map(function (m) { return '<option value="' + m[0] + '">The EMI was changed: from ' + m[1] + '</option>'; }).join('') + '</select></label>' +
+    (x.first ? '' : '<label class="portal-field"><span>First EMI date (not recorded)</span><input type="date" data-v="date"></label>') + '</div>' +
+    '<button type="button" class="secondary-action-button" data-preview>Show the effect</button> <span class="inline-message" data-msg role="status"></span><div data-effect></div></section>';
+  const emi = box.querySelector('[data-v="amount"]'), term = box.querySelector('[data-months]'), rate = x.rate / 1200;
+  term.oninput = function () { const n = Number(term.value); emi.value = n > 0 && x.principal > 0 ? Math.ceil(rate > 0 ? x.principal * rate / (1 - Math.pow(1 + rate, -n)) : x.principal / n) : ''; };
+  emi.oninput = function () { term.value = epfEmiMonths_(x.principal, x.rate, Number(emi.value)) || ''; };
+  prepareChange_(box, {
+    action: 'REVISE_EMI', preview: 'epfAdminEmiRevisionPreview',
+    input: function () {
+      const v = function (f) { const el = box.querySelector('[data-v="' + f + '"]'); return el ? el.value : ''; };
+      return { target: x.loan, memberId: x.memberId, amount: v('amount'), month: v('month'), date: v('date') };
+    },
+    done: function () { erFetch_(''); }
+  });
+  box.scrollIntoView({ block: 'start' });
+}
+
+// Months that a principal needs with an EMI; '' when the EMI does not cover the interest.
+function epfEmiMonths_(principal, rate, emi) {
+  if (!(principal > 0) || !(emi > 0)) return '';
+  const r = (Number(rate) || 0) / 1200;
+  if (!r) return Math.ceil(principal / emi);
+  const x = 1 - principal * r / emi;
+  return x > 0 ? Math.ceil(-Math.log(x) / Math.log(1 + r) - 1e-6) : '';
+}
+
+// Historical loan forms: the months and the EMI are typed one by one, so an
+// altered EMI kept the old months. The form now says it at once and offers the
+// right number; nothing is changed without a press.
+(function () {
+  const check = function (event) {
+    const form = event.target && event.target.form, f = form && form.elements;
+    if (!f || !f.repaymentMonths || !f.emiAmount || !f.outstandingPrincipal || !f.annualInterestRate) return;
+    const place = f.emiAmount.closest('label');
+    if (!place) return;
+    let hint = form.querySelector('[data-emi-hint]');
+    const principal = Number(f.outstandingPrincipal.value), emi = Number(f.emiAmount.value), rate = Number(String(f.annualInterestRate.value).replace(/[^\d.]/g, '')), months = Number(f.repaymentMonths.value);
+    const festival = f.loanType && /festival/i.test(f.loanType.value), need = festival ? '' : epfEmiMonths_(principal, rate, emi);
+    const text = festival || !(principal > 0) || !(emi > 0) || !months ? '' : need === '' ? 'This EMI does not cover the interest of one month on the outstanding principal.' : need > months + 2 ? 'With this EMI the outstanding principal needs ' + need + ' months, but ' + months + ' are entered.' : '';
+    if (!text) { if (hint) hint.remove(); return; }
+    if (!hint) { hint = document.createElement('p'); hint.className = 'inline-message'; hint.dataset.emiHint = '1'; hint.setAttribute('role', 'status'); place.insertAdjacentElement('afterend', hint); }
+    if (hint.dataset.text === text) return;
+    hint.dataset.text = text; hint.textContent = text + ' ';
+    const has = need !== '' && Array.from(f.repaymentMonths.options || []).some(function (o) { return Number(o.value) === need; });
+    if (!has) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'secondary-action-button'; b.textContent = 'Enter ' + need + ' months';
+    b.onclick = function () { f.repaymentMonths.value = String(Array.from(f.repaymentMonths.options).find(function (o) { return Number(o.value) === need; }).value); f.repaymentMonths.dispatchEvent(new Event('change', { bubbles: true })); };
+    hint.appendChild(b);
+  };
+  ['input', 'change', 'focusin'].forEach(function (name) { document.addEventListener(name, check, true); });
+})();
+</script>

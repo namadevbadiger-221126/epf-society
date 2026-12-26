@@ -428,6 +428,7 @@
         { icon: '🧪', title: 'Test Members', action: 'admin-test-members' },
         { icon: '💬', title: 'App Feedback', action: 'admin-app-feedback' },
         { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' },
+        { icon: '📅', title: 'Revise Monthly EMI', action: 'admin-emi-revision' },
         { icon: '💵', title: 'Bulk Repayment Loans (no monthly EMI)', action: 'admin-bulk-repayment' }
       ]
     },
@@ -472,6 +473,7 @@
         { icon: '📊', title: 'Financial Statements & Tally Import', action: 'admin-financial-statements' },
         { icon: '💼', title: 'Governance Finance', action: 'admin-governance-finance' },
         { icon: '⚖️', title: 'Mismatch & Duplicate Review', action: 'admin-mismatch-review' },
+        { icon: '🔀', title: 'Move a Payment: Shares ↔ Loan', action: 'admin-payment-move' },
         { icon: '⬇', title: 'Tally Download (date range)', action: 'admin-tally-export' }
       ]
     },
@@ -1487,6 +1489,8 @@
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();
     else if (action === 'admin-mismatch-review') loadMismatchReview_();
+    else if (action === 'admin-payment-move') loadPaymentMove_(typeof payload === 'string' ? payload : '');
+    else if (action === 'admin-emi-revision') loadEmiRevision_(typeof payload === 'string' ? payload : '');
     else if (action === 'admin-cash-bank-book') loadCashBankBook_();
     else if (action === 'admin-member-transactions') loadMemberTransactions_();
     else if (action === 'admin-bulk-repayment') loadBulkRepayment_();
@@ -7982,6 +7986,7 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
       const voidBtn = canVoid ? btn('Void accepted payment', 'voidAcceptedMemberPayment_(\'' + escapeHtml(id) + '\',\'' + escapeHtml(source) + '\',this)') : '';
       const removeBtn = canRemoveReceipt ? btn('Remove receipt', 'removeDuplicateReceipt_(\'' + escapeHtml(id) + '\',\'\',this)') : '';
       const periodBtn = row['Extra Interest'] && source === 'INTIMATION' ? btn('Interest period…', 'setExtraInterestPeriod_(\'' + escapeHtml(id) + '\',this)') : '';
+      const moveBtn = canReverify && /share|loan|emi|interest|foreclos|part payment/i.test(String(row['Payment Purpose'] || '')) ? btn('Move between shares and loan…', 'epfOpenPaymentMove_(\'' + escapeHtml(String(row['Member ID'] || '')) + '\')') : '';
       const checkedBadge = reviewState === 'CHECKED' ? '<span class="payment-state ok">✓ Checked correct</span><small class="payment-state-note">' + escapeHtml(row['Review Note'] || '') + '</small>'
         : reviewState === 'PROBLEM' ? '<span class="payment-state bad">⚠ Problem noted</span><small class="payment-state-note">' + escapeHtml(row['Review Note'] || '') + '</small>' : '';
       let actions;
@@ -7997,11 +8002,11 @@ function loanPenaltyWaiverRequestsHtml_(rows) {
           actions = '<small class="payment-state-note">Both entries look like real payments. Void the wrong one; verify the one that stays.</small>' +
             verifyBtn('Verify and submit', true) + voidBtn + more(periodBtn + problemBtn);
         } else if (reviewState === 'CHECKED') {
-          actions = checkedBadge + more(periodBtn + problemBtn + voidBtn + removeBtn);
+          actions = checkedBadge + more(periodBtn + problemBtn + moveBtn + voidBtn + removeBtn);
         } else {
           actions = (checkedBadge ? checkedBadge : '') + verifyBtn(reviewState === 'PROBLEM' ? 'Problem solved – verify and submit' : 'Verify and submit', true) +
             (others.length ? '<small class="payment-state-note">The duplicate with the same reference is removed on its own row.</small>' : '') +
-            periodBtn + more((reviewState === 'PROBLEM' ? '' : problemBtn) + voidBtn + removeBtn);
+            periodBtn + more((reviewState === 'PROBLEM' ? '' : problemBtn) + moveBtn + voidBtn + removeBtn);
         }
       } else if (/VOID|REVERSED/.test(status)) actions = '<span class="payment-state off">Removed – kept in history only</span>';
       else actions = /REJECT/.test(status) ? '<span class="payment-state off">Rejected – nothing to do</span>' : '<span>Nothing to do until the payment is recorded.</span>';

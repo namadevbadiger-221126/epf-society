@@ -218,6 +218,8 @@ function pfRender_() {
   out.querySelectorAll('.pf-tile').forEach(function (b) { b.onclick = function () { pfTab_ = b.getAttribute('data-tab'); pfRender_(); }; });
   document.getElementById('pf-print').onclick = function () { window.print(); };
   pfRenderTab_();
+  const emi = out.querySelector('[data-pf-emi]');
+  if (emi) emi.onclick = function () { epfOpenEmiRevision_(m.id); };
 }
 
 function pfFacts_(pairs) {
@@ -252,7 +254,8 @@ function pfRenderTab_() {
       : '<p class="pf-note">No loan advance is recorded after ' + escapeHtml(r.tallyFrom || '01-04-2026') + '. Loans taken earlier are inside the opening balance.</p>');
     if (s.portalLoans.length) {
       html += '<h4>Loan accounts in the portal</h4><div class="pf-table-wrap"><table class="report-table"><thead><tr><th>Loan ID</th><th>Type</th><th>Disbursed on</th><th class="num">Disbursed</th><th class="num">EMI</th><th class="num">Rate %</th><th class="num">Outstanding principal</th><th>Status</th></tr></thead><tbody>' +
-        s.portalLoans.map(function (l) { return '<tr><td>' + escapeHtml(l.loanId) + '</td><td>' + escapeHtml(l.loanType) + '</td><td class="pf-date">' + escapeHtml(l.disbursedOn) + '</td><td class="num">' + pfMoney_(l.disbursed) + '</td><td class="num">' + pfMoney_(l.emi) + '</td><td class="num">' + escapeHtml(String(l.rate || '')) + '</td><td class="num">' + pfMoney_(l.outstanding) + '</td><td>' + escapeHtml(l.status) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        s.portalLoans.map(function (l) { return '<tr><td>' + escapeHtml(l.loanId) + '</td><td>' + escapeHtml(l.loanType) + '</td><td class="pf-date">' + escapeHtml(l.disbursedOn) + '</td><td class="num">' + pfMoney_(l.disbursed) + '</td><td class="num">' + pfMoney_(l.emi) + '</td><td class="num">' + escapeHtml(String(l.rate || '')) + '</td><td class="num">' + pfMoney_(l.outstanding) + '</td><td>' + escapeHtml(l.status) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        (pfMode_ === 'ADMIN' ? '<p><button type="button" class="secondary-action-button" data-pf-emi>Revise the monthly EMI…</button></p>' : '');
     }
   } else {
     html += '<h3>Fixed deposit</h3>' + pfFacts_([

@@ -5,7 +5,7 @@ function epfVerifiedEmiReconciliationContext_(memberId,accountId,transactionId,i
     return epfMemberIdMatches_(epfReadCell_(r,'Member ID'),memberId)&&epfLoanAccountIdMatches_(epfReadCell_(r,'Loan Account ID'),accountId);
   });
   if(loans.length!==1)throw new Error('The member and loan account must match exactly one loan record.');
-  const loan=loans[0],emi=Number(epfReadCell_(loan,'EMI Amount'))||0;
+  const loan=loans[0],emi=Number(epfReadCell_(loan,'EMI Amount'))||0,emiOf=epfLoanEmiOf_(loan);
   const first=epfParseLoanDate_(epfReadCell_(loan,'First EMI Date')),baseline=epfLoanEmiScheduleBaseline_(loan);
   if(!first||!(emi>0))throw new Error('Complete the first EMI date and monthly EMI on the loan record first.');
   const table=epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS,true);
@@ -33,11 +33,11 @@ function epfVerifiedEmiReconciliationContext_(memberId,accountId,transactionId,i
   const used={};
   rows.forEach(function(r){
     if(r===row||!epfVerifiedEmiDesignation_(r,epfNormalize_(epfReadCell_(r,'Transaction Type'))))return;
-    const allocations=epfVerifiedEmiMonthAllocations_(r,emi,Number(epfReadCell_(r,'Total Amount'))||0,Number(epfReadCell_(r,'Penalty Amount'))||0);
+    const allocations=epfVerifiedEmiMonthAllocations_(r,emiOf,Number(epfReadCell_(r,'Total Amount'))||0,Number(epfReadCell_(r,'Penalty Amount'))||0);
     Object.keys(allocations).forEach(function(k){used[k]=(used[k]||0)+allocations[k];});
   });
-  const existing=epfVerifiedEmiMonthAllocations_(row,emi,total,penalty);
-  const options=Object.keys(allowed).sort().map(function(k){return {key:k,available:Math.max(0,Math.round((emi-(used[k]||0))*100)/100)};}).filter(function(o){return o.available>0.005;});
+  const existing=epfVerifiedEmiMonthAllocations_(row,emiOf,total,penalty);
+  const options=Object.keys(allowed).sort().map(function(k){return {key:k,available:Math.max(0,Math.round((emiOf(k)-(used[k]||0))*100)/100)};}).filter(function(o){return o.available>0.005;});
   if(!input)return {candidates:candidates,options:options,existing:existing,capacity:capacity,emi:emi};
   if(input.confirm!==true||String(input.reason||'').trim().length<8)throw new Error('Confirm the source review and enter a reason of at least 8 characters.');
   const allocations={},available={};options.forEach(function(o){available[o.key]=o.available;});

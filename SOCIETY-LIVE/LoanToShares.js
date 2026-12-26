@@ -20,7 +20,9 @@
  *    interest due only when ticked.
  * Moving 0 puts the payment back as it was. While something is moved, the
  * payment cannot be voided, removed or reallocated (epfLsRequireNotMoved_).
- * Screen: LoanToSharesUI.html, on Mismatch & Duplicate Review.
+ * The other way round (shares to the loan) is SharesToLoan.js.
+ * Screen: LoanToSharesUI.html: Finance and Registers → Move a Payment, and at the
+ * end of Mismatch & Duplicate Review.
  */
 const EPF_LS_SHEET_ = 'Loan To Shares Corrections';
 const EPF_LS_SOURCE_ = 'LOAN_TO_SHARES';
@@ -55,11 +57,16 @@ function epfLsMoved_() {
 
 // ids: Journal, payment or receipt numbers of a payment about to be reversed.
 function epfLsRequireNotMoved_(ids) {
-  const base = function (x) { return String(x || '').trim().replace(/-S\d+$/, ''); }, want = [].concat(ids).map(base).filter(Boolean), moved = epfLsMoved_();
+  const base = function (x) { return String(x || '').trim().replace(/-S\d+$/, ''); }, want = [].concat(ids).map(base).filter(Boolean), moved = epfLsMoved_(), other = epfSlMoved_();
+  Object.keys(other).forEach(function (k) {
+    const r = other[k];
+    if (r && (want.indexOf(k) >= 0 || want.indexOf(base(epfReadCell_(r, 'Payment ID'))) >= 0))
+      throw new Error('Part of this payment was moved from shares to the loan (' + epfReadCell_(r, 'Correction ID') + '). Put that back first: Finance and Registers → Move a Payment: Shares ↔ Loan.');
+  });
   Object.keys(moved).forEach(function (k) {
     const r = moved[k];
     if (r && (want.indexOf(k) >= 0 || want.indexOf(base(epfReadCell_(r, 'Payment ID'))) >= 0))
-      throw new Error('Part of this payment was moved from the loan to shares (' + epfReadCell_(r, 'Correction ID') + '). Put that back first: Mismatch & Duplicate Review → Loan payments that were for shares (enter 0 for shares and share fee).');
+      throw new Error('Part of this payment was moved from the loan to shares (' + epfReadCell_(r, 'Correction ID') + '). Put that back first: Finance and Registers → Move a Payment: Shares ↔ Loan.');
   });
 }
 
@@ -107,6 +114,7 @@ function epfLsPlan_(input) {
   const p = { entry: e, id: id, memberId: e.memberId, share: share, fee: fee, move: move, back: !move, was: was, charge: !!input.charge, notes: [], interest: 0, added: 0, feeDue: 0 };
   if (p.back && !was) throw new Error('Enter how much of this payment was for shares and for the share fee.');
   if (!p.back && was) throw new Error('Part of this payment is already moved to shares (' + epfReadCell_(was, 'Correction ID') + '). Put it back first (0 and 0), then enter the right amounts.');
+  if (!p.back && epfSlMoved_()[id]) throw new Error('Part of this payment was moved from shares to the loan. Put that back first.');
   if (Math.abs(share / 100 - Math.round(share / 100)) > 1e-6) throw new Error('Shares are ₹100 each, so the share amount must be a multiple of ₹100. Put the share fee in its own box.');
   const bal = epfShareBalance_(p.memberId), oldShare = was ? num(was, 'Shares Amount') : 0, oldFee = was ? num(was, 'Share Fee') : 0;
   p.shareChange = r2(share - oldShare); p.feeChange = r2(fee - oldFee);

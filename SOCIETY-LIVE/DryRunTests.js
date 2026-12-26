@@ -78,6 +78,8 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunAppFeedback', title: 'Feedback after Log out: not compulsory, by pressing only; the administrator sees the counts and marks it reviewed', run: function (t) { epfDryScAppFeedback_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
+  { fn: 'epfDryRunSharesToLoan', title: 'Payment recorded as shares although it was for the loan: moved after a second approval, also with later loan payments; put back; loan closed and opened again', run: function (t) { epfDryScSharesToLoan_(t); } },
+  { fn: 'epfDryRunEmiRevision', title: 'Monthly EMI revised after a second approval, from a month or from the start; months follow it; a loan opened from Tally is counted once', run: function (t) { epfDryScEmiRevision_(t); } },
   { fn: 'epfDryRunLinkEqualLoans', title: 'Loans counted twice with exactly equal amounts linked together with one reason; any difference is left for a decision', run: function (t) { epfDryScLinkEqual_(t); } },
   { fn: 'epfDryRunAdminLevels', title: 'Level of the office sign-in and whose turn each waiting case is: Admin-1, Admin-2 / Audit Cell or the member (read only)', run: function (t) { epfDryScAdminLevels_(t); } },
   { fn: 'epfDryRunPendingCases', title: 'Administrator Home, pending work: each count is the number of cases listed, with number, member and date; historical loans and mapping cases (read only)', run: function (t) { epfDryScPendingCases_(t); } },
@@ -3712,6 +3714,140 @@ function epfDryScLoanToShares_(t) {
   const rs = t.step('PNB reset after the moves', function () { const p = epfAdminPrepareCleanup(t.token, { action: 'PNB_RESET', target: '', memberId: '*ALL*', reason: 'Made-up reason for the reset' }); return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p; });
   t.ok(rs);
   t.check('no loan, share or fee amount is left from these payments', [A, B, C].every(function (id) { return near(head(id, 'Loans Receivable'), 0) && near(head(id, 'Share Capital'), 0) && near(head(id, 'Share Fee Income'), 0) && near(head(id, 'Interest Income'), 0) && epfShareBalance_(id).shares === 50; }) && near(loan(A).principal, 100000) && near(loan(B).principal, 100000), JSON.stringify([loan(A), loan(B), epfShareBalance_(A).shares, epfShareBalance_(B).shares, epfShareBalance_(C).shares]));
+}
+
+/* ---------- revised EMI; shares moved to the loan (26-12-2026) ---------- */
+function epfDryRunEmiRevision() { return epfDryRunOne_('epfDryRunEmiRevision'); }
+function epfDryRunSharesToLoan() { return epfDryRunOne_('epfDryRunSharesToLoan'); }
+
+// Owner, 26-12-2026: a changed EMI kept its old months, an EMI of 0 could not be
+// corrected anywhere, and one loan was counted twice on the member's Home.
+function epfDryScEmiRevision_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = 'CS9000000003', S = EPF_PORTAL_SHEETS, near = function (a, b) { return Math.abs(Number(a) - Number(b)) < 0.021; };
+  let token2;
+  epfDrySetup_(t, function () {
+    token2 = epfDryAdminToken_('DRYRUN-ADMIN-2');
+    // A: ₹1,00,000 at 8 % with EMI ₹3,000 but only 12 months written; the same loan stands on the Members sheet too.
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP', { 'Loan Outstanding Balance': 100000, 'Loan Outstanding As Of Date': epfDryDate_(2026, 9, 30) });
+    epfDryMember_(B, 'DRYRUN BETA MADEUP', { 'Loan Outstanding Balance': 25000, 'Loan Outstanding As Of Date': epfDryDate_(2026, 9, 30) });
+    epfDryMember_(C, 'DRYRUN GAMMA MADEUP');
+    epfDryPortalLoan_(A, { 'Repayment Period (Months)': 12 });
+    epfDryPortalLoan_(B, { 'EMI Amount': '', 'Repayment Period (Months)': '', 'First EMI Date': '', 'Disbursement Date': epfDryDate_(2026, 11, 5), 'Opening Balance Date': epfDryDate_(2026, 11, 5), 'Outstanding As Of Date': epfDryDate_(2026, 11, 5) });
+    epfDryPortalLoan_(C, { 'First EMI Date': epfDryDate_(2026, 10, 10) });
+  });
+  const loan = function (id) { return epfReadTable_(S.LOANS, false).records.find(function (x) { return epfReadCell_(x, 'Member ID') === id; }); };
+  t.check('a loan opened from Tally is counted once', epfMemberBalanceSummary_(A, null).loans.tallyOpeningPrincipal === 0, JSON.stringify(epfMemberBalanceSummary_(A, null)));
+  t.check('an opening apart from a later loan still counts', epfMemberBalanceSummary_(B, null).loans.tallyOpeningPrincipal === 25000);
+  const list = t.step('List of loans', function () { return epfAdminEmiRevisionList(t.token); }); t.ok(list);
+  const row = function (id) { return epfAdminEmiRevisionList(t.token).rows.find(function (x) { return x.memberId === id; }); };
+  t.check('12 months with EMI ₹3,000 is pointed out, EMI 0 too, the right one is not', row(A).problem === 'MONTHS' && row(B).problem === 'NO_EMI' && !row(C).problem, JSON.stringify([row(A), row(B), row(C)]));
+  const inp = function (id, emi, month, date) { return { action: 'REVISE_EMI', target: 'PLAN-' + id.slice(2), memberId: id, amount: emi, month: month || '', date: date || '', reason: 'Made-up reason for the EMI' }; };
+  t.refused(t.step('Refused: EMI less than a month’s interest', function () { return epfAdminEmiRevisionPreview(t.token, inp(A, 500)); }), /interest/i);
+  t.refused(t.step('Refused: no EMI', function () { return epfAdminEmiRevisionPreview(t.token, inp(A, 0)); }), /EMI/);
+  t.refused(t.step('Refused: first EMI date missing', function () { return epfAdminEmiRevisionPreview(t.token, inp(B, 2500)); }), /first EMI/i);
+  const pv = t.step('Show the effect', function () { return epfAdminEmiRevisionPreview(t.token, inp(A, 5000, '2026-12')); }); t.ok(pv);
+  t.check('nothing is written', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const both = function (title, input) { const s = t.step(title, function () { const p = epfAdminPrepareCleanup(t.token, input); return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p; }); t.ok(s); return s; };
+  const pre = t.step('Prepared by one administrator', function () { return epfAdminPrepareCleanup(t.token, inp(A, 5000, '2026-12')); }); t.ok(pre);
+  t.check('the loan is not changed yet and shows the waiting request', Number(epfReadCell_(loan(A), 'EMI Amount')) === 3000 && row(A).waiting && row(A).waiting.id === pre.result.requestId, JSON.stringify(row(A)));
+  t.refused(t.step('Refused: the same administrator approves', function () { return epfAdminDecideCleanup(t.token, pre.result.requestId, 'APPROVE', 'Checked it'); }), /different administrator/i);
+  t.ok(t.step('The other administrator approves', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); }));
+  const of = epfLoanEmiOf_(loan(A));
+  t.check('₹3,000 up to November, ₹5,000 from December', of('2026-10') === 3000 && of('2026-11') === 3000 && of('2026-12') === 5000 && of('2027-03') === 5000, String(epfReadCell_(loan(A), 'EMI History')));
+  t.check('the months follow the EMI', !row(A).problem && row(A).fits && Math.abs(row(A).months - row(A).elapsed - row(A).fits) <= 3, JSON.stringify(row(A)));
+  const due = epfLoanDueSnapshot_(A, loan(A), epfDryDate_(2026, 12, 20));
+  t.check('due by 20-12-2026: 3,000 + 3,000 + 5,000, not 15,000', near(due.scheduledEmiArrears, 11000), JSON.stringify([due.scheduledEmiArrears, due.overdueMonths]));
+  both('Wrongly recorded: ₹4,000 from the start', inp(A, 4000));
+  t.check('every month is now ₹4,000', epfLoanEmiOf_(loan(A))('2026-10') === 4000 && epfLoanEmiOf_(loan(A))('2026-12') === 4000, String(epfReadCell_(loan(A), 'EMI History')));
+  both('EMI for the loan without one', inp(B, 2500, '', '2027-01-10'));
+  t.check('EMI and first EMI date are recorded', Number(epfReadCell_(loan(B), 'EMI Amount')) === 2500 && epfRsDay_(epfParseLoanDate_(epfReadCell_(loan(B), 'First EMI Date'))) === '10-01-2027' && !row(B).problem, JSON.stringify(row(B)));
+  t.check('no Journal entry and no balance changed', !epfCbJournalEntries_().some(function (e) { return e.memberId === A || e.memberId === B; }) && Number(epfReadCell_(loan(A), 'Outstanding Principal')) === 100000);
+}
+
+// Owner, 26-12-2026: a payment recorded as shares although it was for the loan.
+function epfDryScSharesToLoan_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = 'CS9000000003', S = EPF_PORTAL_SHEETS, r2 = epfCbRound_, near = function (a, b) { return Math.abs(Number(a) - Number(b)) < 0.021; };
+  let token2, n = 0;
+  epfDrySetup_(t, function () {
+    token2 = epfDryAdminToken_('DRYRUN-ADMIN-2');
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDryMember_(C, 'DRYRUN GAMMA MADEUP');
+    epfDryPortalLoan_(A); epfDryPortalLoan_(B, { 'Outstanding Principal': 2000, 'Opening Principal': 2000, 'Outstanding As Of Date': epfDryDate_(2026, 10, 10) });
+  });
+  const pay = function (title, id, date, amount, purpose) {
+    const ref = '69000000188' + (++n), line = epfDryBankLine_({ date: date, amount: amount, ref: ref, narration: 'UPI/CR/' + ref + '/DRYRUN/MADEUPBANK/' + id.slice(2) + '@ybl' });
+    epfDrySnapshot_();
+    const st = t.step(title, function () { return epfAdminCashBankAction(t.token, { action: 'BANK_POST', kind: 'SPLIT_MEMBERS', bankRowId: line, splits: [{ type: 'MEMBER', memberId: id, purpose: purpose, amount: amount, loanRef: purpose === 'LOAN' ? 'PLAN-' + id.slice(2) : '' }] }); });
+    t.ok(st); return epfCbJournalEntries_().find(function (e) { return e.reference === ref; });
+  };
+  const num = function (r, f) { return Number(epfReadCell_(r, f)) || 0; }, row = function (id) { return epfReadTable_(S.LOANS, false).records.find(function (x) { return epfReadCell_(x, 'Member ID') === id; }); };
+  const loan = function (id) { const r = row(id); return { principal: num(r, 'Outstanding Principal'), interest: num(r, 'Outstanding Interest'), status: String(epfReadCell_(r, 'Loan Status')), asOf: epfRsDay_(epfParseLoanDate_(epfReadCell_(r, 'Outstanding As Of Date'))) }; };
+  const head = function (id, account) { return r2(epfCbJournalEntries_().filter(function (e) { return e.memberId === id; }).reduce(function (s, e) { return s + epfLsCredit_(e, account); }, 0)); };
+  const bank = function () { return r2(epfCbJournalEntries_().reduce(function (s, e) { return s + (e.move.PNB || 0) + (e.move.CASH || 0); }, 0)); };
+  const move = function (e, share, fee, charge) { return { action: 'SHARES_TO_LOAN', target: e.id, memberId: e.memberId, share: share, fee: fee, charge: !!charge, reason: 'Made-up reason for the correction' }; };
+  const both = function (title, input) { const s = t.step(title, function () { const p = epfAdminPrepareCleanup(t.token, input); return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p; }); t.ok(s); t.balanced(s); return s; };
+  const agree = function (title, id, opening) {
+    const l = loan(id), ok = function (r) { return epfReadCell_(r, 'Member ID') === id && epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'verified'; }, sum = function (list, f) { return r2(list.reduce(function (s, r) { return s + num(r, f); }, 0)); };
+    const tx = epfReadTable_(S.LOAN_TRANSACTIONS, false).records.filter(ok), led = epfReadTable_(S.LOAN_ACCOUNT_LEDGER, false).records.filter(ok);
+    t.check(title + ': books, loan record, loan ledger and shares agree', near(opening - head(id, 'Loans Receivable'), l.principal) && near(sum(tx, 'Interest Amount'), head(id, 'Interest Income')) && near(sum(tx, 'Principal Amount'), sum(led, 'Principal Repaid')) && near(sum(tx, 'Interest Amount'), sum(led, 'Interest Paid')) && near(epfShareBalance_(id).shares, 50 + head(id, 'Share Capital') / 100),
+      JSON.stringify([l, head(id, 'Loans Receivable'), head(id, 'Interest Income'), sum(tx, 'Interest Amount'), sum(tx, 'Principal Amount'), sum(led, 'Principal Repaid'), head(id, 'Share Capital'), epfShareBalance_(id).shares]));
+  };
+
+  // 1. Whole payment, nothing later on the loan.
+  const a1 = pay('ALPHA pays ₹5,250 on 10-11-2026, recorded as shares', A, epfDryDate_(2026, 11, 10), 5250, 'SHARES'), l0 = loan(A), b0 = bank();
+  t.check('recorded as ₹5,000 shares and ₹250 fee', epfSlShares_(a1) === 5000 && epfSlFee_(a1) === 250);
+  const list = t.step('Share payments of the member', function () { return epfAdminSharesToLoanList(t.token, A); }); t.ok(list);
+  t.check('the payment and the open loan are offered; without a member the list is short', list.result.rows.length === 1 && list.result.loans.length === 1 && epfAdminSharesToLoanList(t.token, '').rows.length === 0, JSON.stringify(list.result));
+  t.refused(t.step('Refused: part of a share', function () { return epfAdminSharesToLoanPreview(t.token, move(a1, 5050, 0)); }), /multiple of ₹100/);
+  t.refused(t.step('Refused: more than the shares', function () { return epfAdminSharesToLoanPreview(t.token, move(a1, 6000, 0)); }), /has ₹/);
+  t.refused(t.step('Refused: nothing entered', function () { return epfAdminSharesToLoanPreview(t.token, move(a1, 0, 0)); }), /how much/);
+  const pv = t.step('Show the effect', function () { return epfAdminSharesToLoanPreview(t.token, move(a1, 5000, 250)); }); t.ok(pv);
+  t.check('nothing is written', !pv.changes.some(function (c) { return c.added.length || c.changed.length; }));
+  const interest = r2(100000 * 0.08 * 41 / 365), pre = t.step('One administrator prepares it', function () { return epfAdminPrepareCleanup(t.token, move(a1, 5000, 250)); }); t.ok(pre);
+  t.check('the payment shows the request that waits', (epfAdminSharesToLoanList(token2, '').rows[0].waiting || {}).id === pre.result.requestId);
+  t.refused(t.step('Refused: the same administrator approves', function () { return epfAdminDecideCleanup(t.token, pre.result.requestId, 'APPROVE', 'Checked it'); }), /different administrator/i);
+  const mails = (EPF_DRY_RUN_.emails || []).length, go = t.step('The other administrator approves', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); }); t.ok(go); t.balanced(go);
+  const l1 = loan(A);
+  t.check('interest to 10-11-2026 first, the rest off the principal', near(l1.principal, 100000 - 5250 + interest) && near(l1.interest, 0) && l1.asOf === '10-11-2026', JSON.stringify([l1, interest]));
+  t.check('bank and cash unchanged, no email', bank() === b0 && (EPF_DRY_RUN_.emails || []).length === mails);
+  t.check('shares and fee of the payment are gone', head(A, 'Share Capital') === 0 && head(A, 'Share Fee Income') === 0 && epfShareBalance_(A).shares === 50);
+  agree('after the move', A, 100000);
+  const again = t.step('Approved a second time', function () { return epfAdminDecideCleanup(token2, pre.result.requestId, 'APPROVE', 'Checked it'); });
+  t.check('nothing is posted again', !t.added(again, S.JOURNAL).length && !t.changed(again, S.LOANS).length);
+  t.check('the member sees it under Corrections', !!EPF_MT_MEMBER_WORDS_.SHARES_TO_LOAN);
+  t.refused(t.step('Refused: removing the payment while it is moved', function () { return epfAdminCashBankAction(t.token, { action: 'BOOK_REMOVE', entryId: a1.id, journalId: a1.id, id: a1.id, reason: 'Made-up reason to remove' }); }), /Put that back first/);
+  both('Put back', move(a1, 0, 0));
+  t.check('the loan is exactly as it was', JSON.stringify(loan(A)) === JSON.stringify(l0), JSON.stringify([loan(A), l0]));
+  t.check('the shares are back', head(A, 'Share Capital') === 5000 && head(A, 'Share Fee Income') === 250 && epfShareBalance_(A).shares === 100);
+  agree('after putting back', A, 100000);
+
+  // 2. Part of it, with a later EMI on the loan; the interest charged meanwhile given back.
+  pay('ALPHA pays an EMI of ₹3,000 on 10-12-2026', A, epfDryDate_(2026, 12, 10), 3000, 'LOAN');
+  const l2 = loan(A), later = t.step('Show the effect with a later payment', function () { return epfAdminSharesToLoanPreview(t.token, move(a1, 2000, 100)); }), saved = r2(2100 * 0.08 * 30 / 365); t.ok(later);
+  t.check('interest charged meanwhile (₹' + saved + ') is shown', near(later.result.interest, saved), JSON.stringify(later.result));
+  both('₹2,000 and ₹100 moved, interest given back', move(a1, 2000, 100, true));
+  t.check('principal goes down by ₹2,100 and that interest', near(loan(A).principal, l2.principal - 2100 - saved), JSON.stringify([l2, loan(A)]));
+  const tx = epfReadTable_(S.LOAN_TRANSACTIONS, false).records.filter(function (r) { return epfReadCell_(r, 'Member ID') === A && num(r, 'Total Amount') === 3000; })[0];
+  t.check('the balance after the later EMI is the loan’s balance', near(num(tx, 'New Outstanding Principal'), loan(A).principal));
+  t.check('30 shares of the payment stay', epfShareBalance_(A).shares === 80 && head(A, 'Share Fee Income') === 150);
+  both('Put back', move(a1, 0, 0));
+  t.check('the loan has its balance again', near(loan(A).principal, l2.principal) && near(loan(A).interest, l2.interest), JSON.stringify([l2, loan(A)]));
+  agree('after the second putting back', A, 100000);
+  both('Moved again without giving interest back', move(a1, 5000, 250));
+  t.check('principal goes down by ₹5,250', near(loan(A).principal, l2.principal - 5250)); agree('after the last move', A, 100000);
+
+  // 3. The money pays the loan in full; a payment of the loan moved to shares cannot be moved twice.
+  const b1 = pay('BETA pays ₹2,100 on 10-10-2026, recorded as shares', B, epfDryDate_(2026, 10, 10), 2100, 'SHARES');
+  t.refused(t.step('Refused: more than the loan needs', function () { return epfAdminSharesToLoanPreview(t.token, move(b1, 2000, 100)); }), /exceed|too much|more than/i);
+  both('₹2,000 closes the loan', move(b1, 2000, 0));
+  t.check('the loan is closed', loan(B).principal === 0 && /closed/i.test(loan(B).status), JSON.stringify(loan(B)));
+  both('Put back', move(b1, 0, 0)); t.check('the loan is open again', loan(B).principal === 2000 && /active/i.test(loan(B).status), JSON.stringify(loan(B)));
+  const c1 = pay('GAMMA pays ₹525 and has no loan', C, epfDryDate_(2026, 11, 10), 525, 'SHARES');
+  t.refused(t.step('Refused: no open loan', function () { return epfAdminSharesToLoanPreview(t.token, move(c1, 500, 25)); }), /no open loan/);
+
+  // 4. A PNB reset takes the move along with the payment.
+  const rs = t.step('PNB reset after the moves', function () { const p = epfAdminPrepareCleanup(t.token, { action: 'PNB_RESET', target: '', memberId: '*ALL*', reason: 'Made-up reason for the reset' }); return p.success ? epfAdminDecideCleanup(token2, p.requestId, 'APPROVE', 'Checked it') : p; });
+  t.ok(rs); t.balanced(rs);
+  t.check('loan and shares as before the first payment', near(loan(A).principal, 100000) && epfShareBalance_(A).shares === 50 && ['Share Capital', 'Share Fee Income', 'Loans Receivable', 'Interest Income'].every(function (x) { return near(head(A, x), 0); }), JSON.stringify([loan(A), epfShareBalance_(A).shares, head(A, 'Share Capital'), head(A, 'Loans Receivable'), head(A, 'Interest Income')]));
 }
 
 /* ---------- Mismatch Review: equal loans linked together (23-12-2026) ---------- */

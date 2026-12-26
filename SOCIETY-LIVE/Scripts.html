@@ -4496,7 +4496,8 @@
     }
     const mode = document.querySelector('#portal-action-form [name="paymentMode"]');
     if (mode) mode.value = 'UPI';
-    if (!societyUpiPaymentDetails_.appLinks) { // PAYMENT_UPI_APP_LINKS = NO
+    // Links switched off, or an app that refuses a payment opened by a link (LINK_PAYS in MemberPayUI.html).
+    if (!societyUpiPaymentDetails_.appLinks || !window.epfPay.linkPays(selectedApp)) {
       showSocietyUpiQr();
       if (status) status.textContent = (request.amount > 2000 ? 'Copy the UPI ID above, open ' + name + ', choose “Pay to UPI ID”, paste it and enter ₹' + request.amount.toLocaleString('en-IN') + '.' : 'Press the button to save the QR picture, open ' + name + ', press Scan, then the gallery sign, and choose the picture.') + ' Or scan the QR from another screen.';
       return;

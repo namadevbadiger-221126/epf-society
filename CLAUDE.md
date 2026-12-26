@@ -2257,6 +2257,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   and PhonePe paid with the same link. The Amazon Pay and 11:16 PM pictures are of older links. Version 2.15.6 (both apps): the plain `upi://` address
   is never offered on an iPhone (payment page and Detailed form), so WhatsApp cannot get it. No link or QR changed. The logo does not
   disturb the QR: read back by two readers with and without it. Why Google Pay is refused is for PNB / Google Pay to say.
+  Same day (owner: "folded option to select upi pay apps", "the upi code be moving coloured", Google Pay and Amazon Pay
+  "if it does not work no use of this option"; both apps): **short payment page**. Under the QR one folded line "Pay with a UPI
+  app", below it the UPI ID in moving colours (the look's own colours) with a large "Copy the UPI ID"; "Other ways to pay" and
+  "More apps" are gone. A link is sent only for apps that paid with it (`LINK_PAYS` in `MemberPayUI.html`: PhonePe, CRED; on
+  Android through Open my UPI app); Google Pay, Amazon Pay, BHIM and any other app show steps for the QR picture and the UPI ID,
+  also in the Detailed form. **Add an app to `LINK_PAYS` only after a paid ₹1 test.** Link and QR unchanged. The saved QR and
+  the copied UPI ID have not yet been tried by the owner in Google Pay or Amazon Pay.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

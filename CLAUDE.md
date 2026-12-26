@@ -82,6 +82,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
 | `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
@@ -2409,6 +2410,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     Review stays). Home's total due now has the interest to today, like the loan page.
   Dry runs `epfDryRunEmiRevision` (25 checks), `epfDryRunSharesToLoan` (62); all 1,777 pass in both apps; screens tried in a
   browser with made-up data. No member record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner's recording: in Payment Verification "the selected payment is different … member details shown was different"):
+  **two payments with one number** (both apps, `PaymentNumbers.js`). Cause: the short number PI-yyMM-NNNN was counted in Script
+  Properties, which each app has for itself, while both write into the same Payment Intimations sheet. Every lookup by number took
+  the first of the two, so an acceptance could go to the other payment. **Never number records of the shared sheets with a counter
+  of one app.** New numbers: PI-2612-P0004 (personal portal), PI-2612-A0004 (accounts@ app); never the letter S (`-S01` is a part of a
+  payment). A number already taken is never saved again.
+  - On a shared number nothing is accepted, rejected, sent back or voided (`epfPnOne_`; **call it in any new routine that decides a
+    payment by its number**, and join allocations with `epfPnAllocations_(row, list)`, by number and member).
+  - Top of Payment Verification: "Payments that share one number": each payment with what the bank statement and the books say (Correct /
+    To check / Wrong), and "Give each payment its own number": the one in the books, else the first, keeps it. Only numbers
+    change; sheet **Payment Number Changes**; an accepted payment that was not received is voided by the owner.
+  - The list and the page that opens now name the member.
+  Dry run `epfDryRunSharedNumbers` (34 checks); all pass in both apps; pressed through in a browser with made-up data. The live sheet was not
+  seen; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -3113,12 +3113,13 @@ function epfPaymentReviewRows_() {
   const dedicated=epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS,false).records;
   const allocations=epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS,false).records;
   const requests=epfReadTable_(EPF_PORTAL_SHEETS.MEMBER_REQUESTS,false).records;
-  const byId={};
-  allocations.forEach(function(a){const id=String(epfReadCell_(a,'Intimation ID')||'').trim();if(id&&!byId[id])byId[id]=a;});
+  // By number and member: a number may be on two members' payments (PaymentNumbers.js).
+  const byNumber={},allocationOf=function(r){return epfPnAllocations_(r,byNumber[epfPnKey_(r)])[0]||{};};
+  allocations.forEach(function(a){const id=epfPnKey_(a);if(id)(byNumber[id]=byNumber[id]||[]).push(a);});
   const ids={};
   const status=function(v){const n=epfNormalize_(v);return ['pending','pendingverification','submitted','underreview'].indexOf(n)>=0?'PENDING':String(v||'').trim().toUpperCase();};
   const rows=dedicated.map(function(r){
-    const id=String(epfReadCell_(r,'Intimation ID')||'').trim(),a=byId[id]||{};
+    const id=String(epfReadCell_(r,'Intimation ID')||'').trim(),a=allocationOf(r);
     if(id)ids[id]=true;
     return Object.assign({},r,{
       _Source:'INTIMATION','Intimation ID':id,
@@ -3152,7 +3153,7 @@ function epfPaymentReviewRows_() {
   });
   rows.forEach(function(row){
     if(row['Verification Status']!=='VERIFIED')return;
-    const audit=row._Source==='INTIMATION'?(byId[String(row['Intimation ID'])]||{}):row;
+    const audit=row._Source==='INTIMATION'?allocationOf(row):row;
     if(epfReadCell_(audit,'Administrator Review State')!=='ACCEPTED')return;
     try{
       const accepted=JSON.parse(String(epfReadCell_(audit,'Administrator Review Accepted')||'{}'));
@@ -3417,6 +3418,8 @@ function epfAdminAction_(admin, action, payload) {
     });
     result.penaltyWaivers=epfPendingLoanPenaltyWaiverRows_();
     result.documentWaivers=epfDocPenaltyRequests_();
+    result.rows.forEach(function(r,i){r._memberName=rows[i]._memberName||'';});
+    result.sharedNumbers=epfSafeCall_(function(){return epfPnSummary_();},null);
     result.penaltyWaivers.forEach(function(w){if(epfFlagSince_(w['Requested At']))w._Flag='PROVISIONAL';});
     result.documentWaivers.forEach(function(w){w._Flag='PROVISIONAL';});
     return result;
@@ -4862,7 +4865,9 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     if (payload.proofFile) details.proofUrl = epfSavePaymentProof_(payload.proofFile, member.memberId);
     if (epfNormalize_(details.paymentMode) === 'cash' && !String(details.reference || '').trim()) throw new Error('Enter the Society cash receipt number/reference for a cash payment.');
     if (epfNormalize_(details.paymentMode) !== 'cash' && !String(details.reference || '').trim() && !String(details.proofUrl || '').trim()) throw new Error('Enter the UPI/bank reference or upload a payment receipt so the Society can verify this payment.');
-    const id = options.intimationId || epfNewId_('PI');
+    // Never a second payment under a number that is already taken.
+    const id = !options.intimationId ? epfNewId_('PI') : options.correctionOf || !epfPnRows_(options.intimationId).length ? options.intimationId : epfNewId_('PI');
+    if (options.uploadReference && options.uploadReference === options.intimationId) options.uploadReference = id;
     epfPayWriteRow_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, {
       'Intimation ID': id, 'Member ID': member.memberId, 'Payment Date': paymentDate,
       'Total Amount': options.totalAmount || amount, 'Payment Mode': details.paymentMode, 'UPI Transaction ID / UTR': details.reference,
@@ -6708,6 +6713,7 @@ function epfReconsiderRejectedPaymentIntimation(token, recordId, source, remarks
       if (email) { try { const url = ScriptApp.getService().getUrl() || ''; epfSendSocietyEmail_({ to: email, subject: 'EPF Society payment intimation reopened – ' + recordId, body: 'Your new-membership payment intimation for application ' + recordId + ' has been reopened for Society reconsideration. The Society will review the existing payment details again; do not create a duplicate application or payment intimation. If the Society needs a correction, it will contact you.\n\nSociety note: ' + note + (url ? '\n\nPortal: ' + url : '') }); } catch (ignore) {} }
       return { success: true, message: 'New-membership payment intimation reopened as Pending. The applicant can review and submit corrected details.' };
     }
+    epfPnOne_(recordId, source);
     const isIntimation = String(source || '').toUpperCase() === 'INTIMATION';
     const sheetName = isIntimation ? EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS : EPF_PORTAL_SHEETS.MEMBER_REQUESTS;
     const keyField = isIntimation ? 'Intimation ID' : 'Request ID';
@@ -6856,6 +6862,7 @@ function epfPreparePaymentVerificationDetails_(details, memberId, totalAmount, r
 function epfReviewPaymentIntimation(token, recordId, status, remarks, source, selectedCategory, categoryChangeReason, amountApplied, reviewEdits) {
   try {
     const admin = epfRequireAdmin_(token);
+    epfPnOne_(recordId,source);
     epfAssertNoStartedPaymentPlan_(recordId,source);
     const reviewOriginal=reviewEdits?epfReviewPaymentOriginal_(recordId,source).original:null;
     const normalizedStatus = epfNormalize_(status) === 'verified' ? 'VERIFIED' : (epfNormalize_(status) === 'rejected' ? 'REJECTED' : '');
@@ -7227,6 +7234,7 @@ function epfVoidVerifiedPaymentRecord(token, recordId, source, remarks) {
     const admin = epfRequireAdmin_(token);
     const id = epfRequired_(recordId, 'Payment record ID');
     const sourceKey = String(source || '').trim().toUpperCase();
+    epfPnOne_(id, sourceKey);
     if (['INTIMATION','REQUEST'].indexOf(sourceKey) < 0) throw new Error('Only a member-submitted payment intimation/request can be voided here. Use the original register workflow for a standalone receipt.');
     const reason = epfLimit_(epfRequired_(remarks, 'Reason for voiding the accepted payment'), 1000, 'Reason');
     if (reason.length < 10) throw new Error('Enter at least 10 characters explaining why the accepted payment details are wrong.');
@@ -7676,6 +7684,7 @@ function epfAdminSetExtraInterestPeriod(token, paymentId, fromValue, toValue, ap
   try {
     const admin = epfRequireAdmin_(token);
     const id = String(epfRequired_(paymentId, 'Payment ID')).trim();
+    epfPnOne_(id);
     const iso = function (v) { const s = String(v || '').trim(); let m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/); if (m) return m[3] + '-' + m[2] + '-' + m[1]; m = s.match(/^\d{4}-\d{2}-\d{2}$/); return m ? s : ''; };
     const from = iso(fromValue), to = iso(toValue);
     if (!from || !to || from > to) throw new Error('Enter the period as From and To dates (dd-mm-yyyy), From not after To.');

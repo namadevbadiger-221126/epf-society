@@ -117,8 +117,9 @@ function openPaymentAllocationReview_(id,source) {
   const field=(label,html)=>'<label class="pa-f"><span>'+label+'</span>'+html+'</label>';
   const option=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
   const describe=r=>[r.category,r.loanAccountId,(r.emiMonths||[]).join(', '),r.paymentDate,money(r.amount),r.paymentMode,r.reference].filter(Boolean).join(' · ');
+  const who=r=>r.who?' · '+[r.who.name,r.who.memberId].filter(Boolean).join(' · '):'';
   function renderLocked(r){
-    locked=r.saved;dialog.innerHTML=head('Saved payment allocation',id)+'<div class="pa-body"><p>State: '+esc(r.state)+'. The saved allocation is locked to prevent duplicate or changed postings.</p>'+
+    locked=r.saved;dialog.innerHTML=head('Saved payment allocation',id+who(r))+'<div class="pa-body"><p>State: '+esc(r.state)+'. The saved allocation is locked to prevent duplicate or changed postings.</p>'+
       '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" data-resume>Resume saved allocation</button> <button class="secondary-action-button" data-close>Close</button></div></div>';
     dialog.querySelector('[data-close]').onclick=close;wireX();
     dialog.querySelector('[data-resume]').onclick=()=>{if(!locked||!locked.input){fail('The saved plan needs Society reconciliation.');return;}accept(locked.input);};
@@ -139,8 +140,8 @@ function openPaymentAllocationReview_(id,source) {
   }
   function render(){
     const o=context.original;
-    dialog.innerHTML=head('Review payment allocation',id+(o.memberId?' · '+o.memberId:''))+'<div class="pa-body">'+
-      sec(1,'What the member sent',kv([['Type',o.category],['Loan account',o.loanAccountId],['EMI months',(o.emiMonths||[]).join(', ')],['Date',o.paymentDate],['Amount',money(o.amount)],['Mode',o.paymentMode],['Reference',o.reference]]))+
+    dialog.innerHTML=head('Review payment allocation',id+who(context))+'<div class="pa-body">'+
+      sec(1,'What the member sent',kv([['Member',context.who?[context.who.name,context.who.memberId].filter(Boolean).join(' · '):''],['Type',o.category],['Loan account',o.loanAccountId],['EMI months',(o.emiMonths||[]).join(', ')],['Date',o.paymentDate],['Amount',money(o.amount)],['Mode',o.paymentMode],['Reference',o.reference]]))+
       '<form data-form>'+
       sec(2,'Payment as verified (correct if needed)','<div class="pa-grid">'+
         field('Payment date','<input name="date" type="date" required value="'+esc(o.paymentDate)+'">')+

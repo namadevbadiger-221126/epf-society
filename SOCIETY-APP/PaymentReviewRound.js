@@ -32,6 +32,7 @@ function epfAdminAskPaymentCorrection(token, intimationId, noteValue) {
     const admin = epfRequireAdmin_(token);
     const id = String(intimationId || '').trim();
     const note = String(noteValue || '').trim();
+    epfPnOne_(id);
     if (note.length < 10) throw new Error('Write what the member should correct (at least 10 characters), for example "Upload the receipt that shows the UTR number" or "Choose Loan EMI, not shares".');
     const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, EPF_PAY_ROUND_COLUMNS_);
     const record = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === id; });

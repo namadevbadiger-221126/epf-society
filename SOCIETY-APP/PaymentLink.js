@@ -66,7 +66,7 @@ function epfPaymentLinkOpen_(key) {
   return { table: table, link: link, row: row, memberId: memberId, pi: String(epfReadCell_(link, 'Intimation ID')).trim(), until: until };
 }
 
-function epfPaymentLinkAllocations_(pi) { return epfPvAllocations_()[pi] || []; }
+function epfPaymentLinkAllocations_(row) { return epfPnAllocations_(row, epfPvAllocations_()[epfPnId_(row)]); }
 
 function epfPaymentLinkPurpose_(memberId, allocations) {
   const kind = allocations.length ? epfPvKind_(allocations[0]) : '';
@@ -78,7 +78,7 @@ function epfPaymentLinkPurpose_(memberId, allocations) {
 
 // What the page shows: this payment only.
 function epfPaymentLinkView_(x) {
-  const row = x.row, allocations = epfPaymentLinkAllocations_(x.pi), status = epfNormalize_(epfReadCell_(row, 'Verification Status')), s = epfPvState_(row, allocations);
+  const row = x.row, allocations = epfPaymentLinkAllocations_(x.row), status = epfNormalize_(epfReadCell_(row, 'Verification Status')), s = epfPvState_(row, allocations);
   const amount = Number(epfReadCell_(row, 'Total Amount')) || 0, date = epfParseLoanDate_(epfReadCell_(row, 'Payment Date'));
   const accepted = status === 'verified' || status === 'posted';
   const final = accepted ? epfPvFinal_(row, epfAuditConfirmed_()) : '';

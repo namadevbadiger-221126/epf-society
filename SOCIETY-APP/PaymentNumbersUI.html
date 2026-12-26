@@ -1,0 +1,50 @@
+<!-- Payments that share one number (owner, 26-12-2026), at the top of Payment
+     Verification. Server: PaymentNumbers.js. Only classes the portal already has. -->
+<script>
+function epfPnBoxHtml_(s) {
+  if (!s || !(s.live || s.done)) return '';
+  return '<details class="data-record" id="pn-box"' + (s.live ? ' open' : '') + '><summary><strong>Payments that share one number (' + (s.live || s.done) + ')</strong>' + (s.live ? ' – put this right first' : ' – separated, kept here to check') + '</summary>' +
+    (s.live ? '<p>Both apps counted payment numbers by themselves, so two different payments can carry the same number and the wrong one opened. Nothing can be accepted, rejected or voided on such a number until each payment has its own.</p>'
+      : '<p>These payments had the same number earlier. Each has its own number now. See here whether an accepted one still has to be corrected.</p>') +
+    '<button type="button" class="' + (s.live ? 'action-button' : 'secondary-action-button') + '" data-pn-show>Show the payments</button><div data-pn-out aria-live="polite"></div></details>';
+}
+
+function epfPnShared_(rows) {
+  const count = Object.create(null);
+  (rows || []).forEach(function (r) { const id = String(r['Intimation ID'] || '').trim().toUpperCase(); if (id) count[id] = (count[id] || 0) + 1; });
+  return count;
+}
+
+function epfPnShow_(note) {
+  const box = document.getElementById('pn-box'); if (!box) return;
+  const out = box.querySelector('[data-pn-out]'), button = box.querySelector('[data-pn-show]'), esc = escapeHtml;
+  const bad = function (m) { button.disabled = false; out.innerHTML = '<p class="inline-message is-error" role="alert">' + esc(m) + '</p>'; };
+  button.disabled = true;
+  out.innerHTML = '<p class="gw-loading">Checking the payments with the books and the bank statement… please wait</p>';
+  google.script.run.withFailureHandler(function (e) { bad(e && e.message || 'No answer came. Press Show the payments again.'); }).withSuccessHandler(function (r) {
+    if (!r || !r.success) { bad(r && r.message || 'The list could not be opened.'); return; }
+    button.disabled = false;
+    if (!r.live) { box.querySelector('summary').innerHTML = '<strong>Payments that share one number</strong> – each has its own number now'; const p = box.querySelector(':scope > p'); if (p) p.remove(); }
+    const label = { OK: 'Correct', CHECK: 'To check', WRONG: 'Wrong – to be corrected', OPEN: 'Not in the books', INFO: 'Removed' };
+    const rows = r.groups.map(function (g) { return g.payments.map(function (p) {
+      return '<tr><td><strong>' + esc(p.number) + '</strong>' + (g.live ? '' : '<br><small>earlier ' + esc(g.number) + '</small>') + '</td><td>' + (p.name ? esc(p.name) + '<br>' : '') + '<small>' + esc(p.memberId) + '</small></td><td>' + esc(p.date) + '</td><td>₹' + Number(p.amount).toLocaleString('en-IN') + '</td><td>' + esc(p.reference || 'not given') + (p.proof ? '<br><a href="' + esc(p.proof) + '" target="_blank" rel="noopener">Open receipt</a>' : '') + '</td><td>' + esc(p.status) + (p.by ? '<br><small>' + esc(p.by) + '</small>' : '') + '</td><td><strong' + (p.verdict === 'WRONG' ? ' class="is-error"' : '') + '>' + (label[p.verdict] || '') + '</strong><br>' + esc(p.text) + '</td></tr>';
+    }).join('') + (g.byHand ? '<tr><td colspan="7">More than one payment with the number ' + esc(g.number) + ' is in the books. This one has to be separated by hand.</td></tr>' : ''); }).join('');
+    const sum = r.wrong || r.check ? '<p><strong>' + (r.wrong ? r.wrong + ' accepted payment' + (r.wrong === 1 ? ' is' : 's are') + ' wrong. ' : '') + (r.check ? r.check + ' accepted payment' + (r.check === 1 ? ' has' : 's have') + ' to be checked with the receipt and the bank. ' : '') + '</strong>If the money was not received, use Void on that payment below; then accept the right one.</p>'
+      : r.groups.length ? '<p><strong>No accepted payment in this list looks wrong.</strong></p>' : '<p>No payments share a number.</p>';
+    out.innerHTML = (note ? '<p class="inline-message" role="status">' + esc(note) + '</p>' : '') + (r.bank ? '<p>' + esc(r.bank) + '</p>' : '') + sum +
+      (rows ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Number</th><th>Member</th><th>Paid on</th><th>Amount</th><th>Bank reference</th><th>Status</th><th>What the books and the bank say</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
+      (r.live ? '<p>The payment already in the books keeps its number; if none is, the one sent first keeps it. The others get a new number everywhere, also on the member’s page. No amount, date, status or account changes and no email is sent.</p><button type="button" class="action-button" data-pn-fix>Give each payment its own number</button>' : '') +
+      (note ? ' <button type="button" class="secondary-action-button" data-pn-reload>Open the payment list again</button>' : '');
+    if (typeof epfCaseTable_ === 'function' && out.querySelector('.report-table-wrap')) epfCaseTable_(out.querySelector('.report-table-wrap'));
+    const again = out.querySelector('[data-pn-reload]');
+    if (again) again.onclick = function () { loadPortalAction('admin-payment-verification', 'Payment Verification'); };
+    const fix = out.querySelector('[data-pn-fix]');
+    if (fix) fix.onclick = function () {
+      fix.disabled = true; fix.textContent = 'Changing the numbers… please wait';
+      google.script.run.withFailureHandler(function (e) { bad(e && e.message || 'No answer came. Press Show the payments to see what was done.'); })
+        .withSuccessHandler(function (x) { if (!x || !x.success) { bad(x && x.message || 'The numbers were not changed.'); return; } epfPnShow_(x.message); }).epfAdminSeparatePaymentNumbers(adminSessionToken);
+    };
+  }).epfAdminSharedPaymentNumbers(adminSessionToken);
+}
+document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-pn-show]')) epfPnShow_(); });
+</script>

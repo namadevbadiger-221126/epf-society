@@ -9,6 +9,7 @@ function epfAllocationMoney_(value,label,allowZero) {
 function epfAllocationRecord_(id,source) {
   const isInt=String(source).toUpperCase()==='INTIMATION';
   if(!isInt&&String(source).toUpperCase()!=='REQUEST')throw new Error('Unknown payment source.');
+  epfPnOne_(id,source);
   const name=isInt?EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS:EPF_PORTAL_SHEETS.MEMBER_REQUESTS;
   const table=epfEnsureColumns_(name,['Payment Allocation Plan','Payment Allocation State','Payment Allocation Started At',
     'Payment Allocation Error','Payment Allocation Email Attempted','Administrator Review Original','Administrator Review Accepted',
@@ -51,9 +52,11 @@ function epfAdminGetAllocationContext(token,id,source,account,dateInput) {
   try{
     epfRequireAdmin_(token);
     const rec=epfAllocationRecord_(id,source);
+    // Whose payment this is, for the head of the page.
+    const who={memberId:rec.memberId,name:String(epfReadCell_(epfGetMemberRecord_(rec.memberId)||{},'Full Name')||'').trim()};
     if(rec.state&&rec.state!=='DRAFT'){
       const saved=String(epfReadCell_(rec.row,'Payment Allocation Plan')||'');
-      return {success:true,locked:true,state:rec.state,saved:saved?JSON.parse(saved):null};
+      return {success:true,who:who,locked:true,state:rec.state,saved:saved?JSON.parse(saved):null};
     }
     const original=epfReviewPaymentOriginal_(id,source).original;
     const loans=epfGetMemberLoans_(rec.memberId);
@@ -72,7 +75,7 @@ function epfAdminGetAllocationContext(token,id,source,account,dateInput) {
         months:(snap.emiPenaltyMonths||[]).map(function(m){return {key:m.monthKey,dueDate:m.dueDate,unpaid:m.unpaidAmount,penalty:m.pendingPenalty};})};
     }
     original.allocationMode=String(epfReadCell_(rec.row,'Loan Allocation Mode')||'');
-    return {success:true,original:original,loans:options,applications:apps,due:due,
+    return {success:true,who:who,original:original,loans:options,applications:apps,due:due,
       numberOfShares:Number(epfReadCell_(rec.row,'Number of Shares'))||0,shares:account?null:epfShareReviewContext_(rec.memberId),
       applicationId:String(epfReadCell_(rec.row,'Loan Application ID')||'')};
   }catch(e){return {success:false,message:e.message};}

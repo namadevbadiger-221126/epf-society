@@ -688,7 +688,7 @@ function epfPaySubmit_(member, data, askedFor) {
     }
     const pi = result.recordId || finalPi;
     const fresh = epfPaymentUploadsTable_();
-    const row = sameReceipt ? null : fresh.records.find(function (r) { return String(epfReadCell_(r, 'PI Number')).trim() === String(data.pi).trim(); });
+    const row = sameReceipt ? null : fresh.records.find(function (r) { return String(epfReadCell_(r, 'PI Number')).trim() === String(data.pi).trim() && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), member.memberId); });
     if (row) epfSetRecordFields_(fresh, row, { 'Status': 'SUBMITTED', 'Submitted At': new Date(), 'Intimation ID': pi,
       'Payer Confirmed': otherPayer ? (String(data.payerConfirmed) === 'true' ? 'YES' : 'NO') : '',
       'Purposes': plan.parts.map(function (p) { return p.purpose + ' ₹' + p.amount; }).join(' + ') });
@@ -732,7 +732,7 @@ function epfPayWriteRow_(sheetName, values, correctionOf) {
   if (!correctionOf) { epfAppendRecord_(sheetName, values); return; }
   const isPayment = sheetName === EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS;
   const table = isPayment ? epfEnsureColumns_(sheetName, ['Review Round', 'Resubmitted At', 'Correction History']) : epfReadTable_(sheetName, true);
-  const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID')).trim() === correctionOf; });
+  const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID')).trim() === correctionOf && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), values['Member ID']); });
   if (!row) throw new Error('The saved payment ' + correctionOf + ' was not found.');
   const fields = Object.assign({}, values);
   if (isPayment) {
@@ -784,8 +784,8 @@ function epfPayOlderForm_(member, data, paymentType) {
   if (r.payer === 'OTHER') notes.push('OFFICE CHECK: paid by ' + r.payerName + ', not the member');
   const result = epfSubmitPaymentIntimation_(member, payload, paymentType, Object.assign(options, { intimationId: r.pi, uploadReference: r.pi, memberNote: notes.join(' | '), payerName: r.payerName }));
   const table = epfPaymentUploadsTable_();
-  const row = table.records.find(function (x) { return String(epfReadCell_(x, 'PI Number')).trim() === r.pi; });
-  if (row) epfSetRecordFields_(table, row, { 'Status': 'SUBMITTED', 'Submitted At': new Date(), 'Intimation ID': r.pi });
+  const row = table.records.find(function (x) { return String(epfReadCell_(x, 'PI Number')).trim() === r.pi && epfMemberIdMatches_(epfReadCell_(x, 'Member ID'), member.memberId); });
+  if (row) epfSetRecordFields_(table, row, { 'Status': 'SUBMITTED', 'Submitted At': new Date(), 'Intimation ID': result && result.recordId || r.pi });
   return result;
 }
 
@@ -840,7 +840,8 @@ function epfPayAcceptMatched_(token, userId, onlyPi, lookOnly) {
     if (Math.abs(line.amount - amount) >= 0.01) return leave('the bank has ' + epfPayRupees_(line.amount) + ', the receipt says ' + epfPayRupees_(amount));
     if (!date || Math.abs(line.date - date) > EPF_PAY_MATCH_DAYS_ * 86400000 + 3600000) return leave('the bank date ' + epfPayDay_(line.date) + ' differs from the receipt date');
     if (/SPLIT REQUESTED|OFFICE CHECK/.test(note)) return leave('the office has to decide where the money goes');
-    const allocation = allocations.find(function (a) { return String(epfReadCell_(a, 'Intimation ID')).trim() === pi; });
+    if (epfPnRows_(pi).length > 1) return leave('its number is on more than one payment; give each its own number in Payment Verification first');
+    const allocation = epfPnAllocations_(r, allocations)[0];
     if (!allocation || known.indexOf(epfNormalize_(epfReadCell_(allocation, 'Payment Category'))) < 0) return leave('the purpose has to be checked by the office');
     if (epfNormalize_(epfReadCell_(allocation, 'Payment Category')) === 'sharecontribution' && amount < 100) return leave('it is less than one share (₹100), so it is probably a share fee: use Review payment allocation');
     if (epfCbAlreadyRecorded_(memberId, ref)) return leave('money with this bank reference is already in the books');

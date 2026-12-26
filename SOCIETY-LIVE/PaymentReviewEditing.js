@@ -1,6 +1,7 @@
 // Administrator review of payment allocations. Original submissions remain intact.
 function epfReviewPaymentOriginal_(id, source) {
   if(['INTIMATION','REQUEST'].indexOf(String(source).toUpperCase())<0)throw new Error('Unknown payment source.');
+  epfPnOne_(id,source);
   const isIntimation=String(source).toUpperCase()==='INTIMATION';
   const table=epfReadTable_(isIntimation?EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS:EPF_PORTAL_SHEETS.MEMBER_REQUESTS,true);
   const record=table.records.find(function(r){return String(epfReadCell_(r,isIntimation?'Intimation ID':'Request ID')).trim()===String(id).trim();});

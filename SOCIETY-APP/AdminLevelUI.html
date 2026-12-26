@@ -109,6 +109,7 @@ const EPF_LEVEL_AUDIT_NEXT_ = 'Admin-2 (Audit Cell) confirms it.';
 const EPF_LEVEL_ACTIONS_ = [
   // Payments
   { oc: /openPaymentAllocationReview_\(/, d: 'Opens the payment so that you can see where the money goes. Nothing is recorded by opening it.', n: 'Accept it there.' },
+  { sel: '[data-pn-fix]', d: 'Each payment gets a number of its own. No amount, status or account changes and no email is sent.', n: 'Then review each payment as usual.' },
   { tx: /^Accept and record components/i, d: 'Receipts are made, the money goes to the loan, shares or fee shown, and the member gets an email.', n: EPF_LEVEL_AUDIT_NEXT_ },
   { tx: /^Resume saved allocation/i, d: 'Finishes the acceptance that stopped part-way. Nothing is recorded twice.', n: EPF_LEVEL_AUDIT_NEXT_ },
   { oc: /reviewPayment\([^)]*'VERIFIED'/, d: 'A receipt is made, the money goes to the loan, shares or fee chosen, and the member gets an email.', n: EPF_LEVEL_AUDIT_NEXT_ },

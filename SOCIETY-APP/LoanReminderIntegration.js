@@ -714,7 +714,7 @@ function epfAdminSendPreparedReminder(token, reminderId, editedBody) {
   const body = String(editedBody == null || editedBody === '' ? draft.body : editedBody).trim();
   if (!body || body.length > 8000) throw new Error('Reminder text must contain 1–8,000 characters.');
   try {
-    epfSendSocietyEmail_({ to:draft.to, subject:draft.subject, body:body });
+    epfSendSocietyEmail_({ now:true, to:draft.to, subject:draft.subject, body:body });
     epfSetRecordFields_(table, row, { 'Delivery Status':'EMAIL_ACCEPTED_BY_MAIL_SERVICE', 'Confirmed At':new Date(), 'Message Body':body, 'Notes':body===draft.body?'Manual email reminder sent.':'Manual email reminder sent with administrator-edited text.' });
     cache.remove(key);
     return { success:true, message:'The email was accepted by the mail service. Delivery to the member’s inbox is not confirmed.' };

@@ -1003,7 +1003,7 @@ function epfSendSanctionLetter(token, applicationId, previewId) {
     const pdf = DriveApp.getFileById(fileId[0]);
     const dispatchSentAt = new Date(preview.dispatchAt);
     const feeDeadline = new Date(preview.feeDeadline);
-    epfSendSocietyEmail_({ to: preview.recipient, subject: preview.subject, body: preview.body, attachments: [pdf.getBlob()], name: 'The EPF Employees’ Co-operative Credit Society Limited' });
+    epfSendSocietyEmail_({ now: true, to: preview.recipient, subject: preview.subject, body: preview.body, attachments: [pdf.getBlob()], name: 'The EPF Employees’ Co-operative Credit Society Limited' });
     epfRegisterSanctionLetterDocument_(app, preview.pdfUrl, admin.userId, preview.sanctionNumber);
     sh.getRange(n, 15).setValue(preview.pdfUrl); sh.getRange(n, 17).setValue('SENT');
     sh.getRange(n, 18).setValue(dispatchSentAt).setNumberFormat('dd-MM-yyyy HH:mm:ss');

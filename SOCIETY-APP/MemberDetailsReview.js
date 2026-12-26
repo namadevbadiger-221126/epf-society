@@ -190,7 +190,7 @@ function epfSendMemberDetailsClarification(adminToken, requestId, previewToken) 
       'Member Clarification Email Status':'SENDING', 'Member Clarification Email Error':''
     });
     try {
-      epfSendSocietyEmail_({to:prepared.preview.email.to, subject:prepared.preview.email.subject, body:epfMemberReviewEmailBodyForSend_(prepared.preview.email.body)});
+      epfSendSocietyEmail_({now:true, to:prepared.preview.email.to, subject:prepared.preview.email.subject, body:epfMemberReviewEmailBodyForSend_(prepared.preview.email.body)});
       epfSetRecordFields_(table, row, {'Member Clarification Email Status':'SENT','Member Clarification Email Error':''});
     } catch (emailError) {
       epfSetRecordFields_(table, row, {'Member Clarification Email Status':'FAILED','Member Clarification Email Error':String(emailError.message || emailError).slice(0,1000)});
@@ -463,6 +463,6 @@ function epfCompleteMemberDetailsUpdate(adminToken, requestId, previewToken, rem
       return {success:true, emailSent:false, message:'The member and nominee records were saved and the request was accepted, but the email could not be sent: ' + (emailError.message || 'email service error') + '. Contact the member with the request reference.'};
     }
     epfCache_().remove(prepared.key);
-    return {success:true,emailSent:true,message:'The verified member and nominee details were saved. The acceptance email showing member-submitted and administrator-updated values was sent to the member.'};
+    return {success:true,emailSent:true,message:'The verified member and nominee details were saved. The acceptance email waits in Emails to be sent.'};
   } catch (error) { return {success:false,message:error.message || 'The member detail request could not be accepted.'}; }
 }

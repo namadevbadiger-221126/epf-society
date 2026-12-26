@@ -701,8 +701,10 @@ function epfCbBook_(admin, fromValue, toValue, step) {
         }) : [],
         match: s.match ? { kind: s.match.kind, id: s.match.id, label: s.match.label, memberId: s.match.memberId, name: nameOf(s.match.memberId), refHit: s.match.refHit, days: s.match.days, date: fmt(s.match.date) } : null };
     });
+  const movedHeads = epfSafeCall_(epfHmMoved_, {});
+  const lineRow = Object.create(null); statement.forEach(function (s) { lineRow[s.id] = s; });
   stmt.forEach(function (x) {
-    if (x.status !== 'PENDING') { x.loanLine = epfMxLineState_(x, entries); x.moveMember = epfSlLineMember_(x, entries); return; }
+    if (x.status !== 'PENDING') { x.later = epfSfLaterText_(lineRow[x.id], movedHeads); x.loanLine = epfMxLineState_(x, entries); x.moveMember = epfSlLineMember_(x, entries); return; }
     const link = (x.links || []).find(function (l) { return l.memberId && (l.refHit || l.samePayer || l.sameAmount); });
     x.member = memberBlock((x.suggestion && x.suggestion.memberId) || x.payer || (x.match && x.match.memberId) || (link && link.memberId) || '');
   });
@@ -825,6 +827,8 @@ function epfAdminCashBankActionInner_(token, input) {
     return epfCbPostBankRow_(token, admin, req);
   }
   if (action === 'BANK_BULK') return epfCbBulkPost_(token, admin, req);
+  if (action === 'BANK_AUTO') return epfSfRun_(token, admin, req);
+  if (action === 'BANK_SEEN') return epfSfSeen_(admin, req);
   if (action === 'BANK_BATCH') return epfCbBatchPost_(token, admin, req);
   if (action === 'CASH_CONFIRM') return epfCbCashConfirm_(admin, req);
   if (action === 'HELD_CASH') return epfPpCashComplete_(admin, req);
@@ -1043,52 +1047,18 @@ function epfCbConfirmMatches_(token, admin, req) {
 // (verified at once), so loan EMIs, shares and fees follow the usual rules.
 // The same member's money with the same bank reference is already in the
 // books: recording it again from the bank line would count it twice.
-function epfCbAlreadyRecorded_(memberId, ref) {
-  const digits = epfCbDigits_(ref);
+// An entry already linked to another statement line is another payment (tables).
+function epfCbAlreadyRecorded_(memberId, ref, tables) {
+  const digits = epfCbDigits_(ref), used = Object.create(null);
   if (digits.length < 6 || !memberId) return null;
+  if (tables) epfCbStatementRows_(tables).forEach(function (s) { if (s.status !== 'PENDING' && s.linked) s.linked.split(/[,\s]+/).forEach(function (id) { if (id) used[id] = true; }); });
   return epfCbJournalEntries_().find(function (e) {
-    return e.move.PNB > 0.005 && String(e.memberId || '').toUpperCase() === String(memberId).toUpperCase() && epfCbDigits_(e.reference) === digits;
+    return e.move.PNB > 0.005 && !used[e.id] && !used[e.sourceId] && !used[String(e.sourceId || '').replace(/-S\d+$/, '')] && String(e.memberId || '').toUpperCase() === String(memberId).toUpperCase() && epfCbDigits_(e.reference) === digits;
   }) || null;
 }
 
-// Loan payments must go in date order. Checked before anything is created, so
-// a bank line dated before a later verified loan entry stops cleanly with the
-// reason and what to do, instead of leaving an unverified payment behind.
-function epfCbLoanOrderProblem_(memberId, plan, iso) {
-  const date = epfCbDate_(iso);
-  if (!date) return '';
-  const refs = (plan && plan.parts || []).map(function (p) { return String(p.loanRef || '').trim(); }).filter(Boolean);
-  if (!refs.length) return '';
-  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  const fmt = function (d) { return Utilities.formatDate(d, tz, 'dd-MM-yyyy'); };
-  const rows = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records;
-  const problems = [];
-  refs.filter(function (r, i, a) { return a.indexOf(r) === i; }).forEach(function (loanRef) {
-    const later = rows.filter(function (row) {
-      if (String(epfReadCell_(row, 'Loan Account ID') || '').trim() !== loanRef) return false;
-      if (String(epfReadCell_(row, 'Member ID') || '').trim().toUpperCase() !== String(memberId).toUpperCase()) return false;
-      const st = epfNormalize_(epfReadCell_(row, 'Verification Status'));
-      const d = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
-      return (!st || st === 'verified') && d && d > date;
-    });
-    if (!later.length) return;
-    problems.push('loan ' + loanRef + ' already has ' + later.length + ' verified entr' + (later.length === 1 ? 'y' : 'ies') + ' after ' + fmt(date) + ': ' +
-      later.slice(0, 3).map(function (row) {
-        const pi = (String(epfReadCell_(row, 'Remarks') || '').match(/Payment Intimation: (\S+?)(?:\s|\||$)/) || [])[1];
-        return fmt(epfCbDate_(epfReadCell_(row, 'Transaction Date'))) + ' ' + (epfReadCell_(row, 'Transaction Type') || 'entry') + ' ₹' + (Number(epfReadCell_(row, 'Total Amount')) || 0).toLocaleString('en-IN') + (pi ? ' (' + pi + ')' : '');
-      }).join('; '));
-  });
-  if (!problems.length) return '';
-  return 'Nothing was recorded: ' + problems.join('; ') + '. A loan payment cannot be put in before later loan entries. What to do: ' +
-    '(1) if a later payment is this same money submitted again by the member with another date, remove it in Payment Verification (the bank record is final), then record this line; ' +
-    '(2) if the later payments are real, ask the Society how this older money should be placed (for example record it as a part payment on the date it is applied, or keep it in Suspense until decided).';
-}
-
-function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label, skipTwinCheck) {
-  const twin = skipTwinCheck ? null : epfCbAlreadyRecorded_(memberId, ref);
+function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, label, twin) {
   if (twin) throw new Error('This money is already in the portal for ' + memberId + ' with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
-  const orderProblem = epfCbLoanOrderProblem_(memberId, plan, iso);
-  if (orderProblem) throw new Error(orderProblem);
   const created = [];
   plan.parts.forEach(function (part, index) {
     const piId = epfNewId_('PI');
@@ -1109,6 +1079,11 @@ function epfCbPortalReceipt_(token, bankRowId, memberId, plan, iso, ref, note, l
       // as REJECTED) and say why, so the bank line can be recorded correctly.
       const why = verifiedResult && verifiedResult.message || 'unknown error';
       const undo = epfSafeCall_(function () { return epfReviewPaymentIntimation(token, id, 'REJECTED', 'Withdrawn automatically: it could not be verified when recording PNB statement line ' + bankRowId + '. ' + String(why).slice(0, 300), 'INTIMATION'); }, null);
+      // The member did not send this one, so it is not shown to them as refused.
+      epfSafeCall_(function () {
+        const t = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Member Notice Status']), r = t.records.find(function (x) { return String(epfReadCell_(x, 'Intimation ID')) === id; });
+        if (r) epfSetRecordFields_(t, r, { 'Member Notice Status': 'CLOSED_BY_MEMBER' });
+      }, null);
       throw new Error('Not recorded: ' + why + (undo && undo.success ? ' (The payment ' + id + ' that was started has been withdrawn; nothing is left to clean up.)' : ' Payment ' + id + ' was left unverified: reject it in Payment Verification.'));
     }
     created.push(id);
@@ -1134,10 +1109,10 @@ function epfCbPostBankRow_(token, admin, req) {
     if (!member) throw new Error('No member was found with Member ID ' + memberId + '.');
     const iso = Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
     const options = epfSmartPaymentOptions_(memberId, iso);
-    const plan = epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: amount, primary: req.primary || {}, secondary: req.secondary || null }));
+    const plan = epfSfPlacePlan_(memberId, epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: amount, primary: req.primary || {}, secondary: req.secondary || null })), iso);
     if (plan.parts.some(function (p) { return p.purpose === 'OFFICE'; })) throw new Error('Choose a purpose for the whole amount.');
     if (req.preview) return { success: true, preview: true, parts: plan.parts.map(function (p) { return { amount: p.amount, text: p.text, paymentType: p.paymentType }; }) };
-    const created = epfCbPortalReceipt_(token, req.bankRowId, memberId, plan, iso, ref, note, '');
+    const created = epfCbPortalReceipt_(token, req.bankRowId, memberId, plan, iso, ref, note, '', epfCbAlreadyRecorded_(memberId, ref, tables));
     epfCbMarkRow_(tables, row, admin, 'POSTED_FROM_BANK', created.join(', '), plan.parts.map(function (p) { return p.text; }).join(' + '), { 'Member ID': memberId, 'Receipt / Payment': 'Receipt' });
     epfCbWriteLog_(admin.userId, { 'Action': 'BANK_MEMBER_RECEIPT', 'Bank Row ID': req.bankRowId, 'Account': 'Punjab National Bank', 'Amount': amount, 'Received From / Paid To': memberId, 'Note': note, 'Result Intimation IDs': created.join(', ') });
     return { success: true, message: 'Recorded and verified: ' + created.join(', ') + '.' };
@@ -1227,6 +1202,7 @@ function epfCbCashRemove_(token, admin, req) {
   const entry = epfCbJournalEntries_().find(function (e) { return e.id === journalId; });
   if (!entry || !(entry.move.CASH || entry.move.PNB)) throw new Error('This entry was not found or is already removed. Reload the screen.');
   epfLsRequireNotMoved_([entry.id, entry.sourceId]);
+  epfSfRequireNotFinal_([entry.id, entry.sourceId]);
   const accountName = entry.move.CASH ? 'Cash in Hand' : 'Punjab National Bank';
   const where = entry.move.CASH ? 'the cash book' : 'the bank book (not in the PNB statement)';
   if (entry.sourceType === 'ADMIN_RECEIPT') {

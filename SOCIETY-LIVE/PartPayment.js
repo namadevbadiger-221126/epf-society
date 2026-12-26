@@ -213,7 +213,7 @@ function epfPpCashComplete_(admin, req) {
   const date = checked.date, receipt = checked.receipt;
   const p = epfPpDonePrepare_(memberId, name, req.holdFor, amount);
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  if (req.preview) return { success: true, preview: true, message: name + ': ' + p.text + '. Cash receipt ' + receipt + ' on ' + Utilities.formatDate(date, tz, 'dd-MM-yyyy') + '. Press Record to save it; the member is told by email.' };
+  if (req.preview) return { success: true, preview: true, message: name + ': ' + p.text + '. Cash receipt ' + receipt + ' on ' + Utilities.formatDate(date, tz, 'dd-MM-yyyy') + '. Press Record to save it.' };
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const first = String(epfReadCell_(epfPpHeld_(memberId, p.head.key).rows[0], 'Credit ID') || '');
@@ -291,7 +291,7 @@ function epfPpTellMember_(memberId, kind, d) {
         epfPpMoney_(d.total) + ' is now recorded as your ' + d.head.words + (d.shares ? ' (' + d.shares + ' shares)' : '') + '.\n\nMember ID: ' + memberId;
     }
     const r = epfSendSocietyEmail_({ to: email, subject: subject, body: body });
-    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Permanent Accounts.' : 'The member was told by email.';
+    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Permanent Accounts.' : 'The email to the member waits in Emails to be sent.';
   }, 'The email to the member could not be sent; they see it in My Permanent Accounts.');
 }
 

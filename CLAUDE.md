@@ -82,6 +82,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/StatementFirst.js` | Reconciliation from the bank statement alone: every open line recorded in one press; statement money cannot be taken out; purpose changed by Admin-2 only (both apps, same file). |
+| `SOCIETY-APP/EmailOutbox.js`, `EmailOutboxUI.html` | **Emails to be sent**: every email waits here until an administrator presses Send (both apps, same files). |
 | `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
 | `SOCIETY-APP/BankProof.js`, `BankProofUI.html` | A payment is confirmed only against the uploaded bank statement; one payment for several purposes told apart from a duplicate; refused payments checked; member details on pressing a Member ID or ledger name (both apps, same files). |
 | `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
@@ -1591,7 +1593,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   recorded from 01-10-2026; before, only the Audit Cell could, and not with
   later payments on the loan. Mismatch & Duplicate Review → "Loan payments that
   were for shares": payments that look like it are listed, or all of one member.
-  Any administrator prepares (action `LOAN_TO_SHARES`), another approves; no
+  Any administrator (since 26-12-2026 only Admin-2) prepares (action `LOAN_TO_SHARES`), another approves; no
   email. The payment is **not** voided: one Journal `LOAN_TO_SHARES` on the
   payment's date (no bank or cash), principal first and interest only beyond it;
   loan transaction, ledger, receipts, EMI months and later balances follow; a
@@ -2486,6 +2488,29 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (Claude's choice, told to the owner); it can be moved with Correct the Head → Entries without a member.
   - The date order rule for loan payments is unchanged.
   Checks are in `epfDryRunPortalLoanEmi` (29; all 1,962 pass in both apps). Not yet tested in Apps Script.
+- 26-12-2026 (owner: "Ignore the Payment intimation and run based on the bank statements"; "after reconciliation the bank statement
+  record only final only thing the admin 2 can change the payment purpose"; "i want to finish reconciliation easily"): **the bank
+  statement is the record** (both apps, `StatementFirst.js`). The repeated stops came from our design, which treated the member's
+  message as the authority. This replaces the earlier entries where they differ:
+  - Cash & Bank → PNB Statement → **Record all n lines now** (action `BANK_AUTO`, six lines a call, the page goes on by itself). A member's
+    message is provisional until its date is reconciled and is only a hint for the purpose; it never blocks. The same amount twice on a day,
+    a shared number, another member's message and a loan payment older than later entries (`epfSfPlace_`: principal reduction after the
+    latest entry) are all recorded. Not clear → Suspense. What was unsure stands under **To look at later** ("It is right", or Admin-2
+    "Change the purpose…"). Only guard: one line is never recorded twice.
+  - A message not on the reconciled statement becomes `NOT_RECEIVED_IN_BANK` by itself and is not counted; the member sees it.
+  - Money linked to a statement line cannot be voided or removed (`epfSfRequireNotFinal_`; own routines wrap their voids in `epfSfFree_`).
+    Head / shares / loan moves are prepared by **Admin-2 only** and approved by another person (`epfSfPurposeOnlyAdmin2_`; when no Admin-2
+    sign-in exists, any administrator).
+  - **Never add a confirmation, a warning or a refusal to this path**: record it and put it on the list for later.
+- 26-12-2026 (owner: "Dont send any email directly when submits any record … show it in a separate folder option as email tobe sent"):
+  **Emails to be sent** (both apps, `EmailOutbox.js`; Member Records, and Admin-2's page). `epfSendSocietyEmail_` puts every email into the sheet
+  Emails To Be Sent; tick and Send, or Leave unsent (can be put back). The daily reminders wait there too. **Only a call with `now: true` goes
+  at once**: a code or private link somebody asked for to go on, and a button that is only for sending (reminder, meeting notice, signed loan
+  notice, reviewed sanction letter, "Email what is left"); Claude's choice, told to the owner. **New emails must not use `now` otherwise, and
+  no text may say "emailed" for a waiting one.** Status columns such as "Email Status: SENT" in older sheets then mean "given to that folder".
+  An attachment waits in the Drive of the app that made it, so such an email is sent from that app.
+  Dry runs `epfDryRunStatementFirst` (20 checks, sixteen made-up lines), `epfDryRunEmailOutbox` (13); all 1,995 pass in both apps; both
+  screens pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

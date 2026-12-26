@@ -29,7 +29,7 @@ function intakeResendConfirmation(token,id,version) {
     const key=Utilities.getUuid()+Utilities.getUuid(),now=new Date();
     r[3]=epfHash_(key);r[5]='Society re-issued the confirmation link. It remains active until the member submits or the Society replaces it.';r[6]=r[6]||now;r[7]=now;r[8]=Number(r[8])+1;r[10]=officer;
     sh.getRange(i+2,4,1,8).setValues([r.slice(3,11)]);SpreadsheetApp.flush();
-    try { epfSendSocietyEmail_(r[2],'Society confirmation link re-issued','The Society has re-issued your private confirmation link. It remains active until you submit your details or the Society replaces it. Please open it when convenient, review the details, and submit the confirmation.\n'+ScriptApp.getService().getUrl()+'?intake=1#'+key); }
+    try { epfSendSocietyEmail_({now:true,to:r[2],subject:'Society confirmation link re-issued',body:'The Society has re-issued your private confirmation link. It remains active until you submit your details or the Society replaces it. Please open it when convenient, review the details, and submit the confirmation.\n'+ScriptApp.getService().getUrl()+'?intake=1#'+key}); }
     catch(error) { r[5]='The confirmation email could not be sent. Please retry from the administrator queue.';r[7]=new Date();r[8]=Number(r[8])+1;sh.getRange(i+2,5,1,7).setValues([r.slice(4,11)]);throw error; }
     return intakeView_(r);
   });
@@ -215,7 +215,7 @@ function intakeSubmit(d) {
     if(!details.verifiedOriginalEmail && (history.length || (registered.length && epfReadCell_(registered[0],'Email ID'))))throw Error('Already registered. Continue with the link sent to your registered email.');
     const now=new Date();
     sh.appendRow([id,member,email,epfHash_(key),'Awaiting email confirmation','Confirm your email using the private link.',now,now,1,JSON.stringify(details),'']);
-    try { epfSendSocietyEmail_(email,'Society member details received','Your submission is awaiting confirmation and Society approval. Open your private link to confirm your email, view the stage, or edit your request. Keep this link private.\n'+ScriptApp.getService().getUrl()+'?intake=1#'+key); }
+    try { epfSendSocietyEmail_({now:true,to:email,subject:'Society member details received',body:'Your submission is awaiting confirmation and Society approval. Open your private link to confirm your email, view the stage, or edit your request. Keep this link private.\n'+ScriptApp.getService().getUrl()+'?intake=1#'+key}); }
     catch(e){sh.deleteRow(sh.getLastRow());throw Error('Email could not be sent. Please retry.');}
     if(lookupToken)intakeMarkLookupSubmitted_(lookupToken);
   });
@@ -298,8 +298,8 @@ function intakeResendCorrectionLink(token,id,version,correctionNote) {
     sh.getRange(i+2,4,1,8).setValues([r.slice(3,11)]);
     SpreadsheetApp.flush();
     try {
-      epfSendSocietyEmail_(email,'Private link to correct member and nominee details',
-        'Dear Member,\n\nThe Society is following up on the correction requested for your member and nominee details. Society note: '+note+'\n\nPlease use this private link to review, edit and resubmit the details: '+privateUrl+'\n\nThe link remains available until your submission is completed or the Society replaces it. It is private to you; please do not forward it.\n\nRegards,\nSociety Administrator');
+      epfSendSocietyEmail_({now:true,to:email,subject:'Private link to correct member and nominee details',body:
+        'Dear Member,\n\nThe Society is following up on the correction requested for your member and nominee details. Society note: '+note+'\n\nPlease use this private link to review, edit and resubmit the details: '+privateUrl+'\n\nThe link remains available until your submission is completed or the Society replaces it. It is private to you; please do not forward it.\n\nRegards,\nSociety Administrator'});
     } catch(error) {
       r.splice(3,8,...previous);
       try { sh.getRange(i+2,4,1,8).setValues([previous]); SpreadsheetApp.flush(); }
@@ -366,7 +366,7 @@ function intakeReviewMobileQuery(token,id,version,decision,remarks) {
       :'The Society has reviewed your mobile-number query and did not approve the requested change. Your Members register was not changed. Society review note: '+note;
     try{
       epfSendSocietyEmail_(details.email,subject,body);
-      return {success:true,emailSent:true,message:accepted?'Query accepted, the existing Members mobile number was updated, and the decision email was sent.':'Query rejected, the Members register was left unchanged, and the decision email was sent.'};
+      return {success:true,emailSent:true,message:accepted?'Query accepted, the existing Members mobile number was updated. The email waits in Emails to be sent.':'Query rejected, the Members register was left unchanged. The email waits in Emails to be sent.'};
     }catch(emailError){
       return {success:true,emailSent:false,message:(accepted?'Query accepted and the existing Members mobile number was updated.':'Query rejected; the Members register was left unchanged.')+' The decision was recorded, but its email could not be sent: '+(emailError.message||'unknown email error')};
     }
@@ -516,7 +516,7 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       const done='The details were rejected'+(provisionalRecord?' and the details recorded before are in use again':'; nothing was changed in the registers')+'.'+kept;
       try { epfSendSocietyEmail_(r[2],'Your member and nominee details were not accepted','Dear Member,\n\nThe Society checked the member and nominee details you sent and could not accept them.\n\nReason: '+note+'\n\nThe details recorded before remain in use. You can ask for a new private link on the Society registration page and send the correct details.'); }
       catch(error) { return {success:true,message:done+' The email to the member could not be sent: '+(error&&error.message||error)}; }
-      return {success:true,message:done+' The member was told by email.'};
+      return {success:true,message:done+' The email to the member waits in Emails to be sent.'};
     }
     if(r[4]===EPF_PU_EMAIL_STAGE_){
       if(action!=='approve')throw Error('Choose final acceptance, or do not accept this email.');
@@ -526,7 +526,7 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
       stage('Approved','Society gave the final acceptance for the email.'+emailEdits);
       try { if(emailCorrected)intakeSendLookup_(intakeDigits_(r[1]),r[2]);epfSendSocietyEmail_(r[2],'Your email registration is finally accepted','Dear Member,\n\nThe Society has checked your email registration for membership '+r[1]+' and given the final acceptance.'+(emailEdits?' The Society corrected some of the details you entered; please check them in My Profile.':'')+' You need not do anything.'); }
       catch(error) { return {success:true,message:'Final acceptance recorded. The email to the member could not be sent: '+(error&&error.message||error)}; }
-      return {success:true,message:(emailEdits?'Your edits are saved. ':'')+'Final acceptance recorded and the member was told by email.'};
+      return {success:true,message:(emailEdits?'Your edits are saved. ':'')+'Final acceptance recorded. The email to the member waits in Emails to be sent.'};
     }
     if(r[4].startsWith('Email verification')){
       if(action!=='approve')throw Error('Choose Verify email.');
@@ -558,7 +558,7 @@ function intakeReview(token,id,version,action,reason,officeRecordsVerified,admin
         const emailNote=note+' Email delivery failed for '+failures.join(' and ')+'.';
         r[5]=emailNote;r[7]=new Date();r[8]++;r[10]=officer;sh.getRange(i+2,5,1,7).setValues([r.slice(4,11)]);SpreadsheetApp.flush();
       }
-      return {success:true,message:'The member was asked to correct the details'+(failures.length?', but the email could not be sent to: '+failures.join(' and ')+'.':' with a fresh private link.')+(provisionalRecord?' The provisional update was taken back until then.':'')+kept};
+      return {success:true,message:'The member was asked to correct the details'+(failures.length?', but the email could not be sent to: '+failures.join(' and ')+'.':'. The email with a fresh private link waits in Emails to be sent.')+(provisionalRecord?' The provisional update was taken back until then.':'')+kept};
     }
     if(action!=='approve')throw Error('Choose a valid action.');
     if(r[4]!=='Approval email pending'){
@@ -611,7 +611,7 @@ function intakeSendLookup_(mobile,email) {
   const token=Utilities.getUuid()+Utilities.getUuid();
   const linkRecord=epfAppendRecordUnlocked_(INTAKE_ACCESS_LINK_SHEET_,{'Link ID':Utilities.getUuid(),'Member ID':memberId,'Mobile Number':mobile,'Email':registeredEmail,'Token Hash':epfHash_(token),'Issued At':now,'Status':'ACTIVE','Submitted At':'','Replaced At':''});
   try {
-    epfSendSocietyEmail_(registeredEmail,'Open your Society member details','This private link remains active until you submit your details or request a replacement link. Keep it private and use it only for your Society record.\n'+ScriptApp.getService().getUrl()+'?intake=1#lookup-'+token);
+    epfSendSocietyEmail_({now:true,to:registeredEmail,subject:'Open your Society member details',body:'This private link remains active until you submit your details or request a replacement link. Keep it private and use it only for your Society record.\n'+ScriptApp.getService().getUrl()+'?intake=1#lookup-'+token});
   } catch(error) {
     const refreshed=intakeAccessLinks_(), failed=refreshed.records.find(r=>String(epfReadCell_(r,'Link ID')||'')===String(linkRecord.values['Link ID']));
     if(failed)epfSetRecordFields_(refreshed,failed,{Status:'EMAIL_FAILED'});

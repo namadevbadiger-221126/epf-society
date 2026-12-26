@@ -240,7 +240,7 @@ function epfCbPostMemberLedger_(admin, req, found, ctx) {
   const memberId = epfRequired_(req.memberId, 'Member');
   // Same check as the other member routes (it was missing here, so "Record as
   // suggested" could post money already in the portal).
-  const twin = epfCbAlreadyRecorded_(memberId, String(epfReadCell_(row, 'Reference') || '').trim());
+  const twin = epfCbAlreadyRecorded_(memberId, String(epfReadCell_(row, 'Reference') || '').trim(), tables);
   if (twin) throw new Error('This money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   const prepared = epfCbLedgerPrepare_(memberId, req.parts, ctx.dir || null);
   if (Math.abs(prepared.total - amount) > 0.01) throw new Error('The parts must add up to the bank amount ₹' + amount.toLocaleString('en-IN') + '.');
@@ -532,20 +532,15 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       const asPart = function (x) { return { purpose: x.purpose, amount: x.amount, loanRef: x.loanRef, applicationId: x.applicationId }; };
       g.route = 'PORTAL';
       try {
-        g.plan = epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: g.total, primary: asPart(g.lines[0]), secondary: g.lines[1] ? asPart(g.lines[1]) : null }));
+        g.plan = epfSfPlacePlan_(g.memberId, epfCbSplitLeftover_(epfSmartPaymentPlan_(options, { amount: g.total, primary: asPart(g.lines[0]), secondary: g.lines[1] ? asPart(g.lines[1]) : null })), iso);
       } catch (error) { throw new Error(g.name + ': ' + (error && error.message || error)); }
       g.texts = g.plan.parts.map(function (p) { return '₹' + Number(p.amount).toLocaleString('en-IN') + ' ' + p.text; });
     }
   });
   // Checked here, before anything is posted, so a split stops cleanly. When part of
   // the line is linked to an entry already in the portal (opts), that entry is meant.
-  groups.forEach(function (g) {
-    if (g.route !== 'PORTAL') return;
-    const problem = epfCbLoanOrderProblem_(g.memberId, g.plan, iso);
-    if (problem) throw new Error(g.name + ': ' + problem);
-  });
   if (credit && !already) groups.forEach(function (g) {
-    const twin = epfCbAlreadyRecorded_(g.memberId, ref);
+    const twin = epfCbAlreadyRecorded_(g.memberId, ref, tables);
     if (twin) throw new Error(g.name + ': this money is already in the portal with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   });
   const ledgerLines = lines.filter(function (x) { return x.type === 'LEDGER'; });
@@ -587,7 +582,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
         return;
       }
       if (g.route === 'PORTAL') {
-        const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, true);
+        const ids = epfCbPortalReceipt_(token, bankRowId, g.memberId, g.plan, iso, ref, note, label, null);
         ids.forEach(function (id) { linked.push(id); }); posted.push(g.name + ' ' + ids.join(', '));
         return;
       }
@@ -720,6 +715,15 @@ function epfCbPostOwnAccount_(admin, req, found) {
 // Records ticked lines as suggested. The server works the suggestion out
 // again, so only what it would itself suggest is posted. At most 25 lines
 // per call; the screen sends the rest in further calls.
+// Records a line as the suggestion says (not a loan paid out: that is chosen).
+function epfCbRecordSuggestion_(token, admin, found, id, g, dir) {
+  if (g.kind === 'MEMBER_LEDGER') return epfCbPostMemberLedger_(admin, { bankRowId: id, memberId: g.memberId, parts: g.parts, note: 'Recorded as suggested: ' + g.reason }, found, { dir: dir });
+  if (g.kind === 'MEMBER_RECEIPT') return epfCbPostBankRow_(token, admin, { bankRowId: id, kind: 'MEMBER_RECEIPT', memberId: g.memberId, primary: g.primary, secondary: g.secondary, note: 'Recorded as suggested' });
+  if (g.kind === 'LOAN_CLOSURE_LEGACY') return epfCbClosureLegacy_(token, admin, { memberId: g.memberId, closure: g.closure }, found);
+  if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST' || g.kind === 'TEST_PAYMENT') return epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, paidTo: g.kind === 'EXPENSE' ? g.memberId : '', note: 'Recorded as suggested' });
+  throw new Error('no suggestion that can be recorded in bulk; use Record…');
+}
+
 function epfCbBulkPost_(token, admin, req) {
   const ids = (Array.isArray(req.bankRowIds) ? req.bankRowIds : []).map(String).slice(0, 25);
   if (!ids.length) throw new Error('Tick at least one line with a suggestion.');
@@ -736,13 +740,9 @@ function epfCbBulkPost_(token, admin, req) {
       const g = epfCbSuggest_(dir, s);
       const found = { tables: tables, row: row };
       let res;
-      if (g.kind === 'MEMBER_LEDGER') res = epfCbPostMemberLedger_(admin, { bankRowId: id, memberId: g.memberId, parts: g.parts, note: 'Recorded as suggested: ' + g.reason }, found, { dir: dir });
-      else if (g.kind === 'MEMBER_RECEIPT') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: 'MEMBER_RECEIPT', memberId: g.memberId, primary: g.primary, secondary: g.secondary, note: 'Recorded as suggested' });
-      else if (g.kind === 'LOAN_CLOSURE_LEGACY') res = epfCbClosureLegacy_(token, admin, { memberId: g.memberId, closure: g.closure }, found);
-      else if (g.kind === 'LOAN_PAID' && req.loanConfirmed !== true) throw new Error('paid to a member: choose whether it was a loan or a Society expense');
+      if (g.kind === 'LOAN_PAID' && req.loanConfirmed !== true) throw new Error('paid to a member: choose whether it was a loan or a Society expense');
       else if (g.kind === 'LOAN_PAID') res = epfCbPostLoanPaid_(admin, { bankRowId: id, memberId: g.memberId, note: 'Recorded as suggested: ' + g.reason }, found);
-      else if (g.kind === 'CASH_DEPOSIT' || g.kind === 'EXPENSE' || g.kind === 'BANK_INTEREST' || g.kind === 'TEST_PAYMENT') res = epfCbPostBankRow_(token, admin, { bankRowId: id, kind: g.kind, expenseHead: g.expenseHead, paidTo: g.kind === 'EXPENSE' ? g.memberId : '', note: 'Recorded as suggested' });
-      else throw new Error('no suggestion that can be recorded in bulk; use Record…');
+      else res = epfCbRecordSuggestion_(token, admin, found, id, g, dir);
       done.push({ id: id, message: res.message });
     } catch (error) {
       failed.push({ id: id, message: String(error && error.message || error) });
@@ -906,7 +906,7 @@ function epfCbClosureLegacy_(token, admin, req, found) {
   const c = req.closure || {}, memberId = String(req.memberId || '').trim();
   const legacy = epfCbRound_(c.legacy);
   if (!memberId || !c.loanRef || !(legacy > 0)) throw new Error('The loan closure could not be worked out again; record it by hand.');
-  const twin = epfCbAlreadyRecorded_(memberId, ref);
+  const twin = epfCbAlreadyRecorded_(memberId, ref, tables);
   if (twin) throw new Error('This money is already in the portal for ' + memberId + ' with the same bank reference (' + (twin.sourceId || twin.id) + '). Use "Already in the portal – link…" on this bank line instead of recording it again.');
   const result = epfSubmitPaymentIntimation_({ memberId: memberId }, {
     paymentIntent: 'Already paid — submit payment details', paymentDate: iso, amount: amount, paymentMode: 'Bank transfer',

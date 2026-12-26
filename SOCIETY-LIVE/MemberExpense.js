@@ -164,7 +164,7 @@ function epfMxChangeToExpense_(token, admin, req) {
   if (reason.length < 10) throw new Error('Enter at least 10 characters explaining the change.');
   EPF_MX_FIXING_ = journalId;
   try {
-    if (entry) epfCbCashRemove_(token, admin, { journalId: journalId, reason: 'Society expense (' + head + '), not a loan: ' + reason });
+    if (entry) epfSfFree_(function () { epfCbCashRemove_(token, admin, { journalId: journalId, reason: 'Society expense (' + head + '), not a loan: ' + reason }); });
     else {
       epfLpAfterRemove_(journalId, 'the correction of bank line ' + req.bankRowId);
       const ledger = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_ACCOUNT_LEDGER, false);

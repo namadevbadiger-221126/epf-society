@@ -432,7 +432,7 @@ function epfEasyLoanSendConsents(token, again) {
         summary.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + (type === 'SURETY' ? '\n\nWhat you confirm as surety\n' : '\n\nInformation for the nominee\n') + EPF_EZ_DUTIES_[type].map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') +
         '\n\n' + EPF_EZ_LAW_NOTE_ + '\n\nOpen the link below' + (type === 'SURETY' ? ', read it once more and press “I confirm” or “I do not agree”.' : ' and press “I have read this”.') + ' The link is only for you and works for 7 days. Please do not forward it. The loan is decided by the Society; this is not a sanction.';
       try {
-        epfSendSocietyEmail_({ to: who.email, subject: (type === 'SURETY' ? 'Your confirmation as surety' : 'Information for the nominee') + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: type === 'SURETY' ? 'Read and answer' : 'Read the information' } });
+        epfSendSocietyEmail_({ now: true, to: who.email, subject: (type === 'SURETY' ? 'Your confirmation as surety' : 'Information for the nominee') + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: type === 'SURETY' ? 'Read and answer' : 'Read the information' } });
         epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'SENT_TO_MAIL_SERVICE' }); sent.push(who.name);
       } catch (error) { epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'FAILED', 'Consent Link Status': 'FAILED', 'Consent Link Dispatch Error': String(error.message || 'failed').slice(0, 300) }); failed.push(who.name); }
     };
@@ -755,7 +755,7 @@ function epfEasyLoanCode(token) {
     epfReserveOtpRequest_('EASY_LOAN', s.memberId);
     const code = epfNewOtpCode_(), salt = Utilities.getUuid();
     epfCache_().put(epfEzSubmitKey_(s), salt + ':' + epfHash_(salt + code), 600);
-    epfSendSocietyEmail_({ to: email, subject: 'Code to submit your loan application ' + s.id, includePortalLink: false,
+    epfSendSocietyEmail_({ now: true, to: email, subject: 'Code to submit your loan application ' + s.id, includePortalLink: false,
       body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\nYour code to submit loan application ' + s.id + ' is ' + code + '. It works for 10 minutes.\n\nBy entering it you confirm the loan details shown on the preview and agree to repay the loan as shown there. Do not give this code to anyone.' });
     return { success: true, message: 'A code was sent to ' + epfEzMask_(email) + '.' };
   } catch (error) { return { success: false, message: error.message || 'The code could not be sent.' }; }

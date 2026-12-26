@@ -463,7 +463,7 @@ function epfAdminRemindNewMember(token, applicationId) {
     const app = epfAcceptedMembership_(applicationId, '').application, lines = epfNmToDoLines_(epfNmToDo_(app)), email = epfNmText_(app, 'Email ID');
     if (!lines.length) throw new Error('The new member has sent everything. Nothing is left to ask for.');
     if (!epfEmail_(email, 'EPF Society – steps left to finish joining', 'Dear ' + (epfNmText_(app, 'Applicant Name') || 'Applicant') + ',\n\nYour membership application ' + applicationId + ' is accepted. Still to be done:\n• ' + lines.join('\n• ') +
-      '\n\n' + epfNmHowToOpen_(applicationId))) throw new Error('There is no email address on this application.');
+      '\n\n' + epfNmHowToOpen_(applicationId), true)) throw new Error('There is no email address on this application.');
     return { success: true, message: 'The new member is told by email what is left: ' + lines.join('; ') + '.' };
   } catch (error) { return { success: false, message: error && error.message || 'The reminder could not be sent.' }; }
 }

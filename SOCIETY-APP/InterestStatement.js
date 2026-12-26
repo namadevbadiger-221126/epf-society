@@ -424,10 +424,10 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
     const due = r2(legacy + other + fresh);
     const before = principal, legacyDue = r2(legacy), otherDue = r2(other);
     const available = Math.max(0, r2(total - x.penalty));
-    const afterTopUp = /before the loan (?:top-up|payout)/.test(x.remarks), fromPenalty = /penalty/i.test(x.mode);
+    const afterTopUp = /before (?:the loan (?:top-up|payout)|later entries of the loan)/.test(x.remarks), fromPenalty = /penalty/i.test(x.mode);
     const why = [];
     let expected = Math.min(available, due);
-    if (afterTopUp || fromPenalty) { expected = 0; why.push(afterTopUp ? 'Recorded after the loan top-up as a principal reduction (Society’s rule), so no interest is taken from it.' : 'Late penalty moved to the loan principal, so no interest is taken from it.'); }
+    if (afterTopUp || fromPenalty) { expected = 0; why.push(afterTopUp ? 'Recorded after a later entry of the loan as a principal reduction (Society’s rule), so no interest is taken from it.' : 'Late penalty moved to the loan principal, so no interest is taken from it.'); }
     else if (/Legacy interest only/.test(x.remarks)) { expected = available; why.push('Recorded as legacy interest balance only.'); }
     else if (x.splitReason) { expected = x.interest; why.push('Split entered by an administrator: ' + x.splitReason); }
     else if (lastReceipt && lastReceipt.date.getTime() === x.date.getTime() && due < 0.01) why.push((x.reference && x.reference === lastReceipt.reference ? 'Same bank amount as' : 'Same date as') + ' the receipt above, which already took all the interest up to ' + fmt(x.date) + '. So this whole amount reduces the principal.');

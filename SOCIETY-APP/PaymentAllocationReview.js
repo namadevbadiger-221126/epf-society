@@ -237,7 +237,7 @@ function epfAdminAcceptPaymentAllocation(token,id,source,input) {
       'Payment Allocation Email Attempted':new Date()});
     SpreadsheetApp.flush();
     const email=epfSendPaymentConfirmationEmail_(rec.memberId,receipts.join(', '),epfAllocationEmailDetails_(plan,plan.original,acceptedLines),false,rec.isInt?id:'');
-    return {success:true,message:'Payment allocation recorded. Receipts: '+receipts.join(', ')+'.'+epfBpLink_(admin,bankHit,id,source)+' '+(email.message|| (email.sent?'Confirmation emailed.':''))};
+    return {success:true,message:'Payment allocation recorded. Receipts: '+receipts.join(', ')+'.'+epfBpLink_(admin,bankHit,id,source)+' '+(email.message|| (email.sent?'The receipt email waits in Emails to be sent.':''))};
   }catch(e){
     if(claimed&&rec){try{rec=epfAllocationRecord_(id,source);epfSetRecordFields_(rec.table,rec.row,{
       'Payment Allocation State':'NEEDS_REVIEW','Payment Allocation Error':String(e.message).slice(0,1000)});}catch(ignore){}}

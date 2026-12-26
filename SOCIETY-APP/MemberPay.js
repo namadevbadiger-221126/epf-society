@@ -197,6 +197,8 @@ function epfPayStatusWords_(status) {
   if (s.indexOf('void') === 0) return 'Cancelled by the Society';
   if (s === 'rejected') return 'Not accepted';
   if (s === 'correctionrequested') return 'To correct';
+  if (s === epfNormalize_(EPF_SF_MISSING_)) return 'Not received in the bank';
+  if (s === epfNormalize_(EPF_SF_RECORDED_)) return 'Recorded from the bank statement';
   return s === 'pending' ? 'Being checked' : 'Recorded';
 }
 
@@ -880,6 +882,8 @@ function epfAdminAcceptMatchedPayments(token) {
 
 function epfPayAfterUpload_(token, res) {
   if (!res || !res.success) return res;
+  // Dates without any open line are reconciled already (StatementFirst.js).
+  epfSafeCall_(function () { return epfSfSweep_(epfRequireAdmin_(token)); }, null);
   const text = epfSafeCall_(function () { return epfPayAcceptText_(epfPayAcceptMatched_(token, epfRequireAdmin_(token).userId, '', epfPayConfirmBy_() !== 'BANK_STATEMENT')); }, '');
   if (text) res.message += ' ' + text;
   const bank = epfSafeCall_(function () { return epfPvBankCheckText_(epfPvBankCheck_(epfRequireAdmin_(token).userId, '')); }, '');

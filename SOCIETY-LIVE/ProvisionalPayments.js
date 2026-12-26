@@ -53,6 +53,7 @@ function epfPvState_(row, allocations) {
   const status = epfNormalize_(epfReadCell_(row, 'Verification Status')), note = String(epfReadCell_(row, 'Member Note') || '');
   if (status === 'rejected') return { state: 'REJECTED', text: 'Not accepted. ' + String(epfReadCell_(row, 'Verification Remarks') || 'Ask the Society office for the reason.') };
   if (status === 'correctionrequested') return { state: 'CORRECT', text: 'Sent back to you to correct. ' + String(epfReadCell_(row, 'Verification Remarks') || '') };
+  if (status === epfNormalize_(EPF_SF_MISSING_)) return { state: 'NOT_IN_BANK', final: true, text: 'Not received: the Society’s bank statement does not show this payment, so it is not counted in your account and the amount is still to be paid. If your bank account was debited, send the bank’s proof through Write to the Society.' };
   if (status !== 'pending') return { state: '', text: '' };
   const bank = String(epfReadCell_(row, 'Bank Check') || '').trim().toUpperCase();
   if (bank === 'NOT_FOUND') return { state: 'NOT_IN_BANK', text: 'This payment is not in the Society’s bank statement, so it is not counted in your account. The Society office is checking it. If your bank account was debited, contact the office with the payment number.' };
@@ -91,7 +92,7 @@ function epfPvList_(memberId) {
       }) };
     if (s.state === 'PROVISIONAL' && date) { out.items.push(item); return; }
     if (s.state === 'OFFICE') { out.waiting.push(item); return; }
-    if (s.state === 'REJECTED') {
+    if (s.state === 'REJECTED' || s.final) {
       const decided = epfParseLoanDate_(epfReadCell_(row, 'Verification Date')) || date;
       if (!decided || decided.getTime() < since || epfNormalize_(epfReadCell_(row, 'Member Notice Status')) === 'closedbymember' ||
         String(epfReadCell_(row, 'Member Correction Closure Status') || '').trim().toUpperCase() === 'CLOSED_CORRECTED_SEPARATELY') return;

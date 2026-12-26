@@ -48,7 +48,7 @@ function epfRdSendOtp_(scope, identity, bind, email, subject, purpose) {
   const otp = epfNewOtpCode_(), salt = Utilities.getUuid();
   epfCache_().put('EPF_RD_OTP_' + epfHash_(scope + '|' + identity).slice(0, 40), JSON.stringify({ hash: epfHash_(otp + salt + bind), salt: salt }), 600);
   if (EPF_DRY_RUN_) EPF_DRY_RUN_.lastOtp = otp; // tests only: no email is sent in a dry run
-  epfSendSocietyEmail_({ to: email, subject: subject, includePortalLink: false,
+  epfSendSocietyEmail_({ now: true, to: email, subject: subject, includePortalLink: false,
     body: 'Your one-time code is ' + otp + '. Use it to ' + purpose + '. It works for 10 minutes.\n\nDo not share this code with anyone. The Society never asks for it by phone. If you did not ask for it, ignore this email.' });
 }
 
@@ -181,7 +181,7 @@ function epfRdIssue_(x) {
     'Signing Reference': x.reference || '', 'Terms': x.terms ? JSON.stringify(x.terms) : '' });
   let error = '';
   try {
-    epfSendSocietyEmail_({ to: x.signer.email, subject: type.title + ' – ' + x.subjectRef, includePortalLink: false, recoveryOfficerCorrespondence: true, attachments: x.pdf && x.pdf.blob ? [x.pdf.blob] : [],
+    epfSendSocietyEmail_({ now: true, to: x.signer.email, subject: type.title + ' – ' + x.subjectRef, includePortalLink: false, recoveryOfficerCorrespondence: true, attachments: x.pdf && x.pdf.blob ? [x.pdf.blob] : [],
       body: 'Dear ' + x.signer.name + ',\n\n' + x.intro + '\n\nOpen the document and reply here: ' + link + '\n\nYou will be asked for a one-time code, which is sent to this email address. The link works until ' + epfRdDate_(new Date(now.getTime() + type.days * 86400000)) + '. Do not forward this email.\n\nYours faithfully,\n' + x.by.name + '\n' + x.by.designation + '\nFor ' + APP_CONFIG.SOCIETY_NAME + ' (R)' });
   } catch (e) { error = e.message || 'Email could not be sent.'; }
   const table = epfRdTable_(), rec = table.records.find(function (r) { return String(epfReadCell_(r, 'Record ID')) === id; });

@@ -481,13 +481,13 @@ function epfAuditReallocCore_(token, admin, key, sig, lines, requestId) {
   // 1. Reverse the original through its own routine.
   let undo;
   if (rec.sourceType === 'PAYMENT_INTIMATION') {
-    undo = epfVoidVerifiedPaymentRecord(token, rec.key, 'INTIMATION', why);
+    undo = epfSfFree_(function () { return epfVoidVerifiedPaymentRecord(token, rec.key, 'INTIMATION', why); });
     if (!undo || !undo.success) throw new Error(epfAuditVoidHint_(undo && undo.message) || ('The original payment ' + rec.key + ' could not be reversed: ' + (undo && undo.message || 'unknown reason')));
   } else if (rec.sourceType === 'ADMIN_RECEIPT') {
-    undo = epfVoidStandaloneReceipt(token, rec.sourceId, why);
+    undo = epfSfFree_(function () { return epfVoidStandaloneReceipt(token, rec.sourceId, why); });
     if (!undo || !undo.success) throw new Error('The original receipt ' + rec.sourceId + ' could not be reversed: ' + (undo && undo.message || 'unknown reason'));
   } else {
-    undo = epfCbCashRemove_(token, admin, { journalId: rec.journalIds[0], reason: why });
+    undo = epfSfFree_(function () { return epfCbCashRemove_(token, admin, { journalId: rec.journalIds[0], reason: why }); });
   }
   epfCacheDirty_();
   // 2. The bank line is open again (whatever the reversal did with it).

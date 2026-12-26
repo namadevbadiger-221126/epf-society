@@ -354,7 +354,7 @@ function epfPuRejectDetails_(requestId, reason) {
   const memberId = String(epfReadCell_(found.row, 'Member ID') || '').trim();
   const kept = epfPuUndo_(memberId, record, reason);
   epfSetRecordFields_(found.table, found.row, { 'Provisional Status': 'TAKEN_BACK' });
-  let mail = ' The member was told by email.';
+  let mail = ' The email to the member waits in Emails to be sent.';
   try {
     epfSendSocietyEmail_(epfPuEmailOf_(memberId), 'Your details update was not accepted',
       'Dear Member,\n\nYour update of member or nominee details (' + requestId + ') had been accepted provisionally. The Society has now checked it and could not accept it.\n\nReason: ' + reason + '\n\nThe details recorded before your update are in use again. Please check them in My Profile and send a corrected update if needed.');
@@ -556,7 +556,7 @@ function intakeRefuseEmail_(sheet, r, d, record, note, stage) {
   const waiting = record ? epfReadTable_(EPF_PORTAL_SHEETS.MEMBER_REQUESTS, false).records.filter(function (x) {
     return epfMemberIdMatches_(epfReadCell_(x, 'Member ID'), memberId) && String(epfReadCell_(x, 'Request Status') || '').toUpperCase() === 'PENDING';
   }).map(function (x) { return String(epfReadCell_(x, 'Request ID')); }) : [];
-  let mail = ' That address was told by email.';
+  let mail = ' The email to that address waits in Emails to be sent.';
   try {
     epfSendSocietyEmail_(r[2], 'Your email registration was not accepted', 'Dear Member,\n\nThe Society checked the request to register this email address and could not accept it.\n\nReason: ' + note + '\n\nThis address cannot be used to log in. Please contact the Society office if you are the member.');
   } catch (error) { mail = ' The email could not be sent: ' + (error && error.message || error) + '.'; }

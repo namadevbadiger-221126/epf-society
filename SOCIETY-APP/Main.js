@@ -80,12 +80,28 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   // Test members (TestMembers.js): kept in "Test Emails", never sent.
   if (EPF_TEST_) return epfTestEmailSent_(options);
   // Dry run (DryRun.js): the email is listed in the report, never sent.
-  if (typeof EPF_DRY_RUN_ !== 'undefined' && EPF_DRY_RUN_) return epfDryEmailSent_(options);
+  if (EPF_DRY_RUN_ && !EPF_DRY_OUTBOX_) return epfDryEmailSent_(options);
+  // Nothing goes out by itself (owner, 26-12-2026): it waits in Emails to be
+  // sent. now: only a code or link somebody asked for, or a Send button (EmailOutbox.js).
+  const now = options.now === true;
+  delete options.now;
+  return now ? epfMailSendNow_(options, '') : epfMailKeep_(options);
+}
+
+let EPF_MAIL_PORTAL_URL_ = '';   // the app an email was made in, while it is sent
+function epfMailSendNow_(options, portalAddress) {
+  if (EPF_DRY_RUN_) return epfDryEmailSent_(options);
+  EPF_MAIL_PORTAL_URL_ = portalAddress || '';
+  try { return epfMailCompose_(options); }
+  finally { EPF_MAIL_PORTAL_URL_ = ''; }
+}
+
+function epfMailCompose_(options) {
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
   const originalBody = String(options.body == null ? '' : options.body).trim();
   const hasGreeting = /\b(dear|hello|hi|respected|greetings)\b/i.test(originalBody.slice(0, 500));
-  const portalUrl = ScriptApp.getService().getUrl();
+  const portalUrl = EPF_MAIL_PORTAL_URL_ || ScriptApp.getService().getUrl();
   let textBody = (hasGreeting ? '' : 'Greetings from the Society.\n\n') + originalBody;
   if (options.recoveryOfficerCorrespondence === true) {
     if (!/\n\s*(?:regards|sincerely|yours faithfully|with thanks)\s*[,!]?\s*\n/i.test(textBody)) {
@@ -250,7 +266,7 @@ function epfSocietyEmailFrame_(content, plainText, includePortalLink, actionLink
   const greeting = hasGreeting ? '' : '<p style="margin:0 0 14px;line-height:1.55">Greetings from the Society.</p>';
   const hasClosing = /\b(regards|sincerely|yours faithfully|with thanks)\s*[,!]?/i.test(source.slice(-700));
   const signature = hasClosing ? '' : '<p style="margin:20px 0 4px">Regards,</p><p style="margin:0;font-weight:bold;color:#123b68">The Society Office</p><p style="margin:2px 0 16px;color:#5c6874">' + escapeHtml(APP_CONFIG.SOCIETY_NAME) + ' (R)<br>' + escapeHtml(APP_CONFIG.SOCIETY_LOCATION) + '</p>';
-  const appUrl = ScriptApp.getService().getUrl();
+  const appUrl = EPF_MAIL_PORTAL_URL_ || ScriptApp.getService().getUrl();
   const portalButton = includePortalLink === false && !actionLink ? '' : '<p style="margin:18px 0 4px"><a href="' + escapeHtml(actionLink ? actionLink.url : appUrl) + '" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0d6859;color:#fff;text-decoration:none;font-weight:bold">' + escapeHtml(actionLink ? actionLink.label : 'Open Society Portal') + '</a></p>';
   const footer = includePortalLink === false
     ? 'This is an official Society OTP notification. Use the Society app screen where you requested this code. Never share the OTP with anyone.'
@@ -487,6 +503,7 @@ function generateMemberEmailOTP(memberId, purpose) {
 
   try {
     epfSendSocietyEmail_({
+      now: true,
       to: email,
       subject: passwordSetup ? 'EPF Society – Password setup OTP' : 'EPF Society – Login OTP',
       includePortalLink: false,
@@ -1698,6 +1715,7 @@ function epfSendLoanConsentCode_(applicantId, applicationId, type, name, memberI
   });
 
   epfSendSocietyEmail_({
+    now: true,
     to: email,
     subject: 'Loan Application – Consent Verification',
     body:
@@ -2130,7 +2148,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
       'The application will be sent for Society scrutiny only after the member, nominee and surety have each recorded consent. This application copy is not a sanction letter.\n\n' +
       'Yours faithfully,\nThe EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
     try {
-      epfSendSocietyEmail_({ to:item.party.email, subject:'Review and consent: Loan Application ' + applicationId, body:body, attachments:[pdfFile.getBlob()] });
+      epfSendSocietyEmail_({ now:true, to:item.party.email, subject:'Review and consent: Loan Application ' + applicationId, body:body, attachments:[pdfFile.getBlob()] });
       epfSetRecordFields_(linkTable, item.party.row, { 'Consent Link Dispatch Status':'SENT_TO_MAIL_SERVICE', 'Consent Link Dispatch Error':'', 'Consent Link Sent At':new Date() });
     } catch (mailError) {
       const errorText = epfLimit_(mailError && mailError.message ? mailError.message : 'Mail service rejected the request.', 500, 'Email error');
@@ -2537,7 +2555,7 @@ function createLoanApplicationForConsent(token, form) {
       let notificationError = '';
       try { notificationEmail = epfEmailIncompleteLoanNotice_(memberRecord, applicationId, missing, pdfUrl); }
       catch (emailError) { notificationError = emailError && emailError.message ? emailError.message : 'Member email could not be sent.'; }
-      return { success:true, incomplete:true, applicationId:applicationId, pdfUrl:pdfUrl, notificationSent:!!notificationEmail, message:'Your application has been registered as incomplete. ' + (pdfUrl ? 'A missing-details checklist has been emailed to ' + (notificationEmail || 'your registered email') + ' and is available as a PDF.' : 'The Society must authorize Documents and Drive access; the missing-details list has been emailed where a valid registered email is available.') + ' It cannot proceed to OTP consent, Society scrutiny, or sanction until the Society verifies the required details.' + (notificationError ? ' Email notice could not be sent: ' + notificationError : '') + pdfGenerationMessage };
+      return { success:true, incomplete:true, applicationId:applicationId, pdfUrl:pdfUrl, notificationSent:!!notificationEmail, message:'Your application has been registered as incomplete. ' + (pdfUrl ? 'A missing-details checklist is available as a PDF.' : 'The Society must authorize Documents and Drive access.') + ' It cannot proceed to OTP consent, Society scrutiny, or sanction until the Society verifies the required details.' + (notificationError ? ' Email notice could not be sent: ' + notificationError : '') + pdfGenerationMessage };
     }
     const otpResult = startLoanConsentOtp(token, applicationId, consentDetails.nominee, consentDetails.surety);
     if (!otpResult.success) return { success:false, applicationId:applicationId, message:otpResult.message || 'OTP delivery failed. Please contact the Society.' };

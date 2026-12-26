@@ -226,7 +226,7 @@ function epfSendSocietyMeetingNotice(token, meetingId) {
       const record = { 'Communication ID':epfNewId_('MAIL'), 'Meeting ID':formatted.meetingId, 'Member ID':recipient.memberId, 'Email':recipient.email, 'Communication Type':'MEETING_NOTICE', 'Delivery Status':'SENDING', 'Sent At':'', 'Error':'' };
       const appended = epfAppendRecordUnlocked_(EPF_MEETING_SHEETS_.COMMUNICATIONS, record);
       try {
-        epfSendSocietyEmail_({ to:recipient.email, subject:'Society notice: ' + formatted.title, body:epfMeetingEmailBody_(formatted, recipient), name:'The EPF Employees’ Co-operative Credit Society Limited' });
+        epfSendSocietyEmail_({ now:true, to:recipient.email, subject:'Society notice: ' + formatted.title, body:epfMeetingEmailBody_(formatted, recipient), name:'The EPF Employees’ Co-operative Credit Society Limited' });
         epfSetRecordFields_(epfReadTable_(EPF_MEETING_SHEETS_.COMMUNICATIONS, true), { _rowNumber:appended.rowNumber }, { 'Delivery Status':'SENT', 'Sent At':new Date(), 'Error':'' });
         sent++;
       } catch (error) {
@@ -315,7 +315,7 @@ function epfNotifySocietyResolutionRecipients_(resolution, communicationType) {
     try {
       const subject = communicationType === 'RESOLUTION_VOTE' ? 'Voting is open: ' + String(epfReadCell_(resolution, 'Title')) : 'Resolution results published: ' + String(epfReadCell_(resolution, 'Title'));
       const body = 'THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED\nNavanagar, Hubballi – 580025\n\nDear ' + recipient.name + ',\n\n' + (communicationType === 'RESOLUTION_VOTE' ? 'Voting is open for the following Society resolution.' : 'The Society has published the result of the following resolution.') + '\n\n' + String(epfReadCell_(resolution, 'Title')) + '\n' + String(epfReadCell_(resolution, 'Question')) + '\n\n' + (communicationType === 'RESOLUTION_VOTE' ? 'Options: ' + options.join(' | ') + '\nVoting opens: ' + opening + '\nVoting closes: ' + closing + '\n\nSign in using the email address registered with the Society, then open Meetings & Society Rules to cast your vote.' : 'Sign in using the email address registered with the Society and open Meetings & Society Rules to review the published result.') + '\n\nOpen Member Portal: ' + url + '?meetings=1\n\nEach eligible member account may cast one vote. The Society will record the vote against the member account and its registered email.\n\nYours faithfully,\nFor The EPF Employees’ Co-operative Credit Society Limited\nAuthorised Signatory';
-      epfSendSocietyEmail_({ to:recipient.email, subject:subject, body:body, name:'The EPF Employees’ Co-operative Credit Society Limited' });
+      epfSendSocietyEmail_({ now:true, to:recipient.email, subject:subject, body:body, name:'The EPF Employees’ Co-operative Credit Society Limited' });
       epfSetRecordFields_(epfReadTable_(EPF_MEETING_SHEETS_.COMMUNICATIONS, true), { _rowNumber:appended.rowNumber }, { 'Delivery Status':'SENT', 'Sent At':new Date(), 'Error':'' });
       sent++;
     } catch (error) {
@@ -382,7 +382,7 @@ function epfAdminSaveSocietyRule(token, data) {
     });
     if (failed) notificationMessage = ' Email notice: ' + notified + ' sent, ' + failed + ' failed; see Meeting Communications for delivery records.';
   }
-  return { success:true, ruleId:id, message:'Society document published to the ' + scope.replace(/_/g, ' ').toLowerCase() + ' rules library.' + (notified ? ' Email notice sent to ' + notified + ' registered member(s).' : '') + notificationMessage };
+  return { success:true, ruleId:id, message:'Society document published to the ' + scope.replace(/_/g, ' ').toLowerCase() + ' rules library.' + (notified ? ' The notices to ' + notified + ' registered member(s) wait in Emails to be sent.' : '') + notificationMessage };
 }
 
 function epfAcknowledgeSocietyRule(token, ruleId) {

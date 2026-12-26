@@ -281,11 +281,11 @@ function epfAdminSettleSameReference(token, reference, stay, reason) {
     const text = 'Same money recorded twice (bank reference ' + group.reference + ')' + (stays.length ? '; kept: ' + stays.map(function (i) { return i.id; }).join(', ') : '') + '. ' + why, done = [], failed = [];
     out.forEach(function (i) {
       let r;
-      if (i.source === 'RECEIPT') r = epfVoidStandaloneReceipt(token, i.id, text);
+      if (i.source === 'RECEIPT') r = epfSfFree_(function () { return epfVoidStandaloneReceipt(token, i.id, text); });
       else {
         // The bank proves that this is the extra entry, so it may be taken out from between later loan entries.
         EPF_VOID_DUPLICATE_SHIFT_ = group.state === 'DOUBLE' && Math.abs(total - group.bank) < 0.01 ? i.id : null;
-        try { r = epfVoidVerifiedPaymentRecord(token, i.id, i.source, text); } finally { EPF_VOID_DUPLICATE_SHIFT_ = null; }
+        try { r = epfSfFree_(function () { return epfVoidVerifiedPaymentRecord(token, i.id, i.source, text); }); } finally { EPF_VOID_DUPLICATE_SHIFT_ = null; }
       }
       if (r && r.success) done.push(i.id); else failed.push(i.id + ': ' + (r && r.message || 'no answer'));
     });

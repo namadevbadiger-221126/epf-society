@@ -1004,6 +1004,7 @@ function epfAdminPrepareCleanup(token, input) {
     input = input || {};
     const action = String(input.action || '').trim().toUpperCase();
     if (!EPF_MT_ACTIONS_[action]) throw new Error('Choose what to do.');
+    epfSfPurposeOnlyAdmin2_(admin, action);
     const reason = String(input.reason || '').trim();
     if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
     input.target = String(input.target || '').trim(); input.memberId = String(input.memberId || '').trim(); input.loan = String(input.loan || '').trim();

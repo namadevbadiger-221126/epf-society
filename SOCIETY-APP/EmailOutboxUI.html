@@ -1,0 +1,75 @@
+<script>
+/* Administrator: Emails to be sent (EmailOutbox.js; owner, 26-12-2026). Same file in both apps. */
+function loadEmailOutbox_(message) {
+  const content = document.getElementById('app-content'), title = 'Emails to be sent';
+  content.innerHTML = '<h2>' + title + '</h2><p class="inline-message" role="status">Loading the emails…</p>';
+  const page = content.firstChild, fail = function (text) { if (page.isConnected) showDataError(content, title, text); };
+  const who = function (x) { return x.name ? x.name + (x.memberId ? ' (' + x.memberId + ')' : '') : x.to; };
+  const card = function (x, open) {
+    return '<section class="hub-card" data-mail="' + escapeHtml(x.id) + '" data-words="' + escapeHtml((who(x) + ' ' + x.to + ' ' + x.subject + ' ' + x.about).toLowerCase()) + '">' +
+      (open ? '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-tick style="width:20px;height:20px;flex:none;margin:0"><strong>' + escapeHtml(who(x)) + '</strong></label>' : '<strong>' + escapeHtml(who(x)) + '</strong>') +
+      '<p style="margin:6px 0;overflow-wrap:anywhere">' + escapeHtml(x.subject) + '</p><p style="margin:6px 0;overflow-wrap:anywhere">' + (x.about ? 'Record: ' + escapeHtml(x.about) + ' · ' : '') + 'To: ' + escapeHtml(x.to) + ' · ' + escapeHtml(x.at) + (x.files.length ? ' · Attached: ' + escapeHtml(x.files.join(', ')) : '') + '</p>' +
+      (open ? '' : '<p style="margin:6px 0">' + (x.status === 'SENT' ? 'Sent on ' + escapeHtml(x.sentAt) : 'Not sent') + (x.by ? ' by ' + escapeHtml(x.by) : '') + '</p>') +
+      (x.error ? '<p class="inline-message is-error">' + escapeHtml(x.error) + '</p>' : '') +
+      '<details data-read><summary>Read the email</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere" data-text>Loading…</p></details>' +
+      (open || x.status === 'SENT' ? '' : '<p><button class="action-button" type="button" data-back>Put back to be sent</button></p>') + '</section>';
+  };
+  google.script.run.withSuccessHandler(function (r) {
+    if (!page.isConnected) return;
+    if (!r || !r.success) { fail(r && r.message); return; }
+    content.innerHTML = '<h2>' + title + '</h2><div class="hub"><p>The app sends no email by itself when a record is saved. The emails wait here. Send the ones you want; the others may stay or be left unsent.</p>' +
+      '<p class="inline-message" data-note role="status">' + escapeHtml(message || '') + '</p>' +
+      (r.waiting.length ? '<label class="portal-field"><span>Search by name, purpose or record number</span><input type="search" data-search></label><p><label style="display:inline-flex;gap:10px;align-items:center"><input type="checkbox" data-all style="width:20px;height:20px;margin:0"> All shown</label></p>' +
+        '<p><button class="action-button" type="button" data-mail-send disabled>Send</button> <button class="secondary-action-button" type="button" data-mail-leave disabled>Leave unsent</button></p>' : '') +
+      '<h3>Waiting (' + r.total + ')</h3>' + (r.total > r.waiting.length ? '<p>The latest ' + r.waiting.length + ' are shown.</p>' : '') + (r.waiting.map(function (x) { return card(x, true); }).join('') || '<p>No email is waiting.</p>') +
+      (r.done.length ? '<details data-done-list><summary>Sent and left unsent (latest ' + r.done.length + ')</summary>' + r.done.map(function (x) { return card(x, false); }).join('') + '</details>' : '') + '</div>';
+    const one = function (s) { return content.querySelector(s); }, list = function (s) { return Array.prototype.slice.call(content.querySelectorAll(s)); };
+    const note = one('[data-note]'), send = one('[data-mail-send]'), leave = one('[data-mail-leave]'), all = one('[data-all]'), search = one('[data-search]');
+    const say = function (text, bad) { note.className = 'inline-message' + (bad ? ' is-error' : ''); note.textContent = text; };
+    const idOf = function (el) { return el.closest('[data-mail]').getAttribute('data-mail'); };
+    const ticked = function () { return list('[data-tick]').filter(function (t) { return t.checked; }).map(idOf); };
+    const count = function () { const n = ticked().length; send.disabled = leave.disabled = !n; send.textContent = n ? 'Send ' + n + (n === 1 ? ' email' : ' emails') : 'Send'; };
+    const again = function (text) { if (note.isConnected) loadEmailOutbox_(text); };
+    const aside = function (ids, what, text) {
+      const bad = function (m) { say(m || 'It could not be recorded.', true); list('[data-back]').forEach(function (b) { b.disabled = false; }); if (send) count(); };
+      say('Recording…');
+      google.script.run.withSuccessHandler(function (x) { if (x && x.success) again(text(x.count)); else bad(x && x.message); })
+        .withFailureHandler(function (e) { bad(e && e.message); }).epfAdminMailSetAside(adminSessionToken, ids, what);
+    };
+    list('[data-read]').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        const text = d.querySelector('[data-text]');
+        if (!d.open || d.getAttribute('data-loaded')) return;
+        d.setAttribute('data-loaded', '1');
+        const bad = function (m) { d.removeAttribute('data-loaded'); text.textContent = m || 'The email could not be opened.'; };
+        google.script.run.withSuccessHandler(function (x) { if (x && x.success) text.textContent = x.body; else bad(x && x.message); }).withFailureHandler(function (e) { bad(e && e.message); }).epfAdminMailRead(adminSessionToken, idOf(d));
+      });
+    });
+    list('[data-back]').forEach(function (b) { b.onclick = function () { b.disabled = true; aside([idOf(b)], 'BACK', function () { return 'The email waits again.'; }); }; });
+    if (!send) return;
+    list('[data-tick]').forEach(function (t) { t.onchange = count; });
+    all.onchange = function () { list('[data-tick]').forEach(function (t) { t.checked = all.checked && !t.closest('[data-mail]').hidden; }); count(); };
+    search.oninput = function () {
+      const w = search.value.trim().toLowerCase();
+      // Only what is seen can be ticked, so nothing hidden is ever sent.
+      list('[data-tick]').forEach(function (t) { const c = t.closest('[data-mail]'); c.hidden = !!w && c.getAttribute('data-words').indexOf(w) < 0; c.style.display = c.hidden ? 'none' : ''; if (c.hidden) t.checked = false; });
+      all.checked = false; count();
+    };
+    leave.onclick = function () { const ids = ticked(); send.disabled = leave.disabled = true; aside(ids, 'LEAVE', function (n) { return n + (n === 1 ? ' email is' : ' emails are') + ' left unsent.'; }); };
+    send.onclick = function () {
+      const ids = ticked(), failed = []; let sent = 0;
+      send.disabled = leave.disabled = true;
+      const end = function () { again(sent + (sent === 1 ? ' email was sent.' : ' emails were sent.') + (failed.length ? ' Not sent: ' + failed[0].message : '')); };
+      const next = function () {
+        const part = ids.splice(0, 10);
+        if (!part.length) { end(); return; }
+        say('Sending… ' + sent + ' sent, ' + (part.length + ids.length) + ' to go. Please wait.');
+        const bad = function (m) { failed.push({ message: m || 'the connection was lost' }); end(); };
+        google.script.run.withSuccessHandler(function (x) { if (!x || !x.success) { bad(x && x.message); return; } sent += x.sent.length; Array.prototype.push.apply(failed, x.failed); next(); })
+          .withFailureHandler(function (e) { bad(e && e.message); }).epfAdminMailSend(adminSessionToken, part);
+      };
+      next();
+    };
+  }).withFailureHandler(function (error) { fail(error && error.message); }).epfAdminMailList(adminSessionToken);
+}
+</script>

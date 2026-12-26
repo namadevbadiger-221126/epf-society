@@ -560,7 +560,7 @@ function cbRenderBank_() {
     return true;
   });
   let html = '<section class="data-record"><h3>Punjab National Bank statement</h3>' +
-    cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
+    cbAutoHtml_(r, rows) + cbGuideHtml_(r, rows) + (cbGuideHasUpload_ ? '' : cbUploadHtml_(r, rows)) + cbResetHtml_(r) +
     cbRepeatsHtml_(r.repeats) +
     '<p><button type="button" class="action-button" id="cb-accept-members">Accept matched member payments</button> <span class="cb-note">Payments sent by members whose bank reference and amount are the same on an open bank line. After each statement upload they are found by themselves; your press here accepts them (or accept them one by one in Payment Verification). The Audit Cell then confirms them.</span></p><p class="inline-message" id="cb-accept-note" role="status"></p>' +
     '<div class="cb-filters">' + filters.map(function (f) { return '<button type="button" class="cb-chip" data-filter="' + f[0] + '" aria-pressed="' + (cbFilter_ === f[0]) + '">' + escapeHtml(f[1]) + '</button>'; }).join('') + '</div>';
@@ -572,13 +572,13 @@ function cbRenderBank_() {
     '<button type="button" class="secondary-action-button" id="cb-bulk-none">Untick suggestions</button><br>' +
     '<span class="cb-note">Lines with a <strong>high</strong>-confidence suggestion are ticked for you; check the others before ticking them. The server works each suggestion out again and records only what it would itself suggest, 25 lines at a time. Anything not recorded is listed with the reason.</span></p>';
   html += '<p><button type="button" class="' + (cbQuick_ ? 'action-button' : 'secondary-action-button') + '" id="cb-quick">' + (cbQuick_ ? 'Quick entry is on · switch off' : 'Quick entry: fill in many lines, then record them together') + '</button></p>';
-  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
+  if (cbQuick_) { body.innerHTML = html + cbQuickHtml_(shown, rows) + '</section>'; cbWireUpload_(body.querySelector('#cb-upload')); cbWireAuto_(body, rows); cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows); cbWireBankCommon_(body, rows); cbWireRepeats_(body); cbQuickWire_(body, rows); return; }
   const head = '<div class="cb-wrap"><table class="report-table"><thead><tr><th></th><th>Date</th><th>Bank narration</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Bank balance</th><th>In the portal</th></tr></thead><tbody>';
   const rowHtml = function (s) {
     const i = rows.indexOf(s);
     const linkBtn = s.status === 'PENDING' ? ' <button type="button" class="secondary-action-button" data-link="' + i + '">Already in the portal – link…</button>' : '';
     let status;
-    if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '') + cbLoanLineHtml_(s, i) + (s.moveMember ? '<br><button type="button" class="secondary-action-button" data-move-payment="' + escapeHtml(s.moveMember) + '">Correct the head…</button>' : '');
+    if (s.status !== 'PENDING') status = '<span class="cb-tag ok">' + escapeHtml(s.decision === 'POSTED_FROM_BANK' ? 'Recorded from bank' : 'Matched') + '</span> ' + escapeHtml(s.linked) + (s.notes ? '<br><small>' + escapeHtml(s.notes) + '</small>' : '') + cbLoanLineHtml_(s, i) + (cbMayMove_() && (s.moveMember || s.later) ? '<br><button type="button" class="secondary-action-button" data-move-payment="' + escapeHtml(s.moveMember || 'SOCIETY') + '">Change the purpose…</button>' : '');
     else if (s.match) status = '<span class="cb-tag ' + (s.match.refHit ? 'ok' : 'warn') + '">' + (s.match.refHit ? 'Same amount and reference' : 'Same amount, ' + s.match.days + ' day(s) apart') + '</span><br>' +
       escapeHtml((s.match.kind === 'INTIMATION' ? 'Payment awaiting verification ' : 'Entry ') + s.match.label) + (s.match.name ? ' · ' + escapeHtml(s.match.name) : '') + ' · ' + escapeHtml(s.match.date) +
       linkBtn + ' <button type="button" class="secondary-action-button" data-post="' + i + '">Not in portal – record…</button>';
@@ -617,7 +617,7 @@ function cbRenderBank_() {
   html += cbNotInBankHtml_(r.pnb.rows);
   body.innerHTML = html + '</section>';
   cbWireUpload_(body.querySelector('#cb-upload'));
-  cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows);
+  cbWireAuto_(body, rows); cbWireGuide_(body, rows); cbWireReset_(body); cbWireAcceptMembers_(); cbWirePutBack_(body, rows);
   cbWireBankCommon_(body, rows);
   cbWireNotInBank_(body, r.pnb.rows);
   cbWireRepeats_(body);
@@ -1122,6 +1122,55 @@ function cbQuickRun_(body, rows, items, button) {
 /* The card shows the next step only: reset → approval → check →       */
 /* month upload → each bank line with the portal's proposal.           */
 /* ------------------------------------------------------------------ */
+/* One press records every open line (StatementFirst.js; owner, 26-12-2026:
+   "i want to finish reconciliation easily"). Nothing is asked on the way. */
+let cbAutoSaid_ = null;
+function cbMayMove_() { const me = typeof epfLevelNow_ === 'function' ? epfLevelNow_() : null; return !me || me.level === 2; }
+function cbAutoReady_(r) { return !(r.guide && ['START', 'WAITING', 'APPROVE', 'ERROR'].indexOf(r.guide.stage) >= 0 && !(r.guide.stage === 'START' && cbGuideNo_())) && !(r.guide && r.guide.loanFix && r.guide.loanFix.count && !cbGuideLoanFixLater_); }
+function cbAutoHtml_(r, rows) {
+  const n = cbAutoReady_(r) ? cbGuidePending_(rows).length : 0, later = rows.filter(function (s) { return s.later; });
+  let html = n ? '<div class="cb-guide data-record" id="cb-auto"><h4 class="cb-group">' + n + ' bank line' + (n === 1 ? '' : 's') + ' to record</h4>' +
+    '<p>The bank statement is the record. One press records all of them; what is not clear goes to Suspense and is listed here afterwards.</p>' +
+    '<p><button type="button" class="action-button" id="cb-auto-go">Record all ' + n + ' line' + (n === 1 ? '' : 's') + ' now</button></p><p class="inline-message" id="cb-auto-note" role="status"></p></div>' : '';
+  if (cbAutoSaid_) html += '<p class="inline-message ' + (cbAutoSaid_.bad ? 'is-error' : 'success-note') + '" id="cb-auto-said" role="status">' + escapeHtml(cbAutoSaid_.text) + '</p>';
+  if (later.length) html += '<details class="data-record" id="cb-later"' + (cbAutoSaid_ ? ' open' : '') + '><summary>To look at later (' + later.length + ')</summary>' +
+    '<p class="cb-note">These are recorded and the bank balance is right. ' + (cbMayMove_() ? 'Change the purpose where it is wrong; another person approves it.' : 'Admin-2 changes the purpose where it is wrong.') + '</p>' + later.map(function (s) {
+      return '<div class="cb-member"><strong>' + escapeHtml(s.date) + ' · ' + (s.direction === 'CREDIT' ? 'in ' : 'out ') + cbMoney_(s.amount) + '</strong> · ' + escapeHtml(s.later) + '<br><small>' + escapeHtml(s.narration) + '</small><br>' +
+        (cbMayMove_() ? '<button type="button" class="secondary-action-button" data-move-payment="' + escapeHtml(s.moveMember || 'SOCIETY') + '">Change the purpose…</button> ' : '') + '<button type="button" class="secondary-action-button" data-seen="' + escapeHtml(s.id) + '">It is right</button></div>';
+    }).join('') + '</details>';
+  return html;
+}
+function cbWireAuto_(body, rows) {
+  const go = body.querySelector('#cb-auto-go'), note = body.querySelector('#cb-auto-note');
+  if (go) go.onclick = function () {
+    const all = cbGuidePending_(rows).length, sum = { done: 0, later: 0, missing: 0, left: [] }, skip = [];
+    let tries = 0;
+    go.disabled = true;
+    const finish = function (problem) {
+      cbAutoSaid_ = { bad: !!(problem || sum.left.length), text: sum.done + ' of ' + all + ' bank lines recorded.' + (sum.later ? ' ' + sum.later + ' to look at later.' : '') + (sum.missing ? ' ' + sum.missing + ' payment' + (sum.missing === 1 ? '' : 's') + ' members had sent ' + (sum.missing === 1 ? 'is' : 'are') + ' not in the bank and no longer counted.' : '') +
+        (sum.left.length ? ' Still open: ' + sum.left.map(function (x) { return x.message; }).join('; ') : '') + (problem ? ' Stopped: ' + problem + '. Press again to go on; nothing is recorded twice.' : '') };
+      cbLoad_();
+    };
+    const step = function () {
+      note.className = 'inline-message'; note.textContent = 'Recording… ' + sum.done + ' of ' + all + ' done. Please wait.';
+      google.script.run.withSuccessHandler(function (r) {
+        if (!r || r.success === false) { finish((r && r.message) || 'no answer'); return; }
+        tries = 0;
+        (r.done || []).forEach(function (d) { sum.done++; if (d.later) sum.later++; });
+        (r.left || []).forEach(function (x) { sum.left.push(x); skip.push(x.id); });
+        sum.missing += Number(r.missing) || 0;
+        if ((r.remaining && (r.done.length || r.left.length)) || r.moreMissing) step(); else finish('');
+      }).withFailureHandler(function (e) { if (++tries < 3) { step(); return; } finish((e && e.message) || 'no answer'); }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_AUTO', skip: skip });
+    };
+    step();
+  };
+  body.querySelectorAll('[data-seen]').forEach(function (b) {
+    b.onclick = function () {
+      const id = b.dataset.seen; b.disabled = true;
+      google.script.run.withSuccessHandler(function () { const s = rows.find(function (x) { return x.id === id; }); if (s) s.later = ''; cbRenderBankKeep_(); }).withFailureHandler(function () { b.disabled = false; }).epfAdminCashBankAction(adminSessionToken, { action: 'BANK_SEEN', bankRowId: id });
+    };
+  });
+}
 function cbGuideNo_() { try { return localStorage.getItem('epfPnbGuideNo') === '1'; } catch (e) { return false; } }
 function cbGuidePending_(rows) {
   return (rows || []).filter(function (s) { return s.status === 'PENDING' && !s.repeatOf; })

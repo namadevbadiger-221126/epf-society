@@ -253,6 +253,8 @@ function epfCaseLists_(content, action) {
 function epfPendingOpen_(action, title, c) {
   // A change waiting for the second approval opens in its own window.
   if (c.request) { mtOpenRequest_(c.id, function () { loadAdminAllPendingActionsAlert_(); }); return; }
+  // A record to confirm opens on the audit page itself.
+  if (c.audit) { arGoTo_ = { tab: c.audit, id: c.id }; showPage(action, title); return; }
   if (epfPendingWait_) { epfPendingWait_.disconnect(); epfPendingWait_ = null; }
   epfPendingFocus_ = { action: action, id: String(c.id || '').trim(), member: String(c.member || '').trim() };
   showPage(action, title);

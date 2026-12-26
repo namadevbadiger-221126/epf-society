@@ -415,7 +415,7 @@ function mtRequestHtml_(x, me) {
     '<p><strong>What will change:</strong> ' + escapeHtml(x['What Will Change']) + '</p><p><strong>Reason:</strong> ' + escapeHtml(x['Reason']) + '</p>' +
     '<p><small>Prepared by ' + escapeHtml(x['Prepared By']) + ' on ' + escapeHtml(x['Prepared At']) + (x['Reviewed By'] ? ' · reviewed by ' + escapeHtml(x['Reviewed By']) + ' on ' + escapeHtml(x['Reviewed At']) + ': ' + escapeHtml(x['Review Note']) : '') + '</small></p>' +
     (x['Result'] ? '<p><strong>Result:</strong> ' + escapeHtml(x['Result']) + '</p>' : '') +
-    (x.canDecide ? (mine ? '<p class="mt-note">You prepared this. Another administrator or the Audit Cell must approve or reject it. If it is wrong, withdraw it.</p><button type="button" class="secondary-action-button" data-decide="WITHDRAW">Withdraw</button><p class="inline-message" role="status" data-out></p>' :
+    (x.canDecide ? (mine ? '<p class="mt-note">You prepared this. Another administrator or the Audit Cell must approve or reject it. If it is wrong, withdraw it.</p><button type="button" class="secondary-action-button" data-decide="WITHDRAW">Withdraw</button><p class="inline-message" role="status" data-out></p>' : x.blocked ? '<p class="mt-note"><strong>You cannot decide this one.</strong> ' + escapeHtml(x.blocked) + '</p>' :
       '<label class="portal-field"><span>Your note (at least 5 characters)</span><input data-note></label><button type="button" class="action-button" data-decide="APPROVE">Approve and carry out</button> <button type="button" class="secondary-action-button" data-decide="REJECT">Reject</button><p class="inline-message" role="status" data-out></p>') : '') +
     '</div>';
 }

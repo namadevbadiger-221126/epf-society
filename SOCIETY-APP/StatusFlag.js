@@ -7,7 +7,7 @@
  *
  *   PROVISIONAL  red     the member gave it, nobody has accepted it yet
  *   ADMIN1       yellow  an administrator reviewed and accepted it
- *   ADMIN2       green   the Audit Cell (Admin-2) confirmed it
+ *   ADMIN2       green   Admin-2 (the Audit Cell or an Admin-2 administrator) confirmed it
  *   REVISED      blue    the Audit Cell confirmed it with a correction
  *   ''           none    not accepted, or a record older than this rule
  *
@@ -336,11 +336,11 @@ function epfAdminAuditDetails(token) {
     const history = epfAuditHistory_();
     const rows = epfFlagAuditItems_().map(function (x) {
       const mine = history[x.key] || [], st = epfAuditStatusOf_(x.key, history, []), open = mine.filter(function (h) { return h['Decision'] === 'QUERY' && !h['Answer']; }).pop();
-      return { key: x.key, kind: x.kind, kindLabel: EPF_FLAG_KINDS_[x.kind], flag: x.state, memberId: x.memberId, name: x.name, at: epfAuditFmt_(x.at instanceof Date ? x.at : epfParseLoanDate_(x.at)), sort: epfDateNumber_(x.at), by: x.by, lines: x.lines, sig: epfFlagSig_(x),
+      return { key: x.key, kind: x.kind, kindLabel: EPF_FLAG_KINDS_[x.kind], flag: x.state, memberId: x.memberId, name: x.name, at: epfAuditFmt_(x.at instanceof Date ? x.at : epfParseLoanDate_(x.at)), sort: epfDateNumber_(x.at), by: x.by, own: x.state === 'ADMIN1' ? epfLvOwnWork_(admin, [x.by]) : '', lines: x.lines, sig: epfFlagSig_(x),
         status: st.code, query: st.code === 'QUERY' && open ? open['Audit ID'] : '', canRevise: x.lines.some(function (l) { return l.edit; }),
         history: mine.map(function (h) { return { at: h['Audited At'], who: h['Auditor'], what: h.decisionLabel, remark: [h['New Allocation'], h['Justification'], h['Remark'], h['Answer']].filter(Boolean).join('\n') }; }).reverse() };
     }).sort(function (a, b) { return b.sort - a.sort; });
-    return epfClientSafe_({ success: true, role: admin.role, rows: rows });
+    return epfClientSafe_({ success: true, role: admin.role, second: epfLvSecond_(admin), rows: rows });
   }); } catch (error) { return { success: false, message: error && error.message || 'The member details could not be loaded.' }; }
 }
 
@@ -348,7 +348,7 @@ function epfAdminAuditDetails(token) {
 function epfAdminAuditDetailsDecide(token, key, input) {
   const lock = LockService.getScriptLock();
   let locked = false;
-  try { return epfAuditRun_(token, 'AUDITOR', function (admin) {
+  try { return epfAuditRun_(token, String(input && input.decision) === 'REVISE' ? 'AUDITOR' : 'SECOND', function (admin) {
     lock.waitLock(20000); locked = true;
     epfCacheDirty_();
     epfMidFinish_();
@@ -362,6 +362,8 @@ function epfAdminAuditDetailsDecide(token, key, input) {
     }
     if (d.checked !== true) throw new Error('Tick that you compared the details with the Society’s records.');
     if (d.decision === 'CONFIRM') {
+      const own = epfLvOwnWork_(admin, [x.by]);
+      if (own) throw new Error(own);
       epfAuditWrite_(admin, rec, { 'Decision': 'VERIFIED', 'Checks': '✓ Compared with the Society’s records', 'Remark': remark });
       return { success: true, flag: epfFlagAudit_().state(x.key), message: 'Confirmed.' };
     }

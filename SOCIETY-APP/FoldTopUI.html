@@ -131,6 +131,8 @@ ol.epf-note:not(.is-open),ul.epf-note:not(.is-open){display:block!important;max-
     if (home && event.target.closest && event.target.closest('.greeting-pending-link')) set(home, 'pending', true);
   }, true);
 
+  window.epfOpenPending_ = function () { if (home) set(home, 'pending', true); };
+
   // Every sign-in starts folded, and so does every newly opened page.
   const portal = document.getElementById('portal-screen'), detail = document.getElementById('detail-screen');
   const baseLoad = window.loadPortalDashboard;

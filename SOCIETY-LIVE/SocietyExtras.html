@@ -388,8 +388,16 @@
     var u = appInstallUrl();
     return u ? '<a class="sx-getapp" href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(String(window.EPF_APP_INSTALL.page) + 'icons/favicon-48.png') + '" alt="" width="22" height="22">Get the app · phone / PC<span lang="kn"> · ಆ್ಯಪ್</span></a>' : '';
   }
-  function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>'; }
+  function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>' + (role() === 'ADMIN' && VIEW.sign && VIEW.sign.mail ? '<br>Email code goes to ' + esc(VIEW.sign.mail) : ''); }
+  function pickOne(c) {
+    if (c.id) document.getElementById('loginId').value = c.id; // the code goes to exactly this row of Users & Access
+    auditCell = c.label === 'Audit Cell'; VIEW.sign = c;
+    show('method');
+  }
   var VIEW = {
+    // More than one office sign-in has the typed number: the person says which one it is.
+    pick: function () { return dots(2) + '<h3>Which sign-in is it?</h3><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return btn('pick' + i, esc(c.label + ' · ' + c.id + (c.mail ? ' · ' + c.mail : ''))); }).join(''); },
+    pickEnd: function () { return btn('id', 'Change email or mobile', 'sx-back'); },
     gate: function () {
       return '<p class="sx-tag">Save Time-ly, Share Time-ly</p>' +
         '<p class="sx-welcome-kn" lang="kn">ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p>' +
@@ -411,7 +419,7 @@
     id: function () {
       return dots(2) + (role() === 'MEMBER'
         ? '<h3>Enter your mobile number</h3><p>Use the number you gave to the Society.</p>'
-        : '<h3>' + roleName() + ' login</h3><p>Use the email or mobile number registered for this office.</p>');
+        : '<h3>' + roleName() + ' login</h3><p>Use the email, mobile number or User ID of this sign-in.</p>');
     },
     idEnd: function () { return btn('continue', 'Continue') + btn(role() === 'MEMBER' ? 'who' : 'others', 'Back', 'sx-back'); },
     method: function () {
@@ -469,6 +477,8 @@
     if (name !== 'gate') { var r = card.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.5) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   }
   window.epfSocietyLoginStep_ = show;
+  var plateName = card.querySelector('.login-nameplate-admin');
+  function plateRole() { if (plateName) plateName.textContent = auditCell ? 'Audit Cell Login' : 'Administrator Login'; }
   // Smart Loan button (EasyLoanButtonUI): from the first page straight to the member login.
   window.epfGateStart_ = function () { if (step === 'gate') DO.member(); };
   function err(text) { var e = panel.querySelector('#sxErr'); if (e) { e.textContent = text; e.hidden = !text; } else if (typeof setLoginMessage === 'function') setLoginMessage(text, true); }
@@ -490,14 +500,23 @@
     who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
     member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },
     /* Same sign-in as the administrator; the role in Users & Access decides what opens. */
-    audit: function () { DO.admin(); auditCell = true; show('id'); },
-    admin: function () { auditCell = false; document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
+    audit: function () { DO.admin(); auditCell = true; plateRole(); show('id'); },
+    admin: function () { auditCell = false; plateRole(); document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
     id: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); show('id'); },
     method: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); setMemberAuthMethod('OTP'); show('method'); },
+    pick0: function () { pickOne(VIEW.picks[0]); }, pick1: function () { pickOne(VIEW.picks[1]); }, pick2: function () { pickOne(VIEW.picks[2]); }, pick3: function () { pickOne(VIEW.picks[3]); },
     'continue': function () {
       var value = document.getElementById('loginId').value.trim();
       if (role() === 'RECOVERY') { if (!value) return setLoginMessage('Please enter your registered email or mobile number.', true); show('code'); return sendLoginOTP(); }
-      if (role() !== 'MEMBER') { if (!value) return setLoginMessage('Please enter your registered email or mobile number.', true); setLoginMessage(''); return show('method'); }
+      if (role() !== 'MEMBER') {
+        if (!value) return setLoginMessage('Please enter your registered email, mobile number or User ID.', true);
+        setLoginMessage(''); VIEW.sign = null;
+        return server('epfOfficeWho', [value, auditCell ? 'AUDIT' : 'ADMIN'], function (reply) {
+          if (!reply || !reply.success) { show('id'); setLoginMessage(reply && reply.message || 'The sign-in could not be checked. Please try again.', true); return; }
+          if (reply.choices.length === 1) return pickOne(reply.choices[0]);
+          VIEW.picks = reply.choices; show('pick');
+        });
+      }
       num = tenDigits(value);
       if (!num) { setLoginMessage('Enter your 10-digit mobile number.', true); document.getElementById('loginId').focus(); return; }
       setLoginMessage('');

@@ -1997,7 +1997,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Audit Cell's only. Whoever comes first decides; Reviewed By / Special Loan
   Approved By show "Audit Cell (<User ID>)" (`epfAuditWho_`). The Audit Cell never
   prepares, never gives a first approval, and is refused when its sign-in has the
-  same email or mobile as the one who prepared. **Recovery notices stay with an
+  same email as the one who prepared (the same mobile alone is allowed since 26-12-2026). **Recovery notices stay with an
   administrator** (a letter of the Society). **A new two-person approval should go
   through Member Cleanup Requests, so it appears there by itself.** Dry run
   `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
@@ -2458,6 +2458,25 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     `epfWsSaveNeed_`.** Use `epfShareBalance_` for confirmed shares, never for eligibility.
   Dry runs `epfDryRunBankProof` (42 checks), `epfDryRunHeadMove`, `epfDryRunWaitingShares` (21); screens tried in a browser with
   made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: the Audit Cell's code "sends to gmail id"; "audit cell is showing as logged in as admin"; "Dont show
+  everything in all levels like what is showing in admin 1"): **each level has its own sign-in, page and cases** (both apps,
+  `AdminLevel.js`, `AdminLevelUI.html`). Cause: the Audit Cell row has the same mobile number as ADMIN-1, and `epfFindAdmin_` took
+  the first row, so code and session were ADMIN-1's.
+  - **Sign-in**: `epfOfficeWho(typed, door)` asks which row is meant before the code (door Administrator or Audit Cell; two left →
+    the person chooses), the page goes on with the User ID and shows the covered email. `epfFindAdmin_` never picks one of two
+    silently. A User ID can be typed. Two rows with one User ID are refused in words.
+  - **Level from the role**: "audit" in User Role, Access Level or User ID = Audit Cell, also beside "admin" (unless no other
+    administrator exists); then a role / access level naming admin 2; the User ID ending only after that.
+  - **Own page**: Admin-2 sees only `EPF_LEVEL_TILES_.ADMIN2` and "Show all administrator options" (for this sign-in); the Audit Cell its six
+    options, and lands on Home. Home (`epfLoadOfficeHome_`; **use it for any new Home box**) lists only the own cases; the other level's
+    are a number; Admin-1 also has the members' part folded. The loan list hides what is not the own step behind a button.
+  - **New queues**: accepted payments / member details to confirm (yellow flag), queries to answer, penalty waivers. **An Admin-2
+    administrator may now confirm and ask too** (`epfAuditRun_(…, 'SECOND')`), never what the same person accepted
+    (`epfLvOwnWork_`); correcting and reallocating stay with the Audit Cell (Claude's choice, told to the owner).
+  - **Same mobile, different email** (owner, 26-12-2026, on a decision card): the Audit Cell with the mobile number of an administrator but
+    its own User ID and email counts as another person and gives the second approval (`epfAuditSamePerson_`). The same email, or no email of
+    its own, is still refused. This holds for the Audit Cell only. The whole address is compared: the owner's two have the same name at two mail services.
+  Dry run `epfDryRunOfficeSignIn` (39 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

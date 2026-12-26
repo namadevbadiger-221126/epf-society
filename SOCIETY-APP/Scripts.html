@@ -1,11 +1,8 @@
 <script>
   let memberSessionToken = '';
   let adminSessionToken = '';
-  // Audit Cell sign-in (User Role "Auditor"): only Audit of Accounted Records opens.
+  // Audit Cell sign-in (User Role "Auditor"): only its own options open (EPF_LEVEL_TILES_ in AdminLevelUI.html).
   let adminIsAuditor_ = false;
-  const auditorTiles = [
-    { icon: '🧮', title: 'Audit Cell', children: [ { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' } ] }
-  ];
   let recoverySessionToken = '';
   const MEMBER_TAB_SESSION_KEY_ = 'EPF_MEMBER_PORTAL_SESSION_V1';
   let currentPortal = 'MEMBER';
@@ -216,6 +213,7 @@
         { icon: '📨', title: 'Member Reminders', action: 'admin-reminders' },
         { icon: '✅', title: 'Payment Verification', action: 'admin-payment-verification' },
         { icon: '📨', title: 'Requests & Grievances', action: 'admin-requests' },
+        { icon: '📨', title: 'Answer Queries of Admin-2', action: 'admin-audit-queries' },
         { icon: '✅', title: 'Verify Loan Applications', action: 'admin-verify-loans' },
         { icon: '📋', title: 'Membership Applications', action: 'admin-member-application' },
         { icon: '🚪', title: 'Withdrawal Applications', action: 'admin-withdrawal-application' }
@@ -900,12 +898,11 @@
     });
     const loanQuickActions = document.getElementById('detail-admin-quick-actions');
     if (loanQuickActions) loanQuickActions.hidden = currentPortal !== 'ADMIN' || isPreviewMode || adminIsAuditor_;
-    if (currentPortal === 'ADMIN' && !isPreviewMode && !adminIsAuditor_) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
+    if (currentPortal === 'ADMIN' && !isPreviewMode) epfLoadOfficeHome_();
     if (currentPortal === 'MEMBER' && !isPreviewMode) { loadMemberActionAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
     if (typeof epfLoadMembershipCard === 'function') epfLoadMembershipCard();
     renderPortalGreeting_();
     showScreen('portal-screen');
-    if (currentPortal === 'ADMIN' && !isPreviewMode && adminIsAuditor_) showPage('admin-audit-review', 'Audit of Accounted Records');
     if (window.epfEasyLoanAfterLogin_) window.epfEasyLoanAfterLogin_();
     if (window.epfSharedAfterLogin_) window.epfSharedAfterLogin_();
   }
@@ -1075,7 +1072,7 @@
   }
 
   function getCurrentTiles() {
-    return currentPortal === 'MEMBER' ? memberTiles : (currentPortal === 'RECOVERY' ? recoveryTiles : (adminIsAuditor_ && !isPreviewMode ? auditorTiles : adminTiles));
+    return currentPortal === 'MEMBER' ? memberTiles : (currentPortal === 'RECOVERY' ? recoveryTiles : epfLevelTiles_(adminTiles));
   }
 
   /* Vector tile icons. Emoji render differently on every device and cannot be
@@ -1319,10 +1316,12 @@
       return { groups: [], quick: quick, open: '' };
     }
     if (currentPortal === 'ADMIN') {
+      if (tiles.length === 1) return { groups: tiles, open: tiles[0].title }; // Audit Cell, Admin-2: the same few options on every tab
       if (tab === 'PROFILE') return { groups: [epfFindTileGroup_(tiles, 'Member Records')], open: 'Member Records' };
       if (tab === 'LOANS') return { groups: [epfFindTileGroup_(tiles, 'Loans and Advances Management'), epfFindTileGroup_(tiles, 'Receipts and Payments')], open: 'Loans and Advances Management' };
       if (tab === 'SERVICES') return { groups: [epfFindTileGroup_(tiles, 'Dashboard'), epfFindTileGroup_(tiles, 'Finance and Registers'), epfFindTileGroup_(tiles, 'Governance and Settings')], open: '' };
-      return { groups: [epfFindTileGroup_(tiles, 'Pending Society Actions')], open: 'Pending Society Actions' };
+      const first = tiles[0].title === 'Pending Society Actions' ? null : tiles[0]; // the second step of Admin-2
+      return { groups: [first, epfFindTileGroup_(tiles, 'Pending Society Actions')], open: first ? first.title : 'Pending Society Actions' };
     }
     return { groups: tiles, open: expandedPianoGroupTitle };
   }
@@ -1514,7 +1513,7 @@
     const tiles = getCurrentTiles();
     if (pianoPortalRole !== currentPortal) {
       pianoPortalRole = currentPortal;
-      expandedPianoGroupTitle = currentPortal === 'ADMIN' ? 'Pending Society Actions' : (currentPortal === 'RECOVERY' ? 'Assigned Recovery Cases' : '');
+      expandedPianoGroupTitle = currentPortal === 'ADMIN' ? tiles[0].title : (currentPortal === 'RECOVERY' ? 'Assigned Recovery Cases' : '');
       portalNavTab = 'HOME';
     }
     currentTilePage = 0;
@@ -1522,7 +1521,7 @@
     const view = epfNavView_(tiles);
     if (view.open !== undefined && currentPortal !== 'RECOVERY') expandedPianoGroupTitle = view.open;
     const heading = document.getElementById('portalTabHeading');
-    const headingText = portalNavTab === 'HOME' ? '' : ((EPF_NAV_HEADINGS_[currentPortal] || {})[portalNavTab] || '');
+    const headingText = portalNavTab === 'HOME' || tiles.length === 1 ? '' : ((EPF_NAV_HEADINGS_[currentPortal] || {})[portalNavTab] || '');
     if (heading) { heading.textContent = headingText; heading.hidden = !headingText; }
     epfRenderQuickActions_(view.quick || []);
     epfUpdatePortalSidebar_();
@@ -1684,7 +1683,7 @@
     epfSetNavCurrent_(tab);
     showScreen('portal-screen');
     renderPortalTiles();
-    if (tab === 'HOME' && currentPortal === 'ADMIN' && !isPreviewMode) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
+    if (tab === 'HOME' && currentPortal === 'ADMIN' && !isPreviewMode) epfLoadOfficeHome_();
   }
 
   function goBack() {
@@ -1707,7 +1706,7 @@
     epfSetNavCurrent_('HOME');
     showScreen('portal-screen');
     renderPortalTiles();
-    if (currentPortal === 'ADMIN' && !isPreviewMode) { loadAdminHomeActionAlert_(); loadAdminPaymentPendingAlert_(); loadRoleSpecificLegacyAlertsWhenReady_(); }
+    if (currentPortal === 'ADMIN' && !isPreviewMode) epfLoadOfficeHome_();
   }
 
   function scrollDetailContentIntoView_(expectedAction) {
@@ -1736,6 +1735,7 @@
   }
 
   function showPage(action, title, payload) {
+    if (action === 'level-all-options') { epfLevelAllOptions_(); return; }
     if (typeof epfViewAs_ !== 'undefined' && epfViewAs_) window.epfViewLastAction_ = { action: action, title: title, payload: payload };
     detailReturnScreen = currentScreenId === 'group-screen' ? 'group-screen' : 'portal-screen';
     detailReturnAction = '';
@@ -1773,7 +1773,7 @@
     else if (action === 'admin-bulk-repayment') loadBulkRepayment_();
     else if (action === 'admin-interest-statement') loadInterestStatement_();
     else if (action === 'admin-cleanup-audit') loadCleanupAudit_();
-    else if (action === 'admin-audit-review') loadAuditReview_();
+    else if (action.indexOf('admin-audit-') === 0) loadAuditReview_(action.slice(12));
     else if (action === 'admin-tally-export') loadTallyExport_();
     else if (action === 'admin-financial-statements') loadFinancialStatements();
     else if (action === 'admin-bank-statement') loadBankStatementUpload();
@@ -2970,6 +2970,16 @@
       card.insertBefore(back, card.firstChild);
       card.style.display = 'none';
     });
+    // Only the applications waiting for this level are listed; the others are one press away (owner, 26-12-2026).
+    const away = epfLevelNow_() ? rows.filter(function (row) { return row._Level && !row._Level.mine; }).length : 0;
+    if (away) {
+      const hide = function (on) { Array.prototype.forEach.call(body.children, function (tr, i) { if (i >= own) tr.hidden = on; }); };
+      const line = document.createElement('p');
+      line.innerHTML = '<strong>' + own + ' waiting for you (' + escapeHtml(epfLevelNow_().label) + ').</strong> ' + away + (away === 1 ? ' other is' : ' others are') + ' not your step now. <button type="button" class="secondary-action-button" aria-expanded="false">Show the others too</button>';
+      line.querySelector('button').onclick = function () { const open = this.getAttribute('aria-expanded') !== 'true'; hide(!open); this.setAttribute('aria-expanded', String(open)); this.textContent = open ? 'Show only mine' : 'Show the others too'; };
+      section.insertBefore(line, section.querySelector('.report-table-wrap'));
+      hide(true);
+    }
     cards[0].parentNode.insertBefore(section, cards[0]);
     const filter = section.querySelector('[data-loan-case-filter]');
     if (filter) filter.addEventListener('input', function () {

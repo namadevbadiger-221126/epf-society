@@ -8,6 +8,7 @@ function epfAdminPendingQueues_(admin) {
   const me = epfLvMe_(admin.userId, admin.role); // whose turn each case is: AdminLevel.js
   const text = function (r, field) { const v = epfReadCell_(r, field); return v instanceof Date ? epfPendingDay_(v) : String(v == null ? '' : v).trim(); };
   const money = function (v) { const n = Number(v) || 0; return n ? '₹' + n.toLocaleString('en-IN') : ''; };
+  const auditor = me.role === 'AUDITOR';
   const join = function (parts) { return parts.filter(Boolean).join(' · '); };
   const names = epfPendingNames_();
   const flags = epfSafeCall_(function () { return epfFlagIndex_(); }, null);
@@ -16,6 +17,21 @@ function epfAdminPendingQueues_(admin) {
     return { id: id, member: member, name: name || names[member] || '', what: what, date: date, level: turn || epfLvTurn_(me, '1', 'Check it, then accept or reject.'),
       flag: flags && id ? epfSafeCall_(function () { return flags.any(id); }, '') : '' };
   };
+  // Named and flagged like the other cases; request, notice and audit cases bring their own turn.
+  const named = function (c) { return Object.assign(one(c.id, c.member, c.name || '', c.what, c.date, c.turn), c.request ? { request: true } : {}, c.audit ? { audit: c.audit } : {}); };
+  const second = epfLvSecondApprovals_(me), confirm = epfLvToConfirm_(me);
+  const secondSteps = [
+    { label: 'Changes waiting for the second approval', cases: second.map(named), action: 'admin-audit-approvals', title: 'Waiting for Approval' },
+    { label: 'Accepted payments to confirm', cases: confirm.payments.map(named), action: 'admin-audit-payments', title: 'Confirm Payments' },
+    { label: 'Accepted member details to confirm', cases: confirm.details.map(named), action: 'admin-audit-details', title: 'Confirm Member Details' }
+  ];
+  // The Audit Cell gets its own steps only: it cannot open the queues of the office.
+  if (auditor) return secondSteps.concat([
+    { label: 'Special provision loans waiting for the second approval', action: 'admin-audit-approvals', title: 'Waiting for Approval', cases: epfAuditSpecials_().waiting.map(function (x) {
+      return named({ id: x.id, member: x.memberId, name: x.name, what: join([x.loanType, 'first approval up to ' + money(x.firstAmount)]), date: x.firstAt, audit: 'app', turn: epfLvTurn_(me, '2', 'First approval by ' + x.firstBy + '. Read it, then approve or decline.', [x.firstBy]) });
+    }) },
+    { label: 'Queries waiting for the answer of the office', cases: confirm.queries.map(named), action: 'admin-audit-queries', title: 'Queries' }
+  ]).filter(function (q) { return q.cases.length > 0; });
   const requests = epfReadTable_(EPF_PORTAL_SHEETS.MEMBER_REQUESTS, false).records.filter(function (r) { return epfNormalize_(epfReadCell_(r, 'Request Status')) === 'pending'; })
     .map(function (r) { return one(text(r, 'Request ID'), text(r, 'Member ID'), '', text(r, 'Request Type').replace(/_/g, ' ').toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); }), text(r, 'Request Date')); });
   const stages = ['pendingreview', 'approvalinprogress', 'approvalemailpending', 'awaitingemailconfirmation', 'emailverificationrequested', 'emailverificationlinkpending', 'emailacceptedprovisionally', 'mobilequery', 'correctionrequested'];
@@ -45,7 +61,7 @@ function epfAdminPendingQueues_(admin) {
     return one(text(r, 'Application ID'), text(r, 'Member ID'), '', join([money(epfReadCell_(r, 'Refund Amount')), text(r, 'Refund Status') === 'TO_PAY' ? 'pay to the member’s bank account' : 'stopped part-way, check it']), text(r, 'Refund Chosen At'),
       epfLvTurn_(me, '2', 'Pay it from PNB first, then record it. Not by the administrator who rejected the application.', [app ? text(app, 'Rejected By') : '']));
   });
-  const second = epfLvSecondApprovals_(me), depositToday = epfEzdToday_();
+  const depositToday = epfEzdToday_();
   const depositLoans = epfEzdOpenLoans_().filter(function (r) { const terms = epfEzDepositTerms_(r); return terms && epfEzdDue_(terms, depositToday); }).map(function (r) {
     return one(text(r, 'Loan Account ID'), text(r, 'Member ID'), '', join([money(epfReadCell_(r, 'Outstanding Principal')), 'last day over: adjust with the deposit']), epfEzDepositTerms_(r).by,
       epfLvTurn_(me, '1', 'Prepare the adjustment with the deposit. A second person approves it.'));
@@ -59,11 +75,10 @@ function epfAdminPendingQueues_(admin) {
   const payments = epfPaymentReviewRows_().filter(function (r) { return r['Verification Status'] === 'PENDING'; }).map(function (r) {
     return one(text(r, 'Intimation ID') || text(r, 'Request ID'), text(r, 'Member ID'), '', join([text(r, 'Payment Category'), money(epfReadCell_(r, 'Total Amount') || epfReadCell_(r, 'Payment Amount'))]), text(r, 'Payment Date'));
   });
-  // Named and flagged like the other cases; request / notice cases bring their own turn.
-  const named = function (c) { return Object.assign(one(c.id, c.member, '', c.what, c.date, c.turn), c.request ? { request: true } : {}); };
+  const waivers = epfPendingLoanPenaltyWaiverRows_().map(function (w) { return one(String(w['Waiver Request ID'] || ''), String(w['Member ID'] || ''), '', join([String(w['Loan Account ID'] || ''), 'asks to waive ' + money(w['Amount Requested To Waive'])]), '', epfLvTurn_(me, '1', 'Decide the request.')); });
   const legacy = epfPendingLegacyCases_(names, ['SIGNED_PENDING_ADMIN_REVIEW', 'CORRECTION_REQUESTED', 'EMAIL_FAILED']).map(function (c) { return Object.assign(c, { level: epfLvTurn_(me, '1', 'Compare it with Tally, then accept or ask for a correction.') }); });
-  return [
-    { label: 'Changes waiting for the second approval', cases: second.map(named), action: 'admin-member-transactions', title: 'Member-wise Transactions' },
+  return secondSteps.concat([
+    { label: 'Queries of Admin-2 to answer', cases: confirm.queries.map(named), action: 'admin-audit-queries', title: 'Answer Queries' },
     { label: 'Loan notices to read and sign', cases: epfLvNotices_(me).map(named), action: 'admin-recovery-review', title: 'Recovery Review' },
     { label: 'Member requests and profile / nominee corrections', cases: requests, action: 'admin-requests', title: 'Requests & Grievances' },
     { label: 'New member / nominee intake reviews', cases: intake, action: 'intake-queue', title: 'Member details awaiting approval' },
@@ -73,10 +88,11 @@ function epfAdminPendingQueues_(admin) {
     { label: 'Smart Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Smart Loan: Fee Refunds' },
     { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Smart Loan: Deposit Loans' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },
+    { label: 'Penalty waivers to decide', cases: waivers, action: 'admin-payment-verification', title: 'Payment Verification' },
     { label: 'Active membership to confirm', cases: noStatus, action: 'admin-confirm-active', title: 'Confirm active membership' },
     { label: 'Membership / nominee review', cases: memberships, action: 'admin-member-application', title: 'Membership Applications' },
     { label: 'Historical Tally loan confirmations', cases: legacy, action: 'admin-legacy-loans', title: 'Complete Tally Loan Details' }
-  ].filter(function (q) { return q.cases.length > 0; });
+  ]).filter(function (q) { return q.cases.length > 0; });
 }
 
 function epfPendingDay_(date) { return Utilities.formatDate(date, 'Asia/Kolkata', 'dd-MM-yyyy'); }

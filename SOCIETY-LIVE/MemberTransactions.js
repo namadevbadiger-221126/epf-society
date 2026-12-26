@@ -904,7 +904,9 @@ function epfAdminGetCleanup(token, requestId) {
     const admin = epfAuditRun_(token, 'ANY', function (a) { return a; }), id = String(requestId || '').trim();
     const row = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID')).trim() === id; }) : null;
     if (!row) throw new Error('Request ' + id + ' was not found.');
-    return { success: true, me: admin.userId, row: epfMtReqOut_(row) };
+    const out = epfMtReqOut_(row);
+    if (admin.role === 'AUDITOR' && out.canDecide && epfAuditSamePerson_(admin.userId, out['Prepared By'])) out.blocked = epfLvSameText_(out['Prepared By']);
+    return { success: true, me: admin.userId, row: out };
   } catch (error) { return { success: false, message: error.message || 'The request could not be read.' }; }
 }
 

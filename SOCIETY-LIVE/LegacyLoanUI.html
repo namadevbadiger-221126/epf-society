@@ -48,7 +48,8 @@ function loadLegacyLoanAdminAlert_(){
 function loadAdminAllPendingActionsAlert_(){
   const targets=portalAlertTargets_('admin-pending-summary');
   if(!targets.length||currentPortal!=='ADMIN'||isPreviewMode||!adminSessionToken)return;
-  loadMappingActionAlert_();
+  const own=epfLevelNow_();
+  if(!adminIsAuditor_&&!(own&&own.level===2))loadMappingActionAlert_(); // a list of the first step
   targets.forEach(function(t){t.hidden=true;t.replaceChildren();});
   const failure=function(message){
     if(currentPortal!=='ADMIN')return;
@@ -60,14 +61,17 @@ function loadAdminAllPendingActionsAlert_(){
   google.script.run.withSuccessHandler(function(r){
     if(currentPortal!=='ADMIN')return;
     if(!r||!r.success){failure(r&&r.message);return;}
-    const items=r.items||[];if(!items.length)return;
+    const items=r.items||[];
+    if(!items.length&&!(r.me&&r.me.level===2))return;
     // Own turn first, then the other level, then the member (AdminLevelUI.html).
     const parts=epfLevelPending_(items,r.me);
-    const html=epfPendingFold_('summary',Number(r.total||0)+' Society actions awaiting attention',parts.line,parts.html);
+    const html=epfPendingFold_('summary',parts.own+' Society action'+(parts.own===1?' is':'s are')+' waiting for you',parts.line,parts.html);
     targets.filter(function(t){return t.isConnected;}).forEach(function(t){
       t.innerHTML=html;t.querySelectorAll('[data-admin-pending-action]').forEach(function(b){b.onclick=function(){showPage(b.dataset.adminPendingAction,b.dataset.adminPendingTitle);};});
       epfPendingWire_(t,parts.find,parts.screen);t.hidden=false;
     });
+    // Admin-2 and the Audit Cell: their list is the page itself, so it stands open.
+    if(r.me&&r.me.level===2&&window.epfOpenPending_&&epfLevelOpened_!==adminSessionToken){epfLevelOpened_=adminSessionToken;window.epfOpenPending_();}
   }).withFailureHandler(function(e){failure(e&&e.message);}).epfGetAdminPendingActionSummary(adminSessionToken);
 }
 

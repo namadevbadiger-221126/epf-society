@@ -4678,6 +4678,11 @@ function epfDryScOfficeSignIn_(t) {
   epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'First@example.invalid' }); });
   t.refused(t.step('Refused: the same email, in other letters', function () { return epfAdminDecideCleanup(aud, 'MCR-DRYSI-1', 'REJECT', 'Checked it'); }), /same email or mobile/);
   t.check('…and the sign-in is told so', /email of its own/.test(epfMyLevel(aud, 'ADMIN').note));
+  // The same name at two mail services (first@gmail…, first@icloud…) is two addresses.
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'first@other.invalid' }); });
+  t.check('same name before the @, other mail service: another person, no warning', !epfAuditSamePerson_('DRYRUN-AUDITOR', 'DRYRUN-ADMIN') && epfMyLevel(aud, 'ADMIN').note === '' && !(epfAdminAuditApprovals(aud).waiting.find(function (x) { return x['Request ID'] === 'MCR-DRYSI-1'; }) || {}).blocked);
+  t.check('…each address finds only its own sign-in', ids(who('first@other.invalid', 'AUDIT')) === 'DRYRUN-AUDITOR/Audit Cell' && ids(who('first@example.invalid', 'ADMIN')) === 'DRYRUN-ADMIN/Admin-1' && epfFindAdmin_('first@other.invalid').record['User ID'] === 'DRYRUN-AUDITOR');
+  t.check('…the mail service is shown, so the two can be told apart', who(SHARED, 'AUDIT').choices[0].mail === 'f•••@other.invalid');
   epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'cell@example.invalid' }); });
 
   const input = function (token, key) { const r = epfAdminAuditRecord(token, key); return { rec: r, checks: r.checks.map(function (c) { return c.id; }), remark: 'Compared with the bank (made up)', sig: r.record.sig }; };

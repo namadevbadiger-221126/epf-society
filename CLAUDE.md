@@ -2452,8 +2452,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     (`epfLvOwnWork_`); correcting and reallocating stay with the Audit Cell (Claude's choice, told to the owner).
   - **Same mobile, different email** (owner, 26-12-2026, on a decision card): the Audit Cell with the mobile number of an administrator but
     its own User ID and email counts as another person and gives the second approval (`epfAuditSamePerson_`). The same email, or no email of
-    its own, is still refused. This holds for the Audit Cell only.
-  Dry run `epfDryRunOfficeSignIn` (36 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
+    its own, is still refused. This holds for the Audit Cell only. The whole address is compared: the owner's two have the same name at two mail services.
+  Dry run `epfDryRunOfficeSignIn` (39 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

@@ -118,8 +118,6 @@
     ['super', 'super.money', 'money.super.payments', 'super://pay'],
     ['any', 'Another UPI app', '', 'upi://pay']
   ];
-  // The apps in which a payment opened by the link was paid (owner: PhonePe 24-12-2026, CRED 25-12-2026).
-  const LINK_PAYS = ['phonepe', 'cred', 'any'];
   const onIphone = function () { return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); };
   const appName = function (key) { return (UPI_APPS.find(function (a) { return a[0] === key; }) || ['', ''])[1]; };
   // uri = the request of the QR. The link is the one "Open my UPI app" sent until
@@ -217,64 +215,37 @@
   // The amount, its QR, the UPI ID and, on a phone, the button for the UPI app.
   // An Android phone set to "Desktop site" calls itself a Linux computer.
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches); };
+  const onAndroid = function () { return onPhone() && !onIphone(); };
   let paying = null;
-  // The steps for one app. Links that open the app with the payment in it are
-  // offered only when Settings PAYMENT_UPI_APP_LINKS is YES (paying.r.appLinks).
-  function appSteps(key) {
-    const name = key === 'any' ? 'your UPI app' : appName(key), m = body.querySelector('[data-pay-say]'), amount = paying.amount;
-    const check = 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', back = 'Come back here and press “I have paid”.';
-    const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    const copy = '<button class="b" type="button" data-copy-id>Copy the UPI ID</button>', save = '<button class="b" type="button" data-save-qr>Save the QR picture</button>';
-    const byId = copy + list(['Open ' + name + ' and choose “Pay to UPI ID”.', 'Paste the UPI ID and enter ' + money(amount) + '.', check, back]);
-    const byPicture = save + list(['Open ' + name + ', press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', check, back]);
-    m.innerHTML = '<b>Pay with ' + name + '</b>' + (!onPhone() ?
-      list(['On your phone open ' + name + '.', 'Press Scan (the QR sign) and point the phone at the QR on this screen.', check, back]) +
-        (paying.r.appLinks && LINK_PAYS.includes(key) ? '<a target="_top" style="color:inherit" data-upi="' + key + '" href="#">Is this a phone? Open ' + name + ' here</a>' : '') :
-      (amount > 2000 ? byId : byPicture + '<p style="margin:0">Not accepted? Copy the UPI ID below, choose “Pay to UPI ID” in ' + name + ', paste it and enter ' + money(amount) + '.</p>'));
-    m.hidden = false;
-    const fold = body.querySelector('.fold');
-    if (onPhone()) { fold.open = false; fold.after(m); } else (body.querySelector('.qr') || fold).after(m);
-    (onPhone() ? m : body.querySelector('.qr') || m).scrollIntoView({ block: 'start' });
-  }
   body.addEventListener('click', function (e) {
-    const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]'), steps = e.target.closest('[data-steps]'), copy = e.target.closest('[data-copy-id]');
+    const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]'), copy = e.target.closest('[data-copy-id]');
     const tell = function (text) { const m = body.querySelector('[data-pay-say]'); if (m) { m.textContent = text; m.hidden = false; } };
-    if (steps) appSteps(steps.dataset.steps);
-    else if (copy) copyId(copy);
+    if (copy) copyId(copy);
     else if (app) {
       app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note));
-      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + (onPhone() ? 'Copy the UPI ID below and pay to it, or choose “Any other app” for the steps.' : 'Scan the QR on this screen with your phone.')); }, 2500);
+      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'Copy the UPI ID below and pay to it.'); }, 2500);
     } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); });
   });
-  // Short page (owner, 26-12-2026): amount, QR, the UPI apps folded in one line,
-  // then the UPI ID to copy, in moving colours. A link is offered only for the
-  // apps that paid with it (LINK_PAYS); any other app shows the steps for the
-  // UPI ID or the QR picture, because Google Pay and Amazon Pay refused the link.
-  // Add an app to LINK_PAYS only after a paid ₹1 test in it. On Android the plain
-  // button that paid on 24-12-2026 is used; on an iPhone it opens WhatsApp.
-  // While links are off (26-12-2026: every app refused them, the scanned QR paid)
-  // the page names no app: scan the QR, or on this phone the picture / UPI ID.
-  function scanSteps(amount) {
+  // Short page (owner, 26-12-2026): amount, QR, the UPI ID to copy in moving
+  // colours. An Android phone also gets the one button that paid on 24-12-2026
+  // (PhonePe, from Android): the phone asks which UPI app. An iPhone never gets
+  // it: it does not ask and opened WhatsApp, and the apps' own addresses were
+  // refused there. It gets the steps for the QR picture and the UPI ID.
+  function scanSteps(amount, links) {
     const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    return '<details class="fold"><summary>' + (onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
+    return '<details class="fold"><summary>' + (links ? 'App did not open, or payment refused?' : onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
       list(['Open your UPI app on your phone and press Scan.', 'Point the phone at the QR on this screen. The amount is already in it.', 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', 'Come back here and press “I have paid”.']) :
       (amount > 2000 ? '' : '<p class="dim">With the QR picture:</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' + list(['Open your UPI app, press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', 'Check the Society name and pay.'])) +
       '<p class="dim">With the UPI ID:</p>' + list(['Press “Copy the UPI ID” below.', 'In your UPI app choose “Pay to UPI ID” and paste it.', 'Enter ' + money(amount) + ', check the Society name and pay.'])) + '</details>';
   }
   function qrHtml(r, amount, note) {
-    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), links = onPhone() && r.appLinks;
+    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), links = onAndroid() && r.appLinks;
     paying = { r: r, amount: amount, note: note };
-    const link = function (key, text, go) { return '<a class="b' + (go ? ' go' : '') + '" target="_top" data-upi="' + key + '" href="' + esc(appLink(key, uri)) + '">' + text + '</a>'; };
-    const steps = function (keys) { return '<div class="apps">' + keys.map(function (k) { return '<button class="b" type="button" data-steps="' + k + '">' + (k === 'any' ? 'Any other app' : appName(k)) + '</button>'; }).join('') + '</div>'; };
     return '<p class="big">' + money(amount) + '</p>' +
       (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p>' +
       '<p class="mid"><b>Scan this QR with any UPI app' + (onPhone() ? ' on another phone' : ' on your phone') + '</b></p>' +
-      (!r.appLinks ? scanSteps(amount) : '<details class="fold"><summary>' + (links ? 'Pay with a UPI app' : 'Steps for my UPI app') + '</summary>' +
-        (links ? '<p class="dim">Opens with ' + money(amount) + ' filled in' + (onIphone() ? '' : ' (choose PhonePe or CRED)') + ':</p>' +
-          (onIphone() ? '<div class="apps">' + link('phonepe', 'PhonePe') + link('cred', 'CRED') + '</div>' : link('any', 'Open my UPI app', true)) +
-          '<p class="dim">Other apps, by the UPI ID or the QR picture:</p>' + steps(['gpay', 'amazon', 'bhim', 'any']) :
-          steps(['gpay', 'phonepe', 'bhim', 'cred', 'amazon', 'any'])) + '</details>') +
+      (links ? '<a class="b go" target="_top" data-upi="any" href="' + esc(appLink('any', uri)) + '">Open my UPI app</a>' : '') + scanSteps(amount, links) +
       '<p class="n good" data-pay-say role="status" hidden></p>' +
       '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b>' + btn('copy', 'Copy the UPI ID', true) + '</div>' +
       '<p class="dim">Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>';
@@ -575,6 +546,6 @@
     page(title, kn, html, acts);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, linkPays: function (key) { return LINK_PAYS.includes(key); }, onIphone: onIphone, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

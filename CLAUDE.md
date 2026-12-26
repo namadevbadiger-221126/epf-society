@@ -2292,6 +2292,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   reminder pages is an older app without this payment page). Pressed in a browser, "Open my UPI app" sends the same link in the same way as on 24-12.
   **Missed before:** on an iPhone the named buttons (since 25-12) start PhonePe at its own address (`phonepe://pay?`), not the general `upi://pay?` of 24-12.
   Not proven as the cause; a general address opens WhatsApp on the owner's iPhone, and no page can choose the app there. Nothing changed.
+  Then the owner remembered: the PhonePe payment of 24-12 was made on an **Android** phone; the failures looked at since are from the iPhone. Version 2.15.9
+  (both apps): **Android phones have the button "Open my UPI app" again**, the same link as on 24-12 (any app, the phone asks which); **iPhones and computers
+  have no such button**: QR, steps, UPI ID to copy. Also in the Detailed form (`epfPay.onAndroid`). `LINK_PAYS` and the named app buttons are gone. Settings
+  `PAYMENT_UPI_APP_LINKS` = NO takes it off on Android too (replaces "blank = off, YES brings back"). QR and link unchanged. Likely an iPhone limit, not
+  proven for every app; only PhonePe has paid from Android. No tests to be asked.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never

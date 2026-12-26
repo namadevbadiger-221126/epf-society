@@ -4322,17 +4322,13 @@
           target.innerHTML = '<p>Society UPI details are not available yet. Contact the Society office before paying.</p>';
           return;
         }
-        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim(), appLinks: !!response.appLinks };
+        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim(), appLinks: !!response.appLinks && window.epfPay.onAndroid() }; // the button is for Android phones only
         societyUpiQrPaymentUri_ = '';
         target.innerHTML = (response.payeeName ? '<p><strong>Payee:</strong> ' + escapeHtml(response.payeeName) + '</p>' : '') +
           (response.upiId ? '<div class="upi-id-row"><strong>UPI ID</strong><code id="society-upi-id">' + escapeHtml(response.upiId) + '</code><button type="button" class="secondary-action-button" onclick="copySocietyUpiId()">Copy</button></div>' : '<p>Society UPI ID is not configured yet.</p>') +
-          (response.upiId ? '<button class="action-button upi-launch-button" id="society-upi-launch" type="button" onclick="showSocietyUpiQr()" disabled>Enter amount to show payment QR</button>' + (!response.appLinks ? '' : '<label class="portal-field upi-app-choice-field"><span>Choose UPI app</span><select id="society-upi-app-choice"><option value="">Select an app…</option><option value="gpay">Google Pay</option><option value="phonepe">PhonePe</option><option value="bhim">BHIM</option><option value="cred">CRED</option><option value="paytm">Paytm</option><option value="navi">Navi</option><option value="amazon">Amazon Pay</option><option value="super">super.money</option><option value="any">Other UPI app (let the phone choose)</option></select></label><button class="secondary-action-button upi-open-app-button" id="society-upi-open-app" type="button" onclick="launchSelectedSocietyUpiApp()" disabled>Continue with selected app</button>') + '<button class="secondary-action-button" id="society-upi-save-qr" type="button" onclick="saveSocietyUpiQr()">Save the QR picture</button><p class="upi-payment-note" id="upi-amount-note" role="status" aria-live="polite">Enter the amount and required reference. Then scan the QR with your UPI app, or copy the UPI ID.</p><section class="upi-dynamic-qr-section" id="upi-dynamic-qr-section" hidden><div class="upi-dynamic-qr" id="upi-dynamic-qr" role="img" aria-label="Amount-specific UPI payment QR code"></div><p class="upi-payment-note" id="upi-qr-caption"></p></section>' : '') +
+          (response.upiId ? '<button class="action-button upi-launch-button" id="society-upi-launch" type="button" onclick="showSocietyUpiQr()" disabled>Enter amount to show payment QR</button>' + (!societyUpiPaymentDetails_.appLinks ? '' : '<input type="hidden" id="society-upi-app-choice" value="any"><button class="secondary-action-button upi-open-app-button" id="society-upi-open-app" type="button" onclick="launchSelectedSocietyUpiApp()" disabled>Open my UPI app</button>') + '<button class="secondary-action-button" id="society-upi-save-qr" type="button" onclick="saveSocietyUpiQr()">Save the QR picture</button><p class="upi-payment-note" id="upi-amount-note" role="status" aria-live="polite">Enter the amount and required reference. Then scan the QR with your UPI app, or copy the UPI ID.</p><section class="upi-dynamic-qr-section" id="upi-dynamic-qr-section" hidden><div class="upi-dynamic-qr" id="upi-dynamic-qr" role="img" aria-label="Amount-specific UPI payment QR code"></div><p class="upi-payment-note" id="upi-qr-caption"></p></section>' : '') +
           '<p class="upi-payment-note" id="upi-static-qr-section">The payment QR comes by itself when the amount is entered. Pay exactly that amount.</p>' +
           '<p class="upi-payment-note">Payment is not recorded automatically from the UPI app. Return here, enter the UPI transaction reference, select UPI as the payment mode, and submit the intimation. It will appear in Administrator → Payment Verification.</p>';
-        const appChoice = document.getElementById('society-upi-app-choice');
-        // An iPhone hands a plain UPI address to WhatsApp: only named apps there.
-        if (appChoice && window.epfPay.onIphone()) appChoice.querySelector('[value="any"]').remove();
-        if (appChoice) appChoice.addEventListener('change', updateSocietyUpiPayButton_);
         updateSocietyUpiPayButton_();
       })
       .withFailureHandler(function () {
@@ -4484,7 +4480,7 @@
       return;
     }
     const userAgent = navigator.userAgent || '';
-    const isAndroid = /Android/i.test(userAgent);
+    const isAndroid = window.epfPay.onAndroid();
     const isIos = /iPhone|iPad|iPod/i.test(userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (!isAndroid && !isIos) {
       showSocietyUpiQr();
@@ -4496,8 +4492,7 @@
     }
     const mode = document.querySelector('#portal-action-form [name="paymentMode"]');
     if (mode) mode.value = 'UPI';
-    // Links switched off, or an app that refuses a payment opened by a link (LINK_PAYS in MemberPayUI.html).
-    if (!societyUpiPaymentDetails_.appLinks || !window.epfPay.linkPays(selectedApp)) {
+    if (!societyUpiPaymentDetails_.appLinks) {
       showSocietyUpiQr();
       if (status) status.textContent = (request.amount > 2000 ? 'Copy the UPI ID above, open ' + name + ', choose “Pay to UPI ID”, paste it and enter ₹' + request.amount.toLocaleString('en-IN') + '.' : 'Press the button to save the QR picture, open ' + name + ', press Scan, then the gallery sign, and choose the picture.') + ' Or scan the QR from another screen.';
       return;

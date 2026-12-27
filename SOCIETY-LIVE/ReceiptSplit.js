@@ -244,7 +244,7 @@ function epfRsApply_(admin, input, reason, requestId) {
 }
 
 // Share entries of the register with each correction put on the receipt it
-// corrects, so a month shows whole shares (Society health card).
+// corrects, so a month shows whole shares (Society Wealth Card).
 function epfRsFoldShares_(entries) {
   const rows = epfRsCorrections_().filter(function (r) { return Number(epfReadCell_(r, 'Share Change')) || Number(epfReadCell_(r, 'Share Fee Change')); });
   if (!rows.length) return entries;

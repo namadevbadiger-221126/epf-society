@@ -414,7 +414,7 @@ function hubRows_(list) {
   return '<dl class="hub-rows">' + list.filter(function (r) { return r && r[1] !== '' && r[1] != null; }).map(function (r) { return '<div><dt>' + hubEsc_(r[0]) + '</dt><dd>' + hubEsc_(r[1]) + '</dd></div>'; }).join('') + '</dl>';
 }
 function hubCard_(name, value, title, sub, on, extra, kn) {
-  return '<div class="hub-choice"><label class="hub-choice-head"><input type="radio" name="' + name + '" value="' + hubEsc_(value) + '"' + (on ? ' checked' : '') + '><span><strong>' + hubEsc_(title) + '</strong>' + (kn ? '<span lang="kn">' + kn + '</span>' : '') +
+  return '<div class="hub-choice"><label class="hub-choice-head"><input type="radio" name="' + name + '" value="' + hubEsc_(value) + '"' + (on ? ' checked' : '') + '><span>' + (kn ? '<span lang="kn">' + kn + '</span>' : '') + '<strong>' + hubEsc_(title) + '</strong>' +
     '<span class="hub-dim">' + hubEsc_(sub || '') + '</span></span></label>' + (extra ? '<div class="hub-sub" data-sub="' + hubEsc_(value) + '">' + extra + '</div>' : '') + '</div>';
 }
 const HUB_PURPOSE_KN_ = { LOAN: 'ಸಾಲ ಮರುಪಾವತಿ', SHARES: 'ಷೇರು ವಂತಿಗೆ', FEE: 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ', FESTIVAL: 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ', SHAREFEE: 'ಷೇರು ಶುಲ್ಕ', PENALTY: 'ತಡ ದಂಡ' };

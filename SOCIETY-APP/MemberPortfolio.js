@@ -375,7 +375,7 @@ function epfAdminGetAllMemberAccounts(token, toValue) {
   } catch (error) { return { success: false, message: error.message || 'The member accounts could not be read.' }; }
 }
 
-// shareEntries: an array that receives every share entry (Society health card).
+// shareEntries: an array that receives every share entry (Society Wealth Card).
 function epfAllMemberAccounts_(toValue, shareEntries) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };

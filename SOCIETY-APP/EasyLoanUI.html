@@ -103,7 +103,7 @@
   const radios = function (key, question, list, small) {
     return '<fieldset class="ez-q"><legend>' + esc(question) + '</legend><div class="ez-opts' + (small ? ' is-small' : '') + '">' + list.map(function (x) { const y = Array.isArray(x) ? x : [x, x]; return opt('radio', key, y[0], String(d[key] == null ? '' : d[key]) === String(y[0]), y[1], y[2]); }).join('') + '</div></fieldset>';
   };
-  const yesNo = function (key, question) { return radios(key, question, [['No', 'No · ಇಲ್ಲ'], ['Yes', 'Yes · ಹೌದು']], true); };
+  const yesNo = function (key, question) { return radios(key, question, [['No', 'ಇಲ್ಲ · No'], ['Yes', 'ಹೌದು · Yes']], true); };
   const text = function (key, label, value, more_) { return '<label class="hub-field"><span>' + esc(label) + '</span><input data-t="' + key + '" value="' + esc(value) + '" autocomplete="off" ' + (more_ || '') + '></label>'; };
   const area = function (key, label) { return '<label class="hub-field"><span>' + esc(label) + '</span><textarea data-t="' + key + '" maxlength="800">' + esc(d[key]) + '</textarea></label>'; };
   const select = function (attr, label, list, value, first) { return '<label class="hub-field"><span>' + esc(label) + '</span><select ' + attr + '><option value="">' + (first || 'Choose') + '</option>' + list.map(function (x) { const y = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(y[0]) + '"' + (String(y[0]) === String(value == null ? '' : value) ? ' selected' : '') + '>' + esc(y[1]) + '</option>'; }).join('') + '</select></label>'; };
@@ -130,7 +130,7 @@
       let h = past() + '<section class="hub-card"><h3>Your accounts today</h3>' + hubRows_(rows) + waiting + '</section>' +
         '<fieldset class="ez-q"><legend>Which loan do you want?</legend><div class="ez-opts">' + v.types.map(function (t) {
           const n = TYPES[t.kind], can = t.open ? (t.kind === 'FESTIVAL' ? 'You can take it' : t.max > 0 ? 'You can take up to ' + money(t.max) : 'Choose it to see the conditions') : esc((t.why || [])[0] || 'Not open now');
-          return opt('radio', 'kind', t.kind, d.kind === t.kind, n[0] + ' · ' + n[1], esc(n[2]) + '<br><b>' + can + '</b>', !t.open);
+          return opt('radio', 'kind', t.kind, d.kind === t.kind, n[1] + ' · ' + n[0], esc(n[2]) + '<br><b>' + can + '</b>', !t.open);
         }).join('') + '</div></fieldset>';
       if (d.kind === 'REGULAR' && v.f) {
         const own = Number(v.service.epfo), f = v.f;
@@ -165,7 +165,7 @@
       return h + foot(s.url ? 'next' : '', edit ? 'Save and continue' : 'The details are correct: continue');
     },
     about: function () {
-      if (d.kind === 'FESTIVAL') return radios('employment', 'Your present status', [['In service', 'In service · ಸೇವೆಯಲ್ಲಿ'], ['Retired', 'Retired · ನಿವೃತ್ತ']], true) +
+      if (d.kind === 'FESTIVAL') return radios('employment', 'Your present status', [['In service', 'ಸೇವೆಯಲ್ಲಿ · In service'], ['Retired', 'ನಿವೃತ್ತ · Retired']], true) +
         (d.employment === 'Retired' ? text('pension', 'Your present pension per month (₹)', d.pension || '', 'inputmode="numeric" maxlength="7"') + '<p class="hub-dim">The ₹24,000 is repaid by UPI from your own phone.</p>' : '') + foot('next');
       let h = yesNo('caseHas', 'Is a departmental case pending against you?');
       if (d.caseHas === 'Yes') h += area('caseBrief', 'Write briefly what the case is about') + radios('caseState', 'Present status of the case', v.lists.cases);
@@ -211,7 +211,7 @@
       if (x.more > 0) h += note('is-warn', money(x.more) + ' more than needed', 'It is put on your loan when the loan is paid out.');
       if (x.due <= 0) return h + foot('next');
       if (paid) return h + feeCheck() + foot('');
-      h += '<fieldset class="ez-q"><legend>How do you pay?</legend><div class="ez-opts">' + [['UPI', 'UPI · ಯುಪಿಐ', 'Scan the QR or copy the UPI ID'], ['BANK', 'Internet banking, NEFT or IMPS', 'To the Society’s account'], ['PAID', 'I have already paid', 'Upload the receipt']].map(function (o) { return opt('radio', 'way', o[0], way === o[0], o[1], o[2], false, 'data-way="1"'); }).join('') + '</div></fieldset>';
+      h += '<fieldset class="ez-q"><legend>How do you pay?</legend><div class="ez-opts">' + [['UPI', 'ಯುಪಿಐ · UPI', 'Scan the QR or copy the UPI ID'], ['BANK', 'Internet banking, NEFT or IMPS', 'To the Society’s account'], ['PAID', 'I have already paid', 'Upload the receipt']].map(function (o) { return opt('radio', 'way', o[0], way === o[0], o[1], o[2], false, 'data-way="1"'); }).join('') + '</div></fieldset>';
       const b = v.bank, copy = function (s) { return esc(s) + ' <button class="hub-btn" type="button" data-copy="' + esc(s) + '">Copy</button>'; };
       if (way === 'UPI') h += '<section class="hub-card hub"><p style="text-align:center"><strong>Scan to pay ' + money(x.due) + '</strong></p><div data-qr style="width:min(230px,70%);margin:0 auto;border-radius:12px;overflow:hidden;background:#fff"></div>' + btn('upi', '' + (window.epfPay.appButtons().length ? 'Open my UPI app or a larger QR' : 'Larger QR or the UPI ID') + '') + '</section>';
       if (way === 'BANK') h += '<section class="hub-card"><h3>Pay ' + money(x.due) + ' to the Society</h3>' + (b ? '<dl class="hub-rows">' + [['Pay to', esc(b.name)], ['Bank', esc(b.bank)], ['Account number', copy(b.account)], ['IFSC', copy(b.ifsc)]].map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' : '<p>Please ask the Society office for the account number and IFSC, or pay by UPI.</p>') + '</section>';
@@ -280,9 +280,9 @@
     clearTimeout(poll);
     if (!reach(at)) at = steps().slice().reverse().find(reach) || 'type';
     const here = steps(), i = here.indexOf(at);
-    c.innerHTML = '<h2>Smart Loan · <span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span></h2><div class="hub ez">' +
+    c.innerHTML = '<h2><span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span> · Smart Loan</h2><div class="hub ez">' +
       (d.kind ? '<ol class="ez-steps" aria-label="Steps">' + here.map(function (s, n) { return '<li><button type="button" data-step="' + s + '"' + (s === at ? ' aria-current="step"' : '') + (reach(s) ? '' : ' disabled') + '>' + (done(s) && s !== at ? '<b aria-hidden="true">✓</b>' : (n + 1) + '.') + ' ' + STEPS[s][0] + '</button></li>'; }).join('') + '</ol>' : '<p>Choose, do not type. Pay the fee with the application, your surety confirms and your nominee is informed by email.</p>') +
-      '<h3 class="ez-title">' + (d.kind ? 'Step ' + (i + 1) + ' of ' + here.length + ': ' : '') + STEPS[at][0] + ' · <span lang="kn">' + STEPS[at][1] + '</span></h3>' +
+      '<h3 class="ez-title">' + (d.kind ? 'Step ' + (i + 1) + ' of ' + here.length + ': ' : '') + '<span lang="kn">' + STEPS[at][1] + '</span> · ' + STEPS[at][0] + '</h3>' +
       '<p class="hub-status ez-say' + (bad ? ' is-error' : '') + '" role="status">' + esc(say) + '</p><div class="ez-body">' + VIEW[at]() + '</div>' + (v.id ? '<p>' + btn('cancel', 'Cancel this application') + '</p>' : '') + '</div>';
     wire();
     const on = c.querySelector('.ez-steps [aria-current]'); if (on) on.parentNode.parentNode.scrollLeft = on.offsetLeft - 60;
@@ -410,7 +410,7 @@
   window.openEasyLoan_ = function () {
     const c = root(); if (!c) return;
     v = null; d = {}; dirty = {}; at = 'type'; busy = false; paid = null; edit = false; way = ''; codeSent = false; more = false; say = ''; bad = false; clearTimeout(poll); clearTimeout(timer);
-    c.innerHTML = '<h2>Smart Loan · <span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span></h2><div class="hub ez"><p class="hub-status ez-say" role="status">Loading your accounts…</p></div>';
+    c.innerHTML = '<h2><span lang="kn">ಸ್ಮಾರ್ಟ್ ಸಾಲ</span> · Smart Loan</h2><div class="hub ez"><p class="hub-status ez-say" role="status">Loading your accounts…</p></div>';
     ask('epfEasyLoanOpen', [], 'Loading your accounts…', function (r) {
       take(r); say = '';
       if (d.kind) at = steps().find(function (s) { return !done(s); }) || 'submit';

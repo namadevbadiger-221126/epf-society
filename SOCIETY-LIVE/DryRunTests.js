@@ -66,7 +66,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunVoidLegacyInterest', free: true, title: 'Voiding a payment that paid legacy interest puts it back once; loans an earlier void left too high are listed (read only)', run: function (t) { epfDryScVoidLegacy_(t); } },
   { fn: 'epfDryRunInterestStatement', title: 'Interest on Loans: earned statement (any dates), working of each receipt, legacy interest balance of each loan (read only)', run: function (t) { epfDryScInterest_(t); } },
   { fn: 'epfDryRunTallyEarlierYears', title: 'Tally years 01-04-2020 to 31-03-2026: loaded only when every ledger agrees, shown to administrators only, balances unchanged', run: function (t) { epfDryScTallyEarlierYears_(t); } },
-  { fn: 'epfDryRunSocietyHealth', title: 'Society health card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
+  { fn: 'epfDryRunSocietyHealth', title: 'Society Wealth Card: bank, cash, interest and share figures agree with Cash & Bank, Interest on Loans and Member Portfolio (read only)', run: function (t) { epfDryScHealth_(t); } },
   { fn: 'epfDryRunNewMember', title: 'New member joining: details, payment and nominee saved one by one, also unfinished; the office completes, reminds or opens the membership with nominee details later', run: function (t) { epfDryScNewMember_(t); } },
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
@@ -88,7 +88,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunStatementFirst', title: 'All open bank lines recorded in one press; the statement decides, member messages are only hints; purpose changed by Admin-2 only', run: function (t) { epfDryScStatementFirst_(t); } },
   { fn: 'epfDryRunEmailOutbox', title: 'Emails wait in Emails to be sent; sent, left unsent or put back only by an administrator; codes go at once', run: function (t) { epfDryScEmailOutbox_(t); } },
   { fn: 'epfDryRunAppFeedback', title: 'Feedback after Log out: not compulsory, by pressing only; the administrator sees the counts and marks it reviewed', run: function (t) { epfDryScAppFeedback_(t); } },
-  { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, health card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
+  { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, Wealth Card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
   { fn: 'epfDryRunLoanToShares', title: 'Payment recorded on the loan although it was for shares and share fee: moved by one administrator, approved by another, also with later loan payments; put back; PNB reset', run: function (t) { epfDryScLoanToShares_(t); } },
   { fn: 'epfDryRunSharesToLoan', title: 'Payment recorded as shares although it was for the loan: moved after a second approval, also with later loan payments; put back; loan closed and opened again', run: function (t) { epfDryScSharesToLoan_(t); } },
   { fn: 'epfDryRunEmiRevision', title: 'Monthly EMI revised after a second approval, from a month or from the start; months follow it; a loan opened from Tally is counted once', run: function (t) { epfDryScEmiRevision_(t); } },
@@ -3199,7 +3199,7 @@ function epfDryScHealth_(t) {
   });
   t.check('recorded', rec.result && (rec.result.done || []).length === 2, JSON.stringify(rec.result).slice(0, 400));
 
-  const b = t.step('Health card: bank and cash', read('BALANCES')); t.ok(b);
+  const b = t.step('Wealth Card: bank and cash', read('BALANCES')); t.ok(b);
   const book = t.step('Cash & Bank → Balances', function () { return epfAdminCashBankBook(t.token, '', ''); }).result || { accounts: [] };
   ['PNB', 'KCC', 'CASH'].forEach(function (k) {
     const h = ((b.result || {}).accounts || {})[k] || {}, c = book.accounts.find(function (x) { return x.key === k; }) || {};
@@ -3214,19 +3214,19 @@ function epfDryScHealth_(t) {
   })());
   t.check('…the ₹6,000 received is in PNB', near(b.result.accounts.PNB.closing - bank0.accounts.PNB.closing, 6000));
 
-  const i = t.step('Health card: interest', read('INTEREST')); t.ok(i);
+  const i = t.step('Wealth Card: interest', read('INTEREST')); t.ok(i);
   const st = t.step('Interest on Loans → Interest earned', function () { return epfAdminInterestStatement(t.token, '2026-04-01', ''); }).result || { totals: {} };
   t.check('…from 01-04-2026, agrees with the interest earned statement', i.result.from === '01-04-2026' && [['dueStart', 'dueStart'], ['portalEarned', 'earned'], ['portalReceived', 'received'], ['dueEnd', 'dueEnd'], ['tallyEarned', 'tally'], ['tallyReceived', 'tallyReceived']].every(function (f) { return near(i.result[f[0]], st.totals[f[1]]); }) && i.result.portalReceived > 0, JSON.stringify([i.result, st.totals]));
   t.check('…earned − received − left in loan balances = still to receive', near(i.result.earned - i.result.received - i.result.inLoans, i.result.dueEnd));
   t.check('…Tally: ₹1,100 charged; ₹600 + ₹300 of the receipts is interest, the journal is not; ₹200 stays in the loan', near(i.result.tallyEarned - int0.tallyEarned, 1100) && near(i.result.tallyReceived - int0.tallyReceived, 900) && near(i.result.inLoans - int0.inLoans, 200), JSON.stringify([i.result, int0]));
 
-  const s = t.step('Health card: shares', read('SHARES')); t.ok(s);
+  const s = t.step('Wealth Card: shares', read('SHARES')); t.ok(s);
   const reg = t.step('Member Portfolio → all-member register', function () { return epfAdminGetAllMemberAccounts(t.token, ''); }).result || { totals: {} };
   const r = s.result || { months: [] }, month = function (m) { const f = function (x) { return (x.months.find(function (y) { return y.month === m; }) || {}).added || 0; }; return f(r) - f(share0); };
   t.check('…total agrees with Member Portfolio', near(r.total, reg.totals.share), r.total + ' / ' + reg.totals.share);
   t.check('…opening ₹2,000 at 01-04-2026, ₹500 in June (Tally), ₹1,000 in November (portal)', near(r.opening - share0.opening, 2000) && near(month('Jun 2026'), 500) && near(month('Nov 2026'), 1000), JSON.stringify(r).slice(0, 600));
   t.check('…the last month ends at the share capital, and share capital + not share value = the share accounts', near(r.months[r.months.length - 1].total, r.value) && near(r.opening + r.growth, r.value) && near(r.value + r.other, r.total));
-  const list = t.step('Health card: check the months', read('SHARE_ENTRIES')), mine = ((list.result || {}).entries || []).filter(function (e) { return e.id === A && e.month === '2026-08'; }), of = function (v) { return mine.find(function (e) { return e.voucher.indexOf(v) >= 0; }) || {}; };
+  const list = t.step('Wealth Card: check the months', read('SHARE_ENTRIES')), mine = ((list.result || {}).entries || []).filter(function (e) { return e.id === A && e.month === '2026-08'; }), of = function (v) { return mine.find(function (e) { return e.voucher.indexOf(v) >= 0; }) || {}; };
   t.ok(list);
   t.check('…August: ₹21,500 is share value, ₹50 is not (the fee inside ₹525, and ₹25 alone)', near(month('Aug 2026'), 21500) && near(r.other - share0.other, 50) && near(of('DRYH2').other, 25) && near(of('DRYH3').other, 25), JSON.stringify(mine));
   t.check('…₹10,500 without a share fee in its voucher is only marked to check; with the fee apart it is not marked', !!of('DRYH4').why && of('DRYH4').other === 0 && !of('DRYH5').why, JSON.stringify(mine));
@@ -3904,7 +3904,7 @@ function epfDryScTallySplit_(t) {
   t.check('legacy interest stays on Tally’s own balance', near(epfPnbLegacyInterest_(loan).amount, legacy0));
   const pf = epfMemberPortfolio_(A, '', '', true), reg = epfAdminGetAllMemberAccounts(t.token, '').rows.find(function (r) { return r.id === A; });
   t.check('Member Portfolio: shares ₹11,000; loan ledger and loan record agree', near(pf.share.closing, 11000) && near(pf.loan.closing, 97500) && near(reg.share, 11000) && near(reg.loan, 97500) && !reg.loanDiff, JSON.stringify([pf.share.closing, pf.loan.closing, reg]));
-  const card = t.step('Health card: shares', function () { return epfAdminSocietyHealth(t.token, 'SHARE_ENTRIES'); }).result, month = function (k) { return card.months.find(function (m) { return m.key === k; }) || {}; }, month0 = function (k) { return share0.months.find(function (m) { return m.key === k; }) || {}; };
+  const card = t.step('Wealth Card: shares', function () { return epfAdminSocietyHealth(t.token, 'SHARE_ENTRIES'); }).result, month = function (k) { return card.months.find(function (m) { return m.key === k; }) || {}; }, month0 = function (k) { return share0.months.find(function (m) { return m.key === k; }) || {}; };
   t.check('August shows ₹500 whole shares for ALPHA and nothing to check; October nothing', near(month('2026-08').added - month0('2026-08').added, 500) && near(month('2026-08').other, month0('2026-08').other) && near(month('2026-10').added, month0('2026-10').added), JSON.stringify(card.months));
   t.check('only BETA’s ₹275 is still “not share value”', card.entries.filter(function (e) { return e.other && (e.id === A || e.id === B); }).length === 1 && near(card.other - share0.other, 275), JSON.stringify(card.entries));
   const xml = epfTallyExportBuild_('2026-10-01', '2026-10-01', {});

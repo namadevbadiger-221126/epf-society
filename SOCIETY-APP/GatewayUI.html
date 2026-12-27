@@ -230,7 +230,7 @@
       return '<h2>We could not find this number</h2><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number. To join, ask a present member to refer you.</p>' + go_('mobile', 'Try another number') + '<a class="opt" data-do="askcheck" href="' + esc(intakeUrl) + '" target="_top"><span class="nm"><b class="kn" lang="kn">ಸೊಸೈಟಿಯನ್ನು ಕೇಳಿ</b><small>Ask the Society to check</small></span><i><b></b></i></a>' + back('gate', 'Back to the first page');
     }
   };
-  const ask = function () { return '<h2>Do you want to login as a member?</h2><p class="q kn" lang="kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p>' + opt('Yes', 'yes') + opt('No', 'others'); };
+  const ask = function () { return '<p class="q kn" style="margin:0 0 4px" lang="kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p><h2>Do you want to login as a member?</h2>' + opt('Yes', 'yes') + opt('No', 'others'); };
 
   function show(name) {
     clearTimeout(doorTimer);

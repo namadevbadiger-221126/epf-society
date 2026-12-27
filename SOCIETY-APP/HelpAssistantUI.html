@@ -135,10 +135,10 @@ const EPF_HELP_TOPICS_ = [
   { who: 'admin', err: /no member was found/i, q: 'Error: no member with that Member ID', path: 'Member Records → Member Directory', steps: ['Check the Member ID (CS + 10-digit mobile, or CLM-… for closed members) in the Member Directory and type it again.'], action: 'admin-directory', title: 'Member Directory', k: 'member id not found' },
   { who: 'all', err: /session|sign in again|log in again|expired/i, q: 'Error: session expired', path: 'Log in again', steps: ['Your sign-in has timed out. Log out, log in again and repeat the step; what was saved before is kept.'], k: 'session expired login again' },
   // ---------- Signing in ----------
-  { who: 'login', q: 'How do I log in?', path: 'Home screen → Log in (ಲಾಗಿನ್)',
+  { who: 'login', q: 'How do I log in?', path: 'Home screen → ಲಾಗಿನ್ · Log in',
     steps: ['Press the logo on "Log in".', 'Members: enter your registered mobile number and press Continue, which goes on at once while the number is checked; then choose the code or the password.', 'Administrators: choose the administrator sign-in and use the email or mobile listed in Users & Access.'],
     note: 'Never share a login code with anyone, including Society staff.', k: 'login sign in signin password otp code ಲಾಗಿನ್ enter open portal' },
-  { who: 'login', q: 'I have no password yet', path: 'Home screen → Log in (ಲಾಗಿನ್) → mobile number → Password',
+  { who: 'login', q: 'I have no password yet', path: 'Home screen → ಲಾಗಿನ್ · Log in → mobile number → Password',
     steps: ['Ask the Society office for your first password, enter it and press Sign in with password.', 'To have your own password, press “Set or reset password using email OTP” on the same page and choose one of 12 characters or more.', 'Or choose Email OTP and log in with the code sent to your email.'],
     note: 'After you have your own password, the first one does not work any more. Do not tell anybody your password.', k: 'first password default password no password new password set password forgot password ಪಾಸ್‌ವರ್ಡ್' },
   { who: 'all', q: 'I click an option but it does not open', path: 'Any option on the home page, in the lists or on the login page',
@@ -447,9 +447,9 @@ const EPF_HELP_TOPICS_ = [
     steps: ['Find the member\u2019s loan, press Change…, write the reason and Save. It is kept on the Loans row and in the Audit Log.', 'Interest to a date…: the legacy interest balance from Tally (own line), the interest from the last interest date to the payment date, and the principal; with an amount, how it is split.', 'Record the payment as usual (Upload a Payment, Payment Verification or Cash & Bank): it is a part payment (or a closure when it clears the loan) and posts with the same figures.'],
     note: 'A bulk loan has no monthly EMI: no EMI months are asked, nothing shows as overdue, no EMI reminder is sent and no late EMI penalty is worked out. Change… again puts it back on monthly EMI.',
     action: 'admin-bulk-repayment', title: 'Bulk Repayment Loans', k: 'bulk repayment lump sum lumpsum not monthly irregular no emi interest to date payment date part payment member pays when possible' },
-  { who: 'admin', q: 'What is the Society health card on Administrator Home?', path: 'Administrator Home (left side; on a phone above the options)',
-    steps: ['Five tiles: Punjab National Bank, KCC Bank, cash balance, interest received against interest earned, and share contributions growing.', 'Press the Society logo at the bottom of a tile to turn it over and see how the figure was worked out; press the logo again to turn it back.', 'The button on the turned tile opens the full page behind the figure.', 'On the share tile, “Check the months” lists every share entry of a month, with the entries that are not ₹100 a share first.', 'Refresh reads the books again; the date and time of the figures stand under the heading.'],
-    note: 'The card only reads. Punjab National Bank shows the balance on the uploaded statement (as per bank), the Society’s books on the same day (as per Society) and the difference; upload the next statement to bring it forward. A difference comes from bank lines not yet recorded or entries not in the bank: Cash & Bank Book → Balances lists them. KCC Bank and cash are the balances in the portal books. Interest is from 01-04-2026, as in Interest on Loans; Tally does not split its receipts, so April to September receipts are taken as interest first. Share capital is ₹100 a share; other money in the share accounts, such as a share fee, is on its own line, and the two together are the total in Member Portfolio.', k: 'health card society tiles as per bank as per society difference statement balance home tile bank balance cash balance interest received earned share capital growth graph dashboard logo turn pnb kcc check the months august september every share entry' },
+  { who: 'admin', q: 'What is the Society Wealth Card on Administrator Home?', path: 'Administrator Home (left side; on a phone above the options)',
+    steps: ['The whole picture stands on one card (ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ): money in Punjab National Bank, KCC Bank and cash; the PNB statement as per bank, as per Society and the difference; interest received, earned and still to receive; share contributions with what was added in each month.', 'Press “Working” to unfold how a figure was worked out; press it again to fold it.', 'The Open button beside it, on the Society logo, opens the full page behind the figures.', 'Under the working of the shares, “Check the months” lists every share entry of a month, with the entries that are not ₹100 a share first.', 'Refresh reads the books again; the date and time of the figures stand under the heading.'],
+    note: 'The card only reads. Punjab National Bank shows the balance on the uploaded statement (as per bank), the Society’s books on the same day (as per Society) and the difference; upload the next statement to bring it forward. A difference comes from bank lines not yet recorded or entries not in the bank: Cash & Bank Book → Balances lists them. KCC Bank and cash are the balances in the portal books. Interest is from 01-04-2026, as in Interest on Loans; Tally does not split its receipts, so April to September receipts are taken as interest first. Share capital is ₹100 a share; other money in the share accounts, such as a share fee, is on its own line, and the two together are the total in Member Portfolio.', k: 'wealth card health card sanghada abhivriddhi disha ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ society tiles as per bank as per society difference statement balance home tile bank balance cash balance interest received earned share capital growth graph dashboard logo turn pnb kcc check the months august september every share entry' },
   { who: 'admin', q: 'Interest earned from loans: statement of all members', path: 'Finance and Registers → Interest on Loans: Earned, Working, Legacy',
     steps: ['Choose the dates (or press Last month, This financial year…) and press Show.', 'Each member: interest due at the start, earned, received and due at the end, with totals. Legacy interest balance is shown on its own.', 'Read the Note column first: it names loans whose figure is not complete, for example a loan payout not yet on the PLAN loan.', 'Download (CSV for Excel) for the auditor.'],
     note: 'Nothing is changed on this page. Received is Interest Income in the Journal. Late penalty is not interest and is left out.',
@@ -659,7 +659,7 @@ const EPF_HELP_TOPICS_ = [
     note: 'The number of months is worked out by the portal. No payment, balance or interest changes. When the EMI changed from a month, the earlier months keep their EMI.', action: 'admin-emi-revision', title: 'Revise Monthly EMI', k: 'emi wrong altered revised change emi zero missing months term tenure repayment period installment instalment fix emi correct' },
   { who: 'admin', q: 'A Tally receipt was divided wrongly between shares and loan', path: 'Finance and Registers → Mismatch & Duplicate Review → end of the page',
     steps: ['Find the member (or enter the Member ID to see all receipts). Tick the receipts and enter the correct shares (₹100 each), share fee and loan; they must add up to the receipt.', 'Press Show the effect: share account, number of shares, loan principal, and the interest on the difference. Tick the interest box only if the Society wants to charge it.', 'Write the reason and press Prepare for approval. A different administrator approves it in Member-wise Transactions → Waiting for approval.'],
-    note: 'Tally up to 30-09-2026 is not changed; the difference is posted on 01-10-2026. To put a mistake back, correct the same receipt again.', action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'split wrong share loan receipt tally 275 525 9500 part share correct divide share fee health card not share value' },
+    note: 'Tally up to 30-09-2026 is not changed; the difference is posted on 01-10-2026. To put a mistake back, correct the same receipt again.', action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'split wrong share loan receipt tally 275 525 9500 part share correct divide share fee wealth card health card not share value' },
   { who: 'admin', q: 'Loan counted twice: link all the equal ones together', path: 'Finance and Registers → Mismatch & Duplicate Review → Same loan in Tally and in the portal',
     steps: ['Press Show the list. It has only the loans whose amount is exactly equal in the member\'s record, in Tally at 30-09-2026 and on the portal loan account.', 'Untick any loan you want to look at first.', 'Write one reason for all of them and press Link the ticked loans.'],
     note: 'Only the link is saved; no amount changes. Each link is written in the Mismatch Resolution Log. A loan with a difference stays below as its own case, with the reason.', action: 'admin-mismatch-review', title: 'Mismatch & Duplicate Review', k: 'loan counted twice two loans same loan link all together bulk one button tally opening not linked equal amounts' },
@@ -907,9 +907,12 @@ function epfHelpHasScreen_(action) {
   } catch (ignore) { return false; }
 }
 
+// The Wealth Card's name stands in italics everywhere (owner, 27-12-2026).
+function epfHelpTitle_(q) { return escapeHtml(q).replace('Society Wealth Card', '<em>Society Wealth Card</em>'); }
+
 function epfHelpCard_(t) {
   const canOpen = t.action && epfHelpRole_() !== 'login' && epfHelpHasScreen_(t.action);
-  return '<div class="eh-card"><h3>' + escapeHtml(t.q) + '</h3><span class="eh-path">' + escapeHtml(t.path) + '</span><ol>' +
+  return '<div class="eh-card"><h3>' + epfHelpTitle_(t.q) + '</h3><span class="eh-path">' + escapeHtml(t.path) + '</span><ol>' +
     t.steps.map(function (s) { return '<li>' + escapeHtml(s) + '</li>'; }).join('') + '</ol>' + (t.note ? '<p class="eh-note">' + escapeHtml(t.note) + '</p>' : '') +
     (canOpen ? '<button type="button" class="eh-open" data-eh-open="' + EPF_HELP_TOPICS_.indexOf(t) + '">Open ' + escapeHtml(t.title) + '</button>' : '') + '</div>';
 }
@@ -928,7 +931,7 @@ function epfHelpRender_(query) {
   }
   const common = EPF_HELP_TOPICS_.filter(function (t) { return !t.err && epfHelpAllowed_(t, role); }).slice(0, role === 'admin' ? 10 : 8);
   html += '<p class="eh-note" style="margin-top:10px"><strong>Common questions</strong></p><div class="eh-chips">' +
-    common.map(function (t) { return '<button type="button" class="eh-chip" data-eh-chip="' + EPF_HELP_TOPICS_.indexOf(t) + '">' + escapeHtml(t.q) + '</button>'; }).join('') + '</div>';
+    common.map(function (t) { return '<button type="button" class="eh-chip" data-eh-chip="' + EPF_HELP_TOPICS_.indexOf(t) + '">' + epfHelpTitle_(t.q) + '</button>'; }).join('') + '</div>';
   out.innerHTML = html;
   out.scrollTop = 0;
   out.querySelectorAll('[data-eh-chip]').forEach(function (b) {
@@ -1108,7 +1111,7 @@ function epfHelpWatchErrors_() {
     const box = document.createElement('section');
     box.id = 'epfHelp'; box.className = 'epf-help'; box.hidden = true;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ask for help');
-    box.innerHTML = '<div class="eh-head"><h2>Ask for help · ಸಹಾಯ</h2><button type="button" class="eh-x">✕ Close</button></div>' +
+    box.innerHTML = '<div class="eh-head"><h2>ಸಹಾಯ · Ask for help</h2><button type="button" class="eh-x">✕ Close</button></div>' +
       '<div class="eh-ask"><label for="epfHelpQ">Type your doubt, or paste the error message</label><input id="epfHelpQ" type="search" autocomplete="off" placeholder="e.g. how to pay EMI · or paste a red error here"><small>You get the screen to open and the steps to follow. To copy an error: select the red text, press Ctrl+C, then click here and press Ctrl+V.</small></div><div class="eh-out" aria-live="polite"></div>';
     document.body.appendChild(box); document.body.appendChild(btn);
     epfHelpBox_ = box;

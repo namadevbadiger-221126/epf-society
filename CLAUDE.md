@@ -83,7 +83,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/AdminPendingCases.js`, `AdminPendingUI.html` | Pending work on Administrator Home: folded lines, a radio button for each case (both apps, same files). |
 | `SOCIETY-APP/AdminLevel.js`, `AdminLevelUI.html` | Office sign-ins: level signed in as on every page, whose turn each waiting case is, "Before you press" above the buttons (both apps, same files). |
-| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
+| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | ***Society Wealth Card*** ("health card" until 27-12-2026) on Administrator Home: bank, cash, interest received / earned, share growth, all on one card (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
@@ -2612,6 +2612,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Password not set: the login page says so, sends the code by itself, offers the typed password as the new one and signs in.
   - **Do not use `data-go` on a button that is not an option**: the logo rule then swallows the press.
   Dry run `epfDryRunAuditLevels` (43 checks; all 2,184 pass in both apps); screens and login pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 27-12-2026 (owner: "some places kannada is placed after english. It would be first"; "Society health card be shown with different style which shows the complete picture on its
+  display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.29.0, both apps):
+  - **Kannada stands first, English after or under it**, everywhere: login questions, payment window, Smart Loan, new member form, feedback, Help heading, the payment link and loan notice
+    pages, the consent code email. **Any new line with both languages puts Kannada first.** Sizes, fonts and colours unchanged.
+  - ***Society Wealth Card*** (always this name, italic; ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ above it): the five turning tiles are now **one card with every figure on it** (replaces the tile
+    descriptions above). Bank and cash = total in the Society's books, with PNB, KCC and cash; under it the PNB statement as per bank / as per Society / difference. Interest received,
+    earned, left in loans, still to receive. Shares with what was added in each month (last twelve). "Working" unfolds what stood on the back of a tile; Open (on the logo) goes to
+    the full page. 358 px at the left from 1280 px, above the options on smaller screens. File, function and `sh-` names are kept. Figures and server code unchanged; administrators only.
+  Dry runs: all 2,184 pass in both apps; screens looked at in a browser with made-up data in all looks. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

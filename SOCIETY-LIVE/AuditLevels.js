@@ -309,7 +309,7 @@ function epfAdminAuditConsentSend(token, keys) {
     });
     epfSendSocietyEmail_({ now: true, to: c.email, subject: 'Your consent: ' + (lines.length === 1 ? 'one payment' : lines.length + ' payments') + ' in your Society account', includePortalLink: false,
       body: 'Dear ' + c.name + ',\n\nThe Society has checked how the following ' + (lines.length === 1 ? 'payment is' : 'payments are') + ' recorded in your account:\n\n' + lines.map(function (l, i) { return (i + 1) + '. ' + l; }).join('\n') +
-        '\n\nIf this is right, give this code to the Society: ' + code + '\nIt can be used for six hours. With it you agree that ' + (lines.length === 1 ? 'this record is' : 'these records are') + ' correct.\n\nIf it is not right, do not give the code. Tell the Society what is wrong.\n\nಇದು ಸರಿಯಾಗಿದ್ದರೆ ಮಾತ್ರ ಈ ಕೋಡ್ ಅನ್ನು ಸೊಸೈಟಿಗೆ ತಿಳಿಸಿ.' });
+        '\n\nಇದು ಸರಿಯಾಗಿದ್ದರೆ ಮಾತ್ರ ಈ ಕೋಡ್ ಅನ್ನು ಸೊಸೈಟಿಗೆ ತಿಳಿಸಿ.\nIf this is right, give this code to the Society: ' + code + '\nIt can be used for six hours. With it you agree that ' + (lines.length === 1 ? 'this record is' : 'these records are') + ' correct.\n\nIf it is not right, do not give the code. Tell the Society what is wrong.' });
     epfCache_().put(c.slot, JSON.stringify({ hash: epfHash_(code + salt), salt: salt, sig: c.sig, by: admin.userId, to: epfEzMask_(c.email) }), EPF_AL_CODE_SECONDS_);
     return { success: true, sent: true, message: 'The code was sent to ' + c.name + ' at ' + epfEzMask_(c.email) + '. Ask the member for it and enter it here within six hours.' };
   }); } catch (error) { return { success: false, message: error.message || 'The code could not be sent.' }; }

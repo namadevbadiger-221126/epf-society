@@ -174,7 +174,7 @@
   .sx-step{margin:6px 0 12px;color:#303741;font:500 15.5px/1.5 "DM Sans",Arial,sans-serif;text-align:center}
   .sx-step h3{margin:6px 0 4px;color:#744d59;font:700 30px/1.15 Caveat,cursive}
   .sx-step p{margin:4px 0 10px}
-  .sx-step .sx-kn{margin-top:-2px;color:#7a5a3a;font-size:14px}
+  .sx-step .sx-kn{margin:6px 0 -4px;color:#7a5a3a;font-size:14px}
   .sx-dots{display:flex;justify-content:center;gap:8px;margin:0 0 6px!important}
   .sx-dots i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid #d7b96e;background:#fff;color:#8a6a3a;font:700 12px "DM Sans",Arial,sans-serif;font-style:normal}
   .sx-dots i.done{background:#f3e3b8}
@@ -375,7 +375,7 @@
     return /^\d{10}$/.test(d) ? d : '';
   }
   function btn(act, text, cls) { return '<button type="button" class="' + (cls || 'sx-go') + '" data-sx="' + act + '">' + text + '</button>'; }
-  function choice(act, text, kn) { return '<button type="button" class="sx-choice" data-sx="' + act + '"><span>' + text + '</span>' + (kn ? '<small lang="kn">' + kn + '</small>' : '') + '<i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button>'; }
+  function choice(act, text, kn) { return '<button type="button" class="sx-choice" data-sx="' + act + '">' + (kn ? '<small lang="kn">' + kn + '</small>' : '') + '<span>' + text + '</span><i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button>'; }
   function dots(n) {
     return '<p class="sx-dots" aria-label="Step ' + n + ' of 4">' + [1, 2, 3, 4].map(function (i) { return '<i class="' + (i < n ? 'done' : i === n ? 'on' : '') + '">' + i + '</i>'; }).join('') + '</p>';
   }
@@ -386,7 +386,7 @@
   }
   function getApp() {
     var u = appInstallUrl();
-    return u ? '<a class="sx-getapp" href="' + esc(u) + '" target="_blank" rel="noopener">Get the app · phone / PC<span lang="kn"> · ಆ್ಯಪ್</span></a>' : '';
+    return u ? '<a class="sx-getapp" href="' + esc(u) + '" target="_blank" rel="noopener"><span lang="kn">ಆ್ಯಪ್ · </span>Get the app · phone / PC</a>' : '';
   }
   function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>' + (role() === 'ADMIN' && VIEW.sign && VIEW.sign.mail ? '<br>Email code goes to ' + esc(VIEW.sign.mail) : ''); }
   function pickOne(c) {
@@ -407,11 +407,11 @@
         '<button type="button" class="sx-gate-btn is-preview" data-sx="preview"><span class="sx-gate-name"><b lang="kn">ಆ್ಯಪ್ ಮುನ್ನೋಟ</b><small>App Preview</small></span><i class="sx-gate-press sx-emblem" aria-hidden="true"></i></button>' + getApp();
     },
     who: function () {
-      return dots(1) + '<h3>Do you want to login as a member?</h3><p lang="kn" class="sx-kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p>' +
+      return dots(1) + '<p lang="kn" class="sx-kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p><h3>Do you want to login as a member?</h3>' +
         choice('member', 'Yes', 'ಹೌದು') + choice('others', 'No', 'ಇಲ್ಲ');
     },
     others: function () {
-      return dots(1) + '<h3>Who are you logging in as?</h3><p lang="kn" class="sx-kn">ಯಾರಾಗಿ ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p>' +
+      return dots(1) + '<p lang="kn" class="sx-kn">ಯಾರಾಗಿ ಲಾಗಿನ್ ಆಗುತ್ತಿದ್ದೀರಿ?</p><h3>Who are you logging in as?</h3>' +
         choice('admin', 'Administrator', 'ಆಡಳಿತಗಾರರು') + choice('audit', 'Audit Cell', 'ಲೆಕ್ಕ ಪರಿಶೋಧನಾ ವಿಭಾಗ') + choice('recovery', 'Loan Follow-up Officer', 'ಸಾಲ ಅನುಸರಣಾ ಅಧಿಕಾರಿ');
     },
     othersEnd: function () { return btn('who', 'Back', 'sx-back'); },

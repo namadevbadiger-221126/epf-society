@@ -1,87 +1,95 @@
-<!-- Society health card (owner, 23-12-2026): bank balance, cash balance,
-     interest received against earned and share contributions growing, as five
-     3D tiles, one for each bank, on the left of Administrator Home (above the options, two by two
-     on a phone and in two rows on a tablet or small window). The Society logo at the bottom centre of a tile is its
-     button: it turns the tile over to show how the figure was worked out.
+<!-- Society Wealth Card (owner, 23-12-2026; one card with the whole picture on it,
+     27-12-2026): money in the banks and in cash, PNB as per bank against as per
+     Society, interest received against earned, and share contributions growing.
+     On the left of Administrator Home on a computer, above the options on a
+     phone or tablet. Nothing has to be turned or opened to see the figures;
+     "Working" unfolds the working under them.
      Administrators only. Read only (server: SocietyHealth.js).
      Same file in both apps: the colours are the app's own (--cx-… of the three
      looks in the personal portal, the values after the comma in the Society app). -->
 <style id="societyHealthStyles">
-#shCard{--sh-card:var(--cx-card,linear-gradient(145deg,#fffdf6,#f5e7d3));--sh-ink:var(--cx-ink,#303741);--sh-dim:var(--cx-dim,#5c626c);--sh-head:var(--cx-head,#3d3b43);--sh-line:var(--cx-ball,#d7b96e);--sh-edge:#977022;margin:0 0 18px;color:var(--sh-ink);text-align:center}
+#shCard{--sh-card:var(--cx-card,linear-gradient(145deg,#fffdf6,#f5e7d3));--sh-ink:var(--cx-ink,#303741);--sh-dim:var(--cx-dim,#5c626c);--sh-head:var(--cx-head,#3d3b43);--sh-line:var(--cx-ball,#d7b96e);--sh-edge:#977022;margin:0 0 22px;color:var(--sh-ink)}
 #shCard[hidden]{display:none!important}
-#shCard .sh-title{margin:0;font-size:20px;line-height:1.3;text-align:center}
-#shCard .sh-when{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;margin:2px 0 10px;color:var(--sh-dim);font-size:13px;line-height:1.4}
+#shCard .sh-plate{box-sizing:border-box;padding:14px 16px 16px;border:1px solid var(--sh-line);border-radius:20px;background:var(--sh-card);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 var(--sh-edge),0 2px 0 var(--sh-edge),0 3px 0 var(--sh-edge),0 4px 0 var(--sh-edge),0 5px 0 var(--sh-edge),0 14px 20px rgba(20,16,10,.32)}
+#shCard .sh-title{margin:0;font-size:22px;line-height:1.3;text-align:center}
+#shCard .sh-title em{font-style:italic}
+#shCard .sh-kn{display:block}
+#shCard .sh-when{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 8px;color:var(--sh-dim);font-size:13px;line-height:1.4}
 #shCard .sh-again{min-height:32px;padding:4px 10px;border:0;background:none;color:var(--sh-head);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
-#shCard .sh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense;gap:16px 12px;align-items:stretch}
-#shCard .sh-tile{position:relative;min-width:0;perspective:900px}
-#shCard .sh-tile.is-turned,#shCard .sh-tile:last-child{grid-column:1/-1}
-#shCard .sh-body{position:relative;height:100%;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
-#shCard .is-turned .sh-body{transform:rotateX(var(--rx,0deg)) rotateY(calc(180deg + var(--ry,0deg)))}
-#shCard .sh-body.is-leaning{transition-duration:.12s}
-#shCard .sh-face{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;min-height:196px;height:100%;padding:14px 10px 12px;border:1px solid var(--sh-line);border-radius:18px;background:var(--sh-card);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 var(--sh-edge),0 2px 0 var(--sh-edge),0 3px 0 var(--sh-edge),0 4px 0 var(--sh-edge),0 5px 0 var(--sh-edge),0 14px 20px rgba(20,16,10,.32);backface-visibility:hidden;-webkit-backface-visibility:hidden}
-#shCard .sh-back{transform:rotateY(180deg)}
-/* the side turned away keeps no space and cannot be reached */
-#shCard .sh-tile:not(.is-turned) .sh-back,#shCard .is-turned .sh-front{position:absolute;inset:0;overflow:hidden;visibility:hidden;transition:visibility 0s .35s}
-#shCard .sh-name{font-size:14px;font-weight:700;line-height:1.3;color:var(--sh-head);transform:translateZ(14px)}
-#shCard .sh-figure{font-size:clamp(20px,5.8vw,27px);font-weight:800;line-height:1.2;color:var(--sh-ink);font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateZ(26px)}
+#shCard .sh-parts{display:grid;gap:0 26px;grid-template-columns:minmax(0,1fr)}
+#shCard .sh-part{min-width:0;padding:8px 0 6px;border-top:1px solid var(--sh-line)}
+#shCard .sh-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0 10px}
+#shCard .sh-name [lang=kn]{font-size:19px;line-height:1.1}
+#shCard .sh-name{font-size:14.5px;font-weight:700;line-height:1.4;color:var(--sh-head)}
+#shCard .sh-figure{font-size:24px;font-weight:800;line-height:1.25;color:var(--sh-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 #shCard .sh-figure small{font-size:.62em}
-#shCard .sh-bank{display:grid;place-items:center;flex:none;width:48px;height:48px;overflow:hidden;border:1px solid var(--sh-line);border-radius:12px;background:#fff;transform:translateZ(20px)}
-#shCard .sh-bank svg{display:block;width:44px;height:44px}
-.sh-dialog{box-sizing:border-box;width:min(900px,94vw);max-height:88vh;overflow:auto;padding:20px;border:1px solid #d7b96e;border-radius:16px;background:var(--cx-card,#fffdf6);color:var(--cx-ink,#303741)}
-.sh-dialog::backdrop{background:rgba(0,0,0,.55)}
-.sh-dialog .portal-field{max-width:320px;margin:0 0 12px}
-.sh-dialog .sh-scroll{overflow-x:auto;margin:0 0 14px}
-.sh-dialog :is(td:nth-child(4),td:nth-child(5),.is-num){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.sh-dialog td:first-child{white-space:nowrap}
-#shCard .sh-small{font-size:13px;line-height:1.4;color:var(--sh-dim);transform:translateZ(10px)}
-#shCard .sh-warn{font-size:12.5px;font-weight:700;line-height:1.35;color:var(--sh-ink)}
-#shCard .sh-bar{width:100%;height:12px;margin:3px 0 1px;border:1px solid var(--sh-line);border-radius:99px;overflow:hidden;background:rgba(128,128,128,.22);transform:translateZ(16px)}
+#shCard .sh-small{display:block;margin:0;font-size:13px;line-height:1.4;color:var(--sh-dim)}
+#shCard .sh-warn{display:block;font-size:13px;font-weight:700;line-height:1.4;color:var(--sh-ink)}
+#shCard .sh-bar{display:flex;gap:2px;width:100%;height:14px;margin:5px 0 6px;border-radius:99px;overflow:hidden;background:rgba(128,128,128,.28)}
 #shCard .sh-bar i{display:block;height:100%;background:linear-gradient(90deg,#B98228,#FBE3A6)}
-#shCard .sh-graph{display:block;width:100%;height:46px;transform:translateZ(16px)}
-#shCard .sh-graph path{fill:none;stroke:var(--sh-head);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-#shCard .sh-graph .sh-under{fill:var(--sh-head);stroke:none;opacity:.16}
-#shCard .sh-press{flex:none;width:48px;height:48px;min-width:48px;min-height:48px;margin:auto auto 0;padding:0;border:2px solid #D9B262;border-radius:50%;background:#FFF var(--sx-logo,var(--epf-logo)) center/112% no-repeat;box-shadow:0 2px 0 #8A5F16,0 4px 9px rgba(0,0,0,.28);cursor:pointer;transform:translateZ(30px)}
-#shCard .sh-press:active{transform:translateZ(18px) translateY(2px)}
-#shCard .sh-press:focus-visible,#shCard .sh-again:focus-visible{outline:3px solid #B98A2C;outline-offset:3px}
-#shCard .sh-press.lp-lit{animation:shLit .55s ease-in-out 3}
-@keyframes shLit{50%{box-shadow:0 0 0 5px rgba(240,199,104,.75),0 0 18px 6px rgba(240,199,104,.6)}}
-#shCard .sh-list{width:100%;margin:4px 0 2px;font-size:13px;line-height:1.35}
+#shCard .sh-s1{background:#B98228!important}#shCard .sh-s2{background:#F0CF85!important}#shCard .sh-s3{background:var(--sh-head)!important}
+#shCard .sh-rows{margin:0;font-size:14px;line-height:1.35}
+#shCard .sh-rows>div{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:2px 0}
+#shCard .sh-rows dt{margin:0;color:var(--sh-ink);font-weight:600;text-align:left}
+#shCard .sh-rows dt i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px}
+#shCard .sh-rows dt small{display:block;color:var(--sh-dim);font-size:12.5px;font-weight:500}
+#shCard .sh-rows dd{margin:0;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+#shCard .sh-bank{display:grid;place-items:center;width:30px;height:30px;overflow:hidden;border:1px solid var(--sh-line);border-radius:8px;background:#fff;color:#303741}
+#shCard .sh-bank svg{display:block;width:27px;height:27px}
+#shCard .sh-cells{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:2px 8px;margin:6px 0 4px}
+#shCard .sh-cells>div{min-width:0}
+#shCard .sh-cells dt{margin:0;color:var(--sh-dim);font-size:12.5px;font-weight:500;line-height:1.35}
+#shCard .sh-cells dd{margin:0;font-size:14px;font-weight:700;line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums}
+#shCard .sh-check{margin:6px 0 0;padding:6px 10px 7px;border:1px solid var(--sh-line);border-radius:12px}
+#shCard .sh-months{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:6px 0 4px;padding:0;list-style:none}
+#shCard .sh-months li{display:grid;grid-template-rows:auto 40px auto;justify-items:center;margin:0;font-size:12px;line-height:1.3;color:var(--sh-dim)}
+#shCard .sh-months b{color:var(--sh-ink);font-weight:700;white-space:nowrap}
+#shCard .sh-months span{align-self:end;width:min(22px,80%);min-height:2px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#FBE3A6,#B98228)}
+#shCard .sh-months span.is-less{border:1.5px solid var(--sh-ink);background:none}
+#shCard .sh-acts{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 6px;margin-top:4px}
+#shCard .sh-acts .sh-open{min-height:44px;padding-top:2px;padding-bottom:2px;font-size:13.5px}
+#shCard .sh-how::after{content:" ▾"}#shCard .sh-how[aria-expanded=true]::after{content:" ▴"}
+#shCard .sh-acts .sh-open>.lp-coin{width:36px;height:36px}
+#shCard .sh-acts button{width:auto;margin:0}
+#shCard .sh-how{min-height:40px;padding:4px 6px 4px 2px;border:0;background:none;color:var(--sh-head);font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
+#shCard .sh-work[hidden]{display:none}
+#shCard :is(.sh-again,.sh-how):focus-visible{outline:3px solid #B98A2C;outline-offset:3px}
+#shCard .sh-list{width:100%;margin:6px 0 4px;font-size:13px;line-height:1.35}
 #shCard .sh-list div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.35)}
 #shCard .sh-list dt{margin:0;text-align:left;color:var(--sh-dim);font-weight:500}
 #shCard .sh-list dd{margin:0;text-align:right;white-space:nowrap;color:var(--sh-ink);font-weight:600;font-variant-numeric:tabular-nums}
 #shCard .sh-list .is-sum :is(dt,dd){color:var(--sh-ink);font-weight:800}
 #shCard .sh-list .is-part{padding-top:9px}
 #shCard .sh-list .is-part dt{color:var(--sh-head);font-weight:800}
-#shCard .sh-open{width:auto;margin:6px 0 8px}
-@media(min-width:760px) and (max-width:1279.98px){#shCard .sh-grid{grid-template-columns:repeat(6,minmax(0,1fr))}#shCard .sh-tile{grid-column:span 2}#shCard .sh-tile:nth-child(n+4),#shCard .sh-tile.is-turned{grid-column:span 3}#shCard .sh-figure{font-size:clamp(17px,2.2vw,25px)}}
+.sh-dialog{box-sizing:border-box;width:min(900px,94vw);max-height:88vh;overflow:auto;padding:20px;border:1px solid #d7b96e;border-radius:16px;background:var(--cx-card,#fffdf6);color:var(--cx-ink,#303741)}
+.sh-dialog::backdrop{background:rgba(0,0,0,.55)}
+.sh-dialog .portal-field{max-width:320px;margin:0 0 12px}
+.sh-dialog .sh-scroll{overflow-x:auto;margin:0 0 14px}
+.sh-dialog :is(td:nth-child(4),td:nth-child(5),.is-num){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sh-dialog td:first-child{white-space:nowrap}
+@media(min-width:760px) and (max-width:1279.98px){#shCard .sh-parts{grid-template-columns:repeat(2,minmax(0,1fr))}#shCard .sh-part:first-child{grid-row:span 2}}
 @media(min-width:1280px){
  /* the card stands in its own column; nothing in the page beside it moves */
 /* added to the page's own side margin */
- html:root[data-theme][data-theme][data-theme][data-theme] body #portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen .portal-content.has-health{display:flow-root!important;max-width:1440px!important;padding-left:326px!important}
+ html:root[data-theme][data-theme][data-theme][data-theme] body #portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen#portal-screen .portal-content.has-health{display:flow-root!important;max-width:1440px!important;padding-left:420px!important}
  /* the three Dashboard buttons of the Society app stand one below the other in the narrower column */
  html body .portal-content.has-health .piano-panel-static :is(.piano-actions,.piano-action-list){grid-template-columns:minmax(0,1fr)!important}
  html body .portal-content.has-health .piano-panel-static .piano-action{display:grid!important;grid-template-columns:56px minmax(0,1fr) 44px!important;align-items:center;height:auto!important;min-height:62px!important;padding:8px 12px!important;text-align:left}
  html body .portal-content.has-health .piano-panel-static .piano-action .piano-action-arrow{position:static!important;margin:0!important}
- .portal-content.has-health>#shCard{float:left;width:264px;margin-left:-288px}
- #shCard .sh-grid{grid-template-columns:minmax(0,1fr);gap:20px}
- #shCard .sh-tile.is-turned,#shCard .sh-tile:last-child{grid-column:auto}
- #shCard .sh-figure{font-size:27px}
+ .portal-content.has-health>#shCard{float:left;width:358px;margin-left:-382px}
 }
-@media(prefers-reduced-motion:reduce){#shCard .sh-body,#shCard .sh-face{transition:none!important}#shCard .sh-press.lp-lit{animation:none;outline:4px solid #F0C768}}
 @media print{#shCard{display:none!important}}
 </style>
 <script>
 (function () {
-  const TILES = [
-    { id: 'PNB', part: 'BALANCES', name: 'Punjab National Bank' },
-    { id: 'KCC', part: 'BALANCES', name: 'KCC Bank' },
-    { id: 'CASH', part: 'BALANCES', name: 'Cash balance' },
-    { id: 'INTEREST', part: 'INTEREST', name: 'Interest received against earned' },
-    { id: 'SHARES', part: 'SHARES', name: 'Share contributions growing' }
+  const PART = [
+    { id: 'BALANCES', kn: 'ಹಣ', name: 'Bank and cash' },
+    { id: 'INTEREST', kn: 'ಬಡ್ಡಿ', name: 'Interest received' },
+    { id: 'SHARES', kn: 'ಷೇರುಗಳು', name: 'Shares' }
   ];
-  const PARTS = ['BALANCES', 'INTEREST', 'SHARES'], FRESH_MS = 3 * 60 * 1000;
+  const PARTS = PART.map(function (p) { return p.id; }), FRESH_MS = 3 * 60 * 1000;
   const wide = window.matchMedia('(min-width:1280px)');
-  let token = '', data = {}, turned = {}, asked = 0, waiting = 0, run = 0;
+  let token = '', data = {}, unfolded = {}, asked = 0, waiting = 0, run = 0;
 
   function money(v, paise) {
     const n = Number(v) || 0, d = paise ? 2 : 0, shown = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -93,43 +101,24 @@
       return '<div class="' + (r[2] || '') + '"><dt>' + esc(r[0]) + '</dt><dd>' + (r[1] == null ? '' : esc(r[1])) + '</dd></div>';
     }).join('') + '</dl>';
   }
+  const cells = function (list) { return '<dl class="sh-cells">' + list.map(function (c) { return '<div><dt>' + esc(c[0]) + '</dt><dd>' + esc(c[1]) + '</dd></div>'; }).join('') + '</dl>'; };
+  const small = function (text) { return text ? '<div class="sh-small">' + esc(text) + '</div>' : ''; };
+  const warn = function (text) { return text ? '<div class="sh-small sh-warn">' + esc(text) + '</div>' : ''; };
   function accountRows(a, title) {
-    return (title ? [[title, null, 'is-part']] : []).concat([['Tally, 30-09-2026', money(a.opening, true)], ['Received since', money(a.received, true)], ['Paid since', money(-a.paid, true)], ['Balance now', money(a.closing, true), 'is-sum']]);
+    return [[title, null, 'is-part'], ['Tally, 30-09-2026', money(a.opening, true)], ['Received since', money(a.received, true)], ['Paid since', money(-a.paid, true)], ['Balance now', money(a.closing, true), 'is-sum']];
   }
   function signed(v) { return (v < 0 ? '' : '+') + money(v, v % 1); }
+  // ₹12,500 → 12.5k, ₹1,20,000 → 1.2L: only above the month bars.
+  function brief(v) {
+    const n = Math.abs(v), t = n >= 1e5 ? [n / 1e5, 'L'] : n >= 1000 ? [n / 1000, 'k'] : [n, ''];
+    return (v < 0 ? '−' : '') + (Math.round(t[0] * 10) / 10) + t[1];
+  }
   // The bank's logo is the one on the loan fund cards (Loan Funds, disbursement).
   function bankLogo(account) {
     const box = document.createElement('div');
     try { box.innerHTML = loanFundBalanceCardsHtml_([{ account: account }], 0); } catch (e) { return ''; }
     const icon = box.querySelector('.loan-fund-balance-icon');
     return icon ? '<span class="sh-bank" aria-hidden="true">' + icon.innerHTML + '</span>' : '';
-  }
-  function bank(d, key, name) {
-    const a = d.accounts[key], s = key === 'PNB' ? d.statement || {} : null;
-    if (s && s.date) return pnb(d, a, s, name);
-    const none = s ? (s.problem ? 'The bank statement could not be read: ' + s.problem : 'No bank statement is uploaded yet: this is the balance in the books only.') : '';
-    return { logo: bankLogo(name), figure: money(a.closing, true), front: '<span class="sh-small">' + (a.last ? 'last entry ' + esc(a.last) : 'no entry since 01-10-2026') + '</span>',
-      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + '<span class="sh-small">As in the portal’s books.' + (s ? '' : ' No statement is uploaded for this bank.') + '</span>',
-      warn: none || (a.closing < -0.005 ? 'The balance is below zero: check the entries.' : ''),
-      open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
-  }
-  // PNB: the bank's own balance on the uploaded statement, against the books on that day.
-  function pnb(d, a, s, name) {
-    const off = Math.abs(s.difference) > 0.005, open = s.open ? s.open + (s.open > 1 ? ' bank lines' : ' bank line') + ' not yet confirmed in the books.' : '';
-    return { logo: bankLogo(name), figure: money(s.balance, true),
-      front: '<span class="sh-small">as per bank, statement up to ' + esc(s.date) + '<br>As per Society ' + esc(money(s.books, true)) + '</span>' + (off ? '' : '<span class="sh-small">✓ Bank and Society agree</span>'),
-      back: rows([['On ' + s.date, null, 'is-part'], ['As per bank', money(s.balance, true)], ['As per Society', money(s.books, true)], ['Difference', money(s.difference, true), 'is-sum']].concat(accountRows(a, 'Society books to today'), [['Both banks, Society books', money(d.bankTotal, true)]])) +
-        '<span class="sh-small">' + esc((s.uploadedTo && s.uploadedTo !== s.date ? 'Statement uploaded up to ' + s.uploadedTo + '; its last entry is of ' + s.date + '. ' : '') + open + (off ? ' Cash & Bank Book shows where the difference comes from.' : '')) + '</span>',
-      warn: off ? 'Difference ' + money(Math.abs(s.difference), true) + (s.difference > 0 ? ': more in the bank' : ': more in the Society’s books') : a.closing < -0.005 ? 'The balance in the books is below zero: check the entries.' : '',
-      open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; cbGuideOpened_ = true; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
-  }
-  function graph(s) {
-    const pts = [s.opening].concat(s.months.map(function (m) { return m.total; }));
-    if (pts.length < 2) return '';
-    const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), w = 200, h = 46;
-    const at = pts.map(function (v, i) { return (i * w / (pts.length - 1)).toFixed(1) + ' ' + (hi === lo ? h / 2 : h - 6 - (v - lo) * (h - 12) / (hi - lo)).toFixed(1); });
-    return '<svg class="sh-graph" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="Share capital at each month end, from ' + esc(money(pts[0])) + ' to ' + esc(money(pts[pts.length - 1])) + '">' +
-      '<path class="sh-under" d="M' + at.join('L') + 'L' + w + ' ' + h + 'L0 ' + h + 'Z"/><path d="M' + at.join('L') + '"/></svg>';
   }
 
   // Every share entry of a month, those to check first (read only).
@@ -160,33 +149,47 @@
     }).epfAdminSocietyHealth(used, 'SHARE_ENTRIES');
   }
 
-  // What each tile says: front (figure) and back (working), and its full page.
+  // Each part: the figure, all that is shown under it, its working and its full page.
   const SAY = {
-    PNB: function (d) { return bank(d, 'PNB', 'Punjab National Bank'); },
-    KCC: function (d) { return bank(d, 'KCC', 'KCC Bank'); },
-    CASH: function (d) {
-      const c = d.accounts.CASH;
-      return { figure: money(c.closing, true), front: '<span class="sh-small">Cash in Hand' + (c.last ? '<br>last entry ' + esc(c.last) : '') + '</span>', back: rows(accountRows(c)),
-        warn: c.closing < -0.005 ? 'Cash is below zero: a receipt may be missing.' : '',
-        open: 'Cash & Bank Book', go: function () { cbTab_ = 'CASH'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
+    BALANCES: function (d) {
+      const list = [['PNB', 'Punjab National Bank', 'sh-s1'], ['KCC', 'KCC Bank', 'sh-s2'], ['CASH', 'Cash in Hand', 'sh-s3']], a = d.accounts, s = d.statement || {};
+      const total = list.reduce(function (sum, x) { return sum + a[x[0]].closing; }, 0), up = list.reduce(function (sum, x) { return sum + Math.max(0, a[x[0]].closing); }, 0);
+      const off = s.date && Math.abs(s.difference) > 0.005, below = list.filter(function (x) { return a[x[0]].closing < -0.005; });
+      return { figure: money(total, true),
+        body: small('In the Society’s books today') +
+          (up > 0 ? '<div class="sh-bar" aria-hidden="true">' + list.map(function (x) { const v = Math.max(0, a[x[0]].closing); return v ? '<i class="' + x[2] + '" style="flex:' + v / up + ' 1 0;min-width:4px"></i>' : ''; }).join('') + '</div>' : '') +
+          '<dl class="sh-rows">' + list.map(function (x) { const c = a[x[0]]; return '<div>' + (x[0] !== 'CASH' && bankLogo(x[1]) || '<span class="sh-bank" aria-hidden="true" style="color:#303741!important">₹</span>') + '<dt><i class="' + x[2] + '" aria-hidden="true"></i>' + esc(x[1]) + '<small>' + (c.last ? 'last entry ' + esc(c.last) : 'no entry since 01-10-2026') + '</small></dt><dd>' + esc(money(c.closing, true)) + '</dd></div>'; }).join('') + '</dl>' +
+          '<div class="sh-check">' + (s.date ? '<div class="sh-small">PNB statement up to ' + esc(s.date) + '</div>' + cells([['As per bank', money(s.balance, true)], ['As per Society', money(s.books, true)], ['Difference', money(s.difference, true)]]) +
+            (off ? warn(s.difference > 0 ? 'More in the bank than in the Society’s books' : 'More in the Society’s books than in the bank') : small('✓ Bank and Society agree')) + small(s.open ? s.open + (s.open > 1 ? ' bank lines' : ' bank line') + ' not yet confirmed in the books' : '')
+            : warn(s.problem ? 'The PNB statement could not be read: ' + s.problem : 'No PNB statement is uploaded yet, so the bank’s own balance is not known.')) + '</div>' +
+          below.map(function (x) { return warn(x[1] + ' is below zero: ' + (x[0] === 'CASH' ? 'a receipt may be missing.' : 'check the entries.')); }).join(''),
+        work: rows(list.reduce(function (all, x) { return all.concat(accountRows(a[x[0]], x[1])); }, []).concat([['Both banks together', money(d.bankTotal, true), 'is-sum'], ['Banks and cash together', money(total, true), 'is-sum']])) +
+          small((s.date && s.uploadedTo && s.uploadedTo !== s.date ? 'Statement uploaded up to ' + s.uploadedTo + '; its last entry is of ' + s.date + '. ' : '') + (off ? 'Cash & Bank Book shows where the difference comes from. ' : '') + 'No statement is uploaded for KCC Bank.'),
+        open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; if (s.date) cbGuideOpened_ = true; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
     },
     INTEREST: function (d) {
-      const pc = d.earned > 0 ? Math.max(0, Math.min(100, d.received * 100 / d.earned)) : 0;
-      return { figure: money(d.received, true), front: '<span class="sh-small">received since 01-04-2026<br>Earned ' + esc(money(d.earned, true)) + '</span><div class="sh-bar" role="img" aria-label="' + Math.round(pc) + ' per cent of the interest earned was received"><i style="width:' + pc.toFixed(1) + '%"></i></div><span class="sh-small">Still to receive ' + esc(money(d.dueEnd, true)) + '</span>',
-        back: rows([['April to September (Tally)', null, 'is-part'], ['Earned, interest vouchers', money(d.tallyEarned, true)], ['Earned after the last voucher', money(d.dueStart, true)], ['Received', money(d.tallyReceived, true)],
+      const pc = d.earned > 0 ? Math.max(0, Math.min(100, d.received * 100 / d.earned)) : 0, shown = pc > 99.5 && pc < 100 ? 99 : Math.round(pc);
+      return { figure: money(d.received, true),
+        body: small('Since 01-04-2026: ' + shown + ' % of the interest earned') + '<div class="sh-bar" aria-hidden="true"><i style="width:' + pc.toFixed(1) + '%"></i></div>' +
+          cells([['Earned', money(d.earned, true)], ['Left in loans', money(d.inLoans, true)], ['Still to receive', money(d.dueEnd, true)]]) +
+          warn(d.incomplete ? 'Not complete: ' + d.incomplete + ' member' + (d.incomplete > 1 ? 's’' : '’s') + ' interest could not be worked out.' : d.toCheck ? d.toCheck + ' member' + (d.toCheck > 1 ? 's' : '') + ' with a note to check.' : ''),
+        work: rows([['April to September (Tally)', null, 'is-part'], ['Earned, interest vouchers', money(d.tallyEarned, true)], ['Earned after the last voucher', money(d.dueStart, true)], ['Received', money(d.tallyReceived, true)],
           ['Since 01-10-2026 (portal)', null, 'is-part'], ['Earned', money(d.portalEarned, true)], ['Received', money(d.portalReceived, true)],
           ['01-04-2026 to today', null, 'is-part'], ['Earned', money(d.earned, true)], ['Received', money(-d.received, true)], ['Left in loan balances', money(-d.inLoans, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) +
-          '<span class="sh-small">Tally does not split its receipts, so there each receipt is taken as interest first. Tally interest not received by 30-09-2026 is part of the loan balance. Late penalty is not included.</span>',
-        warn: d.incomplete ? 'Not complete: ' + d.incomplete + ' member' + (d.incomplete > 1 ? 's’' : '’s') + ' interest could not be worked out.' : d.toCheck ? d.toCheck + ' member' + (d.toCheck > 1 ? 's' : '') + ' with a note to check.' : '',
+          small('Tally does not split its receipts, so there each receipt is taken as interest first. Tally interest not received by 30-09-2026 is part of the loan balance. Late penalty is not included.'),
         open: 'Interest on Loans', go: function () { ieView_ = 'EARNED'; ieFrom_ = '2026-04-01'; showPage('admin-interest-statement', 'Interest on Loans'); } };
     },
     SHARES: function (d) {
-      const last = d.months[d.months.length - 1] || { added: 0, withdrawn: 0 }, up = d.growth >= 0, odd = Math.abs(d.other) > 0.005;
-      return { figure: money(d.value, d.value % 1), front: graph(d) + '<span class="sh-small">' + (up ? '▲ ' : '▼ ') + esc(money(Math.abs(d.growth))) + (up ? ' more' : ' less') + ' since 01-04-2026<br>This month ' + esc(money(last.added - last.withdrawn)) + '</span>',
-        back: rows([['On 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, signed(m.added - m.withdrawn)]; }), [['Share capital now', money(d.value), 'is-sum']],
-          odd ? [['Not share value', signed(d.other)]].concat(d.months.filter(function (m) { return Math.abs(m.other) > 0.005; }).map(function (m) { return ['· in ' + m.month, signed(m.other)]; }), [['Share accounts', money(d.total), 'is-sum']]) : [])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares.</span>' +
-          '<button type="button" class="secondary-action-button sh-open" data-sh-months>Check the months</button>',
-        warn: d.toCheck ? d.toCheck + (d.toCheck > 1 ? ' entries' : ' entry') + ' to check in the share accounts.' : '',
+      const net = function (m) { return m.added - m.withdrawn; }, seen = d.months.slice(-12), odd = Math.abs(d.other) > 0.005;
+      const top = Math.max.apply(null, seen.map(function (m) { return Math.abs(net(m)); }).concat([1]));
+      return { figure: money(d.value, d.value % 1),
+        body: small((d.growth >= 0 ? '▲ ' : '▼ ') + money(Math.abs(d.growth)) + (d.growth >= 0 ? ' more' : ' less') + ' since 01-04-2026 · ' + d.holders + ' members') +
+          '<ol class="sh-months" aria-label="Shares added in each month">' + seen.map(function (m) { const v = net(m); return '<li><b>' + esc(brief(v)) + '</b><span' + (v < 0 ? ' class="is-less"' : '') + ' style="height:' + Math.round(Math.abs(v) * 40 / top) + 'px"></span>' + esc(String(m.month).slice(0, 3)) + '</li>'; }).join('') + '</ol>' +
+          small('Added each month, ₹ (k = thousand, L = lakh)') +
+          warn(d.toCheck ? d.toCheck + (d.toCheck > 1 ? ' entries' : ' entry') + ' to check in the share accounts.' : ''),
+        work: rows([['On 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, signed(net(m))]; }), [['Share capital now', money(d.value), 'is-sum']],
+          odd ? [['Not share value', signed(d.other)]].concat(d.months.filter(function (m) { return Math.abs(m.other) > 0.005; }).map(function (m) { return ['· in ' + m.month, signed(m.other)]; }), [['Share accounts', money(d.total), 'is-sum']]) : [])) +
+          '<button type="button" class="secondary-action-button" data-sh-months>Check the months</button>',
         open: 'Member Portfolio', go: function () { showPage('admin-member-portfolio', 'Member Portfolio'); } };
     }
   };
@@ -194,53 +197,32 @@
   const card = document.createElement('aside');
   card.id = 'shCard'; card.hidden = true; card.setAttribute('aria-labelledby', 'shTitle');
   function frame() {
-    card.innerHTML = '<h2 class="sh-title" id="shTitle">Society health card</h2><div class="sh-when"><span id="shWhen" role="status"></span><button type="button" class="sh-again">Refresh</button></div><div class="sh-grid">' +
-      TILES.map(function (t) { return '<section class="sh-tile" data-sh="' + t.id + '" aria-label="' + esc(t.name) + '"><div class="sh-body"><div class="sh-face sh-front"></div><div class="sh-face sh-back"></div></div></section>'; }).join('') + '</div>';
+    card.innerHTML = '<div class="sh-plate"><h2 class="sh-title" id="shTitle"><span class="sh-kn" lang="kn">ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ</span><em>Society Wealth Card</em></h2><div class="sh-when"><span id="shWhen" role="status"></span><button type="button" class="sh-again">Refresh</button></div><div class="sh-parts">' +
+      PART.map(function (p) { return '<section class="sh-part" data-sh="' + p.id + '" aria-label="' + esc(p.name) + '"></section>'; }).join('') + '</div></div>';
     card.querySelector('.sh-again').onclick = load;
-    TILES.forEach(function (t) {
-      const tile = card.querySelector('[data-sh="' + t.id + '"]'), body = tile.querySelector('.sh-body');
-      tile.addEventListener('click', function (event) {
-        if (event.target.closest('[data-sh-months]')) { months(data.SHARES.months); return; }
-        if (event.target.closest('.sh-open')) { SAY[t.id](data[t.part]).go(); return; }
-        const logo = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
-        if (!logo) return;
-        // As everywhere in the portal: the logo is the button, a press elsewhere points to it.
-        if (!event.target.closest('.sh-press') && !(window.epfLogoPress_ && window.epfLogoPress_(event, logo))) return;
-        turned[t.id] = !turned[t.id]; turn(t);
-        const next = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
-        if (next) next.focus({ preventScroll: true });
-      });
-      // The tile leans towards the pointer.
-      tile.addEventListener('pointermove', function (event) {
-        if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-        const b = tile.getBoundingClientRect();
-        body.classList.add('is-leaning');
-        body.style.setProperty('--ry', ((event.clientX - b.left) / b.width - .5) * 14 + 'deg');
-        body.style.setProperty('--rx', (.5 - (event.clientY - b.top) / b.height) * 10 + 'deg');
-      });
-      tile.addEventListener('pointerleave', function () { body.classList.remove('is-leaning'); body.style.removeProperty('--rx'); body.style.removeProperty('--ry'); });
+    card.querySelector('.sh-parts').addEventListener('click', function (event) {
+      const part = event.target.closest('[data-sh]'), id = part && part.dataset.sh;
+      if (!id || !data[id] || !data[id].success) return;
+      if (event.target.closest('[data-sh-months]')) { months(data.SHARES.months); return; }
+      if (event.target.closest('.sh-open')) { SAY[id](data[id]).go(); return; }
+      const how = event.target.closest('.sh-how');
+      if (!how) return;
+      unfolded[id] = !unfolded[id];
+      how.setAttribute('aria-expanded', String(!!unfolded[id]));
+      part.querySelector('.sh-work').hidden = !unfolded[id];
     });
   }
-  function turn(t) {
-    const tile = card.querySelector('[data-sh="' + t.id + '"]');
-    tile.classList.toggle('is-turned', !!turned[t.id]);
-    tile.querySelector('.sh-front').inert = !!turned[t.id];
-    tile.querySelector('.sh-back').inert = !turned[t.id];
-  }
   function draw() {
-    TILES.forEach(function (t) {
-      const tile = card.querySelector('[data-sh="' + t.id + '"]'), d = data[t.part];
-      const front = tile.querySelector('.sh-front'), back = tile.querySelector('.sh-back'), name = '<span class="sh-name">' + esc(t.name) + '</span>';
+    PART.forEach(function (p) {
+      const part = card.querySelector('[data-sh="' + p.id + '"]'), d = data[p.id], name = '<span class="sh-name"><span lang="kn">' + p.kn + '</span> · ' + esc(p.name) + '</span>';
       if (!d || !d.success) {
-        turned[t.id] = false;
-        front.innerHTML = name + (d ? '<span class="sh-warn">Could not be read</span><span class="sh-small">' + esc(d.message || 'Press Refresh to try again.') + '</span>' : '<span class="sh-small">Working it out…</span>');
-        back.innerHTML = '';
-      } else {
-        const s = SAY[t.id](d), warn = s.warn ? '<span class="sh-warn">' + esc(s.warn) + '</span>' : '';
-        front.innerHTML = (s.logo || '') + name + '<strong class="sh-figure">' + esc(s.figure).replace(/(\.\d\d)$/, '<small>$1</small>') + '</strong>' + s.front + warn + '<button type="button" class="sh-press" aria-label="' + esc(t.name) + ': show how it is worked out"></button>';
-        back.innerHTML = (s.logo || '') + name + s.back + warn + '<button type="button" class="secondary-action-button sh-open">Open ' + esc(s.open) + '</button><button type="button" class="sh-press" aria-label="' + esc(t.name) + ': turn back"></button>';
+        part.innerHTML = name + (d ? warn('Could not be read') + small(d.message || 'Press Refresh to try again.') : small('Working it out…'));
+        return;
       }
-      turn(t);
+      const s = SAY[p.id](d);
+      part.innerHTML = '<div class="sh-top">' + name + '<strong class="sh-figure">' + esc(s.figure).replace(/(\.\d\d)$/, '<small>$1</small>') + '</strong></div>' + s.body +
+        '<div class="sh-acts"><button type="button" class="sh-how" aria-expanded="' + !!unfolded[p.id] + '">Working</button><button type="button" class="secondary-action-button sh-open">Open ' + esc(s.open) + '</button></div>' +
+        '<div class="sh-work"' + (unfolded[p.id] ? '' : ' hidden') + '>' + s.work + '</div>';
     });
     const at = PARTS.map(function (p) { return data[p] && data[p].at; }).filter(Boolean).pop();
     card.querySelector('#shWhen').textContent = waiting ? 'Reading the books…' : at ? 'As on ' + at : '';
@@ -256,7 +238,7 @@
     });
     draw();
   }
-  function forget() { token = ''; data = {}; turned = {}; asked = 0; waiting = 0; run++; card.hidden = true; card.innerHTML = ''; place(); }
+  function forget() { token = ''; data = {}; unfolded = {}; asked = 0; waiting = 0; run++; card.hidden = true; card.innerHTML = ''; place(); }
   function place() {
     const content = document.querySelector('#portal-screen .portal-content');
     if (!content) return;

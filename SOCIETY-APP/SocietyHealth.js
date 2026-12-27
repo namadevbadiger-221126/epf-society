@@ -1,5 +1,5 @@
 /*
- * Society health card on Administrator Home (owner, 23-12-2026): bank balance,
+ * Society Wealth Card on Administrator Home (owner, 23-12-2026): bank balance,
  * cash balance, interest received against interest earned, and share
  * contributions growing.
  *
@@ -21,7 +21,7 @@ function epfAdminSocietyHealth(token, part) {
   const key = String(part || '').trim().toUpperCase();
   try {
     epfRequireAdmin_(token);
-    if (!parts[key]) throw new Error('Unknown part of the health card.');
+    if (!parts[key]) throw new Error('Unknown part of the Society Wealth Card.');
     const out = epfPrWithBridgeMemo_(parts[key]);
     out.success = true; out.part = key;
     out.at = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy HH:mm');

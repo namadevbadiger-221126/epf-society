@@ -61,7 +61,9 @@ function epfMvAnswer_(memberId, admin) {
   part('The receipts from 01-10-2026', function () { return epfMvBooks_(mine, emiOf, memberId ? null : out, admin); });
   part('Payments waiting for the bank check', function () { return epfMvWaiting_(memberId, mine); });
 
+  rows = epfMvOnce_(rows);
   epfMvFeeGaps_(rows);
+  if (!memberId) epfMvCheck_(rows, admin, out);
   rows.sort(function (a, b) { return b.at - a.at; });
   const members = [], at = Object.create(null), known = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.filter(function (m) { return epfReadCell_(m, 'Member ID') && mine(epfReadCell_(m, 'Member ID')); });
   const now = epfMvNow_();
@@ -75,18 +77,26 @@ function epfMvAnswer_(memberId, admin) {
   rows.forEach(function (r) {
     const k = r.key;
     if (!at[k]) { at[k] = { id: memberId || r.memberId || EPF_MV_NONE_, name: r.memberId ? '' : 'Not yet put on a member', mobile: '', now: null, rows: [] }; members.push(at[k]); }
-    delete r.key; delete r.memberId; delete r.at;
+    delete r.key; delete r.memberId; delete r.at; delete r.ref; delete r.sent;
     at[k].rows.push(r);
   });
+  // Shares counted twice, or an opening Tally does not have (ShareCheck.js): the
+  // certain part is left out here at once, the rest is only pointed out.
+  if (!memberId) (epfSafeCall_(function () { return epfScItems_(admin); }, null) || (out.failed.push('The check of the members’ shares could not be made, so the numbers of shares are shown as recorded.'), [])).forEach(function (x) {
+    const m = at[epfRsMemberKey_(x.memberId)];
+    if (!m || !m.now) return;
+    const less = x.causes.reduce(function (s, c) { return s + (c.key && c.sure ? c.less : 0); }, 0);
+    m.now.recorded = m.now.shares; m.now.shares -= less;
+    m.now.check = x.causes.map(function (c) { return c.text; });
+  });
   if (memberId && members[0]) members[0].dues = epfMvDues_(memberId);
-  if (!memberId) out.bankTo = epfSafeCall_(function () { return epfMvBankTo_(admin); }, '') || '';
   out.members = members.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
   return epfClientSafe_(out);
 }
 
 /* ---------------- The position now ---------------- */
 
-const EPF_MV_NONE_ = 'NO-MEMBER';
+const EPF_MV_NONE_ = 'NO-MEMBER', EPF_MV_UNLINKED_ = 'Not linked to the bank statement';
 
 // Shares, loan as last recorded and share fee due, the figures Cash & Bank shows beside a bank line.
 function epfMvNow_() {
@@ -106,10 +116,43 @@ function epfMvDues_(memberId) {
   }).filter(Boolean);
 }
 
+// One payment counts once. A message of the member that is still waiting is left
+// out when the same money stands in the books already, recorded from the bank
+// statement, or when the member sent the same bank reference twice.
+function epfMvOnce_(rows) {
+  const books = rows.filter(function (r) { return r.source === 'PORTAL'; }), seen = Object.create(null), used = [];
+  const waiting = rows.filter(function (r) { return r.source === 'WAITING'; }).sort(function (a, b) { return a.at - b.at; });
+  const gone = waiting.filter(function (w) {
+    const ref = epfCbDigits_(w.ref), long = ref.length >= 8;
+    const own = books.filter(function (b) { return b.key === w.key && used.indexOf(b) < 0 && Math.abs(b.received - w.sent) < 0.01; });
+    const hit = own.find(function (b) { return long && epfCbDigits_(b.ref).indexOf(ref) >= 0; }) ||
+      own.find(function (b) { return !/^PI-/.test(b.voucher) && Math.abs(b.at - w.at) <= 3 * 86400000 && !(ref.length === 12 && /\d{12}/.test(b.ref)); });
+    if (hit) { used.push(hit); hit.notes.push('The payment the member sent as ' + w.voucher + ' is this same money, so it is counted once.'); return true; }
+    if (long && seen[w.key + ref]) { seen[w.key + ref].notes.push('Sent a second time as ' + w.voucher + ' with the same bank reference, so it is counted once.'); return true; }
+    if (long) seen[w.key + ref] = w;
+    return false;
+  });
+  return rows.filter(function (r) { return gone.indexOf(r) < 0; });
+}
+
+// What the bank statement says against a payment of the books. It is pointed
+// out on the payment; it is put right in Audit of Accounted Records.
+function epfMvCheck_(rows, admin, out) {
+  const to = epfSafeCall_(function () { return epfMvBankTo_(admin); }, 0) || 0;
+  out.bankTo = to ? epfRsDay_(to) : '';
+  const notes = epfSafeCall_(function () { return epfBlNotes_(epfBlRead_(admin)); }, null) || Object.create(null);
+  rows.forEach(function (r) {
+    if (r.source !== 'PORTAL') return;
+    const n = notes[r.voucher];
+    if (n && n.line) r.check = n.text.charAt(0).toUpperCase() + n.text.slice(1) + '.';
+    else if (r.bank === EPF_MV_UNLINKED_ && to && r.at <= to.getTime()) r.check = 'The bank statement of this date is uploaded, but this payment is on no line of it.';
+  });
+}
+
 // The last day of the uploaded PNB statement.
 function epfMvBankTo_(admin) {
   const last = epfCbStatementRows_(epfFinanceBankQueueTables_(admin.userId, false)).reduce(function (a, x) { return x.date > a ? x.date : a; }, 0);
-  return last ? epfRsDay_(last) : '';
+  return last || 0;
 }
 
 function epfMvRow_(memberId, date, voucher, source) {
@@ -259,10 +302,10 @@ function epfMvBooks_(mine, emiOf, out, admin) {
       }
     }
     if (used) row.notes.push('₹' + epfCbRound_(used).toLocaleString('en-IN') + ' of it came from the part payment kept earlier.');
-    row.received = g.amount;
+    row.received = g.amount; row.ref = [g.reference].concat((g.bankLines || []).map(function (b) { return b.reference + ' ' + b.narration; })).join(' ');
     // What stands in the books was accepted by the office, also before the flags began (23-12-2026).
     row.flag = flags ? epfSafeCall_(function () { return epfAuditFlagOf_(flags, g) || flags.audit.state(g.key) || 'ADMIN1'; }, '') || '' : '';
-    row.bank = g.mode === 'Cash' ? 'Paid in cash' : g.bankLines ? 'Found in the bank statement' : lines ? 'Not linked to the bank statement' : 'Paid by bank';
+    row.bank = g.mode === 'Cash' ? 'Paid in cash' : g.bankLines ? 'Found in the bank statement' : lines ? EPF_MV_UNLINKED_ : 'Paid by bank';
     rows.push(row);
   });
   if (out && nameless) out.notes.push(nameless + ' share fee receipt' + (nameless > 1 ? 's are' : ' is') + ' recorded without a member. Name the member in Audit of Accounted Records; until then the fee may show as not paid.');
@@ -274,7 +317,7 @@ function epfMvBooks_(mine, emiOf, out, admin) {
 function epfMvWaiting_(memberId, mine) {
   return epfPvList_(memberId || '').items.filter(function (x) { return x.at && mine(x.memberId || memberId); }).map(function (x) {
     const row = epfMvRow_(x.memberId || memberId, x.at, x.pi, 'WAITING');
-    row.noGap = true; row.flag = 'PROVISIONAL'; row.notes.push(x.text + '.');
+    row.noGap = true; row.flag = 'PROVISIONAL'; row.ref = x.reference || ''; row.sent = x.amount; row.notes.push(x.text + '.');
     let left = x.amount;
     x.parts.forEach(function (p) {
       const add = function (kind, v) { v = Math.min(left, v); if (v > 0.004) { epfMvAdd_(row, kind, v); left = epfCbRound_(left - v); } };

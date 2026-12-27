@@ -34,7 +34,7 @@
     ':is(.b,.x,.nob,.go2 button,input,select):focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
     '@media(max-width:720px){dialog{height:calc(100dvh - 20px)}#b{padding:12px}.top{padding:13px 12px 10px}.find,.find.solo{grid-template-columns:minmax(0,1fr)}.sum{grid-template-columns:1fr 1fr}.card .nob{font-weight:700;font-size:18px}}';
   const K = [['share', 'Shares'], ['fee', 'Share fee'], ['emi', 'Regular EMI'], ['part', 'Part payment'], ['int', 'Interest'], ['proc', 'Processing fee'], ['mem', 'Membership fee'], ['other', 'Other']];
-  const TALLY = '2026-09', FIRST = '2026-04', NOW = '2026-10', NONE = 'NO-MEMBER', NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const TALLY = '2026-09', NOW = '2026-10', NONE = 'NO-MEMBER', NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   const money = function (n) { return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
   const host = document.createElement('div'); host.id = 'epfMmHost';
@@ -46,11 +46,11 @@
   look(); new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ['data-look'] });
   ui.querySelectorAll('.x,.x2').forEach(function (x) { x.onclick = function () { box.close(); }; });
 
-  const st = { m: 'NOW', only: false, one: null, q: '' };
+  const st = { m: 'NOW', only: '', one: null, q: '' };
   let data = null, kept = { key: '', at: 0 };
   const token = function () { return currentPortal === 'ADMIN' ? adminSessionToken : currentPortal === 'MEMBER' ? memberSessionToken : ''; };
   const signedIn = function () { return !!token() && !isPreviewMode && !document.getElementById('login-screen').classList.contains('is-active'); };
-  const inMonth = function (x) { return x.rows.filter(function (r) { return st.m === 'ALL' || (st.m === 'NOW' ? r.month >= NOW : r.month === st.m); }); };
+  const inMonth = function (x) { return x.rows.filter(function (r) { return st.m === 'NOW' ? r.month >= NOW : st.m === 'TALLY' ? r.month < NOW : r.month === st.m; }); };
   const add = function (list) { const t = { a: {}, gap: 0, total: 0 }; list.forEach(function (r) { Object.keys(r.a).forEach(function (k) { t.a[k] = (t.a[k] || 0) + r.a[k]; }); t.gap += r.gap; t.total += r.total; }); return t; };
   const mark = function (k, v) { return '<mark' + (k === 'other' ? ' style="--k:#8A8F98"' : k ? ' style="--k:var(--k-' + k + ')"' : ' class="no"') + '>' + money(v) + '</mark>'; }; // only the figure is coloured, like a highlighter pen
   const tiles = function (t) {
@@ -61,14 +61,15 @@
   };
   function month() {
     const list = [];
-    for (let y = +data.today.slice(0, 4), m = +data.today.slice(5); y + '-' + String(m).padStart(2, '0') >= FIRST; m === 1 ? (y--, m = 12) : m--) list.push([y + '-' + String(m).padStart(2, '0'), NAMES[m - 1] + ' ' + y]);
-    return '<label>Payments of<select id="mo">' + [['NOW', '01-10-2026 to today'], ['ALL', '01-04-2026 to today']].concat(list).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === st.m ? ' selected' : '') + '>' + o[1] + (o[0] <= TALLY ? ' (Tally)' : '') + '</option>'; }).join('') + '</select></label>';
+    for (let y = +data.today.slice(0, 4), m = +data.today.slice(5); y + '-' + String(m).padStart(2, '0') >= NOW; m === 1 ? (y--, m = 12) : m--) list.push([y + '-' + String(m).padStart(2, '0'), NAMES[m - 1] + ' ' + y]);
+    return '<label>Payments of<select id="mo">' + [['NOW', '01-10-2026 to today']].concat(list, [[TALLY, 'Earlier: September 2026'], ['TALLY', 'Earlier: 01-04 to 30-09-2026']]).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === st.m ? ' selected' : '') + '>' + o[1] + (/^Earlier/.test(o[1]) ? ' (Tally)' : '') + '</option>'; }).join('') + '</select></label>';
   }
   function warn(t, admin) {
     const button = !admin ? 'Pay the share fee' : adminIsAuditor_ ? '' : 'Open Share fees due';
     return t.gap ? '<div class="warn"><i aria-hidden="true">!</i><div><b>Shares paid, share fee not paid: ' + mark('', t.gap) + '</b><span>The share fee is ₹5 a share.</span>' +
       (button ? '<span class="go2"><button type="button" id="fee" aria-label="' + button + '"></button>' + button + '</span>' : '') + '</div></div>' : '';
   }
+  const check = function (text) { return '<p class="say"><b>To check:</b> ' + esc(text) + '</p>'; };
   // The position now: plain figures, the colours belong to the payments.
   function position(x) {
     const n = x.now, d = x.dues, tile = function (name, value, small) { return '<div class="tile"><span>' + name + '</span><b>' + value + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</div>'; };
@@ -76,9 +77,9 @@
     const loans = d && d.length === n.loans.length ? d.map(function (l) {
       return tile('Loan ' + esc(l.account), money(l.principal), 'Interest to today ' + money(l.interest)) + (l.bulk ? '' : tile('EMI overdue', l.overdue > 0.5 ? money(l.overdue) : 'Nothing', (l.overdue > 0.5 && l.missed ? l.missed + ' month' + (l.missed > 1 ? 's' : '') + '. ' : '') + 'Monthly EMI ' + (l.emi ? money(l.emi) : 'not on record')));
     }) : n.loans.map(function (l) { return tile('Loan ' + esc(l.account), money(l.principal), 'As recorded on ' + esc(l.asOf)); });
-    return '<h3>Position now</h3><div class="sum">' + tile('Shares', n.shares, money(n.shares * 100)) + (loans.join('') || tile('Loan', 'None')) + (n.feeDue ? tile('Share fee due', money(n.feeDue)) : '') + '</div>';
+    return '<h3>Position now</h3><div class="sum">' + tile('Shares', n.shares.toLocaleString('en-IN'), money(n.shares * 100) + (n.recorded && n.recorded !== n.shares ? '. Recorded as ' + n.recorded.toLocaleString('en-IN') : '')) + (loans.join('') || tile('Loan', 'None')) + (n.feeDue ? tile('Share fee due', money(n.feeDue)) : '') + '</div>' + (n.check || []).map(function (c) { return check(c); }).join('') + (n.check ? '<p class="dim">Correct the shares in Finance and Registers → Members’ Shares to Check.</p>' : '');
   }
-  const brief = function (n) { return n ? 'Now: ' + n.shares + ' shares, ' + (n.loans.length ? 'loan ' + money(n.loans.reduce(function (s, l) { return s + l.principal; }, 0)) : 'no loan') : ''; };
+  const brief = function (n) { return n ? 'Now: ' + n.shares.toLocaleString('en-IN') + ' shares, ' + (n.loans.length ? 'loan ' + money(n.loans.reduce(function (s, l) { return s + l.principal; }, 0)) : 'no loan') : ''; };
   // One flag for several payments: the step that is still furthest from done.
   const flagOf = function (list) { const f = ['PROVISIONAL', 'ADMIN1', 'REVISED', 'ADMIN2'].find(function (s) { return list.some(function (r) { return r.flag === s; }); }); return f && window.epfFlagHtml ? window.epfFlagHtml(f, { compact: true }) : ''; };
   const failed = function () { return data.failed.map(function (n) { return '<p class="say" role="alert"><b>Not complete.</b> ' + esc(n) + '</p>'; }).join(''); };
@@ -87,18 +88,21 @@
     return (admin ? '<div class="who"><button class="b" id="back" type="button">‹ All members</button><span><b>' + esc(x.name || 'Not in the members list') + '</b> <small>' + (x.id === NONE ? '' : esc(x.id)) + '</small></span></div>' : '') + failed() + '<div id="pos">' + position(x) + '</div>' + '<h3>Payments</h3><div class="find solo">' + month() + '</div>' +
       warn(t, admin) + (list.length > 1 ? '<div class="who"><b>Together ' + money(t.total) + '</b></div>' + tiles(t) : '') + list.map(function (r) {
         const paid = r.source === 'WAITING' ? 'Sent on the portal, ' + r.voucher : r.source === 'TALLY' ? 'Tally ' + r.voucher : 'Society books ' + r.voucher;
-        return '<section class="r"><header><b>' + esc(r.date) + '</b><b class="amt">' + money(r.total) + '</b><small>' + esc(paid) + (r.bank ? '. ' + esc(r.bank) + '.' : '') + '</small></header>' + (r.flag && window.epfFlagHtml ? window.epfFlagHtml(r.flag, { compact: true }) : '') + tiles(r) + r.notes.map(function (n) { return '<p class="dim">' + esc(n) + '</p>'; }).join('') + '</section>';
+        return '<section class="r"><header><b>' + esc(r.date) + '</b><b class="amt">' + money(r.total) + '</b><small>' + esc(paid) + (r.bank ? '. ' + esc(r.bank) + '.' : '') + '</small></header>' + (r.flag && window.epfFlagHtml ? window.epfFlagHtml(r.flag, { compact: true }) : '') + (r.check ? check(r.check) : '') + tiles(r) + r.notes.map(function (n) { return '<p class="dim">' + esc(n) + '</p>'; }).join('') + '</section>';
       }).join('') + (list.length ? '' : '<p class="say">No payment in these dates. Choose other dates above.</p>') +
       (list.some(function (r) { return r.worked; }) ? '<p class="dim">Tally does not write the interest on a receipt. For Tally months it is worked out: interest first, then the regular EMI, the rest is a part payment.</p>' : '');
   }
+  // Also a member who paid nothing in these dates, when the number of shares is in question.
+  const toCheckCount = function () { const q = st.q.trim().toLowerCase(); return data.members.filter(function (x) { return hit(x, q) && (x.now && x.now.check || inMonth(x).some(function (r) { return r.check; })); }).length; };
+  const hit = function (x, q) { return !q || (x.name + ' ' + x.id + ' ' + x.mobile).toLowerCase().indexOf(q) >= 0; };
   function found() {
-    const q = st.q.trim().toLowerCase(), all = data.members.map(function (x) { const list = inMonth(x); return { x: x, n: list.length, t: add(list), f: flagOf(list) }; })
-      .filter(function (e) { return (e.n || q) && (!q || (e.x.name + ' ' + e.x.id + ' ' + e.x.mobile).toLowerCase().indexOf(q) >= 0); });
-    const miss = all.filter(function (e) { return e.t.gap; }), list = st.only ? miss : miss.concat(all.filter(function (e) { return !e.t.gap; }).sort(function (a, b) { return !a.n - !b.n || (a.x.id === NONE) - (b.x.id === NONE); })), phone = innerWidth <= 720;
+    const q = st.q.trim().toLowerCase(), all = data.members.map(function (x) { const list = inMonth(x); return { x: x, n: list.length, t: add(list), f: flagOf(list), c: !!(x.now && x.now.check) || list.some(function (r) { return r.check; }) }; })
+      .filter(function (e) { return (e.n || q || (e.c && st.only === 'check')) && hit(e.x, q); });
+    const miss = all.filter(function (e) { return e.t.gap; }), tocheck = all.filter(function (e) { return e.c; }), list = st.only === 'check' ? tocheck : st.only ? miss : miss.concat(all.filter(function (e) { return !e.t.gap; }).sort(function (a, b) { return !a.n - !b.n || (a.x.id === NONE) - (b.x.id === NONE); })), phone = innerWidth <= 720;
     const cols = K.filter(function (k) { return k[0] !== 'other' || list.some(function (e) { return e.t.a.other; }); }), name = function (e, cls) { return '<button class="' + cls + '" type="button" data-id="' + esc(e.x.id) + '">' + esc(e.x.name || 'Not in the members list') + '</button>'; };
-    const under = function (e) { return (e.x.id === NONE ? 'Open it to see the bank lines' : esc(e.x.id)) + (e.x.now ? '<br>' + brief(e.x.now) : '') + (e.n ? '' : '<br>No payment in these dates'); };
-    return '<div class="pick" role="group"><button class="b" type="button" data-only="" aria-pressed="' + !st.only + '">' + (phone || q ? 'All' : 'All who paid') + ' (' + all.filter(function (e) { return e.x.id !== NONE; }).length + ')</button><button class="b miss" type="button" data-only="1" aria-pressed="' + st.only + '">' + (phone ? 'Fee not paid' : 'Share fee not paid') + ' (' + miss.length + ')</button></div>' +
-      (!list.length ? '<p class="say">' + (st.only && all.length ? 'Nobody here paid shares without the share fee.' : q ? 'Nobody found for these words.' : 'No payment in these dates. Choose other dates above.') + '</p>'
+    const under = function (e) { return (e.x.id === NONE ? 'Open it to see the bank lines' : esc(e.x.id)) + (e.x.now ? '<br>' + brief(e.x.now) : '') + (e.n ? '' : '<br>No payment in these dates') + (e.c ? '<br><b>To check</b>' : ''); };
+    return '<div class="pick" role="group"><button class="b" type="button" data-only="" aria-pressed="' + !st.only + '">' + (phone || q ? 'All' : 'All who paid') + ' (' + all.filter(function (e) { return e.x.id !== NONE; }).length + ')</button><button class="b miss" type="button" data-only="fee" aria-pressed="' + (st.only === 'fee') + '">' + (phone ? 'Fee not paid' : 'Share fee not paid') + ' (' + miss.length + ')</button><button class="b" type="button" data-only="check" aria-pressed="' + (st.only === 'check') + '">To check (' + toCheckCount() + ')</button></div>' +
+      (!list.length ? '<p class="say">' + (st.only === 'check' ? 'Nothing to check here.' : st.only && all.length ? 'Nobody here paid shares without the share fee.' : q ? 'Nobody found for these words.' : 'No payment in these dates. Choose other dates above.') + '</p>'
         : phone ? list.map(function (e) { return '<section class="r card"><header>' + name(e, 'nob') + '<b class="amt">' + money(e.t.total) + '</b><small>' + under(e) + '</small></header>' + e.f + tiles(e.t) + '</section>'; }).join('')
         : '<div class="wrap"><table><thead><tr><th>Member</th>' + cols.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '<th>Total</th></tr></thead><tbody>' + list.map(function (e) {
           return '<tr><td>' + name(e, 'nob nm') + '<small>' + under(e) + '</small>' + (e.f ? '<br>' + e.f : '') + '</td>' + cols.map(function (k) { const v = e.t.a[k[0]], fig = v ? mark(k[0], v) : ''; return k[0] === 'fee' && e.t.gap ? '<td class="gap">' + fig + (fig ? '<br>' : '') + 'Not paid' + mark('', e.t.gap) + '</td>' : '<td>' + fig + '</td>'; }).join('') + '<td class="t">' + money(e.t.total) + '</td></tr>';
@@ -107,7 +111,7 @@
   const on = function (s, e, f) { body.querySelectorAll(s).forEach(function (n) { n.addEventListener(e, f); }); };
   function results() {
     body.querySelector('#res').innerHTML = found();
-    on('[data-only]', 'click', function () { st.only = !!this.dataset.only; results(); body.querySelector('[data-only="' + this.dataset.only + '"]').focus(); });
+    on('[data-only]', 'click', function () { st.only = this.dataset.only; results(); body.querySelector('[data-only="' + this.dataset.only + '"]').focus(); });
     on('[data-id]', 'click', function () { st.one = this.dataset.id; draw(); body.scrollTop = 0; body.querySelector('#back').focus(); dues(st.one); });
   }
   // Interest to today and overdue EMIs of the member just opened; the page is not kept waiting for them.
@@ -140,7 +144,7 @@
   function open() {
     if (!signedIn() || b.classList.contains('busy')) return;
     const admin = currentPortal === 'ADMIN', key = currentPortal + '|' + token();
-    Object.assign(st, { m: 'NOW', only: false, one: null, q: '' });
+    Object.assign(st, { m: 'NOW', only: '', one: null, q: '' });
     if (data && kept.key === key && Date.now() - kept.at < 180000) { ready(); return; }
     busy(true); data = null;
     const fail = function (text) { busy(false); if (key !== currentPortal + '|' + token()) return; body.innerHTML = '<p class="say" role="alert">' + esc(text || 'The payments could not be read. Check your connection and press the coin again.') + '</p>'; show_(); };
@@ -152,8 +156,6 @@
     if (admin) call.epfAdminMoneyMove(adminSessionToken); else call.epfGetMyMoneyMove(memberSessionToken);
   }
   function ready() {
-    const mine = currentPortal === 'MEMBER' && data.members[0];
-    if (mine && !inMonth(mine).length) st.m = 'ALL'; // nothing since October: show what there is
     draw(); show_();
   }
   window.epfMoneyMove_ = open; // search box and Help

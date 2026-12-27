@@ -5698,6 +5698,10 @@ function epfDryScMoneyMove_(t) {
     // Sent by the member, not yet in the books.
     epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Date': day(2026, 12, 24), 'Submitted Date': day(2026, 12, 24), 'Payment Mode': 'UPI', 'Total Amount': 525, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': '690000007701', 'Member Note': 'Uploaded receipt read as: made-up' });
     epfDrySeed_(S.PAYMENT_ALLOCATIONS, { 'Allocation ID': 'PI-2612-P0902-A', 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Category': 'Share Contribution', 'Number of Shares': 5, 'Component Amount': 525 });
+    // The member's message of money that is in the books already, and the same message sent twice.
+    const sent = function (pi, m, ref, d) { epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': pi, 'Member ID': m, 'Payment Date': d, 'Submitted Date': d, 'Payment Mode': 'UPI', 'Total Amount': 500, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': ref, 'Member Note': 'Uploaded receipt read as: made-up' });
+      epfDrySeed_(S.PAYMENT_ALLOCATIONS, { 'Allocation ID': pi + '-A', 'Intimation ID': pi, 'Member ID': m, 'Payment Category': 'Share Contribution', 'Number of Shares': 5, 'Component Amount': 500 }); };
+    sent('PI-2612-P0903', D, '690000007703', day(2026, 12, 5)); sent('PI-2612-P0904', C, '690000007704', day(2026, 12, 20)); sent('PI-2612-P0905', C, '690000007704', day(2026, 12, 21));
     epfCache_().put('MEMBER_SESSION_' + session, D, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + D); epfPuSessionStart_(session);
   });
   const all = t.step('Every member, all months', function () { return epfAdminMoneyMove(t.token); }); t.ok(all);
@@ -5721,6 +5725,9 @@ function epfDryScMoneyMove_(t) {
   const none = of(EPF_MV_NONE_), aNow = answer.members.find(function (m) { return m.id === A; }).now;
   t.check('money of the books on no member stands apart, never called missing', none.length === 2 && none.every(function (r) { return r.gap === 0; }) && none.some(function (r) { return r.a.other === 700; }) && none.some(function (r) { return r.a.fee === 25; }), JSON.stringify(none));
   t.check('every payment of the books has its flag and where it was paid', answer.members.every(function (m) { return m.rows.every(function (r) { return r.source !== 'PORTAL' || r.flag && r.bank; }); }) && d3.flag === 'ADMIN1', JSON.stringify(d3));
+  t.check('money in the books and sent by the member is counted once; the same message twice too', !of(D).some(function (r) { return r.voucher === 'PI-2612-P0903'; }) && /same money/.test(d3.notes.join()) && of(C).filter(function (r) { return r.source === 'WAITING'; }).length === 1, JSON.stringify([of(D), of(C)]));
+  const dM = answer.members.find(function (m) { return m.id === D; });
+  t.check('shares that do not agree with the books are pointed out', dM.now.check && dM.now.check.length > 0, JSON.stringify(dM.now));
   t.check('the position now stands beside the payments', aNow.loans.length === 1 && aNow.loans[0].principal > 0 && typeof aNow.shares === 'number', JSON.stringify(aNow));
   const dues = t.step('Dues of one member', function () { return epfAdminMoneyMoveDues(t.token, A); }); t.ok(dues);
   t.check('interest to today and EMI of the open loan', dues.result.dues.length === 1 && dues.result.dues[0].principal === 91000 && dues.result.dues[0].interest > 0 && dues.result.dues[0].emi === 9500, JSON.stringify(dues.result));

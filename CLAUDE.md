@@ -2635,7 +2635,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     portal's payments were there before, but only in the month list). Beside the payments stands the position now: shares, loan, and for an opened member interest to today and EMI overdue
     (`epfAdminMoneyMoveDues`). Every payment of the books has its status flag, **in this window also those from before 23-12-2026** (in the books = at least Admin-1), and where it was paid. A member who paid
     nothing is found by name. "Not yet put on a member" = bank money recorded without a member (Suspense, fees). What could not be read is said at the top, not hidden at the end.
-  Dry run `epfDryRunMoneyMove` (27 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
+  - **Then** (owner: "fix show money move only to show the present details and it should be shown correct data"): the list has only the present period and its months; the Tally months stand as
+    two "Earlier" entries at its end. **One payment counts once**: a member's waiting message is left out when the same money is in the books (`epfMvOnce_`: same reference, or same amount within 3 days
+    without two different UTRs), or was sent twice. Office sign-ins: shares without what is certainly counted twice (`epfScItems_`, "Recorded as …"), and **To check** for shares that do not agree and for
+    payments that do not agree with the bank statement (`epfBlNotes_`, or on no line of it). Pointed out only; nothing is corrected from this window. A member's own shares are as recorded until corrected.
+  Dry run `epfDryRunMoneyMove` (29 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
 - 27-12-2026 (owner: "some places kannada is placed after english. It would be first"; "Society health card be shown with different style which shows the complete picture on its
   display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.30.0, both apps):
   - **Kannada stands first, English after or under it**, everywhere: login questions, payment window, Smart Loan, new member form, feedback, Help heading, the payment link and loan notice

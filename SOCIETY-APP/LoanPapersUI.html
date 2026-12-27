@@ -1,0 +1,179 @@
+<script>
+/* Loan papers after a payout (LoanPapers.js; owner, 27-12-2026). Same file in both apps.
+   loadMemberLoanPapers_: the member's page (Track Loan Application). loadLoanPapers_: Loan Follow-up Officer, administrators, Audit Cell. */
+(function () {
+  const esc = function (v) { return escapeHtml(v == null ? '' : v); };
+  const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); };
+  const place = function () { return document.getElementById('app-content'); };
+  const link = function (url, text) { return /^https:\/\//.test(url || '') ? '<a class="hub-btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + text + '</a> ' : ''; };
+  const failed = function (e) { return e && e.message || 'No answer came. Please try again.'; };
+  // Red / yellow / green flag once something was given; before that a short word.
+  const mark = function (p) {
+    return p.flag ? epfFlagHtml(p.flag, { compact: true }) : '<span class="hub-chip ' + (p.status === 'CORRECTION' || p.late ? 'is-bad' : 'is-dim') + '">' + (p.status === 'CORRECTION' ? 'To correct' : p.status === 'NOT_NEEDED' ? 'Not needed' : p.late ? p.late + (p.late === 1 ? ' day late' : ' days late') : 'By ' + esc(p.last)) + '</span>';
+  };
+  const title = function (p) { return '<strong>' + esc(p.kn) + '<br>' + (p.no ? 'Paper ' + p.no + '. ' : '') + esc(p.name) + (p.part === '2' ? ' (second part)' : '') + '</strong>'; };
+  const read = function (file, done, bad) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024 || ['application/pdf', 'image/jpeg', 'image/png'].indexOf(file.type) < 0) { bad('Choose a PDF, JPG or PNG file up to 5 MB.'); return; }
+    const r = new FileReader();
+    r.onload = function () { done({ name: file.name, dataUrl: String(r.result) }); };
+    r.onerror = function () { bad('The file could not be read. Choose it again.'); };
+    r.readAsDataURL(file);
+  };
+
+  window.loadMemberLoanPapers_ = function (applicationId, message) {
+    const c = place(), name = 'ಸಾಲದ ಕಾಗದಗಳು · Loan papers';
+    c.innerHTML = '<h2>' + name + '</h2><p class="inline-message" role="status">Loading your papers…</p>';
+    const start = c.firstChild, wrong = function (e) { if (start.isConnected) showDataError(c, name, failed(e)); };
+    google.script.run.withSuccessHandler(function (r) {
+      if (!start.isConnected) return;
+      if (!r || !r.success) { wrong(r); return; }
+      const left = r.papers.filter(function (p) { return ['ASKED', 'CORRECTION'].indexOf(p.status) >= 0; }), settle = ['WAIVER_REQUEST_FIRST', 'WAIVER_REQUESTED', 'PAYABLE', 'REJECTED'].indexOf(r.penalty) >= 0;
+      const paper = function (p) {
+        const open = ['ASKED', 'CORRECTION', 'SUBMITTED'].indexOf(p.status) >= 0;
+        const say = p.status === 'NOT_NEEDED' ? p.code === 'ECS' && /pays by UPI/.test(p.remarks) ? 'You pay by UPI or bank transfer. Nothing is to be sent.' : p.remarks : p.status === 'CORRECTION' ? '' : p.status === 'ASKED' ? p.todo + '.' : p.status === 'SUBMITTED' ? 'Received on ' + p.submitted + '. The Loan Follow-up Officer checks it.' : 'Received on ' + (p.originalOn || p.submitted) + ' and in order.';
+        return '<section class="hub-card" data-paper="' + esc(p.id) + '"><div class="hub-loan-head">' + title(p) + mark(p) + '</div>' + (say ? '<p>' + esc(say) + '</p>' : '') +
+          (p.status === 'CORRECTION' ? '<p class="inline-message is-error">Please correct: ' + esc(p.remarks) + '</p>' : '') +
+          (p.original && open ? '<p>' + (p.originalOn ? 'The signed original reached the office on ' + esc(p.originalOn) + '.' : 'The signed original must also reach the Society office.') + '</p>' : '') + (p.returned ? '<p>Given back to you on ' + esc(p.returned) + '.</p>' : '') +
+          '<p style="display:flex;flex-wrap:wrap;gap:8px">' + (p.status === 'NOT_NEEDED' ? '' : link(p.form, p.code === 'UNDERTAKING' ? 'Open the paper' : 'Download the form')) + link(p.file === p.form ? '' : p.file, 'What you sent') +
+          (!open ? '' : p.code === 'UNDERTAKING' ? '<button class="hub-btn is-primary" type="button" data-sign>' + (p.file ? 'Sign again' : 'Read and sign') + '</button>' : '<button class="hub-btn' + (p.status === 'SUBMITTED' ? '' : ' is-primary') + '" type="button" data-pick>' + (p.file ? 'Send another copy' : 'Choose the signed paper') + '</button><input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" hidden>') + '</p><p class="hub-status" role="status"></p></section>';
+      };
+      c.innerHTML = '<h2>' + name + '</h2><div class="hub">' + (message ? '<p class="success-note" role="status">' + esc(message) + '</p>' : '') +
+        '<section class="hub-card">' + hubRows_([['Loan', r.loan], ['Paid to you', money(r.amount) + ' on ' + r.paid], ['Papers', left.length ? left.length + ' to give' : 'All with the Society']]) + '<p style="display:flex;flex-wrap:wrap;gap:8px">' + link(r.letter, 'Disbursement letter') + link(r.schedule, 'Repayment schedule') + '</p></section>' +
+        (r.charge > 0 && left.length ? '<section class="hub-card"><p><strong>The 30 days are over.</strong> The charge up to today is ' + money(r.charge) + ' (₹100 a day). Do not pay it now. Write why it is late; the Society decides.</p><label class="hub-field"><span>Reason for the delay (goes with your last paper)</span><textarea data-why maxlength="1200" rows="2"></textarea></label></section>' : '') +
+        (settle ? '<section class="hub-card"><p><strong>Charge for late papers: ' + money(r.penaltyDue) + '.</strong> ' + ({ WAIVER_REQUEST_FIRST: 'Do not pay now: first ask the Society to waive it.', WAIVER_REQUESTED: 'Your request is with the Society. Do not pay until it decides.', PAYABLE: 'The Society has decided. Pay it separately, not with your EMI.', REJECTED: 'The payment details could not be accepted. Send them again.' })[r.penalty] + '</p>' + (r.penalty === 'WAIVER_REQUESTED' ? '' : '<button class="hub-btn is-primary" type="button" data-charge>' + (r.penalty === 'WAIVER_REQUEST_FIRST' ? 'Ask to waive it' : 'Pay the charge') + '</button>') + '</section>' : '') +
+        r.papers.map(paper).join('') + '<p><button class="secondary-action-button" type="button" data-back>Back to Track Loan Application</button></p></div>';
+      c.querySelector('[data-back]').onclick = function () { showPage('tracking', 'Track Loan Application'); };
+      const charge = c.querySelector('[data-charge]'), sign = c.querySelector('[data-sign]');
+      if (charge) charge.onclick = function () { openPostDisbursementDocumentsUpload(r.applicationId); };
+      if (sign) sign.onclick = function () { openLoanDisbursementAcknowledgements(r.applicationId, true); };
+      c.querySelectorAll('[data-pick]').forEach(function (b) {
+        const card = b.closest('[data-paper]'), box = b.nextElementSibling, line = card.querySelector('.hub-status');
+        const say = function (text, bad) { line.className = 'hub-status' + (bad ? ' is-error' : ''); line.textContent = text; b.disabled = !bad && !!text; };
+        b.onclick = function () { box.value = ''; box.click(); };
+        box.onchange = function () {
+          read(box.files[0], function (data) {
+            say('Sending the paper…');
+            const why = c.querySelector('[data-why]');
+            google.script.run.withSuccessHandler(function (a) { if (!line.isConnected) return; if (a && a.success) loadMemberLoanPapers_(r.applicationId, a.message); else say(failed(a), true); })
+              .withFailureHandler(function (e) { say(failed(e), true); }).epfSubmitLoanPaper(memberSessionToken, r.applicationId, card.dataset.paper, data, why ? why.value : '');
+          }, function (text) { say(text, true); });
+        };
+      });
+    }).withFailureHandler(wrong).epfGetMyLoanPapers(memberSessionToken, applicationId);
+  };
+
+  /* ---------- office ---------- */
+  let seen = 'CHECK';
+  const token = function () { return currentPortal === 'RECOVERY' ? recoverySessionToken : adminSessionToken; };
+  const tests = {
+    CHECK: ['To check', function (p) { return p.status === 'SUBMITTED'; }], WAIT: ['Waiting for the member', function (p) { return ['ASKED', 'CORRECTION'].indexOf(p.status) >= 0; }],
+    LATE: ['Late', function (p) { return p.late > 0; }], CONFIRM: ['To confirm', function (p) { return p.flag === 'ADMIN1'; }], ALL: ['All loans', function () { return true; }]
+  };
+  window.loadLoanPapers_ = function (message, bad) {
+    const c = place(), name = 'ಸಾಲದ ಕಾಗದಗಳು · Loan Papers';
+    c.innerHTML = '<h2>' + name + '</h2><p class="inline-message" role="status">Loading the loan papers…</p>';
+    const start = c.firstChild, wrong = function (e) { if (start.isConnected) showDataError(c, name, failed(e)); };
+    google.script.run.withSuccessHandler(function (r) {
+      if (!start.isConnected) return;
+      if (!r || !r.success) { wrong(r); return; }
+      const admin = r.office && !r.officer, all = [];
+      r.loans.forEach(function (l) { l.papers.forEach(function (p) { all.push(p); }); });
+      const count = function (k) { return all.filter(tests[k][1]).length; }, confirm = all.filter(function (p) { return p.flag === 'ADMIN1' && !p.blocked; });
+      if (r.second && !r.officer && !count(seen) && confirm.length) seen = 'CONFIRM';
+      const button = function (act, text, main) { return '<button class="hub-btn' + (main ? ' is-primary' : '') + '" type="button" data-act="' + act + '">' + text + '</button> '; };
+      const paper = function (p) {
+        const need = p.original && !p.originalOn, live = p.status !== 'NOT_NEEDED';
+        let act = '';
+        if (r.office) {
+          if (need && ['ASKED', 'SUBMITTED', 'CORRECTION'].indexOf(p.status) >= 0) act += button('RECEIVED', 'Original received', true);
+          if (p.status === 'SUBMITTED' && !need) act += button('ACCEPT', 'Accept', true);
+          if (p.status === 'SUBMITTED' || p.status === 'ACCEPTED' && p.flag !== 'ADMIN2') act += button('CORRECT', 'Ask to correct');
+          if (admin && p.code !== 'UNDERTAKING' && ['ASKED', 'CORRECTION', 'SUBMITTED'].indexOf(p.status) >= 0) act += button('NOT_NEEDED', 'Not needed');
+          if (p.canReturn && p.originalOn && !p.returned) act += button('RETURNED', 'Given back to the member');
+        }
+        return '<div data-paper="' + esc(p.id) + '" style="border-top:1px solid currentColor;padding:10px 0"><div class="hub-loan-head">' + title(p) + mark(p) + '</div><p>' +
+          esc([p.submitted ? 'Received ' + p.submitted : live ? 'Last date ' + p.last : '', p.originalOn ? 'original ' + p.originalOn : '', p.by ? 'checked by ' + p.by : '', p.confirmedBy ? 'confirmed by ' + p.confirmedBy : '', p.returned ? 'given back ' + p.returned : ''].filter(Boolean).join(' · ')) + (p.remarks ? '<br>Remark: ' + esc(p.remarks) : '') + (r.second && p.blocked ? '<br>' + esc(p.blocked) : '') +
+          '</p><p style="display:flex;flex-wrap:wrap;gap:8px">' + link(p.file, 'Open what was sent') + link(p.form === p.file ? '' : p.form, 'Open the form') + act + '</p><div data-more></div><p class="hub-status" role="status"></p></div>';
+      };
+      c.innerHTML = '<h2>' + name + '</h2><div class="hub"><p class="inline-message' + (bad ? ' is-error' : '') + '" role="status">' + esc(message || '') + '</p>' +
+        (admin ? '<p>' + (r.hasOfficer ? 'The Loan Follow-up Officer looks after these papers. You need not do anything here' + (r.second ? ', except one press to confirm' : '') + '; you can if you wish.' : 'No Loan Follow-up Officer has a sign-in. Give one in Users &amp; Access (User Role “Loan Follow-up Officer”, Access Level “Recovery”, Login Status “Active”), then the officer does all of this.') + '</p>' : r.officer ? '<p>Check each paper and press Accept, or ask the member to correct it. The member sees your answer at once.</p>' : '') +
+        (r.second && confirm.length ? '<section class="hub-card"><p><strong>' + confirm.length + (confirm.length === 1 ? ' accepted paper' : ' accepted papers') + ' to confirm.</strong> No loan waits for this.</p><button class="hub-btn is-primary" type="button" data-confirm-all>Confirm all ' + confirm.length + '</button></section>' : '') +
+        (r.emails.length ? '<section class="hub-card"><p><strong>' + r.emails.length + (r.emails.length === 1 ? ' email' : ' emails') + ' about loan papers waiting.</strong></p><details><summary>See them</summary>' + r.emails.map(function (m) { return '<p>' + esc(m.at + ' · ' + m.to) + '<br>' + esc(m.subject) + (m.error ? '<br><span class="is-error">' + esc(m.error) + '</span>' : '') + '</p>'; }).join('') + '</details><p><button class="hub-btn is-primary" type="button" data-paper-mail>Send the waiting emails</button></p><p class="hub-status" role="status" data-mail-say></p></section>' : '') +
+        '<label class="hub-field"><span>Show</span><select data-show>' + Object.keys(tests).map(function (k) { return '<option value="' + k + '"' + (k === seen ? ' selected' : '') + '>' + tests[k][0] + ' (' + (k === 'ALL' ? r.loans.length : count(k)) + ')</option>'; }).join('') + '</select></label><div data-list data-one-note></div>' +
+        (r.office ? '<details class="hub-card" data-ask><summary><strong>Ask for a paper from a loan already paid</strong></summary><label class="hub-field"><span>Loan</span><select data-loan><option value="">Choose the loan…</option>' + r.others.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.name + ' · ' + l.loan + ' · ' + money(l.amount) + ' · ' + l.paid) + '</option>'; }).join('') + '</select></label>' +
+          r.kinds.map(function (k) { return '<label class="declaration-checkbox"><input type="checkbox" value="' + k.code + '"><span>' + esc(k.kn + ' · ' + k.name) + '</span></label>'; }).join('') + '<p>The member gets 30 days from today. The ₹100 a day is not charged for these.</p><button class="hub-btn is-primary" type="button" data-ask-go>Ask the member</button> <button class="hub-btn" type="button" data-again>Make the PDFs again</button><p class="hub-status" role="status"></p></details>' : '') +
+        (admin ? '<details class="hub-card" data-head><summary><strong>Letterhead: office bearers, directors, contacts' + (r.names ? '' : ' (not entered yet)') + '</strong></summary><p>One detail on a line, for both apps: Office | President | Name | Mobile. Director | Name. Email | address. Mobile | number. Sponsor bank code | code. Utility code | code.</p><label class="hub-field"><span>Details</span><textarea rows="9" data-text disabled></textarea></label><button class="hub-btn is-primary" type="button" data-save disabled>Save</button><p class="hub-status" role="status"></p></details>' +
+          '<section class="hub-card"><p>See all papers for a made-up member. Nothing is saved or sent.</p><button class="hub-btn" type="button" data-preview>Preview the papers</button><p class="hub-status" role="status"></p></section>' : '') + '</div>';
+      const one = function (s) { return c.querySelector(s); }, list = one('[data-list]');
+      const again = function (text, wrongText) { if (list.isConnected) loadLoanPapers_(text, wrongText); };
+      const run = function (line, b, busy, call) {
+        const say = function (text, isBad) { line.className = 'hub-status' + (isBad ? ' is-error' : ''); line.textContent = text; };
+        b.disabled = true; say(busy);
+        call(google.script.run.withSuccessHandler(function (a) { if (a && a.success) again(a.message); else { b.disabled = false; say(failed(a), true); } }).withFailureHandler(function (e) { b.disabled = false; say(failed(e), true); }));
+      };
+      const wire = function (b) {
+        const card = b.closest('[data-paper]'), more = card.querySelector('[data-more]'), line = card.querySelector('.hub-status'), act = b.dataset.act;
+        const go = function (from, data) { run(line, from, 'Saving…', function (g) { g.epfAdminLoanPaper(token(), card.dataset.paper, act, data); }); };
+        b.onclick = function () {
+          if (act === 'ACCEPT') { go(b, {}); return; }
+          const day = act === 'RECEIVED' || act === 'RETURNED', n = new Date(), today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+          more.innerHTML = '<label class="hub-field"><span>' + (act === 'RECEIVED' ? 'Received on' : act === 'RETURNED' ? 'Given back on' : act === 'CORRECT' ? 'What is to be corrected? The member reads this.' : 'Why is it not needed?') + '</span>' + (day ? '<input type="date" value="' + today + '" max="' + today + '">' : '<textarea rows="2" maxlength="600"></textarea>') + '</label><button class="hub-btn is-primary" type="button">' + (act === 'CORRECT' ? 'Ask the member' : 'Save') + '</button>';
+          const box = more.querySelector('input,textarea'), save = more.querySelector('button');
+          box.focus();
+          save.onclick = function () { go(save, day ? { date: box.value } : { note: box.value }); };
+        };
+      };
+      const draw = function () {
+        const test = tests[seen][1], shown = r.loans.map(function (l) { return { l: l, papers: seen === 'ALL' ? l.papers : l.papers.filter(test) }; }).filter(function (x) { return x.papers.length; });
+        list.innerHTML = shown.map(function (x) {
+          const l = x.l, given = l.papers.filter(function (p) { return ['ACCEPTED', 'NOT_NEEDED'].indexOf(p.status) >= 0; }).length;
+          return '<section class="hub-card"><div class="hub-loan-head"><strong>' + esc(l.name) + ' · ' + money(l.amount) + '</strong><span class="hub-chip is-dim">' + given + ' of ' + l.papers.length + ' settled</span></div>' + hubRows_([['Member', l.member], ['Loan', l.loan + ' · ' + l.type], ['Paid on', l.paid]]) + x.papers.map(paper).join('') + '</section>';
+        }).join('') || '<p>Nothing here.</p>';
+        list.querySelectorAll('[data-act]').forEach(wire);
+      };
+      one('[data-show]').onchange = function () { seen = this.value; draw(); };
+      draw();
+      const conf = one('[data-confirm-all]'), mail = one('[data-paper-mail]'), ask = one('[data-ask]'), head = one('[data-head]'), preview = one('[data-preview]');
+      if (conf) conf.onclick = function () { conf.disabled = true; google.script.run.withSuccessHandler(function (a) { again(failed(a), !(a && a.success)); }).withFailureHandler(function (e) { again(failed(e), true); }).epfAdminLoanPapersConfirm(token(), confirm.map(function (p) { return p.id; })); };
+      if (mail) mail.onclick = function () {
+        const ids = r.emails.map(function (m) { return m.id; }), say = one('[data-mail-say]'); let sent = 0, first = '';
+        mail.disabled = true;
+        const step = function () { // two at a time: the attachments are large
+          if (!list.isConnected) return;
+          if (!ids.length) { again(sent + (sent === 1 ? ' email' : ' emails') + ' sent.' + (first ? ' Not sent: ' + first : ''), !!first); return; }
+          say.textContent = 'Sending… ' + sent + ' sent';
+          google.script.run.withSuccessHandler(function (a) { if (!a || !a.success) { again(sent + ' sent. ' + failed(a), true); return; } sent += a.sent.length; if (a.failed.length && !first) first = a.failed[0].message; step(); }).withFailureHandler(function (e) { again(sent + ' sent. ' + failed(e), true); }).epfLoanPaperMailSend(token(), ids.splice(0, 2));
+        };
+        step();
+      };
+      if (ask) {
+        const line = ask.querySelector('.hub-status'), loan = ask.querySelector('[data-loan]'), go = ask.querySelector('[data-ask-go]'), pdf = ask.querySelector('[data-again]');
+        const chosen = function () { if (loan.value) return true; line.className = 'hub-status is-error'; line.textContent = 'Choose the loan first.'; return false; };
+        go.onclick = function () { if (chosen()) run(line, go, 'Making the forms…', function (g) { g.epfAdminAskLoanPapers(token(), loan.value, Array.prototype.slice.call(ask.querySelectorAll('input:checked')).map(function (x) { return x.value; })); }); };
+        pdf.onclick = function () { if (chosen()) run(line, pdf, 'Making the PDFs…', function (g) { g.epfReissueLoanDisbursementDocuments(token(), loan.value); }); };
+      }
+      if (head) {
+        const text = head.querySelector('textarea'), save = head.querySelector('[data-save]'), line = head.querySelector('.hub-status');
+        head.ontoggle = function () {
+          if (!head.open || !text.disabled) return;
+          line.textContent = 'Loading…';
+          google.script.run.withSuccessHandler(function (a) { line.textContent = a && a.success ? '' : failed(a); if (a && a.success) { text.value = a.text; text.disabled = save.disabled = false; } }).withFailureHandler(function (e) { line.textContent = failed(e); }).epfAdminLoanPaperHead(token());
+        };
+        save.onclick = function () { run(line, save, 'Saving…', function (g) { g.epfAdminLoanPaperHead(token(), text.value); }); };
+      }
+      if (preview) preview.onclick = function () {
+        const line = preview.parentNode.querySelector('.hub-status');
+        preview.disabled = true; line.textContent = 'Making the papers…';
+        const bad = function (e) { preview.disabled = false; line.className = 'hub-status is-error'; line.textContent = failed(e); };
+        google.script.run.withSuccessHandler(function (a) {
+          if (!a || !a.success) { bad(a); return; }
+          preview.disabled = false; line.className = 'hub-status';
+          const pdf = !!a.pdf, bytes = pdf ? Uint8Array.from(atob(a.pdf), function (x) { return x.charCodeAt(0); }) : a.html, url = URL.createObjectURL(new Blob([bytes], { type: pdf ? 'application/pdf' : 'text/html;charset=utf-8' }));
+          line.innerHTML = (a.message ? esc(a.message) + ' ' : '') + '<a href="' + url + '" target="_blank" rel="noopener"' + (pdf ? ' download="' + esc(a.fileName) + '"' : '') + '>Open the papers</a>';
+        }).withFailureHandler(bad).epfAdminLoanPapersPreview(token());
+      };
+    }).withFailureHandler(wrong).epfAdminLoanPapers(token());
+  };
+})();
+</script>

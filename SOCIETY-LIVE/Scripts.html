@@ -446,6 +446,7 @@
         { icon: '🧾', title: 'Complete Tally Loan Details', action: 'admin-legacy-loans' },
         { icon: '💱', title: 'Smart Loan: Fee Refunds', action: 'admin-easy-refunds' },
         { icon: '🏦', title: 'Smart Loan: Deposit Loans', action: 'admin-deposit-loans' },
+        { icon: '📑', title: 'Loan Papers', action: 'admin-loan-papers' },
         { icon: '🏦', title: 'Loan Disbursement Funds', action: 'admin-loan-funds' },
         { icon: '⚖️', title: 'Recovery Review', action: 'admin-recovery-review' }
       ]
@@ -492,6 +493,9 @@
   const recoveryTiles = [
     { icon:'⚖️', title:'Assigned Recovery Cases', children:[
       { icon:'📬', title:'Open assigned cases', action:'recovery-cases' }
+    ] },
+    { icon:'📑', title:'Loan Papers of Members', children:[
+      { icon:'📑', title:'Loan Papers', action:'admin-loan-papers' }
     ] }
   ];
 
@@ -1506,6 +1510,7 @@
     else if (action === 'easy-loan') openEasyLoan_();
     else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
     else if (action === 'admin-deposit-loans') loadDepositLoans_();
+    else if (action === 'admin-loan-papers') loadLoanPapers_();
     else if (action === 'member-enquiry') loadMemberEnquiry_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
@@ -6148,10 +6153,10 @@
         return;
       }
       const links = [
-        ['EMI schedule PDF', response.pdfUrl],
-        ['Member undertaking with EMI schedule', response.undertakingUrl],
-        ['Department loan intimation PDF', response.departmentUrl]
-      ].filter(function (item) { return item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">Open ' + escapeHtml(item[0]) + '</a></p>'; }).join('');
+        ['Repayment schedule', response.pdfUrl],
+        ['Loan undertaking', response.undertakingUrl],
+        ['Intimation to the office', response.departmentUrl]
+      ].concat((response.moreUrls || []).map(function (item) { return [item.name, item.url]; })).filter(function (item) { return item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">Open ' + escapeHtml(item[0]) + '</a></p>'; }).join('');
       content.innerHTML = '<h2>Member loan documents ready</h2><p class="success-note" role="status">' + escapeHtml(response.message || 'Documents regenerated.') + '</p><p>Loan account: ' + escapeHtml(response.loanAccountId || '') + '</p>' + links + '<button class="action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
     }).withFailureHandler(function (error) {
       content.innerHTML = '<h2>Member loan documents</h2><p class="inline-message is-error" role="alert">' + escapeHtml(error && error.message || 'The PDFs could not be generated.') + '</p><button class="secondary-action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
@@ -6247,6 +6252,8 @@
             '<p id="loan-cash-payout-note" class="inline-message" hidden>Cash selected: enter the signed cash voucher or member acknowledgment number before confirming.</p>' +
             '<label class="portal-field"><span>Disbursement date</span><input name="disbursementDate" type="date" value="' + defaultDate + '" required></label>' +
             (bankResult.secondSpell ? '' : '<p id="loan-documents-due" class="inline-message"></p>') +
+            (festivalAdvance ? '' : '<p>The first EMI is due on the 5th of the next month. When the money is paid after the 25th, it is due on the 5th of the month after that.</p><fieldset class="portal-field"><legend>Ask also for (the other papers are made by themselves)</legend>' +
+              [['CHEQUE', 'Security cheque without a date'], ['BOND', 'Bond of a member who works outside Hubballi'], ['SALARY', 'Agreement for deduction from salary']].map(function (x) { return '<label class="declaration-checkbox"><input type="checkbox" data-paper-code="' + x[0] + '"><span>' + x[1] + '</span></label>'; }).join('') + '</fieldset>') +
             (bankResult.consolidation && bankResult.consolidation.sources.length ? '<label class="declaration-checkbox"><input name="confirmConsolidationBalances" type="checkbox" required><span>I checked the principal, interest and penalty of the running loan shown above. Add this payout to it.</span></label>' : '') +
             '<label class="declaration-checkbox"><input name="confirmDetails" type="checkbox" required><span id="loan-disbursement-confirm-copy">I checked the fund account, member bank details, amount and payment reference. Proceed to record this disbursement.</span></label>' +
             '<p id="loan-disbursement-message" class="inline-message" role="status" aria-live="polite"></p>' +
@@ -6334,11 +6341,9 @@
             if (messageNode) { messageNode.textContent = data.cashDisbursement ? 'Recording the cash disbursement and preparing the member PDFs…' : 'Bank details confirmed. Recording the disbursement and preparing the member PDFs…'; messageNode.classList.remove('is-error'); }
             google.script.run.withSuccessHandler(function (response) {
               if (!response || !response.success) { showResult('The disbursement was not recorded: ' + (response && response.message || 'The server returned no confirmation.'), true); return; }
-              const scheduleLinks = [
-                response.pdfUrl ? '<a href="' + escapeHtml(response.pdfUrl) + '" target="_blank" rel="noopener">EMI schedule PDF</a>' : '',
-                response.undertakingUrl ? '<a href="' + escapeHtml(response.undertakingUrl) + '" target="_blank" rel="noopener">Member undertaking with EMI schedule</a>' : '',
-                response.departmentUrl ? '<a href="' + escapeHtml(response.departmentUrl) + '" target="_blank" rel="noopener">Department loan intimation PDF</a>' : ''
-              ].filter(Boolean).map(function (link) { return '<p>' + link + '</p>'; }).join('');
+              const scheduleLinks = [['Repayment schedule', response.pdfUrl], ['Loan undertaking', response.undertakingUrl], ['Intimation to the office', response.departmentUrl]]
+                .concat((response.moreUrls || []).map(function (item) { return [item.name, item.url]; }))
+                .filter(function (item) { return item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">' + escapeHtml(item[0]) + '</a></p>'; }).join('');
               const followUpIssue = /could not be sent|needs reconciliation|reconciliation required/i.test(String(response.message || ''));
               content.innerHTML = '<h2>Loan disbursement recorded</h2><p class="' + (followUpIssue ? 'inline-message is-error' : 'success-note') + '" role="' + (followUpIssue ? 'alert' : 'status') + '">' + escapeHtml(response.message || 'Disbursement recorded.') + '</p>' +
                 '<div class="profile-details">' + profileRow('Loan account', response.loanAccountId || 'Recorded') + profileRow(festivalAdvance ? 'One-time repayment' : 'Monthly EMI', festivalAdvance ? '₹24,000' : '₹' + Number(response.emiAmount || 0).toLocaleString('en-IN')) + '</div>' + scheduleLinks +
@@ -6346,7 +6351,8 @@
             }).withFailureHandler(function (error) {
               showResult('No answer came from the server (' + (error && error.message || 'connection lost') + '). The payout may already be recorded: open Process Loan Applications again and look at this application before you press again.', true);
             }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate,
-              confirmConsolidationBalances: data.confirmConsolidationBalances, consolidationSignature: data.consolidationSignature });
+              confirmConsolidationBalances: data.confirmConsolidationBalances, consolidationSignature: data.consolidationSignature,
+              papers: Array.prototype.slice.call(form.querySelectorAll('[data-paper-code]:checked')).map(function (x) { return x.dataset.paperCode; }) });
           }
           if (data.cashDisbursement) {
             recordDisbursement();
@@ -6601,23 +6607,25 @@
             : 'Application received; waiting for Society verification.';
           const reply = '';
           const replyGateNote = '';
-          const postDisbursementDocs = status === 'DISBURSED' && application['Post-Disbursement Required Documents']
+          const paperCount = status === 'DISBURSED' ? application['Loan Papers'] : null; // loans with papers of their own: one page for all of them
+          const postDisbursementDocs = status === 'DISBURSED' && (paperCount && paperCount.whole ? application['Post-Disbursement Documents URL'] : application['Post-Disbursement Required Documents'])
             ? (application['Post-Disbursement Documents URL']
               ? '<p><strong>Post-disbursement documents:</strong> ' + escapeHtml(application['Post-Disbursement Documents Status'] || 'Submitted') + ' · <a href="' + escapeHtml(application['Post-Disbursement Documents URL']) + '" target="_blank" rel="noopener">Open submitted file</a></p>' + (Number(application['Post-Disbursement Delay Penalty Due']) > 0 ? '<p><strong>Delayed days:</strong> ' + escapeHtml(application['Post-Disbursement Delay Days']) + ' · <strong>Delay penalty:</strong> ₹' + Number(application['Post-Disbursement Delay Penalty Due']).toLocaleString('en-IN') + ' · <strong>Status:</strong> ' + escapeHtml(({ WAIVER_REQUEST_FIRST: 'Send a waiver request first; do not pay now', WAIVER_REQUESTED: 'Waiver request with the Society; do not pay now', PAYABLE: 'Decided by the Society; to be paid separately' })[String(application['Post-Disbursement Penalty Status'] || '').toUpperCase()] || application['Post-Disbursement Penalty Status'] || 'Pending Society verification') + (application['Post-Disbursement Penalty Receipt Number'] ? ' · Receipt ' + escapeHtml(application['Post-Disbursement Penalty Receipt Number']) : '') + '</p>' + (['WAIVER_REQUEST_FIRST','PAYABLE','REJECTED'].indexOf(String(application['Post-Disbursement Penalty Status'] || '').toUpperCase()) >= 0 ? '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openPostDisbursementPenaltyRetry(\'' + escapeHtml(application['Application ID']) + '\')">Late documents charge: what to do</button></div>' : '') : '')
               : '<p><strong>Documents due after disbursement:</strong> ' + escapeHtml(application['Post-Disbursement Required Documents']) + '<br>Submit through this app within 30 days, by ' + escapeHtml(application['Post-Disbursement Deadline'] || 'the deadline shown by the Society') + '. From the 31st day the charge is ₹100 a day; you may ask the Society to waive it.</p><div class="record-actions"><button class="action-button" type="button" onclick="openPostDisbursementDocumentsUpload(\'' + escapeHtml(application['Application ID']) + '\')">Submit required documents</button></div>') : '';
           const disbursementPdfLinks = [
-            ['Loan Disbursement Advice PDF', application['Loan Disbursement Advice PDF URL']],
-            ['EMI Schedule PDF', application['EMI Schedule PDF URL']],
-            ['Member Undertaking with EMI Schedule', application['Member Loan Undertaking PDF URL']],
-            ['Department Loan Intimation PDF', application['Department Loan Intimation PDF URL']]
+            ['Loan disbursement letter', application['Loan Disbursement Advice PDF URL']],
+            ['Repayment schedule', application['EMI Schedule PDF URL']],
+            ['Loan undertaking', application['Member Loan Undertaking PDF URL']],
+            ['Intimation to the office', application['Department Loan Intimation PDF URL']]
           ].filter(function (item) { return !!item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">Open ' + escapeHtml(item[0]) + '</a></p>'; }).join('');
-          const loanAcknowledgements = status === 'DISBURSED' && disbursementPdfLinks
-            ? '<div class="data-record"><h3>Disbursement documents and member consent</h3>' + disbursementPdfLinks + '<p>Choose ECS / auto-debit or UPI / netbanking. ECS is not active until its signed mandate and bank acknowledgement are reviewed. For manual payments, submit a payment intimation for each payment. Download the Department form, submit it to your office, and upload the signed copy or receipt here.</p><div class="record-actions"><button class="action-button" type="button" onclick="openLoanDisbursementAcknowledgements(\'' + escapeHtml(application['Application ID']) + '\')">Complete disbursement documents</button></div></div>' : '';
+          const loanAcknowledgements = (paperCount ? '<div class="data-record"><h3>ಸಾಲದ ಕಾಗದಗಳು · Loan papers</h3><p>' + (paperCount.left ? '<strong>' + paperCount.left + ' of ' + paperCount.total + ' to give</strong>, by ' + escapeHtml(paperCount.last) + '.' : 'All ' + paperCount.total + ' papers are with the Society.') + '</p><div class="record-actions"><button class="action-button" type="button" data-lp onclick="loadMemberLoanPapers_(\'' + escapeHtml(application['Application ID']) + '\')">Open the loan papers</button></div></div>' : '') +
+            (!(paperCount && paperCount.whole) && status === 'DISBURSED' && disbursementPdfLinks
+            ? '<div class="data-record"><h3>Disbursement documents and member consent</h3>' + disbursementPdfLinks + '<p>Choose ECS / auto-debit or UPI / netbanking. ECS is not active until its signed mandate and bank acknowledgement are reviewed. For manual payments, submit a payment intimation for each payment. Download the Department form, submit it to your office, and upload the signed copy or receipt here.</p><div class="record-actions"><button class="action-button" type="button" onclick="openLoanDisbursementAcknowledgements(\'' + escapeHtml(application['Application ID']) + '\')">Complete disbursement documents</button></div></div>' : '');
           const appId = escapeHtml(application['Application ID']);
           const consentActions = status === 'PENDING_CONSENT'
             ? '<div class="record-actions"><button class="action-button" type="button" onclick="openLoanCodes_(\'' + appId + '\')">Enter or resend the codes</button></div>'
             : status === 'PENDING_THREE_PARTY_CONSENT' ? '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openLoanCodes_(\'' + appId + '\', true)">Send consent links again</button></div>' : '';
-          const housing = status === 'DISBURSED' && String(application['Loan Purpose'] || '').indexOf('Housing needs') === 0
+          const housing = !(paperCount && paperCount.whole) && status === 'DISBURSED' && String(application['Loan Purpose'] || '').indexOf('Housing needs') === 0
             ? (application['Utilisation Certificate URL'] ? '<p><strong>Housing utilisation certificate:</strong> ' + escapeHtml(application['Utilisation Certificate Status'] || 'Submitted') + '</p>'
               : '<div class="record-actions"><button class="secondary-action-button" type="button" onclick="openHousingCertificateUpload(\'' + appId + '\')">Submit housing utilisation certificate</button></div>') : '';
           const feeDue = Number(application['Processing Fee Due']) || 0;
@@ -6627,7 +6635,7 @@
           const incompleteEditor = status === 'INCOMPLETE_DETAILS' ? incompleteLoanEditorHtml_(application, String(application['Application ID'] || '').replace(/[^A-Za-z0-9_-]/g, '_')) : '';
           return '<div class="data-record"><h3>' + escapeHtml(stage) + '</h3>' + (application._Flag ? epfFlagHtml(application._Flag) : '') + consentActions + reply + replyGateNote + '<div class="profile-details">' + (rows || profileRow('Application', 'Submitted')) + '</div>' + incompletePdf + incompleteEditor + feePaymentAction + loanAcknowledgements + postDisbursementDocs + housing + '</div>';
         }).join('');
-        content.innerHTML = '<h2>Track Loan Application</h2><p>Showing active applications and disbursed loans with generated documents or pending Society tasks. Rejected applications are hidden.</p><div class="data-record"><h3>Loan application steps</h3><p>1. Submit your application and salary slip. The nominee and surety receive separate OTPs for verification.</p><p>2. After all three email consents, regular loans go through Society review and sanction. Pay the processing fee within 7 days of the sanction email; Admin disburses after the Society verifies the receipt. The member undertaking and repayment preference are completed after disbursement. For Festival Advance, the administrator directly chooses disbursement or rejection with a reason; no processing fee applies.</p><p>3. After disbursement, open the generated member undertaking with its EMI schedule, choose ECS/auto-debit or manual UPI/netbanking, and upload the signed undertaking. ECS requires a signed mandate and bank acknowledgement and stays pending until verified. Manual payments require payment intimation for each payment. The member and nominee can each upload a short awareness video; upload the department intimation after submitting it to your office.</p><p>4. Any additional documents separately marked in the Society checklist continue to use the existing checklist submission. Standard-loan instalments are due by the 5th. Festival Advance principal is ₹23,456, with ₹24,000 due once between day 45 and day 48. Only one active Festival Advance is allowed per member.</p></div>' + cards;
+        content.innerHTML = '<h2>Track Loan Application</h2><p>Showing active applications and disbursed loans with generated documents or pending Society tasks. Rejected applications are hidden.</p><div class="data-record"><h3>Loan application steps</h3><p>1. Submit your application and salary slip. The nominee and surety receive separate OTPs for verification.</p><p>2. After all three email consents, regular loans go through Society review and sanction. Pay the processing fee within 7 days of the sanction email; Admin disburses after the Society verifies the receipt. The member undertaking and repayment preference are completed after disbursement. For Festival Advance, the administrator directly chooses disbursement or rejection with a reason; no processing fee applies.</p><p>3. When the loan is paid, the portal makes your papers. Open the loan papers here: sign the undertaking on the screen, download the other forms, sign them and send each one from the same page within 30 days. The Loan Follow-up Officer checks them and answers you there.</p><p>4. Standard-loan instalments are due by the 5th. Festival Advance principal is ₹23,456, with ₹24,000 due once between day 45 and day 48. Only one active Festival Advance is allowed per member.</p></div>' + cards;
         content.querySelectorAll('[data-edit-application]').forEach(function (button) {
           button.addEventListener('click', function () {
             const id = button.getAttribute('data-edit-application');
@@ -6640,17 +6648,18 @@
       .getMyLoanApplications(memberSessionToken);
   }
 
-  function openLoanDisbursementAcknowledgements(applicationId) {
+  // onlySign: opened from the loan papers page (LoanPapersUI.html), where the other papers have their own place.
+  function openLoanDisbursementAcknowledgements(applicationId, onlySign) {
     const content = document.getElementById('app-content');
     content.innerHTML = '<h2>Disbursement documents and consent</h2><p>Loading the saved loan documents…</p>';
     google.script.run.withSuccessHandler(function (info) {
       if (!info || !info.success) { showDataError(content, 'Disbursement documents', info && info.message); return; }
       if (!info.canSubmit) { content.innerHTML = '<h2>Disbursement documents</h2><p class="inline-message is-error" role="alert">The Society has not generated the member undertaking yet. Ask the administrator to search this disbursed application and choose “Regenerate member PDFs”. No second disbursement is needed.</p>'; return; }
       const linkHtml = [
-        ['Loan Disbursement Advice PDF', info['Loan Disbursement Advice PDF URL']],
-        ['EMI Schedule PDF', info['EMI Schedule PDF URL']],
-        ['Member Undertaking with EMI Schedule', info['Member Loan Undertaking PDF URL']],
-        ['Department Loan Intimation PDF', info['Department Loan Intimation PDF URL']]
+        ['Loan disbursement letter', info['Loan Disbursement Advice PDF URL']],
+        ['Repayment schedule', info['EMI Schedule PDF URL']],
+        ['Loan undertaking', info['Member Loan Undertaking PDF URL']],
+        ['Intimation to the office', info['Department Loan Intimation PDF URL']]
       ].filter(function (item) { return !!item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">Download ' + escapeHtml(item[0]) + '</a></p>'; }).join('');
       const savedAcceptance = String(info['Member Undertaking Portal Acceptance'] || '').trim();
       const savedMode = String(info['Member Repayment Mode'] || '');
@@ -6662,7 +6671,7 @@
       }
       const links = linkHtml || '<p>No generated PDF links are available. Ask the Society administrator to regenerate the documents.</p>';
       content.innerHTML = '<h2>Disbursement documents and consent</h2><p>Loan account: <strong>' + escapeHtml(info.loanAccountId || '') + '</strong> · ' + escapeHtml(info.loanType || '') + '</p><div class="data-record"><h3>Download your forms</h3>' + links + '<p>The Department intimation is for you to submit to your office. The portal does not send it to the Department.</p></div>' +
-        '<div class="data-record"><h3>Member undertaking and repayment method</h3><p>Read the undertaking and the complete EMI schedule annexure. Then select a repayment method and record your acceptance. The portal records acceptance from your email-OTP authenticated session and places your drawn signature in the undertaking PDF. The optional external signed-copy upload is only for cases where the Society or Department specifically requires a recognised eSign or a separately signed scan.</p><form id="loan-post-disbursement-consent-form" class="portal-form"><label class="portal-field"><span>Repayment method</span><select name="repaymentMode" required><option value="">Select…</option><option value="ECS / Auto-debit" ' + (savedMode === 'ECS / Auto-debit' ? 'selected' : '') + '>ECS / Auto-debit</option><option value="UPI / Netbanking (manual payment)" ' + (savedMode === 'UPI / Netbanking (manual payment)' ? 'selected' : '') + '>UPI / Netbanking (manual payment)</option></select></label><div id="loan-ecs-fields" class="' + (savedMode === 'ECS / Auto-debit' ? '' : 'hidden') + '"><label class="portal-field"><span>ECS bank name</span><input name="bankName" maxlength="120" value="' + escapeHtml(info['Repayment Bank Name'] || '') + '"></label><label class="portal-field"><span>ECS account number</span><input name="accountNumber" inputmode="numeric" maxlength="24" value="' + escapeHtml(info['Repayment Bank Account Number'] || '') + '"></label><label class="portal-field"><span>ECS IFSC code</span><input name="ifsc" maxlength="11" value="' + escapeHtml(info['Repayment IFSC Code'] || '') + '"></label><p>Upload the signed ECS/NACH mandate and bank acknowledgement as one PDF or image below. ECS remains pending until the Society verifies it.</p></div><label class="declaration-checkbox"><input name="acceptTerms" type="checkbox" value="true" ' + (savedAcceptance ? 'checked' : '') + ' required><span>I have read the member undertaking and schedule. I acknowledge the Society’s recorded disbursement and accept the applicable sanction and repayment terms, subject to applicable law and correction in writing.</span></label><button class="action-button" type="submit">Save acceptance and repayment preference</button><p id="loan-post-disbursement-consent-message" class="inline-message" role="status" aria-live="polite"></p></form></div>' +
+        '<div class="data-record"><h3>Member undertaking and repayment method</h3><p>Read the undertaking and the repayment schedule. Then select a repayment method and record your acceptance. The portal records acceptance from your email-OTP authenticated session and places your drawn signature in the undertaking PDF. The optional external signed-copy upload is only for cases where the Society or Department specifically requires a recognised eSign or a separately signed scan.</p><form id="loan-post-disbursement-consent-form" class="portal-form"><label class="portal-field"><span>Repayment method</span><select name="repaymentMode" required><option value="">Select…</option><option value="ECS / Auto-debit" ' + (savedMode === 'ECS / Auto-debit' ? 'selected' : '') + '>ECS / Auto-debit</option><option value="UPI / Netbanking (manual payment)" ' + (savedMode === 'UPI / Netbanking (manual payment)' ? 'selected' : '') + '>UPI / Netbanking (manual payment)</option></select></label><div id="loan-ecs-fields" class="' + (savedMode === 'ECS / Auto-debit' ? '' : 'hidden') + '"><label class="portal-field"><span>ECS bank name</span><input name="bankName" maxlength="120" value="' + escapeHtml(info['Repayment Bank Name'] || '') + '"></label><label class="portal-field"><span>ECS account number</span><input name="accountNumber" inputmode="numeric" maxlength="24" value="' + escapeHtml(info['Repayment Bank Account Number'] || '') + '"></label><label class="portal-field"><span>ECS IFSC code</span><input name="ifsc" maxlength="11" value="' + escapeHtml(info['Repayment IFSC Code'] || '') + '"></label><p>Upload the signed ECS/NACH mandate and bank acknowledgement as one PDF or image below. ECS remains pending until the Society verifies it.</p></div><label class="declaration-checkbox"><input name="acceptTerms" type="checkbox" value="true" ' + (savedAcceptance ? 'checked' : '') + ' required><span>I have read the member undertaking and schedule. I acknowledge the Society’s recorded disbursement and accept the applicable sanction and repayment terms, subject to applicable law and correction in writing.</span></label><button class="action-button" type="submit">Save acceptance and repayment preference</button><p id="loan-post-disbursement-consent-message" class="inline-message" role="status" aria-live="polite"></p></form></div>' +
         uploadForm('loan-undertaking-upload','Optional external signed undertaking copy','undertaking','.pdf','Optional: upload a separately recognised eSign PDF or printed-and-signed scan if the Society or Department requires one. Your drawn signature and OTP acceptance are recorded in the generated undertaking. Maximum 5 MB.',info['Member Undertaking Status'],info['Member Undertaking Signed URL'],true) +
         uploadForm('loan-member-video-upload','Member statement video','member-video','.mp4,.webm,video/mp4,video/webm','About 10 seconds (8–15 seconds accepted in this browser), MP4 or WebM, maximum 5 MB. Suggested statement: “I confirm the loan credit to my designated account and will repay under the recorded terms.”',info['Member Statement Video Status'],info['Member Statement Video URL']) +
         uploadForm('loan-nominee-video-upload','Nominee awareness video','nominee-video','.mp4,.webm,video/mp4,video/webm','About 10 seconds (8–15 seconds accepted in this browser), MP4 or WebM, maximum 5 MB. Suggested statement: “I have been informed that the loan amount was credited to the member’s designated bank account, and I am aware of the Society’s applicable rules.” This acknowledgement alone does not make a nominee a borrower or guarantor.',info['Nominee Statement Video Status'],info['Nominee Statement Video URL']) +
@@ -6671,6 +6680,11 @@
         uploadForm('loan-department-intimation-upload','Signed Department intimation / receiving acknowledgement','department','.pdf,.jpg,.jpeg,.png','After submitting the generated form to your office, upload the signed copy or office receiving acknowledgement. PDF, JPG, or PNG up to 5 MB.',info['Department Intimation Status'],info['Department Intimation Signed URL']) +
         '<p class="inline-message">Files are saved to the Society’s restricted Drive folder and shared with the registered member account and configured Society email. Video length is checked by this browser before upload; the server stores the supplied file and does not independently verify its duration.</p>';
 
+      if (onlySign) {
+        content.querySelectorAll('.loan-followup-upload, #loan-ecs-fields > p').forEach(function (x) { x.hidden = true; x.style.display = 'none'; });
+        content.insertAdjacentHTML('beforeend', '<p><button class="secondary-action-button" type="button" data-to-papers>Back to the loan papers</button></p>');
+        content.querySelector('[data-to-papers]').onclick = function () { loadMemberLoanPapers_(applicationId); };
+      }
       const preferenceForm = document.getElementById('loan-post-disbursement-consent-form');
       const savedSignatureUrl = String(info['Member Undertaking Signature Image URL'] || '').trim();
       const hasSavedSignature = !!String(info['Member Undertaking Signature File ID'] || '').trim();
@@ -6808,7 +6822,7 @@
         google.script.run.withSuccessHandler(function (saved) {
           message.textContent = saved && saved.success ? saved.message : (saved && saved.message || 'The preference could not be saved.');
           message.classList.toggle('is-error', !saved || !saved.success);
-          if (saved && saved.success) openLoanDisbursementAcknowledgements(applicationId);
+          if (saved && saved.success) { if (onlySign) loadMemberLoanPapers_(applicationId, saved.message); else openLoanDisbursementAcknowledgements(applicationId); }
         }).withFailureHandler(function (error) { message.textContent = error && error.message || 'The preference could not be saved.'; message.classList.add('is-error'); }).epfSaveLoanPostDisbursementConsent(memberSessionToken, applicationId, {
           acceptTerms:String(preferenceForm.elements.acceptTerms.checked), repaymentMode:modeInput.value,
           bankName:preferenceForm.elements.bankName.value, accountNumber:preferenceForm.elements.accountNumber.value, ifsc:preferenceForm.elements.ifsc.value,
@@ -6892,6 +6906,7 @@
     content.innerHTML = '<h2>Submit loan documents</h2><p>Loading the Society checklist and due date…</p>';
     google.script.run.withSuccessHandler(function (info) {
       if (!info || !info.success) { showDataError(content, 'Submit loan documents', info && info.message); return; }
+      if (info.papers) { loadMemberLoanPapers_(applicationId); return; }
       const rs = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); };
       // One small form = one server call; the result shows under its button.
       const wire = function (formId, busy, send) {

@@ -41,7 +41,7 @@ const EPF_LEVEL_WORDS_ = {
   AUDIT: ['You confirm, or correct with a reason, the payments and member details that Admin-1 accepted.',
     'You give the second approval to changes and special provision loans that an administrator prepared.',
     'You cannot accept new payments, pay out loans or sign loan notices. An administrator does that.'],
-  OFFICER: ['You follow up the loans given to you: contact, reminder, and the notice.', 'You prepare a notice. An administrator reads, signs and sends it.']
+  OFFICER: ['You follow up the loans given to you: contact, reminder, and the notice. You also look after the loan papers of every member.', 'You prepare a notice. An administrator reads, signs and sends it. A loan paper you accept needs nobody else.']
 };
 function epfLevelBar_() {
   const main = document.querySelector('main'), token = epfLevelToken_();
@@ -93,6 +93,7 @@ const EPF_LEVEL_TILES_ = {
     { icon: '💰', title: 'Pay Out Sanctioned Loans', action: 'admin-process-loans' },
     { icon: '💱', title: 'Smart Loan: Fee Refunds', action: 'admin-easy-refunds' },
     { icon: '🏦', title: 'Smart Loan: Deposit Loans', action: 'admin-deposit-loans' },
+    { icon: '📑', title: 'Loan Papers', action: 'admin-loan-papers' },
     { icon: '🔗', title: 'Private Links to Members', action: 'admin-member-links' },
     { icon: '📧', title: 'Emails to be sent', action: 'admin-email-outbox' },
     { icon: '📱', title: 'WhatsApp to be sent', action: 'admin-whatsapp-outbox' },
@@ -104,6 +105,7 @@ const EPF_LEVEL_TILES_ = {
     { icon: '💳', title: 'Confirm Payments', action: 'admin-audit-payments' },
     { icon: '👤', title: 'Confirm Member Details', action: 'admin-audit-details' },
     { icon: '📨', title: 'Queries', action: 'admin-audit-queries' },
+    { icon: '📑', title: 'Loan Papers', action: 'admin-loan-papers' },
     { icon: '🧮', title: 'Audit of Accounted Records', action: 'admin-audit-review' },
     { icon: '🔀', title: 'Correct the Head of a Receipt or Payment', action: 'admin-payment-move' },
     { icon: '🔢', title: 'Members’ Shares to Check', action: 'admin-share-check' },
@@ -314,6 +316,15 @@ const EPF_LEVEL_ACTIONS_ = [
   { sel: '[data-many="VERIFY"]', d: 'Every ticked record is marked “Level 1: Confirmed” with your name. No amount changes and no email is sent.', n: 'Nothing more. What could not be done is named.' },
   { sel: '[data-many="EMI"]', d: 'Every ticked part payment is called Regular EMI, earliest payment first, each for the next month without an EMI. No amount or balance changes.', n: 'Nothing more. What could not be done is named.' },
   { sel: '[data-name]', d: 'Only the name of the payment changes. No amount, balance or later payment changes and no email is sent.', n: 'Nothing more. Your name and the old name are kept.' },
+  { sel: '[data-act="ACCEPT"]', d: 'The paper is accepted and the member sees it at once.', n: 'Nothing more is needed. Admin-2 can confirm it later in one press.' },
+  { sel: '[data-act="RECEIVED"]', d: 'Notes that the signed original is with the Society. An acknowledgement to the member waits here to be sent.', n: 'Keep the paper in the loan file.' },
+  { sel: '[data-act="CORRECT"]', d: 'The member sees your words at once and sends the paper again. The email waits here to be sent.', n: 'It comes back to you when the member sends it.' },
+  { sel: '[data-act="NOT_NEEDED"]', d: 'The member need not give this paper. Your reason is kept.', n: 'Nothing more.' },
+  { sel: '[data-act="RETURNED"]', d: 'Notes that the paper was given back after the loan was repaid.', n: 'Nothing more.' },
+  { sel: '[data-confirm-all]', d: 'Every accepted paper becomes Confirmed (green). No email is sent.', n: 'Nothing more.' },
+  { sel: '[data-paper-mail]', d: 'Only the emails about loan papers go out, at once. They cannot be called back.', n: 'Nothing more.' },
+  { sel: '[data-ask-go]', d: 'The forms are made and the member sees them. The email waits here to be sent.', n: 'The member signs and sends them.' },
+  { sel: '[data-again]', d: 'Only the PDFs are made again. No payout is recorded again.', n: 'Send the waiting email.' },
   { sel: '[data-seen]', d: 'The line leaves the list. Nothing in the accounts changes.', n: 'Nothing more.' }
 ];
 function epfLevelAction_(button, words) {
@@ -337,9 +348,10 @@ function epfLevelNotes_() {
     if (!b.title) b.title = rule.d;
     const card = b.closest('[data-row-card],form,dialog,.auth-card'), cell = b.closest('td'), inTable = cell && !(card && cell.contains(card));
     let box;
-    if (inTable) {
+    const list = b.closest('[data-one-note]'); // a list of cards with the same buttons on each
+    if (inTable || list) {
       // One box for the whole list, above the table, folded: the same buttons stand on every row.
-      const table = b.closest('table'), wrap = table.closest('.report-table-wrap') || table;
+      const table = b.closest('table'), wrap = list || table.closest('.report-table-wrap') || table;
       box = wrap.previousElementSibling;
       if (!box || !box.classList.contains('lv-note')) { box = epfLevelBox_('What each button in this list does', false); wrap.parentNode.insertBefore(box, wrap); }
     } else {

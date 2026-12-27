@@ -7106,9 +7106,10 @@ function epfSettingRecord_(settingNames) {
   return record ? { table: table, record: record, value: epfReadCell_(record, 'Setting Value') } : null;
 }
 
+// The 5th of the next month. Paid after the 25th: the 5th of the month after that (owner, 27-12-2026).
+const EPF_FIRST_EMI_AFTER_DAY_ = 25;
 function epfNextEmiDate_(disbursementDate) {
-  const nextMonth = new Date(disbursementDate.getFullYear(), disbursementDate.getMonth() + 1, 5);
-  return nextMonth;
+  return new Date(disbursementDate.getFullYear(), disbursementDate.getMonth() + (disbursementDate.getDate() > EPF_FIRST_EMI_AFTER_DAY_ ? 2 : 1), 5);
 }
 
 function epfRoundedLoanEmi_(amount, annualRate, months) {
@@ -7896,139 +7897,9 @@ function epfLoanSignatureBox_(body, title, lines, signatureOptions) {
   body.appendParagraph(' ');
 }
 
-function epfCreateMemberLoanUndertakingPdf_(member, application, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType, signatureOptions) {
-  const memberId = String(epfReadCell_(member, 'Member ID') || '');
-  const memberName = String(epfReadCell_(member, 'Full Name') || 'Member');
-  const email = String(epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email') || '').trim();
-  const festival = loanType === 'Festival Advance';
-  const dateText = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy');
-  const pdf = epfCreateLoanPdf_('Member Loan Undertaking and Repayment Consent – ' + loanAccountId, 'Member Loan Undertaking and EMI Schedule - ' + loanAccountId + '.pdf', function (body) {
-    epfLoanDocumentHeading_(body, 'MEMBER UNDERTAKING AND REPAYMENT CONSENT');
-    body.appendParagraph('Document date: ' + dateText + ' | Loan account: ' + loanAccountId);
-    body.appendParagraph('Member: ' + memberName + ' | Member ID: ' + memberId);
-    body.appendParagraph('Loan type: ' + loanType + ' | Amount disbursed: ₹' + Number(amount).toLocaleString('en-IN'));
-    body.appendParagraph('Loan purpose recorded in application: ' + String(epfReadCell_(application, 'Loan Purpose') || 'Not recorded'));
-    body.appendParagraph(festival ? 'Repayment: one payment of ₹24,000 due on ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + ', subject to the Society’s recorded terms.' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'Annual interest rate: ' + rate + '% | Repayment: one payment of about ₹' + Number(emi).toLocaleString('en-IN') + ' by ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy') + '. If it is not repaid by then, the loan and its interest are adjusted with the member’s fixed deposit.' : 'Annual interest rate: ' + rate + '% | Monthly EMI: ₹' + Number(emi).toLocaleString('en-IN') + ' | Repayment term: up to ' + months + ' months | First due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'));
-    body.appendParagraph('Member declaration');
-    body.appendListItem('I confirm that I have reviewed the sanction particulars and repayment schedule attached to this undertaking.');
-    body.appendListItem('I acknowledge the Society’s record that the sanctioned amount was disbursed to my registered bank account. I will promptly notify the Society if the credit is not reflected or the bank details are incorrect.');
-    body.appendListItem('I agree to repay the loan according to the Society’s approved bye-laws, sanction terms and applicable repayment schedule, subject to applicable law and any correction made by the Society in writing.');
-    body.appendListItem('I will report the borrowing to my Department where the applicable service rules require it, and I will submit the generated intimation form with the Department.');
-    body.appendParagraph('Repayment method to be selected in the Member Portal: ECS / auto-debit (bank mandate and bank acknowledgement required) or manual UPI / netbanking (payment intimation required for each payment). An ECS selection remains pending Society/bank verification until confirmed.');
-    body.appendParagraph(signatureOptions && signatureOptions.signatureBlob
-      ? 'This copy includes the member’s drawn signature image, captured in the portal during an email-OTP-authenticated session. The portal’s separate acceptance record is retained. A drawn image is not represented as a certificate-based or statutory eSign. If the Society or Department requires a recognised eSign, upload that separately signed copy.'
-      : 'The member may draw a signature in the Member Portal after email-OTP sign-in. The portal records that drawn image and the separate acceptance timestamp; it is not represented as a certificate-based or statutory eSign. If the Society or Department requires a recognised eSign, upload that separately signed copy.');
-    epfLoanSignatureBox_(body, 'MEMBER', ['Name: ' + memberName, 'Member ID: ' + memberId], signatureOptions);
-    body.appendParagraph('NOMINEE ACKNOWLEDGEMENT');
-    body.appendParagraph('I acknowledge that the member has informed me of this borrowing and the Society’s repayment rules. This acknowledgement records awareness only; it does not by itself make the nominee a borrower, co-applicant or guarantor. Any separate obligation must be supported by an independently valid instrument and applicable law.');
-    epfLoanSignatureBox_(body, 'NOMINEE (AWARENESS ACKNOWLEDGEMENT)', ['Name: __________________________________________', 'Relationship to member: __________________________']);
-    body.appendParagraph('EMI SCHEDULE ANNEXURE').editAsText().setBold(true).setForegroundColor('#17365D');
-    body.appendParagraph(festival ? 'One-time repayment notice. The schedule is based on the recorded disbursement date.' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment on or before the date shown. If it is repaid earlier, interest is charged only up to that day.' : 'Indicative schedule calculated using monthly reducing principal and the recorded annual rate. Actual allocation or final instalment may change if payments arrive on different dates or the Society records a corrected balance.');
-    const schedule = body.appendTable(epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType));
-    schedule.setBorderWidth(0.5);
-    for (let r = 0; r < schedule.getNumRows(); r++) for (let c = 0; c < schedule.getRow(r).getNumCells(); c++) {
-      const cell = schedule.getCell(r, c);
-      cell.setPaddingTop(3).setPaddingBottom(3).setPaddingLeft(3).setPaddingRight(3);
-      cell.editAsText().setFontSize(7);
-      if (r === 0) { cell.setBackgroundColor('#17365D'); cell.editAsText().setBold(true).setForegroundColor('#FFFFFF'); }
-    }
-  }, email);
-  return pdf;
-}
-
-function epfCreateDepartmentLoanIntimationPdf_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType) {
-  const memberId = String(epfReadCell_(member, 'Member ID') || '');
-  const name = String(epfReadCell_(member, 'Full Name') || 'Member');
-  const employeeId = String(epfReadCell_(member, 'Employee ID') || '');
-  const email = String(epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email') || '').trim();
-  const dateFmt = function (date) { return Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'); };
-  return epfCreateLoanPdf_('Department Loan Intimation – ' + loanAccountId, 'Department Loan Intimation - ' + loanAccountId + '.pdf', function (body) {
-    epfLoanDocumentHeading_(body, 'INTIMATION OF BORROWING / LOAN AVAILMENT');
-    body.appendParagraph('To: The Head of Office / Competent Authority');
-    body.appendParagraph('Subject: Intimation of loan borrowing from the Employees’ Provident Fund Staff Co-operative Credit Society Limited');
-    body.appendParagraph('I, ' + name + (employeeId ? ' (Employee ID: ' + employeeId + ')' : '') + ', Member ID ' + memberId + ', hereby submit this intimation for the borrowing recorded below. Please acknowledge receipt for Department records.');
-    const rows = [
-      ['Particular', 'Recorded details'],
-      ['Society loan account', loanAccountId], ['Loan type', loanType],
-      ['Loan purpose', String(epfReadCell_(application, 'Loan Purpose') || 'Not recorded')],
-      ['Amount disbursed', '₹' + Number(amount).toLocaleString('en-IN')],
-      ['Date of disbursement', dateFmt(disbursementDate)],
-      ['Annual interest rate', Number(rate) + '%'],
-      ['Monthly EMI / repayment', loanType === 'Festival Advance' ? 'One-time ₹24,000' : (epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment of about ' : '') + '₹' + Number(emi).toLocaleString('en-IN')],
-      ['First due date', dateFmt(firstEmiDate)],
-      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment within ' + epfEzMonthWords_(months) : Number(months) + ' months']
-    ];
-    const table = body.appendTable(rows);
-    table.setBorderWidth(0.5);
-    for (let r = 0; r < table.getNumRows(); r++) for (let c = 0; c < table.getRow(r).getNumCells(); c++) {
-      const cell = table.getCell(r, c); cell.setPaddingTop(5).setPaddingBottom(5).setPaddingLeft(6).setPaddingRight(6);
-      if (r === 0) { cell.setBackgroundColor('#17365D'); cell.editAsText().setBold(true).setForegroundColor('#FFFFFF'); }
-    }
-    body.appendParagraph('I confirm that the information above is provided for Department intimation. The Department’s applicable service rules and reporting requirements continue to apply.');
-    epfLoanSignatureBox_(body, 'EMPLOYEE / MEMBER', ['Name: ' + name, 'Member ID: ' + memberId, 'Employee ID: ' + (employeeId || '________________________')]);
-    epfLoanSignatureBox_(body, 'DEPARTMENT RECEIPT', ['Received by / designation: __________________________', 'Diary / inward number: _____________________________']);
-    body.appendParagraph('Member: retain this form and submit it to your Department. The Society portal does not send this form to the Department automatically.');
-  }, email);
-}
-
-function epfCreateLoanDisbursementAdvicePdf_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, transferDetails) {
-  const details = transferDetails || {};
-  const cashDisbursement = epfNormalize_(details.fundAccount) === 'cashinhand';
-  const memberId = String(epfReadCell_(member, 'Member ID') || '');
-  const name = String(epfReadCell_(member, 'Full Name') || 'Member');
-  const email = String(epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email') || '').trim();
-  const bankAccount = String(details.bankAccount || '').replace(/[\s-]/g, '');
-  const accountDisplay = bankAccount ? 'Account ending ' + bankAccount.slice(-4) : 'Not recorded';
-  const dateFmt = function (date) { return Utilities.formatDate(date, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'); };
-  return epfCreateLoanPdf_('Loan Disbursement Advice – ' + loanAccountId, 'Loan Disbursement Advice - ' + loanAccountId + '.pdf', function (body) {
-    epfLoanDocumentHeading_(body, 'LOAN DISBURSEMENT ADVICE');
-    body.appendParagraph('Advice date: ' + dateFmt(disbursementDate));
-    body.appendParagraph('To: ' + name + ' (Member ID: ' + memberId + ')');
-    body.appendParagraph('Subject: Confirmation of Society loan disbursement');
-    body.appendParagraph('Dear ' + name + ',');
-    body.appendParagraph(cashDisbursement
-      ? 'The Society records that the loan amount below was paid to you in cash against the signed cash voucher / acknowledgment reference listed here. Please retain your signed acknowledgment and notify the Society promptly if any particular needs correction.'
-      : 'The Society records that the loan described below was disbursed to your registered bank account. Please check your bank statement and notify the Society promptly if the credit is not reflected or if any recorded particular needs correction.');
-    const rows = [
-      ['Particular', 'Disbursement details'],
-      ['Application ID', String(epfReadCell_(application, 'Application ID') || 'Not recorded')],
-      ['Loan account ID', loanAccountId],
-      ['Loan type and purpose', loanType + ' — ' + String(epfReadCell_(application, 'Loan Purpose') || 'Not recorded')],
-      ['Amount disbursed', '₹' + Number(amount).toLocaleString('en-IN')],
-      ['Disbursement date', dateFmt(disbursementDate)],
-      cashDisbursement ? ['Payment method', 'Cash paid to member'] : ['Receiving bank', String(details.bankName || 'As recorded in the Society member register')],
-      cashDisbursement ? ['Cash paid to', name] : ['Receiving account', accountDisplay],
-      ['Society fund account', String(details.fundAccount || 'Not recorded')],
-      [cashDisbursement ? 'Cash voucher / acknowledgment reference' : 'Transfer / cheque reference', String(details.transferReference || 'Not recorded')],
-      ['Annual interest rate', Number(rate) + '%'],
-      [loanType === 'Festival Advance' ? 'One-time repayment' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment, about' : 'Monthly EMI', '₹' + Number(emi).toLocaleString('en-IN')],
-      ['First repayment due', dateFmt(firstEmiDate)],
-      ['Repayment term', loanType === 'Festival Advance' ? 'One-time repayment under the recorded Festival Advance terms' : epfIsDepositLoan_({ 'Loan Type': loanType }) ? 'One payment within ' + epfEzMonthWords_(months) + ', else adjusted with the fixed deposit' : Number(months) + ' months, subject to the attached schedule and sanction terms']
-    ];
-    const table = body.appendTable(rows);
-    table.setBorderWidth(0.5);
-    for (let r = 0; r < table.getNumRows(); r++) for (let c = 0; c < table.getRow(r).getNumCells(); c++) {
-      const cell = table.getCell(r, c);
-      cell.setPaddingTop(5).setPaddingBottom(5).setPaddingLeft(6).setPaddingRight(6);
-      if (r === 0) { cell.setBackgroundColor('#17365D'); cell.editAsText().setBold(true).setForegroundColor('#FFFFFF'); }
-    }
-    body.appendParagraph('The complete repayment schedule and member undertaking are provided separately. If you select ECS / auto-debit, the mandate becomes active only after required bank acknowledgement and Society verification. For manual UPI / netbanking payments, submit a payment intimation for each payment.');
-    body.appendParagraph('Submit the prefilled Department borrowing intimation to your office where the applicable service rules require it. The Society portal does not submit that form to the Department.');
-    epfLoanSignatureBox_(body, 'FOR THE SOCIETY', ['Authorised Signatory', 'The Employees’ Provident Fund Staff Co-operative Credit Society Limited']);
-    body.appendParagraph(cashDisbursement
-      ? 'This advice records the Society cash disbursement and signed member acknowledgment reference.'
-      : 'This advice records the Society ledger entry. It is not a bank credit confirmation; the member should verify receipt in the registered bank account.');
-  }, email);
-}
-
+// The papers themselves: LoanPapers.js.
 function epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, transferDetails) {
-  const currentLoan = epfLoanPolicyRecord_(application) ? epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function(r) {return String(epfReadCell_(r, 'Loan Account ID')) === String(loanAccountId);}) : null;
-  const repaymentPrincipal = currentLoan ? Number(epfReadCell_(currentLoan, 'Outstanding Principal')) || 0 : amount;
-  const schedulePdf = epfGenerateEmiSchedulePdf_(member, loanAccountId, repaymentPrincipal, rate, months, emi, firstEmiDate, loanType);
-  const undertakingPdf = epfCreateMemberLoanUndertakingPdf_(member, application, loanAccountId, repaymentPrincipal, rate, months, emi, firstEmiDate, loanType);
-  const departmentPdf = epfCreateDepartmentLoanIntimationPdf_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType);
-  const advicePdf = epfCreateLoanDisbursementAdvicePdf_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, transferDetails);
-  return { advicePdf:advicePdf, schedulePdf:schedulePdf, undertakingPdf:undertakingPdf, departmentPdf:departmentPdf };
+  return epfPaperGenerate_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, transferDetails);
 }
 
 function epfLoanPostDisbursementColumns_() {
@@ -8089,7 +7960,7 @@ function epfSaveLoanPostDisbursementConsent(token, applicationId, consentData) {
     const loanTable = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true);
     const loan = loanTable.records.find(function (row) { return String(epfReadCell_(row, 'Loan Account ID')).trim() === loanAccountId; });
     if (!loan) throw new Error('The loan account row is missing. Ask the Society to reconcile the loan before saving your signature.');
-    const amount = Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
+    const amount = Number(epfReadCell_(application, 'Disbursement Amount This Spell')) || Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
     const rate = Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0;
     const months = Number(epfReadCell_(loan, 'Repayment Period (Months)')) || 1;
     const emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
@@ -8148,9 +8019,7 @@ function epfSaveLoanPostDisbursementConsent(token, applicationId, consentData) {
     }
     const signatureTimeText = Utilities.formatDate(signatureCapturedAt, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy, hh:mm a');
     const loanType = String(epfReadCell_(application, 'Loan Type') || 'Loan');
-    createdUndertakingPdf = epfCreateMemberLoanUndertakingPdf_(memberRecord, application, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType, {
-      signatureBlob:signatureBlob, capturedAt:signatureTimeText
-    });
+    createdUndertakingPdf = epfPaperUndertaking_(memberRecord, application, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType, { signatureBlob:signatureBlob, capturedAt:signatureTimeText }, mode);
     Object.assign(updates, {
       'Member Undertaking Signature File ID':signatureFile.getId(),
       'Member Undertaking Signature Image URL':signatureFile.getUrl(),
@@ -8161,6 +8030,7 @@ function epfSaveLoanPostDisbursementConsent(token, applicationId, consentData) {
     });
     epfSetRecordFields_(table, application, updates);
     recordUpdated = true;
+    epfSafeCall_(function () { epfPaperSync_(id); }, null); // Loan Papers: undertaking given, ECS asked or not needed
     try {
       const docsTable = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
       if (docsTable.sheet) {
@@ -8175,10 +8045,11 @@ function epfSaveLoanPostDisbursementConsent(token, applicationId, consentData) {
     const result = {
       success:true,
       message:(mode === 'ECS / Auto-debit'
-        ? 'Your drawn signature and acceptance were saved in the undertaking PDF. ECS remains pending until its signed mandate and bank acknowledgement are submitted and verified.'
+        ? 'Your drawn signature and acceptance were saved in the undertaking PDF. ECS starts only after your signed mandate is accepted by the bank; until then pay by UPI or bank transfer.'
         : 'Your drawn signature and acceptance were saved in the undertaking PDF. For each manual payment, submit payment intimation through the Member Portal.'),
       signedUndertakingUrl:createdUndertakingPdf.getUrl()
     };
+    if (epfPaperRows_(id).length) return result; // on the Loan Follow-up Officer's page; no alert to the office bearers
     return epfAdmin1AlertAfterSuccess_(result, {
       category:'Member loan undertaking and repayment preference', memberId:member.memberId,
       reference:id + ':undertaking:' + mode + ':' + signatureCapturedAt.getTime(),
@@ -8235,6 +8106,7 @@ function epfSubmitLoanPostDisbursementFile(token, applicationId, documentType, f
     updates[spec.status] = spec.pending;
     if (type === 'department') updates['Department Intimation Submitted Date'] = new Date();
     epfSetRecordFields_(table, application, updates);
+    epfSafeCall_(function () { epfPaperSync_(id); }, null);
     const docsRead = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
     if (docsRead.sheet) {
       epfEnsureColumns_(EPF_PORTAL_SHEETS.DOCUMENTS, ['Document ID','Member ID','Document Type','Document Name','File URL','Verification Status','Upload Date','Verified By','Remarks']);
@@ -8252,7 +8124,7 @@ function epfSubmitLoanPostDisbursementFile(token, applicationId, documentType, f
 
 function epfReissueLoanDisbursementDocuments(token, applicationId) {
   try {
-    const admin = epfRequireAdmin_(token);
+    const admin = epfPaperStaff_(token); // administrator or Loan Follow-up Officer
     const id = epfRequired_(applicationId, 'Loan application ID');
     const appTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, epfLoanPostDisbursementColumns_().concat(['Application Status','Loan Account ID','Member ID','Loan Type','Disbursement Date']));
     const application = appTable.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === id; });
@@ -8264,11 +8136,11 @@ function epfReissueLoanDisbursementDocuments(token, applicationId) {
     const memberId = String(epfReadCell_(application, 'Member ID') || '').trim();
     const member = epfGetMemberRecord_(memberId);
     if (!member) throw new Error('Member record was not found.');
-    const amount = Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
+    const amount = Number(epfReadCell_(application, 'Disbursement Amount This Spell')) || Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
     const rate = Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0;
     const months = Number(epfReadCell_(loan, 'Repayment Period (Months)')) || 1;
     const emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
-    const disbursementDate = epfParseLoanDate_(epfReadCell_(application, 'Disbursement Date'));
+    const disbursementDate = epfParseLoanDate_(epfReadCell_(application, 'Last Disbursement Date')) || epfParseLoanDate_(epfReadCell_(application, 'Disbursement Date'));
     if (!disbursementDate) throw new Error('The saved disbursement date is missing. No new accounting entry was made.');
     const firstEmiDate = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || (epfIsFestivalLoan_(application) ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfNextEmiDate_(disbursementDate));
     if (!(amount > 0) || !(emi > 0) || !firstEmiDate) throw new Error('Saved loan amount or EMI is incomplete. No new accounting entry was made.');
@@ -8284,20 +8156,21 @@ function epfReissueLoanDisbursementDocuments(token, applicationId) {
       'Department Loan Intimation PDF URL':documents.departmentPdf.getUrl(),
       'Loan Disbursement Documents Generated Date':new Date()
     });
+    epfPaperAfterPayout_(id, memberId, loanAccountId, member, application, loanType, disbursementDate, Number(epfReadCell_(application, 'Disbursement Spell')) >= 2, documents, [], admin.userId);
     const docsTable = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
     if (docsTable.sheet) {
       epfEnsureColumns_(EPF_PORTAL_SHEETS.DOCUMENTS, ['Document ID','Member ID','Document Type','Document Name','File URL','Verification Status','Upload Date','Verified By','Remarks']);
       [
-        { type:'Loan Disbursement Advice', file:documents.advicePdf },
-        { type:'EMI Schedule', file:documents.schedulePdf },
-        { type:'Member Undertaking and EMI Schedule', file:documents.undertakingPdf },
+        { type:'Loan Disbursement Letter', file:documents.advicePdf },
+        { type:'Repayment Schedule', file:documents.schedulePdf },
+        { type:'Member Undertaking', file:documents.undertakingPdf },
         { type:'Department Loan Intimation', file:documents.departmentPdf }
       ].forEach(function (item) { epfAppendRecord_(EPF_PORTAL_SHEETS.DOCUMENTS, { 'Document ID':epfNewId_('DOC'), 'Member ID':memberId, 'Document Type':item.type, 'Document Name':item.file.getName(), 'File URL':item.file.getUrl(), 'Verification Status':'GENERATED', 'Upload Date':new Date(), 'Verified By':admin.userId, 'Remarks':'Regenerated for already-disbursed application ' + id + '; no accounting entries changed.' }); });
     }
     const email = String(epfReadCell_(member, 'Email ID') || epfReadCell_(member, 'Email') || '').trim();
     let emailNote = '';
     if (email) {
-      try { epfSendSocietyEmail_({ to:email, subject:'Loan disbursement documents reissued – ' + loanAccountId, body:'The Society reissued the post-disbursement documents for your existing loan account. No new loan or accounting transaction was created.\n\nAttached: loan disbursement advice, EMI schedule, member undertaking with schedule annexure, and Department loan intimation.\n\nChoose your repayment method and upload the requested acknowledgement files under My Loans → Track Loan Application. An ECS mandate is not active until it has been reviewed.', attachments:[documents.advicePdf.getBlob(),documents.schedulePdf.getBlob(),documents.undertakingPdf.getBlob(),documents.departmentPdf.getBlob()] }); }
+      try { epfSendSocietyEmail_({ loanPaper:true, to:email, subject:'Your loan papers again – ' + loanAccountId, body:'Here are the papers of your loan ' + loanAccountId + ' again. No new loan and no accounting entry was made.\n\nAttached: disbursement letter with the list of papers, repayment schedule, undertaking, and the papers to return.\n\nSign them and send them from My Loans → Track Loan Application → Loan papers.', attachments:epfPaperFiles_(documents).map(function (f) { return f.getBlob(); }) }); }
       catch (mailError) { emailNote = ' PDFs were generated, but email could not be sent: ' + (mailError.message || 'email service error'); }
     } else emailNote = ' No member email is recorded; use the member portal links to access the PDFs.';
     return { success:true, message:'Member documents regenerated for the existing disbursed loan. No ledger, fund, or disbursement record was changed.' + emailNote, loanAccountId:loanAccountId, adviceUrl:documents.advicePdf.getUrl(), pdfUrl:documents.schedulePdf.getUrl(), undertakingUrl:documents.undertakingPdf.getUrl(), departmentUrl:documents.departmentPdf.getUrl() };
@@ -8330,6 +8203,7 @@ function epfReviewLoanPostDisbursementItem(token, applicationId, documentType, d
     const status = action === 'VERIFY' ? 'VERIFIED BY ' + admin.userId : 'CORRECTION REQUESTED: ' + note;
     const statusUpdate = {}; statusUpdate[spec.status] = status;
     epfSetRecordFields_(table, application, statusUpdate);
+    epfSafeCall_(function () { epfPaperSync_(id); }, null);
     const docs = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
     if (docs.sheet) {
       const matching = docs.records.slice().reverse().find(function (row) { return String(epfReadCell_(row, 'File URL') || '').trim() === url; });
@@ -8341,43 +8215,6 @@ function epfReviewLoanPostDisbursementItem(token, applicationId, documentType, d
     if (email) try { epfSendSocietyEmail_({ to:email, subject:spec.label + ' review – ' + id, body:'The Society reviewed your ' + spec.label.toLowerCase() + ' for loan application ' + id + '.\nStatus: ' + status + (note ? '\nNote: ' + note : '') + '\n\nSign in to My Loans → Track Loan Application to view your record.' }); } catch (ignore) {}
     return { success:true, message:spec.label + ' marked ' + status + '.' };
   } catch (error) { return { success:false, message:error.message || 'The document review could not be recorded.' }; }
-}
-
-function epfGenerateEmiSchedulePdf_(member, loanAccountId, amount, rate, months, emi, firstEmiDate, loanType) {
-  const oneTime = epfIsDepositLoan_({ 'Loan Type': loanType });
-  const festivalAdvance = loanType === 'Festival Advance';
-  const doc = epfDocumentCreate_('EPF Society EMI Schedule – ' + loanAccountId);
-  const body = doc.getBody();
-  body.clear();
-  body.setMarginTop(44).setMarginBottom(44).setMarginLeft(50).setMarginRight(50);
-  const title = body.appendParagraph('THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED');
-  title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  title.editAsText().setBold(true).setFontSize(13).setForegroundColor('#17365D');
-  body.appendParagraph((festivalAdvance ? 'Festival Advance Repayment Notice – ' : oneTime ? 'Loan against Deposit: Repayment – ' : 'Indicative EMI Schedule – ') + loanAccountId).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  body.appendParagraph('Member: ' + String(epfReadCell_(member, 'Full Name') || '') + ' | ID: ' + String(epfReadCell_(member, 'Member ID') || ''));
-  body.appendParagraph(festivalAdvance ? 'Advance principal: ₹23,456 | Fixed charge: ₹544 | One-time repayment: ₹24,000 | Due on day 45 after disbursement | Payment accepted through day 48.' : 'Loan: ₹' + amount.toLocaleString('en-IN') + ' | Annual interest: ' + rate + '% | Term: ' + months + (oneTime ? ' months | One payment: ₹' : ' months | EMI: ₹') + emi.toLocaleString('en-IN'));
-  body.appendParagraph(festivalAdvance ? 'Late charge after day 48: ₹100 per day, subject to the Society’s registered Bye-laws and executed loan terms.' : oneTime ? 'One payment on or before the date below. If it is not repaid by then, the loan and its interest are adjusted with the member’s fixed deposit.' : 'EMI is due by the 5th of each month. Interest allocation and final instalment may vary with actual daily balances and payment dates.');
-  const rows = epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType);
-  const table = body.appendTable(rows);
-  table.setBorderWidth(0.5);
-  for (let r = 0; r < table.getNumRows(); r++) {
-    for (let c = 0; c < table.getRow(r).getNumCells(); c++) {
-      const cell = table.getCell(r, c);
-      cell.setPaddingTop(4).setPaddingBottom(4).setPaddingLeft(4).setPaddingRight(4);
-      cell.editAsText().setFontSize(7);
-      if (r === 0) { cell.setBackgroundColor('#17365D'); cell.editAsText().setBold(true).setForegroundColor('#FFFFFF'); }
-    }
-  }
-  epfJustifyDocument_(doc);
-  doc.saveAndClose();
-  const folderIter = epfDriveFoldersByName_('EPF Society EMI Statements');
-  const folder = folderIter.hasNext() ? folderIter.next() : epfDriveCreateFolder_('EPF Society EMI Statements');
-  const source = DriveApp.getFileById(doc.getId());
-  const pdf = folder.createFile(source.getAs(MimeType.PDF).setName('EMI Schedule - ' + loanAccountId + '.pdf'));
-  folder.addFile(source);
-  DriveApp.getRootFolder().removeFile(source);
-  epfShareSocietyFile_(pdf, String(epfReadCell_(member, 'Email ID') || ''));
-  return pdf;
 }
 
 function epfSaveLoanSalarySlip_(fileData, memberId) {
@@ -8431,6 +8268,7 @@ function epfSubmitHousingUtilisationCertificate(token, applicationId, fileData) 
       'Utilisation Certificate Submitted Date': submitted,
       'Utilisation Certificate Remarks': days === null ? 'Submitted; disbursement date requires office review.' : (days <= 45 ? 'Submitted within 45 days of disbursement.' : 'Submitted ' + days + ' days after disbursement; office review required.')
     });
+    epfSafeCall_(function () { epfPaperSync_(id); }, null);
     const adminSetting = epfSettingRecord_(['SOCIETY_EMAIL', 'SECRETARY_EMAIL']);
     const adminEmail = String(adminSetting && adminSetting.value || '').trim();
     return epfAdmin1AlertAfterSuccess_({ success:true, message:days !== null && days > 45 ? 'Certificate submitted. It is marked late and requires Society review.' : 'Certificate submitted to the Society for verification.' }, {
@@ -8527,8 +8365,10 @@ function epfGetPostDisbursementDocumentInfo(token, applicationId) {
       return String(epfReadCell_(row, 'Application ID')).trim() === id && String(epfReadCell_(row, 'Member ID')).trim() === String(member.memberId).trim();
     });
     if (!application || epfNormalize_(epfReadCell_(application, 'Application Status')) !== 'disbursed') throw new Error('This loan is not recorded as disbursed for the signed-in member.');
+    const papers = (epfPaperSummary_(id) || {}).whole;
+    if (papers && !String(epfReadCell_(application, 'Post-Disbursement Documents URL') || '').trim()) return { success: true, applicationId: id, papers: true };
     const checklist = typeof epfSanctionGetChecklist_ === 'function' ? epfSanctionGetChecklist_(id) : null;
-    const requiredDocs = checklist ? [
+    const requiredDocs = papers ? ['Loan papers'] : checklist ? [
       checklist.agreement ? 'Loan agreement-cum-undertaking' : '',
       checklist.ecs ? 'ECS / NACH mandate' : '',
       checklist.nominee ? 'Additional nominee acknowledgement' : '',
@@ -8562,6 +8402,7 @@ function epfSubmitPostDisbursementDocuments(token, applicationId, fileData, waiv
       return String(epfReadCell_(row, 'Application ID')).trim() === id && String(epfReadCell_(row, 'Member ID')).trim() === String(member.memberId).trim();
     });
     if (!application || epfNormalize_(epfReadCell_(application, 'Application Status')) !== 'disbursed') throw new Error('These documents can be submitted only after this loan is disbursed.');
+    if ((epfPaperSummary_(id) || {}).whole) throw new Error('The papers of this loan are sent one by one: Track Loan Application → Loan papers.');
     const checklist = typeof epfSanctionGetChecklist_ === 'function' ? epfSanctionGetChecklist_(id) : null;
     if (!checklist || ![checklist.agreement,checklist.ecs,checklist.nominee,checklist.utilisation,checklist.other].some(Boolean)) throw new Error('The Society has not recorded a post-disbursement document checklist for this application. Contact the Society office.');
     if (epfReadCell_(application, 'Post-Disbursement Documents URL')) throw new Error('Post-disbursement documents have already been submitted. Contact the Society if a correction is needed.');
@@ -8930,9 +8771,9 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       let loanDocs = null;
       let documentNotice = '';
       try { loanDocs = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {
-        bankName:bankName, bankAccount:bankAccount, fundAccount:fundAccount, transferReference:transferReference
+        bankName:bankName, bankAccount:bankAccount, fundAccount:fundAccount, transferReference:transferReference, papers:details.papers
       }); }
-      catch (documentError) { documentNotice = ' Disbursement was recorded, but member PDFs could not be generated: ' + (documentError.message || 'document service error') + '. Use Regenerate member documents in the admin application search.'; }
+      catch (documentError) { documentNotice = ' Disbursement was recorded, but member PDFs could not be generated: ' + (documentError.message || 'document service error') + '. Press Regenerate member PDFs on this application.'; }
       const pdf = loanDocs && loanDocs.schedulePdf;
       const completedApplication = {
         'Application Status': 'DISBURSED', 'Disbursement Status': 'DISBURSED', 'Loan Account ID': loanAccountId,
@@ -8968,14 +8809,17 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         }
       }
       epfSetRecordFields_(appTable, application, completedApplication);
+      // The papers are asked even when their PDFs failed; the payout itself never fails because of them.
+      try { epfPaperAfterPayout_(applicationId, memberId, loanAccountId, member, application, loanType, disbursementDate, !!secondSpell, loanDocs, details.papers, admin.userId); }
+      catch (paperError) { documentNotice += ' The list of loan papers could not be made: ' + (paperError.message || 'sheet error') + '. Press Regenerate member PDFs on this application.'; }
       journalNotice += festivalAdvance ? '' : epfEzExcessFee_(applicationId, memberId, loanAccountId, disbursementDate, admin.userId);
       const docTable = epfReadTable_(EPF_PORTAL_SHEETS.DOCUMENTS, false);
       if (docTable.sheet && loanDocs) {
         epfEnsureColumns_(EPF_PORTAL_SHEETS.DOCUMENTS, ['Document ID','Member ID','Document Type','Document Name','File URL','Verification Status','Upload Date','Verified By','Remarks']);
         [
-          { type:'Loan Disbursement Advice', file:loanDocs.advicePdf },
-          { type:'EMI Schedule', file:pdf },
-          { type:'Member Undertaking and EMI Schedule', file:loanDocs.undertakingPdf },
+          { type:'Loan Disbursement Letter', file:loanDocs.advicePdf },
+          { type:'Repayment Schedule', file:pdf },
+          { type:'Member Undertaking', file:loanDocs.undertakingPdf },
           { type:'Department Loan Intimation', file:loanDocs.departmentPdf }
         ].forEach(function (item) {
           epfAppendRecord_(EPF_PORTAL_SHEETS.DOCUMENTS, { 'Document ID':epfNewId_('DOC'), 'Member ID':memberId, 'Document Type':item.type, 'Document Name':item.file.getName(), 'File URL':item.file.getUrl(), 'Verification Status':'GENERATED', 'Upload Date':new Date(), 'Verified By':admin.userId, 'Remarks':'Generated at loan disbursement for application ' + applicationId });
@@ -9019,21 +8863,20 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         ...emailConsolidationLines,
         '',
         loanDocs
-          ? 'Attached are the formal disbursement advice, repayment schedule, member undertaking with schedule annexure, and prefilled Department intimation.'
+          ? 'Attached: the disbursement letter with the list of papers, ' + (festivalAdvance || depositTerms['Repay By Date'] ? 'the repayment terms' : 'the repayment schedule') + ', your undertaking, and each paper you return.'
           : 'The member PDFs could not be generated automatically. Please use the member portal after the administrator regenerates them.',
         '',
-        'In My Loans → Track Loan Application, choose a repayment method and upload the signed undertaking and requested post-disbursement acknowledgements. ECS remains pending until the mandate and bank acknowledgement are reviewed. For UPI/netbanking, submit payment intimation for each payment. Submit the Department intimation to your office yourself; the Society portal does not send it automatically.',
+        'Please return the papers within 30 days, by ' + postDocsDeadlineText + ': My Loans → Track Loan Application → Loan papers. There you sign the undertaking on the screen, choose how you pay, and send the signed papers. The intimation to your office is given by you; the portal does not send it.',
         '',
         'Please retain these documents for your records.',
         '',
         'Yours faithfully,',
         'For The Employees’ Provident Fund Staff Co-operative Credit Society Limited',
-        'Authorised Signatory',
         'Navanagar, Hubballi – 580025'
       ].join('\n');
-      epfSendSocietyEmail_({ to: email, subject: 'Loan disbursement and repayment documents – ' + loanAccountId, body: emailBody, attachments: loanDocs ? [loanDocs.advicePdf.getBlob(), pdf.getBlob(), loanDocs.undertakingPdf.getBlob(), loanDocs.departmentPdf.getBlob()] : [] });
+      epfSendSocietyEmail_({ loanPaper: true, to: email, subject: 'Your loan is paid: letter, schedule and papers – ' + loanAccountId, body: emailBody, attachments: epfPaperFiles_(loanDocs).map(function (f) { return f.getBlob(); }) });
       } catch (mailError) { emailNotice = ' The loan was recorded, but the member email could not be sent: ' + (mailError.message || 'email service error'); }
-      return { success: true, message: (secondSpell ? 'Second disbursement spell and loan transaction were recorded.' : 'Loan disbursement and loan account were recorded.') + (Math.max(0, cashSanction - cumulativeDisbursed) > 0 ? ' Remaining sanctioned amount: ₹' + Math.max(0, cashSanction - cumulativeDisbursed).toLocaleString('en-IN') + '; it can be considered only after 30 days.' : '') + (loanDocs ? ' Formal disbursement advice, EMI schedule, member undertaking, and Department intimation PDFs were generated.' : '') + documentNotice + emailNotice + journalNotice, loanAccountId: loanAccountId, emiAmount: emi, disbursementSpell: disbursementSpell, disbursementAmount: amount, totalDisbursedAmount: cumulativeDisbursed, remainingAmount: Math.max(0, cashSanction - cumulativeDisbursed), secondSpellEligibleDate: (!festivalAdvance && cumulativeDisbursed < cashSanction) ? epfDateInputValue_(epfAddLoanDays_(firstSpellDate, EPF_SECOND_SPELL_WAIT_DAYS_)) : null, adviceUrl:loanDocs && loanDocs.advicePdf.getUrl() || '', pdfUrl: pdf && pdf.getUrl() || '', undertakingUrl:loanDocs && loanDocs.undertakingPdf.getUrl() || '', departmentUrl:loanDocs && loanDocs.departmentPdf.getUrl() || '' };
+      return { success: true, message: (secondSpell ? 'Second disbursement spell and loan transaction were recorded.' : 'Loan disbursement and loan account were recorded.') + (Math.max(0, cashSanction - cumulativeDisbursed) > 0 ? ' Remaining sanctioned amount: ₹' + Math.max(0, cashSanction - cumulativeDisbursed).toLocaleString('en-IN') + '; it can be considered only after 30 days.' : '') + (loanDocs ? ' The letter, schedule and loan papers were made as PDFs. The email to the member waits: the Loan Follow-up Officer or an administrator sends it.' : '') + documentNotice + emailNotice + journalNotice, loanAccountId: loanAccountId, emiAmount: emi, disbursementSpell: disbursementSpell, disbursementAmount: amount, totalDisbursedAmount: cumulativeDisbursed, remainingAmount: Math.max(0, cashSanction - cumulativeDisbursed), secondSpellEligibleDate: (!festivalAdvance && cumulativeDisbursed < cashSanction) ? epfDateInputValue_(epfAddLoanDays_(firstSpellDate, EPF_SECOND_SPELL_WAIT_DAYS_)) : null, adviceUrl:loanDocs && loanDocs.advicePdf.getUrl() || '', pdfUrl: pdf && pdf.getUrl() || '', undertakingUrl:loanDocs && loanDocs.undertakingPdf.getUrl() || '', departmentUrl:loanDocs && loanDocs.departmentPdf.getUrl() || '', moreUrls:loanDocs ? Object.keys(loanDocs.more).map(function (c) { return { name: epfPaperTitleOf_(c), url: loanDocs.more[c].getUrl() }; }) : [] };
   } catch (error) {
     return { success: false, message: error.message || 'Loan disbursement could not be recorded.' };
   }

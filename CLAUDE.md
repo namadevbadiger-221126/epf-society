@@ -107,6 +107,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
 | `SOCIETY-APP/LoanProvisionalShares.js` | Loan eligibility with share payments not yet confirmed from the bank; payout waits for them (both apps, same file). |
 | `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
+| `SOCIETY-APP/LoanPapers.js`, `LoanPapersUI.html` | **Loan papers** after a payout: letter, schedule and forms on the letterhead as PDFs; member returns them, Loan Follow-up Officer checks; letterhead names; reminders (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
@@ -2735,6 +2736,20 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     the test page. No answer from Meta = "may have reached", never sent again by itself. Delivery and reading are not shown. The token box is no `<form>`, so drafts never offer to keep it.
   - **A new kind of pending work for members needs its line in `EPF_ML_KINDS_`.** WhatsApp login codes are not built (only offered to the owner).
   Dry run `epfDryRunMemberLinks` (36 checks); pressed through in a browser with made-up data. Not yet tested in Apps Script or with Meta.
+- 28-12-2026 (owner: papers after a disbursement "be prepared and provided through email in pdf format … within 30 days"; "the Loan follow up officer will look after all the document related matter"; no permanent
+  staff and no office assistant possible, office bearers are honorary; version 2.42.0, both apps): **loan papers** (`LoanPapers.js`). **Never plan a step that needs staff: the portal and the officer carry the work.**
+  - **At the payout** (loans paid from 28-12-2026, `EPF_PAPER_FROM_`): disbursement letter, repayment schedule, list, undertaking, Paper 1 utilisation certificate, 2 ECS / NACH mandate (only account number and IFSC by
+    hand), 3 intimation to the office (CCS (Conduct) Rules, r. 18(3)); 5 bond by itself when `Hubballi Jurisdiction` = No; 4 security cheque, 5, 6 salary deduction when ticked on the payout page. Festival: undertaking and intimation. PDFs
+    are HTML converted by Google (`getAs`), tables only. The payout never waits for a paper (owner). One sheet **Loan Papers**, a row a paper.
+  - **Member**: Track Loan Application → Open the loan papers (also instead of the combined upload; older loans keep the old buttons). **Officer** (own sign-in → Loan Papers of Members; administrators may too): Accept, Ask to correct, Original
+    received, Ask for a paper later, Make the PDFs again, Send the waiting emails (only those marked `loanPaper`). Not needed = administrator. Admin-2 / Audit Cell confirm all in one press; nothing waits for it. Papers show on
+    Admin-1's Home only when left for 7 days or when no officer has a sign-in.
+  - Reminders wait on day 15, 25 and 30. The ₹100 a day follows DocumentPenalty.js when the last payout paper has come; papers asked later carry no charge.
+  - **First EMI** (owner): payout after the 25th → 5th of the month after next (`epfNextEmiDate_`, `EPF_FIRST_EMI_AFTER_DAY_`). Loans already paid keep their date.
+  - **Letterhead names** are in the sheet Society Letterhead (Loan Papers → Letterhead), **never in this repository**.
+  - A list of cards with the same buttons gets `data-one-note`, so "Before you press" stands once above it.
+  - Papers 4, 5 and 6 still have to be read by the legal adviser; Bye-laws and EPFO staff regulations were not read. The bank's utility code for NACH is not known.
+  Dry run `epfDryRunLoanPapers` (46 checks); screens and papers looked at in a browser with made-up data. Google's own PDF (Kannada letters) not yet seen: press "Preview the papers" first. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

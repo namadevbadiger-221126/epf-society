@@ -105,8 +105,12 @@ function epfMailTake_(id, from, fields) {
 
 // ids: at most ten for one call; the page sends the rest in further calls.
 function epfAdminMailSend(token, ids) {
-  try {
-    const admin = epfRequireAdmin_(token), sent = [], failed = [];
+  try { return epfMailSendMany_(epfRequireAdmin_(token), ids); }
+  catch (error) { return { success: false, message: error && error.message || 'The emails could not be sent.' }; }
+}
+// Also used by the Loan Papers page for its own emails (LoanPapers.js).
+function epfMailSendMany_(admin, ids) {
+    const sent = [], failed = [];
     (Array.isArray(ids) ? ids : []).slice(0, 10).forEach(function (id) {
       const row = epfMailTake_(id, ['WAITING', 'SENDING'], { 'Status': 'SENDING', 'Sent At': new Date(), 'Decided By': admin.userId, 'Error': '' });
       if (!row) return;
@@ -130,7 +134,6 @@ function epfAdminMailSend(token, ids) {
     });
     epfCacheDirty_();
     return { success: true, sent: sent, failed: failed };
-  } catch (error) { return { success: false, message: error && error.message || 'The emails could not be sent.' }; }
 }
 
 // what: LEAVE = not to be sent, BACK = waiting again.

@@ -165,6 +165,7 @@ function epfMemberLoanPaymentIntimationExists_(loan, monthKey, sourceData) {
 function epfSendDueLoanReminders_() {
   const today = epfReminderToday_();
   epfSafeCall_(epfEzDepositReminders_, 0); // loans against deposit: before and after their last day
+  epfSafeCall_(epfPaperReminders_, 0); // loan papers: day 15, 25 and 30
   if (today.getDate() < 5) return 0;
   const monthKey = epfReminderMonthKey_(today);
   const loans = epfReminderReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records;

@@ -42,6 +42,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunDocumentPenalty', title: 'Late loan documents: ₹100 a day, waiver request first, then a separate payment', run: function (t) { epfDryScDocumentPenalty_(t); } },
+  { fn: 'epfDryRunLoanPapers', title: 'Papers after a loan is paid: made at the payout, given by the member, checked by the Loan Follow-up Officer, confirmed in one press; first EMI after the 25th', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScLoanPapers_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
   { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
@@ -130,6 +131,7 @@ function epfDryRunPortalLoanEmi() { return epfDryRunOne_('epfDryRunPortalLoanEmi
 function epfDryRunTallyDownload() { return epfDryRunOne_('epfDryRunTallyDownload'); }
 function epfDryRunPaymentAfterTopUp() { return epfDryRunOne_('epfDryRunPaymentAfterTopUp'); }
 function epfDryRunDocumentPenalty() { return epfDryRunOne_('epfDryRunDocumentPenalty'); }
+function epfDryRunLoanPapers() { return epfDryRunOne_('epfDryRunLoanPapers'); }
 function epfDryRunLoanOnRunningLoan() { return epfDryRunOne_('epfDryRunLoanOnRunningLoan'); }
 function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
 function epfDryRunPenaltyMove() { return epfDryRunOne_('epfDryRunPenaltyMove'); }
@@ -998,6 +1000,79 @@ function epfDryLoanApplication_(id, memberId, amount) {
 
 // Owner, 23-12-2026: the payout was refused ("Verify the separate principal…")
 // with nothing on the page to tick, and a duplicate application was in the way.
+function epfDryScLoanPapers_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, LN = EPF_PORTAL_SHEETS.LOANS, id = 'LA-DRYRUN-PAPER', older = 'LA-DRYRUN-OLDER';
+  const officer = 'DRYRUN-OFFICER-' + Utilities.getUuid(), member = 'DRYRUN-MEMBER-' + Utilities.getUuid(), second = 'DRYRUN-SECOND-' + Utilities.getUuid();
+  const emi = function (y, m, d) { return epfDryIso_(epfNextEmiDate_(epfDryDate_(y, m, d))); };
+  t.check('first EMI: 25 December → 5 January; 26 and 28 December → 5 February; 26 November → 5 January', [emi(2026, 12, 25), emi(2026, 12, 26), emi(2026, 12, 28), emi(2026, 11, 26), emi(2026, 11, 3)].join() === '2027-01-05,2027-02-05,2027-02-05,2027-01-05,2026-12-05');
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP', { 'Hubballi Jurisdiction': 'No' }); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    epfDrySeed_(APPS, { 'Application ID': id, 'Member ID': A, 'Loan Type': 'Regular Loan', 'Loan Purpose': 'Education purpose', 'Application Status': 'PROCESSING_FEE_RECEIVED', 'Application Date': epfDryDate_(2026, 12, 2), 'Requested Loan Amount': 100000, 'Sanctioned Amount': 100000,
+      'Approved New Money': 100000, 'Consolidated Loan Amount': 100000, 'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 48, 'Sanctioned EMI Amount': 2500, 'Disbursement Status': '', 'Basic Salary at Application': 40000 });
+    epfDrySeed_(APPS, { 'Application ID': older, 'Member ID': B, 'Loan Type': 'Regular Loan', 'Application Status': 'DISBURSED', 'Loan Account ID': 'PLAN-9000000002', 'Sanctioned Amount': 50000, 'Total Disbursed Amount': 50000, 'Disbursement Date': epfDryDate_(2026, 11, 2) });
+    epfDryPortalLoan_(B, { 'Loan Account ID': 'PLAN-9000000002', 'Application ID': older });
+    epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-FEE', 'Member ID': A, 'Loan Application ID': id, 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': 'DRYRUN-OFFICER', 'Full Name': 'DRYRUN OFFICER MADEUP', 'User Role': 'Loan Follow-up Officer', 'Access Level': 'Recovery', 'Login Status': 'Active', 'Registered Email': 'officer@example.invalid', 'Mobile Number': '9000000091' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': 'DRYRUN-ADMIN-2', 'Full Name': 'DRYRUN SECOND MADEUP', 'User Role': 'Admin-2', 'Access Level': 'ADMIN', 'Login Status': 'Active', 'Registered Email': 'second@example.invalid', 'Mobile Number': '9000000092' });
+    const c = epfCache_();
+    c.put('MEMBER_SESSION_' + member, A, 900); c.remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(member);
+    c.put('EPF_RECOVERY_SESSION_' + officer, JSON.stringify({ userId: 'DRYRUN-OFFICER' }), 900); c.put('EPF_ADMIN_SESSION_' + second, JSON.stringify({ userId: 'DRYRUN-ADMIN-2' }), 900);
+    EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + member, 'EPF_RECOVERY_SESSION_' + officer, 'EPF_ADMIN_SESSION_' + second);
+  });
+  const dated = function (v) { return v instanceof Date || (v && typeof v === 'object' && Object.keys(v).some(function (k) { return dated(v[k]); })); };
+  const paid = t.step('Pay out on 28-12-2026, security cheque ticked', function () { return epfDisburseLoan(t.token, id, { fundAccount: 'Punjab National Bank', transferReference: 'DRYRUN-UTR-1', disbursementDate: '2026-12-28', papers: ['CHEQUE'] }); });
+  t.ok(paid);
+  const rows = t.added(paid, EPF_PAPER_SHEET_).map(function (a) { return a.fields; });
+  t.check('six papers asked: undertaking, certificate, ECS, office, cheque, and the bond by itself (works outside)', rows.map(function (r) { return r['Paper Code']; }).join() === 'UNDERTAKING,USE,ECS,OFFICE,CHEQUE,BOND', JSON.stringify(rows.map(function (r) { return r['Paper Code']; })));
+  t.check('last date is 30 days after the payment: 27-01-2027', rows.every(function (r) { return epfDryIso_(epfParseLoanDate_(r['Last Date'])) === '2027-01-27'; }));
+  t.check('the loan’s first EMI is 05-02-2027', epfDryIso_(epfParseLoanDate_(epfReadCell_(epfReadTable_(LN, false).records.find(function (r) { return epfReadCell_(r, 'Member ID') === A; }), 'First EMI Date'))) === '2027-02-05');
+  const mine = function () { return epfGetMyLoanPapers(member, id); }, of = function (code) { return mine().papers.find(function (p) { return p.code === code; }); };
+  const page = t.step('Member: the loan papers page', mine);
+  t.ok(page); t.check('no date inside the answer; nothing charged yet', !dated(page.result) && page.result.charge === 0 && page.result.papers.length === 6);
+  t.check('the tracking page counts them', (function (r) { const x = (r.applications || []).find(function (a) { return a['Application ID'] === id; }); return x && x['Loan Papers'] && x['Loan Papers'].left === 6 && x['Loan Papers'].whole; })(getMyLoanApplications(member)));
+  t.refused(t.step('Refused: the older combined upload for this loan', function () { return epfSubmitPostDisbursementDocuments(member, id, { name: 'a.pdf', mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA' }, ''); }), /one by one/);
+  t.refused(t.step('Refused: another member’s loan', function () { return epfGetMyLoanPapers(member, older); }), /not found for the signed-in member/);
+  const act = function (code, what, data, token) { return epfAdminLoanPaper(token || officer, of(code).id, what, data); };
+  const office = t.step('Loan Follow-up Officer: the page', function () { return epfAdminLoanPapers(officer); });
+  t.ok(office); t.check('officer’s own sign-in, no date inside, both loans can be chosen', office.result.officer && office.result.hasOfficer && !dated(office.result) && office.result.others.length === 2);
+  t.refused(t.step('Refused: accept what was not given', function () { return act('USE', 'ACCEPT'); }), /Only a paper that was given/);
+  t.refused(t.step('Refused: the officer excuses a paper', function () { return act('BOND', 'NOT_NEEDED', { note: 'Not needed' }); }), /Only an administrator/);
+  // Uploads go to Drive, which a dry run never touches: the received copy is entered the way epfSubmitLoanPaper does after it.
+  const give = function (code) { const app = epfPaperApp_(id), table = epfPaperTableOf_(true), row = epfPaperRows_(id, table).find(function (r) { return epfPaperText_(r, ['Paper Code']) === code; }); epfPaperTake_({ table: table, row: row }, app, code, 'https://drive.google.com/made-up-' + code, new Date()); epfPaperSync_(id); return { success: true, message: code + ' given' }; };
+  t.step('Member gives the certificate, the office intimation and a copy of the bond', function () { give('USE'); give('OFFICE'); return give('BOND'); });
+  t.check('red flag until it is checked', of('USE').flag === 'PROVISIONAL' && of('USE').status === 'SUBMITTED');
+  t.ok(t.step('Officer accepts the certificate', function () { return act('USE', 'ACCEPT'); }));
+  t.check('yellow flag, by the officer', of('USE').flag === 'ADMIN1' && of('USE').by === 'DRYRUN-OFFICER');
+  t.refused(t.step('Refused: accept the bond without its original', function () { return act('BOND', 'ACCEPT'); }), /signed original is needed/);
+  const today = epfDryIso_(new Date());
+  t.ok(t.step('Original of the bond received', function () { return act('BOND', 'RECEIVED', { date: today }); }));
+  t.ok(t.step('…and accepted', function () { return act('BOND', 'ACCEPT'); }));
+  t.ok(t.step('Officer asks to correct the office intimation', function () { return act('OFFICE', 'CORRECT', { note: 'The signature is missing.' }); }));
+  t.check('the member sees the words', of('OFFICE').status === 'CORRECTION' && of('OFFICE').remarks === 'The signature is missing.');
+  t.step('Member sends it again; accepted', function () { give('OFFICE'); return act('OFFICE', 'ACCEPT'); });
+  t.ok(t.step('Administrator: the cheque is not needed', function () { return act('CHEQUE', 'NOT_NEEDED', { note: 'Salary deduction is enough' }, t.token); }));
+  t.step('Member signs the undertaking and chooses UPI', function () { const app = epfPaperApp_(id); epfSetRecordFields_(app.table, app.row, { 'Member Repayment Mode': 'UPI / Netbanking (manual payment)', 'Member Undertaking Portal Acceptance': 'Accepted', 'Member Undertaking Signed URL': 'https://drive.google.com/made-up-signed', 'Member Undertaking Status': 'PENDING SOCIETY REVIEW' }); epfPaperSync_(id); return { success: true }; });
+  t.check('the ECS mandate is then not asked, the undertaking waits for the officer', of('ECS').status === 'NOT_NEEDED' && of('UNDERTAKING').status === 'SUBMITTED', of('ECS').status + ' ' + of('UNDERTAKING').status);
+  const last = t.step('Officer accepts the last paper', function () { return act('UNDERTAKING', 'ACCEPT'); });
+  t.ok(last); t.check('the set is complete: documents of the loan VERIFIED, nothing charged, one acknowledgement', /All papers of this loan are complete/.test(last.result.message) && t.changed(last, APPS, 'Post-Disbursement Documents Status').some(function (c) { return c.to === 'VERIFIED'; }) && mine().charge === 0 && mine().complete);
+  t.check('every email waits; the officer sees only those about loan papers', epfAdminLoanPapers(officer).emails.length >= 4 && epfPaperMails_().every(function (m) { return !!m.id; }), epfPaperMails_().length + ' emails');
+  t.refused(t.step('Refused: the bond is given back while the loan runs', function () { return act('BOND', 'RETURNED', { date: today }); }), /still running/);
+  t.refused(t.step('Refused: an Admin-1 confirms', function () { return epfAdminLoanPapersConfirm(t.token, mine().papers.map(function (p) { return p.id; })); }));
+  t.check('Admin-2 Home has one case for the loan, Admin-1 none', epfPaperCases_({ userId: 'DRYRUN-ADMIN-2', role: 'ADMIN', level: 2 }, true).length === 1 && epfPaperCases_({ userId: 'DRYRUN-ADMIN', role: 'ADMIN', level: 1 }, false).length === 0);
+  t.ok(t.step('Admin-2 confirms all in one press', function () { return epfAdminLoanPapersConfirm(second, mine().papers.map(function (p) { return p.id; })); }));
+  t.check('green flag on the four papers given', mine().papers.filter(function (p) { return p.flag === 'ADMIN2'; }).length === 4);
+
+  const ask = t.step('Officer asks an older loan for the bond', function () { return epfAdminAskLoanPapers(officer, older, ['BOND']); });
+  t.ok(ask); t.check('one paper, 30 days from today; the older pages of that loan stay', t.added(ask, EPF_PAPER_SHEET_).length === 1 && epfPaperSummary_(older).whole === false && epfDryIso_(epfParseLoanDate_(t.added(ask, EPF_PAPER_SHEET_)[0].fields['Last Date'])) === epfDryIso_(epfPaperPlus_(epfPaperToday_(), 30)));
+  t.step('Ten days before its last date', function () { const x = epfPaperTableOf_(true); epfSetRecordFields_(x, epfPaperRows_(older, x)[0], { 'Last Date': epfPaperPlus_(epfPaperToday_(), 10) }); return { success: true }; });
+  const before = epfPaperMails_().length, remind = t.step('Daily reminders, twice', function () { const n = epfPaperReminders_(); return { success: true, message: n + ' then ' + epfPaperReminders_() }; });
+  t.check('one reminder waits, not two', remind.result && remind.result.message === '1 then 0' && epfPaperMails_().length === before + 1, remind.result && remind.result.message);
+  t.refused(t.step('Refused: a line the letterhead does not know', function () { return epfAdminLoanPaperHead(t.token, 'Office | President | MADE-UP NAME | 9000000093\nSomething else'); }), /not understood/);
+  t.ok(t.step('Letterhead details saved', function () { return epfAdminLoanPaperHead(t.token, 'Office | President | MADE-UP NAME | 9000000093\nDirector | MADE-UP DIRECTOR\nEmail | office@example.invalid'); }));
+  t.check('the names stand on the papers', /MADE-UP DIRECTOR/.test(epfAdminLoanPapersPreview(t.token).html));
+}
+
 function epfDryScLoanOnRunningLoan_(t) {
   const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, LN = EPF_PORTAL_SHEETS.LOANS;
   const app = function (id, memberId, extra) {

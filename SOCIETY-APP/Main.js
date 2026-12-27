@@ -103,6 +103,7 @@ function epfMailCompose_(options) {
   if (options.codeMail) return epfCodeMailCompose_(options);   // short code email (CodeEmail.js)
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
+  delete options.loanPaper;                                    // marks emails about loan papers (LoanPapers.js)
   const originalBody = String(options.body == null ? '' : options.body).trim();
   const hasGreeting = /\b(dear|hello|hi|respected|greetings)\b/i.test(originalBody.slice(0, 500));
   const portalUrl = EPF_MAIL_PORTAL_URL_ || ScriptApp.getService().getUrl();
@@ -1282,6 +1283,7 @@ function getMyLoanApplications(token) {
     throw new Error('Member ID column not found.');
   }
 
+  const loanPapers = epfSafeCall_(function () { return epfPaperTableOf_(); }, { records: [] });
   const applications = data.slice(1)
     .filter(row =>
       epfMemberIdMatches_(row[memberIdCol], session.memberId)
@@ -1306,6 +1308,7 @@ function getMyLoanApplications(token) {
         checklist.utilisation ? 'Utilisation certificate' : '',
         checklist.other ? String(checklist.otherText || 'Other document') : ''
       ].filter(Boolean) : [];
+      if (String(application['Application Status'] || '').trim().toUpperCase() === 'DISBURSED') application['Loan Papers'] = epfSafeCall_(function () { return epfPaperSummary_(application['Application ID'], loanPapers); }, null);
       application['Post-Disbursement Required Documents'] = requiredDocs.join(', ');
       application['Post-Disbursement Documents URL'] = application['Post-Disbursement Documents URL'] || '';
       application['Post-Disbursement Documents Status'] = application['Post-Disbursement Documents Status'] || '';
@@ -1333,7 +1336,7 @@ function getMyLoanApplications(token) {
       const penaltyDue = Number(application['Post-Disbursement Delay Penalty Due']) || 0;
       const penaltyStatus = String(application['Post-Disbursement Penalty Status'] || '').trim().toUpperCase();
       const hasGeneratedLoanDocuments = !!(application['Loan Disbursement Advice PDF URL'] || application['EMI Schedule PDF URL'] || application['Member Loan Undertaking PDF URL'] || application['Department Loan Intimation PDF URL']);
-      return hasPendingDocuments || (penaltyDue > 0 && penaltyStatus !== 'VERIFIED') || hasGeneratedLoanDocuments;
+      return hasPendingDocuments || (penaltyDue > 0 && penaltyStatus !== 'VERIFIED') || hasGeneratedLoanDocuments || !!application['Loan Papers'];
     });
 
   epfFlagResult_({ success: true, rows: applications }, 'tracking', session.memberId);

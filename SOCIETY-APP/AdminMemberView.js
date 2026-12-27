@@ -9,7 +9,7 @@
 var EPF_VIEW_AS_ = null;                       // set only during one call below
 const EPF_VIEW_AS_TOKEN_ = 'ADMIN-VIEW-AS-MEMBER';
 const EPF_VIEW_AS_ALLOWED_ = [
-  'epfMemberEnquiries',
+  'epfMemberEnquiries', 'epfGetMyLoanPapers',
   'epfRunPortalAction', 'epfGetMemberApprovedDetails', 'epfGetMemberPaymentDetails', 'epfSmartPaymentRecent',
   'epfSmartPaymentPreview', 'epfGetPostDisbursementDocumentInfo', 'epfGetMyPortfolio', 'epfGetMyPendingPortalActions',
   'epfGetMyLegacyLoanReviews', 'epfGetMyLegacyLoanRefreshNotice', 'epfGetMemberTallyHistory', 'epfGetMemberLoanReply',

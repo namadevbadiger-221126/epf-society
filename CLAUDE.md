@@ -2679,6 +2679,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - No right changes by switching. Every switch is in the Audit Log; a second approval given after a switch gets a line "Decided … after switching from …" (`epfSwDecided_`): **use it in any new second approval that does not go through `epfAdminDecideCleanup`**.
   - The switch script puts a thin guard round `google.script.run`: answers still on their way for the account left behind are dropped.
   Dry run `epfDryRunSwitchAccount` (37 checks; all pass in both apps); pressed through in a browser with made-up data, phone and computer. Not yet tested in Apps Script.
+- 27-12-2026 (owner: "save QR picture is working great"; hide the CRED / Google Pay / PhonePe buttons, that picture first, "I have paid button not working", "highlight the button
+  which is to be clicked next"; version 2.37.0, both apps): **payment page: Save the QR picture first**. Order everywhere (Pay without login, Upload a Payment, Smart Loan fee, new
+  member, Detailed form): amount, QR, Save the QR picture (now also above ₹2,000), "I have paid", then one closed fold **Other ways to pay** (UPI ID, app buttons, internet banking).
+  This replaces the open UPI ID and app buttons of 26-12. QR and link unchanged.
+  - Causes found for "I have paid": in Smart Loan the QR window stayed open over the receipt box; on the new member's payment step it only closed. `epfPay.showQr` now always closes
+    itself, then `paid()` brings the receipt box: **every caller passes `paid`**. The other pages worked in the test; which page the owner used was not said.
+  - **Next button**: a moving ring (`next()` in `MemberPayUI.html`, class `pay-next` on portal pages): Save the QR picture → I have paid → choose the receipt → Send / Submit. On a
+    computer it starts at "I have paid", because the QR is scanned there. A new payment step must light its next button.
+  - English font: not changed; the owner asked for a preview of fonts with a Kannada / Sanskrit look first.
+  Pressed through in a test browser (iPhone and Android sizes, made-up data); no server code changed. Smart Loan's own page was not pressed. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

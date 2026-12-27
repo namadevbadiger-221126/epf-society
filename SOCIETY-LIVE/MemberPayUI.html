@@ -39,6 +39,8 @@
     '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
     '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{margin:0 0 12px;padding:12px 14px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);text-align:center}.id small{display:block;color:var(--dim);font-size:14.5px}.id b{display:block;margin:2px 0 10px;font-size:19px;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;background:linear-gradient(90deg,var(--on),var(--good),var(--bad),var(--on)) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:idc 6s linear infinite}@keyframes idc{to{background-position:-300% 0}}.id .b{min-height:46px}.fold{margin:0 0 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card)}.fold summary{padding:13px 16px;font-weight:600;cursor:pointer;border-radius:14px}.fold summary:focus-visible{outline:3px solid var(--on);outline-offset:2px}.fold>:not(summary){margin-left:14px;margin-right:14px}.fold>.b{width:calc(100% - 28px)}' +
     '.b{user-select:none;-webkit-user-select:none}.shot{display:block;width:auto;max-width:100%;margin:0 auto 12px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#FFF;cursor:zoom-in}.shot img{display:block;max-width:100%;max-height:230px}.shot.full{cursor:zoom-out}.shot.full img{max-height:none}.shot:focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
+    // The button to press next (owner, 27-12-2026): a ring in the look's own colour.
+    '.next{outline:3px solid var(--on);outline-offset:2px;animation:nx 1.4s ease-in-out infinite}@keyframes nx{50%{outline-offset:6px}}@media(prefers-reduced-motion:reduce){.next{animation:none}}' +
     '.apps{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.apps .b{margin:0;min-height:48px;padding:8px 10px;font-size:16px}' +
     '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
   // The colours are fixed (gold marker, dark letters), readable on every look.
@@ -64,10 +66,16 @@
   let busy = false;
   function say(text) { const s = body.querySelector('.say'); if (s) s.textContent = text || ''; busy = !!text; body.querySelectorAll('.b,input').forEach(function (x) { x.disabled = busy; }); }
   function fail(text, field) { say(''); const e = body.querySelector('.err'); if (e) { e.textContent = text; e.scrollIntoView({ block: 'nearest' }); } const f = field && body.querySelector('[name=' + field + ']'); if (f) f.focus(); }
+  // Lights the one button to press now; the lit one is also the coloured one.
+  function next(el) {
+    body.querySelectorAll('.next').forEach(function (b) { b.classList.remove('next', 'go'); });
+    if (el) { el.classList.add('next'); if (!el.classList.contains('drop')) el.classList.add('go'); }
+  }
   function page(title, kn, html, acts) {
     head.innerHTML = (kn ? '<span lang="kn">' + kn + '</span>' : '') + esc(title);
     body.innerHTML = html; busy = false;
     body.querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { if (!busy) acts[b.dataset.act](b); }); });
+    next(body.querySelector('.drop') || body.querySelector('.b.go:not([hidden])'));
     if (!box.open) box.showModal();
     box.scrollTop = 0; head.focus({ preventScroll: true });
   }
@@ -229,32 +237,37 @@
     if (copy) copyId(copy);
     else if (app) {
       app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note));
-      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'See the lines under the button.'); }, 2500);
-    } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); });
+      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'Press “Save the QR picture” and pay with the picture.'); }, 2500);
+    } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); next(body.querySelector('[data-act=paid],[data-act=upload]')); });
   });
-  // Short page (owner, 26-12-2026): amount, QR, the UPI ID to copy in moving
-  // colours with the amount to type, and the app buttons of the device
-  // (appButtons). An iPhone never gets the plain upi:// address: it opened WhatsApp.
-  function scanSteps(amount, apps) {
-    const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    return '<details class="fold"><summary>' + (apps.length ? 'Another way to pay on this phone' : onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
-      list(['Open your UPI app on your phone and press Scan.', 'Point the phone at the QR on this screen. The amount is already in it.', 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', 'Come back here and press “I have paid”.']) :
-      (amount > 2000 ? '' : '<p class="dim">With the QR picture:</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' + list(['Open your UPI app, press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', 'Check the Society name and pay.'])) +
-      '<p class="dim">With the UPI ID:</p>' + list(['Press “Copy the UPI ID” below.', 'In your UPI app choose “Pay to UPI ID” and paste it.', 'Enter ' + money(amount) + ', check the Society name and pay.'])) + '</details>';
-  }
+  // Short page (owner, 27-12-2026): amount, QR and "Save the QR picture" first; that
+  // way pays. App buttons and the UPI ID are folded at the very end (othersHtml).
+  // An iPhone never gets the plain upi:// address: it opened WhatsApp.
   function qrHtml(r, amount, note) {
-    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), apps = r.appLinks ? appButtons() : [];
+    const svg = qrSvg(upiUri(r, amount, note), 'QR code to pay the Society ' + money(amount)), phone = onPhone();
     paying = { r: r, amount: amount, note: note };
     return '<p class="big">' + money(amount) + '</p>' +
-      (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
+      (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Open “Other ways to pay” and pay ' + money(amount) + ' to the UPI ID.</p>') +
       '<p class="mid dim">' + esc(r.payeeName) + '</p>' +
-      '<p class="mid"><b>Scan this QR with any UPI app' + (onPhone() ? ' on another phone' : ' on your phone') + '</b></p>' +
-      apps.map(function (a) { return '<a class="b go" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, uri)) + '">' + a.label + '</a>'; }).join('') + (apps.length ? '<p class="n wait">' + PAY_AGAIN + '</p>' : '') + scanSteps(amount, apps) +
+      (svg ? (phone ? '' : '<p class="mid"><b>Scan this QR with any UPI app on your phone</b></p>') +
+        '<button class="b" type="button" data-save-qr>Save the QR picture</button>' +
+        (phone ? '<p class="dim">Then open your UPI app, press Scan, then the gallery (photos) sign, and choose this picture. The amount is already in it.</p>' : '') : '') +
       '<p class="n good" data-pay-say role="status" hidden></p>' +
-      '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(amount) + '</p>' + btn('copy', 'Copy the UPI ID', true) + '</div>' +
       '<p class="dim">Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>';
   }
-  // opts: amount, title, kn, note, back(), paid(), paidText
+  // Folded, under every other button: another app, the UPI ID, another screen.
+  function othersHtml(open) {
+    const r = paying.r, amount = paying.amount, uri = upiUri(r, amount, paying.note), apps = r.appLinks ? appButtons() : [];
+    return '<details class="fold" style="margin-top:12px"' + (open ? ' open' : '') + '><summary>Other ways to pay</summary>' +
+      '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(amount) + '</p><button class="b" type="button" data-copy-id>Copy the UPI ID</button></div>' +
+      '<p class="dim">In your UPI app choose “Pay to UPI ID”, paste it and enter ' + money(amount) + '.' + (amount > 2000 ? ' Use this also if your app does not accept the saved picture for an amount above ₹2,000.' : '') + '</p>' +
+      (onPhone() ? '<p class="dim">Or open this page on another screen and scan the QR there.</p>' : '') +
+      apps.map(function (a) { return '<a class="b" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, uri)) + '">' + a.label + '</a>'; }).join('') + (apps.length ? '<p class="dim">' + PAY_AGAIN + '</p>' : '') + '</details>';
+  }
+  // On a phone the picture is saved first; on a computer the QR is scanned, then "I have paid".
+  function lightPay() { next((onPhone() && body.querySelector('[data-save-qr]')) || body.querySelector('[data-act=paid],[data-act=upload]')); }
+  // opts: amount, title, kn, note, back(), paid(), paidText, more (other ways open).
+  // The window always closes on "I have paid"; paid() then brings the receipt box.
   function showQr(opts) {
     page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', '<p class="big">' + money(opts.amount) + '</p><div data-q></div>' + FOOT, {});
     say('Making the QR…');
@@ -262,10 +275,11 @@
       if (!body.querySelector('[data-q]')) return;
       if (!r.success) { fail(r.message || 'The Society payment details could not be loaded. Close this and try again.'); return; }
       page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', qrHtml(r, opts.amount, opts.note) +
-        btn('paid', opts.paidText || 'I have paid: upload the receipt', !onPhone()) + (opts.back ? btn('back', 'Back') : ''), {
-        copy: copyId,
-        paid: opts.paid || function () { box.close(); }, back: opts.back
+        btn('paid', opts.paidText || 'I have paid: upload the receipt') + (opts.back ? btn('back', 'Back') : '') + othersHtml(opts.more), {
+        paid: function () { box.close(); if (opts.paid) opts.paid(); }, back: opts.back
       });
+      lightPay();
+      if (opts.more) body.querySelector('.fold').scrollIntoView({ block: 'nearest' });
     });
   }
 
@@ -332,25 +346,25 @@
     page(heading[0], heading[1], rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
       purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' +
-      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid: upload the screenshot') + btn('back', 'Another mobile number') +
+      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid: upload the screenshot') + btn('back', 'Another mobile number') + '<div data-others></div>' +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
-        copy: copyId, upload: function () { keep(); if (chosen()) upload(); }, back: start
+        upload: function () { keep(); if (chosen()) upload(); }, back: start
       });
-    const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]');
+    const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]'), others = body.querySelector('[data-others]');
     let shown = '', wait = 0;
     const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.amount = amount.value; };
     const live = function (bring) {
       keep();
       const n = amountOf(), stop = form.purpose && dueOf(form.purpose).stop, key = stop ? 'stop' : n + ' ' + form.purpose;
       if (key === shown) return;
-      shown = key;
+      shown = key; others.innerHTML = ''; next(null);
       if (stop || !n) { place.innerHTML = '<p class="n ' + (stop ? 'wait' : 'good') + '">' + (stop ? esc(dueOf(form.purpose).text) : 'Choose what to pay, or enter the amount. The QR with the amount comes by itself.') + '</p>'; return; }
       place.innerHTML = '<p class="dim mid">Making the QR for ' + money(n) + '…</p>';
       getDetails(function (r) {
         if (shown !== key || !place.isConnected) return;
         if (!r.success) { shown = ''; place.innerHTML = '<p class="n bad">' + esc(r.message || 'The Society payment details could not be loaded.') + '</p>'; return; }
         place.innerHTML = qrHtml(r, n, (purposeName() || 'Payment') + ' ' + form.digits);
-        const copy = place.querySelector('[data-act=copy]'); copy.addEventListener('click', function () { copyId(copy); });
+        others.innerHTML = othersHtml(); lightPay();
         if (bring) place.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
       });
     };
@@ -494,6 +508,11 @@
     });
   }
 
+  // "Save the QR picture" beside an amount QR on a page. place = that QR.
+  function saveAmountQr(place, amount, note, tell) {
+    getDetails(function (r) { if (r.success) saveQr(upiUri(r, amount, note), amount, r.payeeName, r.upiId, place, tell); else tell(r.message || 'The Society payment details could not be loaded. Please try again.'); });
+  }
+
   /* ---------------- Receipt shared from another app ---------------- */
   // Android, app icon installed: "Share" in the UPI app lists Sahakari. The
   // launcher page (GitHub Pages) takes the picture and hands it over here.
@@ -547,9 +566,9 @@
   // The same window for something else (AppFeedbackUI.html); gives back its body.
   function card(title, kn, html, acts) {
     lent.splice(0).forEach(function (k) { host.style.removeProperty(k); });
-    page(title, kn, html, acts);
+    page(title, kn, html, acts); next(null);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, appButtons: appButtons, PAY_AGAIN: PAY_AGAIN, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, appButtons: appButtons, PAY_AGAIN: PAY_AGAIN, saveQr: saveQr, saveAmountQr: saveAmountQr, onPhone: onPhone, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

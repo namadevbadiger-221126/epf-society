@@ -203,7 +203,7 @@
       const shares = form.querySelector('[name=numberOfShares]'), sum = form.querySelector('.nm-total'), qr = form.querySelector('[data-qr]');
       const set = function () { const n = total(+shares.value); sum.textContent = n ? 'To pay: ' + money(n) : 'Enter 5, 10, 15 and so on.'; if (qr) { qr.disabled = !n; qr.textContent = n ? 'Show the QR to pay ' + money(n) : 'Show the QR to pay'; } };
       shares.addEventListener('input', set); set();
-      if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: send the receipt' }); });
+      if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: send the receipt', paid: function () { const file = form.querySelector('[data-file]'); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); } }); });
     },
     nominee: function () {
       const c = portalMaritalCategory_(app.marital), legal = c === 'widowed' || c === 'divorced';

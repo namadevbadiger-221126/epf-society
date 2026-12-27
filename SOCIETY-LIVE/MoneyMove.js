@@ -1,0 +1,260 @@
+/*
+ * Show Money Move (owner, 27-12-2026): every payment a member made, divided
+ * into shares, share fee, regular EMI, part payment, interest and fees, month
+ * by month from 01-04-2026, and shares paid WITHOUT the share fee pointed out.
+ *
+ * Read only: nothing is posted or written, and Tally is never changed.
+ *   Tally months (to 30-09-2026)  epfRsReceipts_ (ReceiptSplit.js), with the
+ *       corrections made in the portal. Tally does not write the interest on a
+ *       receipt, so it is worked out by the Society's rule: interest first
+ *       (the same working as epfIsTallyReceived_), then the regular EMI, the
+ *       rest a part payment. Such rows carry worked = true.
+ *   Portal months                 epfAuditRecords_ (AuditReview.js): the books,
+ *       with later corrections of the head on the payment they belong to.
+ *   Payments not yet in the books are shown as provisional (epfPvList_).
+ * Share fee: ₹5 a share. It is pointed out as not paid only when the member's
+ * fees of all these months do not cover it, so a fee paid on another day, or
+ * one that Tally keeps inside the share account (₹105 a share), is not missed.
+ * A member sees only the own payments; administrators and the Audit Cell all.
+ * Screen: MoneyMoveUI.html. Dry run: epfDryRunMoneyMove.
+ */
+const EPF_MV_HEADS_ = {
+  sharecapital: 'share', sharecontribution: 'share', sharefeeincome: 'fee', sharefee: 'fee', sharefeereceivable: 'fee',
+  interestincome: 'int', interestonloan: 'int', loansreceivable: 'loan', loanprincipal: 'loan', loansandadvances: 'loan',
+  loanprocessingfeeincome: 'proc', loanprocessingfee: 'proc', membershipfeeincome: 'mem', membershipfee: 'mem'
+};
+
+function epfAdminMoneyMove(token) {
+  try { return epfAuditRun_(token, 'ANY', function () { return epfMvAnswer_(''); }); }
+  catch (error) { return { success: false, message: error && error.message || 'The payments could not be read.' }; }
+}
+
+function epfGetMyMoneyMove(token) {
+  try { return epfMvAnswer_(epfRequireMember_(token).memberId); }
+  catch (error) { return { success: false, message: error && error.message || 'Your payments could not be read.' }; }
+}
+
+function epfMvAnswer_(memberId) {
+  const out = { success: true, notes: [], today: Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM') };
+  const mine = function (id) { return !memberId || epfMemberIdMatches_(id, memberId); };
+  let rows = [];
+  const part = function (what, fn) {
+    try { rows = rows.concat(fn()); }
+    catch (error) { out.notes.push(what + ' could not be read' + (memberId ? '. Please try again later.' : ': ' + (error && error.message || error))); }
+  };
+  const loans = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records, emiOf = Object.create(null);
+  loans.forEach(function (l) {
+    if (epfIsApartLoan_(l)) return;
+    const k = epfRsMemberKey_(epfReadCell_(l, 'Member ID')), emi = Number(epfReadCell_(l, 'EMI Amount')) || 0;
+    if (emi > 0 && (!emiOf[k] || epfLoanIsOpen_(l))) emiOf[k] = epfLoanEmiOf_(l);
+  });
+  part('The Tally receipts to 30-09-2026', function () { return epfPrWithBridgeMemo_(function () { return epfMvTally_(mine, emiOf); }); });
+  part('The receipts from 01-10-2026', function () { return epfMvBooks_(mine, emiOf, memberId ? null : out); });
+  part('Payments waiting for the bank check', function () { return epfMvWaiting_(memberId, mine); });
+
+  epfMvFeeGaps_(rows);
+  rows.sort(function (a, b) { return b.at - a.at; });
+  const names = Object.create(null);
+  if (!memberId) epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) {
+    const id = String(epfReadCell_(m, 'Member ID') || '').trim();
+    if (id) names[epfRsMemberKey_(id)] = { id: id, name: String(epfReadCell_(m, 'Full Name') || '').trim(), mobile: epfCbDigits_(epfReadCell_(m, 'Mobile Number')).slice(-10) };
+  });
+  const members = [], at = Object.create(null);
+  rows.forEach(function (r) {
+    const k = r.key, known = names[k] || {};
+    if (!at[k]) { at[k] = { id: memberId || known.id || r.memberId, name: known.name || '', mobile: known.mobile || '', rows: [] }; members.push(at[k]); }
+    delete r.key; delete r.memberId; delete r.at;
+    at[k].rows.push(r);
+  });
+  out.members = members.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
+  return epfClientSafe_(out);
+}
+
+function epfMvRow_(memberId, date, voucher, source) {
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  return { key: epfRsMemberKey_(memberId), memberId: memberId, at: date.getTime(), month: Utilities.formatDate(date, tz, 'yyyy-MM'), date: Utilities.formatDate(date, tz, 'dd-MM-yyyy'),
+    voucher: voucher, source: source, a: {}, total: 0, gap: 0, notes: [] };
+}
+function epfMvAdd_(row, kind, amount) { const v = epfCbRound_((row.a[kind] || 0) + amount); if (Math.abs(v) > 0.004) row.a[kind] = v; else delete row.a[kind]; }
+
+// A loan payment without EMI months on record: interest is known, the rest is
+// the regular EMI (which includes the interest) and what is above it a part payment.
+function epfMvLoan_(row, amount, interest, emi) {
+  if (!(amount > 0.004)) return;
+  interest = Math.min(amount, Math.max(0, interest));
+  if (interest) epfMvAdd_(row, 'int', interest);
+  const rest = amount - interest;
+  if (!(emi > 0)) { epfMvAdd_(row, 'emi', rest); row.notes.push('The monthly EMI is not on record, so the loan amount is shown under Regular EMI.'); return; }
+  if (amount + 0.5 < emi) { epfMvAdd_(row, 'part', rest); return; }
+  const regular = Math.max(0, Math.min(rest, emi - interest));
+  epfMvAdd_(row, 'emi', regular); epfMvAdd_(row, 'part', rest - regular);
+}
+
+/* ---------------- Tally months, 01-04-2026 to 30-09-2026 ---------------- */
+
+function epfMvTally_(mine, emiOf) {
+  const receipts = epfRsReceipts_(), near = function (n, of) { return Math.abs(n / of - Math.round(n / of)) < 1e-6; };
+  // Interest charged and not yet paid when each receipt came.
+  const due = Object.create(null), interest = Object.create(null);
+  epfIsTallyLoanLines_().sort(function (a, b) { return a.date - b.date || (b.interest ? 1 : 0) - (a.interest ? 1 : 0); }).forEach(function (x) {
+    const k = epfRsMemberKey_(x.memberId);
+    if (x.interest) { due[k] = (due[k] || 0) + x.amount; return; }
+    if (x.amount >= 0 || !/receipt/i.test(x.type)) return;
+    const paid = Math.min(-x.amount, Math.max(0, due[k] || 0)), key = [x.type, epfRsDay_(x.date, 'yyyy-MM-dd'), x.voucher].join('|') + '|' + k;
+    due[k] = (due[k] || 0) - paid; interest[key] = (interest[key] || 0) + paid;
+  });
+  // The amount a member paid again and again is the regular EMI of those months.
+  const seen = Object.create(null), usual = Object.create(null);
+  receipts.forEach(function (x) {
+    if (!(x.now.loan > 0)) return;
+    const k = epfRsMemberKey_(x.memberId), s = seen[k] = seen[k] || {};
+    s[x.now.loan] = (s[x.now.loan] || 0) + 1;
+    if (s[x.now.loan] > 1 && s[x.now.loan] > (usual[k] ? usual[k].times : 0)) usual[k] = { amount: x.now.loan, times: s[x.now.loan] };
+  });
+  const fees = epfMvTallyFees_(), perBill = Object.create(null), taken = Object.create(null);
+  receipts.forEach(function (x) { perBill[x.base] = (perBill[x.base] || 0) + 1; });
+  const out = receipts.filter(function (x) { return mine(x.memberId); }).map(function (x) {
+    const k = epfRsMemberKey_(x.memberId), row = epfMvRow_(x.memberId, x.date, x.voucher, 'TALLY'), s = x.now.share, f = fees[x.base];
+    if (s > 0) {
+      // ₹105 a share, no fee of its own: Tally keeps the fee inside the share account.
+      if (!x.now.fee && near(s, 105)) {
+        epfMvAdd_(row, 'share', s * 100 / 105); epfMvAdd_(row, 'fee', s * 5 / 105);
+        row.notes.push('Tally keeps the share fee inside the share account.');
+      } else {
+        epfMvAdd_(row, 'share', s);
+        if (!near(s, 100)) { row.noGap = true; row.notes.push('The share amount in Tally is not ₹100 for each share, so the share fee cannot be checked.'); }
+      }
+    }
+    if (x.now.fee > 0) epfMvAdd_(row, 'fee', x.now.fee);
+    if (f && f.share > 0 && perBill[x.base] > 1) { row.noGap = true; row.notes.push('This Tally receipt has several members with one share fee together.'); }
+    if (f && perBill[x.base] === 1) { ['proc', 'mem'].forEach(function (n) { if (f[n] > 0) epfMvAdd_(row, n, f[n]); }); }
+    if (x.now.loan > 0) { epfMvLoan_(row, x.now.loan, interest[x.key] || 0, usual[k] ? usual[k].amount : emiOf[k] ? emiOf[k](row.month) : 0); row.worked = true; }
+    if (f && f.festival[k]) { epfMvAdd_(row, 'other', f.festival[k]); row.notes.push('Other: Festival advance paid back.'); taken[x.base + '|' + k] = true; }
+    return row;
+  });
+  Object.keys(fees).forEach(function (base) {
+    const f = fees[base];
+    Object.keys(f.festival).forEach(function (k) {
+      if (taken[base + '|' + k] || !(f.festival[k] > 0) || !mine(f.owner[k])) return;
+      const row = epfMvRow_(f.owner[k], f.date, f.voucher, 'TALLY');
+      epfMvAdd_(row, 'other', f.festival[k]); row.notes.push('Other: Festival advance paid back.');
+      out.push(row);
+    });
+  });
+  return out;
+}
+
+// What a Tally receipt has beside shares and loan: processing fee, membership
+// (entry) fee, share fee and festival advance, by receipt.
+function epfMvTallyFees_() {
+  const out = Object.create(null);
+  epfTallyBridgeRows_('Portal Voucher Import').records.forEach(function (r) {
+    const type = String(r['Voucher Type'] || '').trim(), date = epfPortfolioDate_(r['Date']), ledger = String(r['Ledger Name'] || ''), id = String(r['Member ID'] || '').trim();
+    if (!/receipt/i.test(type) || !date || date < EPF_PORTFOLIO_TALLY_START_ || date > EPF_PORTFOLIO_CUTOVER_) return;
+    const kind = /festival/i.test(ledger) ? (id ? 'festival' : '') : id ? '' : /process/i.test(ledger) ? 'proc' : /entry\s*fee|member\w*\s*fee|admission\s*fee/i.test(ledger) ? 'mem' : /share\s*fee/i.test(ledger) ? 'share' : '';
+    if (!kind) return;
+    const number = String(r['Invoice Number'] || r['Voucher Number'] || '').trim(), base = [type, epfRsDay_(date, 'yyyy-MM-dd'), number].join('|');
+    const amount = Math.abs(epfPortfolioNumber_(r['Ledger Amt'] || r['Amount'])) * (/^d/i.test(String(r['DrCr'] || r['Dr/Cr'] || '').trim()) ? -1 : 1);
+    const b = out[base] = out[base] || { date: date, voucher: (type + ' ' + number).trim(), proc: 0, mem: 0, share: 0, festival: Object.create(null), owner: Object.create(null) };
+    if (kind === 'festival') { const k = epfRsMemberKey_(id); b.festival[k] = epfCbRound_((b.festival[k] || 0) + amount); b.owner[k] = id; }
+    else b[kind] = epfCbRound_(b[kind] + amount);
+  });
+  return out;
+}
+
+/* ---------------- Portal months, from 01-10-2026 ---------------- */
+
+function epfMvBooks_(mine, emiOf, out) {
+  const records = epfAuditRecords_(null, true), entries = epfCbJournalEntries_(), byId = Object.create(null), moved = Object.create(null), loanRows = epfAnIndex_(), flags = epfSafeCall_(function () { return epfFlagIndex_(); }, null);
+  entries.forEach(function (e) { byId[e.id] = e; if (e.sourceType === 'PENALTY_TO_LOAN') { const p = String(e.sourceId).replace(/-PM\d*$/, ''); (moved[p] = moved[p] || []).push(e); } });
+  // A head corrected later stands in an entry of its own; it belongs to the payment.
+  [EPF_LS_SHEET_, EPF_SL_SHEET_, EPF_HM_SHEET_].forEach(function (name) {
+    if (!epfFindSheet_(name)) return;
+    epfReadTable_(name, false).records.forEach(function (r) {
+      const e = byId[String(epfReadCell_(r, 'Journal Entry ID') || '').trim()], p = String(epfReadCell_(r, 'Payment Journal ID') || '').trim();
+      if (e && p) (moved[p] = moved[p] || []).push(e);
+    });
+  });
+  let nameless = 0;
+  const rows = [];
+  records.forEach(function (g) {
+    if (!g.memberId) { if (g.heads.some(function (h) { return epfNormalize_(h.account) === 'sharefeeincome'; })) nameless++; return; }
+    if (!mine(g.memberId)) return;
+    const row = epfMvRow_(g.memberId, g.date, g.key, 'PORTAL'), heads = g.heads.map(function (h) { return { account: h.account, amount: h.amount }; }), k = row.key;
+    g.journalIds.forEach(function (id) { (moved[id] || []).forEach(function (e) {
+      if (e.memberId && !epfMemberIdMatches_(e.memberId, g.memberId)) return;
+      e.heads.forEach(function (h) { heads.push({ account: h.account, amount: h.side === 'Cr' ? h.amount : -h.amount }); });
+    }); });
+    let loan = 0, interest = 0, used = 0;
+    const other = Object.create(null);
+    heads.forEach(function (h) {
+      const kind = EPF_MV_HEADS_[epfNormalize_(h.account)];
+      if (kind === 'loan') loan += h.amount; else if (kind === 'int') interest += h.amount;
+      else if (kind) epfMvAdd_(row, kind, h.amount);
+      else other[h.account] = epfCbRound_((other[h.account] || 0) + h.amount);
+    });
+    Object.keys(other).forEach(function (account) {
+      const v = other[account], kept = account.match(/^Member Payment Credits - (.+)$/);
+      if (v < -0.004 && kept) { used += -v; return; }
+      if (Math.abs(v) < 0.005) return;
+      epfMvAdd_(row, 'other', v);
+      row.notes.push('Other: ' + (kept ? 'part payment kept for ' + kept[1].toLowerCase() + ' until the rest is paid' : account.replace(/ Income$/, '')) + '.');
+    });
+    loan = epfCbRound_(loan); interest = epfCbRound_(interest);
+    if (loan + interest > 0.004) {
+      const tx = epfAnRow_(g, loanRows), type = tx ? epfNormalize_(epfReadCell_(tx, 'Transaction Type')) : '';
+      if (!tx) epfMvLoan_(row, loan + interest, interest, emiOf[k] ? emiOf[k](row.month) : 0);
+      else {
+        if (interest) epfMvAdd_(row, 'int', interest);
+        const months = epfAnMonths_(tx, emiOf[k] || function () { return 0; }), covered = Object.keys(months).reduce(function (s, m) { return s + (Number(months[m]) || 0); }, 0);
+        const regular = /emi/.test(type) && !covered ? loan : Math.max(0, Math.min(loan, covered - (interest - epfIsTx_(tx).legacy))); // EMI months never hold legacy interest
+        epfMvAdd_(row, 'emi', regular); epfMvAdd_(row, 'part', loan - regular);
+        if (/foreclosure/.test(type)) row.notes.push('This payment closed the loan; the balance paid is shown under Part payment.');
+      }
+    }
+    if (used) row.notes.push('₹' + epfCbRound_(used).toLocaleString('en-IN') + ' of it came from the part payment kept earlier.');
+    row.received = g.amount;
+    row.flag = flags ? epfSafeCall_(function () { return epfAuditFlagOf_(flags, g); }, '') || '' : '';
+    rows.push(row);
+  });
+  if (out && nameless) out.notes.push(nameless + ' share fee receipt' + (nameless > 1 ? 's are' : ' is') + ' recorded without a member. Name the member in Audit of Accounted Records; until then the fee may show as not paid.');
+  return rows;
+}
+
+// Sent by the member and not yet in the books. The interest is not known before
+// the payment is recorded, so a loan payment stands in one amount.
+function epfMvWaiting_(memberId, mine) {
+  return epfPvList_(memberId || '').items.filter(function (x) { return x.at && mine(x.memberId || memberId); }).map(function (x) {
+    const row = epfMvRow_(x.memberId || memberId, x.at, x.pi, 'WAITING');
+    row.noGap = true; row.flag = 'PROVISIONAL'; row.notes.push(x.text + '.');
+    let left = x.amount;
+    x.parts.forEach(function (p) {
+      const add = function (kind, v) { v = Math.min(left, v); if (v > 0.004) { epfMvAdd_(row, kind, v); left = epfCbRound_(left - v); } };
+      if (p.kind === 'SHARES') { const value = p.shares ? Math.min(p.amount, p.shares * 100) : p.amount; add('share', value); add('fee', p.amount - value); }
+      else if (p.kind === 'SHAREFEE') add('fee', p.amount);
+      else if (p.kind === 'FEE') add('proc', p.amount);
+      else if (p.kind === 'LOAN') { add(p.months.length ? 'emi' : 'part', p.amount); row.notes.push('The interest in it is worked out when it is recorded.'); }
+    });
+    if (left > 0.004) epfMvAdd_(row, 'other', left);
+    return row;
+  });
+}
+
+/* ---------------- Shares paid without the share fee ---------------- */
+
+function epfMvFeeGaps_(rows) {
+  const spare = Object.create(null);
+  rows.forEach(function (r) {
+    r.total = epfCbRound_(Object.keys(r.a).reduce(function (s, k) { return s + r.a[k]; }, 0));
+    if (r.source === 'WAITING') return;
+    const more = epfCbRound_((r.a.fee || 0) - (r.noGap ? 0 : Math.max(0, r.a.share || 0) * EPF_SHARE_FEE_PER_SHARE_ / 100));
+    if (more >= 0) spare[r.key] = epfCbRound_((spare[r.key] || 0) + more); else r.gap = -more;
+  });
+  rows.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (r) {
+    if (r.gap > 0) {
+      const paid = Math.min(r.gap, spare[r.key] || 0);
+      if (paid > 0) { spare[r.key] = epfCbRound_(spare[r.key] - paid); r.gap = epfCbRound_(r.gap - paid); r.notes.push('Share fee ₹' + paid.toLocaleString('en-IN') + ' was paid on another day.'); }
+    }
+    delete r.noGap;
+  });
+}

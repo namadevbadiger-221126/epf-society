@@ -695,7 +695,7 @@ function epfIsStatementResult_(memberId, office, makePdf) {
   if (makePdf) {
     const page = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:10pt;color:#000}h1{font-size:12.5pt;text-align:center;margin:0}h2{font-size:11.5pt;text-align:center;margin:4px 0 12px}p{margin:5px 0}' +
       'table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #777;padding:4px 5px;text-align:left;vertical-align:top}th{background:#eee}.ie-num{text-align:right;white-space:nowrap}.ie-day{white-space:nowrap}.ie-part td,.ie-total td{font-weight:bold}.ie-part td{background:#f4f4f4}tr{page-break-inside:avoid}small{font-size:8.5pt}</style></head><body>' +
-      '<h1>THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Navanagar, Hubballi – 580025</h2>' + s.html + '<p><small>Made by the Society portal on ' + s.to + '. No signature is needed.</small></p></body></html>';
+      '<h1>THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Navanagar, Hubballi – 580025</h2>' + s.html + '<p><small>Made by the Society portal on ' + s.to + '. No signature is needed.</small></p></body></html>';
     // If Google cannot make the PDF, the screen opens the same page to print.
     s.page = page;
     try { s.pdf = Utilities.base64Encode(Utilities.newBlob(page, 'text/html', s.fileName + '.html').getAs('application/pdf').getBytes()); }

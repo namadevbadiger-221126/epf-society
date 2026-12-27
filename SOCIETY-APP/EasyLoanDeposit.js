@@ -127,7 +127,7 @@ function epfEzdApply_(admin, details, reason, requestId) {
     if (p.email) {
       epfSendSocietyEmail_({ to: p.email, subject: 'Loan against deposit adjusted with your fixed deposit – ' + p.loanId, body: 'Dear ' + (p.name || 'Member') + ',\n\n' + (p.from === 'DEPOSIT' ? 'As you chose, your loan against deposit was taken from your fixed deposit.' : 'Your loan against deposit was to be repaid by ' + p.by + '. As agreed in your application, it is now adjusted with your fixed deposit.') +
         '\n\nLoan: ' + p.loanId + '\nDate: ' + epfEzStamp_(p.day) + '\nPrincipal: ' + epfPayRupees_(principal) + '\nInterest: ' + epfPayRupees_(interest) + '\nTaken from the deposit: ' + epfPayRupees_(p.amount) + '\nDeposit now: ' + epfPayRupees_(p.depositLeft) + '\n' + (p.left > 0 ? 'Still to pay on the loan: ' + epfPayRupees_(p.left) : 'The loan is closed.') +
-        '\n\nIf something is not right, please tell the Society office or use Enquiry / Grievance in the portal.\n\nThe EPF Employees’ Co-operative Credit Society Limited' });
+        '\n\nIf something is not right, please tell the Society office or use Enquiry / Grievance in the portal.\n\nThe Employees’ Provident Fund Staff Co-operative Credit Society Limited' });
       told = ' The email to the member waits in Emails to be sent.';
     }
   } catch (error) { told = ' The email to the member could not be sent; please tell the member.'; }
@@ -155,7 +155,7 @@ function epfEzDepositReminders_() {
       const body = 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + (kind === 'AFTER' ? 'Your loan against deposit was to be repaid by ' + terms.by + ' and is not repaid yet. It will be adjusted with your fixed deposit. If you have just paid, please upload the receipt now.' :
         terms.from === 'DEPOSIT' ? 'Your loan against deposit is taken from your fixed deposit on ' + terms.by + ', as you chose. You may also repay it yourself before that day.' : 'Please repay your loan against deposit in one payment by ' + terms.by + '. If it is not repaid by then, it is adjusted with your fixed deposit.') +
         '\n\nLoan: ' + id + '\nPrincipal: ' + epfPayRupees_(quote.principal) + '\nInterest up to ' + quote.date + ': ' + epfPayRupees_(quote.interestTotal) + '\nTo pay on ' + quote.date + ': ' + epfPayRupees_(quote.payoff) +
-        '\n\nTo pay, open Upload a Payment in the portal and choose this loan.\n\nThe EPF Employees’ Co-operative Credit Society Limited';
+        '\n\nTo pay, open Upload a Payment in the portal and choose this loan.\n\nThe Employees’ Provident Fund Staff Co-operative Credit Society Limited';
       epfSendSocietyEmail_({ to: email, subject: (kind === 'AFTER' ? 'Loan against deposit not repaid – ' : 'Loan against deposit: last day ' + terms.by + ' – ') + id, body: body });
       epfSetRecordFields_(table, loan, { 'Deposit Loan Reminders Sent': (done ? done + ', ' : '') + kind });
       sent++;

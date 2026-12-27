@@ -12,7 +12,7 @@
 <script>
 (function () {
   'use strict';
-  const APP_VERSION = '2.40.0', APP_UPDATED = '2026-12-27 23:34'; // India time
+  const APP_VERSION = '2.40.1', APP_UPDATED = '2026-12-27 23:58'; // India time
   const p = APP_UPDATED.match(/\d+/g).map(Number);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], two = function (n) { return ('0' + n).slice(-2); };
   const text = '<span><span lang="sa" style="font-family:AmitaAvrtti,Amita,serif!important">आवृत्ति (āvṛtti)</span> ' + APP_VERSION + '</span> · <span>Updated ' + two(p[2]) + ' ' + months[p[1] - 1] + ' ' + p[0] + ', ' + (p[3] % 12 || 12) + ':' + two(p[4]) + ' ' + (p[3] < 12 ? 'AM' : 'PM') + ' IST</span>';

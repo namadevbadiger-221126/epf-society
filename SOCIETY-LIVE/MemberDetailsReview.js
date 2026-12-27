@@ -152,7 +152,7 @@ function epfMemberReviewPreviewBody_(to, subject, body) {
   const baseSubject = String(subject || 'Society update').trim();
   return {
     to:String(to || ''),
-    subject:/^(EPF Society|The EPF Employees)/i.test(baseSubject) ? baseSubject : 'EPF Society – ' + baseSubject,
+    subject:/^(EPF Society|The EPF Employees|The Employees’ Provident)/i.test(baseSubject) ? baseSubject : 'EPF Society – ' + baseSubject,
     body:text,
     bannerNote:'The Society email banner and standard email styling will be included when sent.'
   };

@@ -76,7 +76,7 @@ function epfPaymentCorrectionEmail_(memberId, record, note) {
       : 'Open the portal → Upload a Payment. This payment shows there as "To correct". Make the change and send it back.\n') +
     'Please do not register the same money again as a new payment.\n\n' +
     'After you send it back, the Society checks it once more and either accepts or rejects it.\n' + epfPaymentLinkLines_(link).join('\n') + '\n\n' +
-    'Regards,\n' + (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SOCIETY_NAME ? APP_CONFIG.SOCIETY_NAME : 'The EPF Employees’ Co-operative Credit Society Limited');
+    'Regards,\n' + (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SOCIETY_NAME ? APP_CONFIG.SOCIETY_NAME : 'The Employees’ Provident Fund Staff Co-operative Credit Society Limited');
   const sent = epfSendSocietyEmail_({ to: email, subject: subject, body: body, actionLink: link });
   if (sent && sent.suppressed) return { sent: false, message: 'Email switched off for this step.' };
   return { sent: true };

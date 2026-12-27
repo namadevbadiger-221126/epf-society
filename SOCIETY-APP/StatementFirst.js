@@ -339,7 +339,7 @@ function epfSfTellMissing_(h, upto) {
       'You told the Society about this payment: ' + epfPayRupees_(h.amount) + ', paid on ' + epfPayDay_(h.date) + ', number ' + h.id + (h.ref ? ', bank reference ' + h.ref : '') + '.',
       'The Society’s bank statement up to ' + upto + ' does not show it. It is therefore not counted in your account any more, and the amount is still to be paid.', '',
       'If your bank account was debited, please send the bank’s proof through Write to the Society. If the money reaches the Society’s account later, it is recorded from the bank statement by itself.', '',
-      'The EPF Employees’ Co-operative Credit Society Limited'].join('\n') });
+      'The Employees’ Provident Fund Staff Co-operative Credit Society Limited'].join('\n') });
 }
 
 /* ---------- final after reconciliation; purpose by Admin-2 ---------- */

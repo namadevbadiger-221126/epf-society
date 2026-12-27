@@ -264,7 +264,7 @@ function epfPaySocietyBank_() {
   const get = function (name) { return epfSafeCall_(function () { const s = epfSettingRecord_([name]); return s ? String(s.value || '').trim() : ''; }, ''); };
   const account = get('PAYMENT_BANK_ACCOUNT_NUMBER').replace(/[^0-9]/g, ''), ifsc = get('PAYMENT_BANK_IFSC').toUpperCase().replace(/\s/g, '');
   if (!/^\d{9,18}$/.test(account) || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return null;
-  return { name: get('PAYMENT_PAYEE_NAME') || APP_CONFIG.SOCIETY_NAME, account: account, ifsc: ifsc, bank: get('PAYMENT_BANK_NAME') || 'Punjab National Bank' };
+  return { name: get('PAYMENT_PAYEE_NAME') || APP_CONFIG.SOCIETY_PAYEE_NAME, account: account, ifsc: ifsc, bank: get('PAYMENT_BANK_NAME') || 'Punjab National Bank' };
 }
 
 // day (yyyy-mm-dd, today or later): dues worked out to the day the member will pay.
@@ -439,7 +439,7 @@ function epfPaySendRecorded_(memberId, pi, x) {
   epfPaymentLinkLines_(link).forEach(function (line) { body.push(line); });
   const subject = noFee ? 'Share fee payable ' + epfPayRupees_(noFee.feeDue) : part ? 'Part payment received – ' + epfPayRupees_(part.still) + ' still to pay' : 'Payment recorded – ' + epfPayRupees_(x.total);
   epfSendSocietyEmail_({ to: email, subject: 'EPF Society – ' + subject + ' – ' + pi, actionLink: link,
-    body: ['Dear ' + (String(epfReadCell_(member, 'Full Name') || '').trim() || 'Member') + ',', ''].concat(body, ['', 'The EPF Employees’ Co-operative Credit Society Limited']).join('\n') });
+    body: ['Dear ' + (String(epfReadCell_(member, 'Full Name') || '').trim() || 'Member') + ',', ''].concat(body, ['', 'The Employees’ Provident Fund Staff Co-operative Credit Society Limited']).join('\n') });
   return !!main;
 }
 

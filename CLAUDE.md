@@ -68,6 +68,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/MemberEnquiry.js`, `MemberEnquiryUI.html` | Enquiry / Grievance: member writes to the Society and reads the reply; office answers and decides nominee withdrawals (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
+| `SOCIETY-APP/AmitaFontUI.html`, `fonts/amita-*` | English letters in Amita on every page (both apps, same file). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
@@ -2689,6 +2690,13 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     computer it starts at "I have paid", because the QR is scanned there. A new payment step must light its next button.
   - English font: not changed; the owner asked for a preview of fonts with a Kannada / Sanskrit look first.
   Pressed through in a test browser (iPhone and Android sizes, made-up data); no server code changed. Smart Loan's own page was not pressed. Not yet tested in Apps Script.
+- 27-12-2026 (owner, from a preview of 14 fonts: "13 Amita be used for both alongwith"; "display in sanskrit आवृत्ति (āvṛtti) as it is"; version 2.38.0, both apps):
+  **English letters and figures are in Amita**, headings and ordinary text, on every page, the link pages too; Kannada stays Nudi 06, colours and sizes unchanged.
+  `AmitaFontUI.html` (same file, included after NudiFontUI) gives every font name the portal uses an Amita face, so no other style was touched; files `fonts/amita-*-latin.woff2` on
+  GitHub Pages. Caveat, Lobster and Grenze get it smaller (`size-adjust`), so their lines keep their width. Unchanged: the Society name of the accounts@ app (Audiowide), record numbers in
+  fixed-width letters, printed letters and emails. **A new font name needs its faces there; better, use one already listed.** To go back, remove the include (and `Amita` in
+  `AnnouncementLineUI.html`, `MembersIntake.html`). The version line reads "आवृत्ति (āvṛtti) 2.38.0 · Updated …"; its letters are inside `AppVersionUI.html`. Checked in a browser at 360, 390 and
+  1366 px with made-up data; not yet in Apps Script or on an iPhone.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

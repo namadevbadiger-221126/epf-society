@@ -257,7 +257,7 @@
   }
   function after(name, fn) {
     const base = window[name];
-    if (typeof base === 'function') window[name] = function () { const r = base.apply(this, arguments); try { fn(); } catch (e) { if (window.console) console.warn('Health card:', e); } return r; };
+    if (typeof base === 'function') window[name] = function () { const r = base.apply(this, arguments); try { fn(); } catch (e) { if (window.console) console.warn('Wealth Card:', e); } return r; };
   }
   after('renderPortalTiles', show);
   after('logout', forget);

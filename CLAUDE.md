@@ -72,6 +72,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/MoneyMove.js`, `MoneyMoveUI.html` | **Show Money Move**: floating coin button and window: each payment divided by category, shares paid without the share fee pointed out; look only (both apps, same files). |
 | `SOCIETY-APP/ShareCheck.js`, `ShareCheckUI.html` | **Members' Shares to Check**: every member whose number of shares does not agree, with the correct figure and its correction; joining payment put back after a PNB reset (both apps, same files). |
 | `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
 | `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press; the member named on a fee (both apps). |
@@ -2612,8 +2613,27 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Password not set: the login page says so, sends the code by itself, offers the typed password as the new one and signs in.
   - **Do not use `data-go` on a button that is not an option**: the logo rule then swallows the press.
   Dry run `epfDryRunAuditLevels` (43 checks; all 2,184 pass in both apps); screens and login pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 27-12-2026 (owner: "background watermark be stayed on screen even if the page moves", then "Fix all the issues"): **background held still** (both apps).
+  The logo was `position:fixed` already, but the solid boxes covered it (on a computer the accounts@ app's frame hid it wholly). It now lies over the
+  page content (`z-index:1`, same size, place and faintness), under menu bars and windows; clicks pass through; not on paper. Crystal look: the golden
+  shine moved with the page on every device; it now stands on a still layer (`html::before`; the sign-in page lets it show through). Dark and Crystal
+  still have no logo watermark (owner, 21-12-2026). Blocks `#stillBackground` (ModernTheme), `#stillWatermark` (SocietyExtras). Checked in Chromium and
+  Linux WebKit, not on a real iPhone. Not yet in Apps Script.
+- 27-12-2026 (owner: "members made payment including without share fees but loan emi and shares contribution … show the category with different colours"; approved after previews:
+  "change its name as Show Money Move and add with the app"): **Show Money Move** (both apps, `MoneyMove.js`, `MoneyMoveUI.html`). **Look only**: nothing is posted, Tally is not touched.
+  - **Window**: opens on September 2026 (the last Tally month); months from 01-04-2026. Shares, share fee, regular EMI, part payment, interest, processing fee, membership fee, other. Colour only on
+    the FIGURES and only in this window (owner took back the idea of colouring the whole app). Administrators and Audit Cell: anybody, with search; a member: own payments (`epfGetMyMoneyMove`, in
+    `EPF_VIEW_AS_ALLOWED_`).
+  - **Share fee not paid** = ₹5 a share, less every fee of the member in these months: a fee of another day covers it, ₹105 a share in Tally's share account holds it, a fee for several members on one receipt is
+    only said. Fees recorded without a member are named to the office. Payments not yet in the books are shown as provisional and never as missing.
+  - Tally writes no interest on a receipt: interest first, then the usual EMI (the loan amount the member paid at least twice, else the loan's EMI), the rest part payment. From 01-10-2026 the books, with later
+    corrections of the head on the payment itself.
+  - **Coin** (owner's design): Society logo in the loading ring, crystal, tossed when untouched, turning backward while it reads. On every page for administrators and Audit Cell, for members where Smart Loan
+    is; on the banner, else in free space, never on an option (no free place = out of sight till the page moves); can be dragged (`epfMoneyMoveAt` on the device). It takes `PRESS` elements as options:
+    a new kind of button must be a real button or link.
+  Dry run `epfDryRunMoneyMove` (20 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
 - 27-12-2026 (owner: "some places kannada is placed after english. It would be first"; "Society health card be shown with different style which shows the complete picture on its
-  display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.29.0, both apps):
+  display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.30.0, both apps):
   - **Kannada stands first, English after or under it**, everywhere: login questions, payment window, Smart Loan, new member form, feedback, Help heading, the payment link and loan notice
     pages, the consent code email. **Any new line with both languages puts Kannada first.** Sizes, fonts and colours unchanged.
   - ***Society Wealth Card*** (always this name, italic; ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ above it): the five turning tiles are now **one card with every figure on it** (replaces the tile

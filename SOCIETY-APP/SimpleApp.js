@@ -1,5 +1,5 @@
 /*
- * The simple member app (owner, 26-12-2026): a separate page of its own for
+ * Unified Vishwas Portal, the simple member app (owner, 26-12-2026): a separate page of its own for
  * members, one question at a time, choosing instead of typing. Opened with
  * ?simple=1; the portal itself is not changed by it. Same files in both apps,
  * so members sign in with the same number, code and password.
@@ -9,18 +9,16 @@
  * every rule stays in one place. Only its home page has a function here.
  */
 
-// Name and icon: 'hejje', 'jothe', 'kaimara' or 'smart' (pictures in
-// SimpleAppUI.html). '' = the owner has not chosen yet: a neutral name shows.
-const EPF_SIMPLE_NAME_ = '';
-const EPF_SIMPLE_TITLES_ = { hejje: 'Hejje · ಹೆಜ್ಜೆ', jothe: 'Jothe · ಜೊತೆ', kaimara: 'Kaimara · ಕೈಮರ', smart: 'Smart Sadasya · ಸ್ಮಾರ್ಟ್ ಸದಸ್ಯ' };
+// The owner's name for it in both accounts (27-12-2026).
+const EPF_SIMPLE_NAME_ = 'Unified Vishwas Portal';
 
 function epfRenderSimpleApp_() {
   const page = HtmlService.createTemplateFromFile('SimpleAppUI');
   page.setupJson = JSON.stringify({
-    name: EPF_SIMPLE_NAME_, society: APP_CONFIG.SOCIETY_NAME, logo: String(APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL || ''),
+    society: APP_CONFIG.SOCIETY_NAME, logo: String(APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL || ''),
     portal: epfSafeCall_(function () { return ScriptApp.getService().getUrl(); }, '') || ''
   }).replace(/</g, '\\u003c');
-  return page.evaluate().setTitle(EPF_SIMPLE_TITLES_[EPF_SIMPLE_NAME_] || 'EPF Society members')
+  return page.evaluate().setTitle(EPF_SIMPLE_NAME_)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

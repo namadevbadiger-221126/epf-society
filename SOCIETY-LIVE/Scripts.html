@@ -4366,11 +4366,10 @@
           target.innerHTML = '<p>Society UPI details are not available yet. Contact the Society office before paying.</p>';
           return;
         }
-        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim(), appLinks: !!response.appLinks && window.epfPay.appButtons().length > 0 }; // app buttons on a phone, none on a computer
+        societyUpiPaymentDetails_ = { upiId: String(response.upiId || '').trim(), payeeName: String(response.payeeName || '').trim(), merchantCode: String(response.merchantCode || '').trim() };
         societyUpiQrPaymentUri_ = '';
         target.innerHTML = (response.payeeName ? '<p><strong>Payee:</strong> ' + escapeHtml(response.payeeName) + '</p>' : '') +
-          (response.upiId ? '<div class="upi-id-row"><strong>UPI ID</strong><code id="society-upi-id">' + escapeHtml(response.upiId) + '</code><button type="button" class="secondary-action-button" onclick="copySocietyUpiId()">Copy</button><strong id="society-upi-amount" style="font-size:24px"></strong></div>' : '<p>Society UPI ID is not configured yet.</p>') +
-          (response.upiId ? '<button class="action-button upi-launch-button" id="society-upi-launch" type="button" onclick="showSocietyUpiQr()" disabled>Enter amount to show payment QR</button>' + (!societyUpiPaymentDetails_.appLinks ? '' : '<input type="hidden" id="society-upi-app-choice" value="">' + window.epfPay.appButtons().map(function (a) { return '<button class="secondary-action-button upi-open-app-button" type="button" onclick="document.getElementById(\'society-upi-app-choice\').value=\'' + a.key + '\';launchSelectedSocietyUpiApp()" disabled>' + a.label + '</button>'; }).join('') + '<p class="upi-payment-note">' + window.epfPay.PAY_AGAIN + '</p>') + '<button class="secondary-action-button" id="society-upi-save-qr" type="button" onclick="saveSocietyUpiQr()">Save the QR picture</button><p class="upi-payment-note" id="upi-amount-note" role="status" aria-live="polite">Enter the amount and required reference. Then scan the QR with your UPI app, or copy the UPI ID.</p><section class="upi-dynamic-qr-section" id="upi-dynamic-qr-section" hidden><div class="upi-dynamic-qr" id="upi-dynamic-qr" role="img" aria-label="Amount-specific UPI payment QR code"></div><p class="upi-payment-note" id="upi-qr-caption"></p></section>' : '') +
+          (response.upiId ? '<button class="action-button upi-launch-button" id="society-upi-launch" type="button" onclick="showSocietyUpiQr()" disabled>Enter amount to show payment QR</button><p class="upi-payment-note" id="upi-amount-note" role="status" aria-live="polite">Enter the amount and required reference.</p><section id="upi-dynamic-qr-section" hidden><div id="upi-dynamic-qr"></div></section>' : '') +
           '<p class="upi-payment-note" id="upi-static-qr-section">The payment QR comes by itself when the amount is entered. Pay exactly that amount.</p>' +
           '<p class="upi-payment-note">Payment is not recorded automatically from the UPI app. Return here, enter the UPI transaction reference, select UPI as the payment mode, and submit the intimation. It will appear in Administrator → Payment Verification.</p>';
         updateSocietyUpiPayButton_();
@@ -4386,16 +4385,12 @@
   function updateSocietyUpiPayButton_() {
     const request = buildSocietyUpiPaymentRequest_();
     const button = document.getElementById('society-upi-launch');
-    const openButtons = document.querySelectorAll('.upi-open-app-button');
-    if (!button && !openButtons.length) return;
+    if (!button) return;
     const ready = Boolean(request && request.uri);
     if (button) {
       button.disabled = !ready;
       button.textContent = ready ? 'Pay ₹' + request.amount.toLocaleString('en-IN') + ' · Show QR' : (societyUpiPaymentDetails_.upiId ? (request.error || 'Enter amount to show payment QR') : 'Society UPI ID not available');
     }
-    const amountLine = document.getElementById('society-upi-amount');
-    if (amountLine) amountLine.textContent = ready ? '₹' + request.amount.toLocaleString('en-IN') : '';
-    openButtons.forEach(function (b) { b.disabled = !ready; });
     if (societyUpiQrPaymentUri_ && (!ready || societyUpiQrPaymentUri_ !== request.uri)) {
       societyUpiQrPaymentUri_ = '';
       const section = document.getElementById('upi-dynamic-qr-section');
@@ -4477,107 +4472,27 @@
       if (status) status.textContent = request && request.error || 'Enter the payment details first.';
       return;
     }
-    if (!window.QRCode) {
-      if (status) status.textContent = 'The amount-specific QR tool did not load. Copy the UPI ID and enter the amount yourself.';
-      return;
-    }
     const qrContainer = document.getElementById('upi-dynamic-qr');
     const qrSection = document.getElementById('upi-dynamic-qr-section');
     const staticQrSection = document.getElementById('upi-static-qr-section');
-    if (!qrContainer || !qrSection) {
-      if (status) status.textContent = 'The QR display is unavailable. Copy the UPI ID and enter the amount yourself.';
-      return;
-    }
-    qrContainer.replaceChildren();
-    try {
-      new window.QRCode(qrContainer, {
-        text: request.uri,
-        width: 280,
-        height: 280,
-        colorDark: '#000000',
-        colorLight: '#ffffff',
-        correctLevel: window.QRCode.CorrectLevel.M
-      });
-    } catch (error) {
-      if (status) status.textContent = 'Could not generate the amount-specific QR. Copy the UPI ID and enter the amount yourself.';
-      return;
-    }
+    if (!qrContainer || !qrSection) return;
+    const place = document.createElement('div');
+    qrContainer.replaceChildren(place);
+    window.epfPay.ways(place, { amount: request.amount, uri: request.uri, paid: societyUpiPaid_ });
     societyUpiQrPaymentUri_ = request.uri;
     qrSection.hidden = false;
     if (staticQrSection) staticQrSection.hidden = true;
-    const caption = document.getElementById('upi-qr-caption');
-    if (caption) caption.textContent = 'Scan with another device’s UPI app. ₹' + request.amount.toLocaleString('en-IN') + ' for ' + request.purpose + ' is prefilled. Confirm the payee and amount in your UPI app before authorizing.';
-    if (status) status.textContent = 'Amount QR ready. After paying, return here and submit the UPI transaction reference for Society verification.';
+    if (status) status.textContent = '';
   }
 
-  function launchSelectedSocietyUpiApp() {
-    const request = buildSocietyUpiPaymentRequest_();
-    const status = document.getElementById('upi-amount-note');
-    if (!request || !request.uri) {
-      if (status) status.textContent = request && request.error || 'Enter the payment details first.';
-      return;
-    }
-    const choice = document.getElementById('society-upi-app-choice');
-    const selectedApp = choice && choice.value;
-    const name = selectedApp === 'any' ? 'your device’s UPI app chooser' : window.epfPay.appName(selectedApp || '');
-    if (!name) {
-      if (status) status.textContent = 'Select your UPI app first.';
-      return;
-    }
-    const userAgent = navigator.userAgent || '';
-    const isAndroid = window.epfPay.onAndroid();
-    const isIos = /iPhone|iPad|iPod/i.test(userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!isAndroid && !isIos) {
-      showSocietyUpiQr();
-      if (societyUpiQrPaymentUri_ !== request.uri) return;
-      const caption = document.getElementById('upi-qr-caption');
-      if (caption) caption.textContent = 'Scan this amount QR with ' + name + ' on your phone. ₹' + request.amount.toLocaleString('en-IN') + ' for ' + request.purpose + ' is prefilled.';
-      if (status) status.textContent = 'This browser is on a PC and cannot open a phone payment app. The amount QR is ready to scan with ' + name + ' on a phone.';
-      return;
-    }
-    const mode = document.querySelector('#portal-action-form [name="paymentMode"]');
-    if (mode) mode.value = 'UPI';
-    if (!societyUpiPaymentDetails_.appLinks) {
-      showSocietyUpiQr();
-      if (status) status.textContent = (request.amount > 2000 ? 'Copy the UPI ID above, open ' + name + ', choose “Pay to UPI ID”, paste it and enter ₹' + request.amount.toLocaleString('en-IN') + '.' : 'Press the button to save the QR picture, open ' + name + ', press Scan, then the gallery sign, and choose the picture.') + ' Or scan the QR from another screen.';
-      return;
-    }
-    if (status) status.textContent = 'Opening ' + name + ' with ₹' + request.amount.toLocaleString('en-IN') + ' for ' + request.purpose + '. Confirm the payee and amount in the payment app before authorizing.';
-    // The link and the address of each app are kept in one place: appLink in MemberPayUI.html.
-    const paymentUri = window.epfPay.appLink(selectedApp, request.uri);
-    // Chrome for Android supports intent URLs with a package target. The target
-    // is chosen by the member; the generic UPI option delegates to the phone.
-    const handoff = document.createElement('a');
-    handoff.href = paymentUri;
-    handoff.target = '_top';
-    handoff.rel = 'noopener';
-    handoff.tabIndex = -1;
-    handoff.setAttribute('aria-hidden', 'true');
-    handoff.style.position = 'fixed';
-    handoff.style.left = '-10000px';
-    handoff.style.top = '0';
-    document.body.appendChild(handoff);
-    handoff.click();
-    window.setTimeout(function () { if (handoff.parentNode) handoff.parentNode.removeChild(handoff); }, 1000);
-    window.setTimeout(function () {
-      if (document.visibilityState === 'visible' && status) status.textContent = 'If ' + name + ' did not open or the payment was refused, press the button to save the QR picture and choose it in your UPI app under Scan, gallery.';
-    }, 1800);
+  // "I have paid" of this form: it turns to Paid and the receipt is chosen.
+  function societyUpiPaid_() {
+    const form = document.getElementById('portal-action-form'), proof = form && form.querySelector('[name="proofFile"]');
+    const paid = form && Array.from(form.querySelectorAll('[name="paymentIntent"]')).find(function (r) { return r.value.indexOf('Already paid') === 0; });
+    if (paid && !paid.checked) { paid.checked = true; paid.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (proof) { proof.scrollIntoView({ block: 'center' }); window.epfPay.pick(proof); }
   }
 
-  // The amount QR as a picture, to be chosen in the UPI app from the gallery.
-  function saveSocietyUpiQr() {
-    const request = buildSocietyUpiPaymentRequest_(), status = document.getElementById('upi-amount-note');
-    if (!request || !request.uri) { if (status) status.textContent = request && request.error || 'Enter the payment details first.'; return; }
-    showSocietyUpiQr();
-    window.epfPay.saveQr(request.uri, request.amount, societyUpiPaymentDetails_.payeeName, societyUpiPaymentDetails_.upiId, document.getElementById('upi-dynamic-qr'), function (text) { if (status) status.textContent = text; });
-  }
-
-  function copySocietyUpiId() {
-    const node = document.getElementById('society-upi-id');
-    if (!node) return;
-    const value = node.textContent || '';
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(value);
-  }
 
   // Status of a payment in words, for the member's own lists.
   function paymentStatusWords_(status) {

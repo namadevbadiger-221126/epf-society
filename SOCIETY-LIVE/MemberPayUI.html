@@ -39,7 +39,10 @@
     '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
     '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{margin:0 0 12px;padding:12px 14px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);text-align:center}.id small{display:block;color:var(--dim);font-size:14.5px}.id b{display:block;margin:2px 0 10px;font-size:19px;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;background:linear-gradient(90deg,var(--on),var(--good),var(--bad),var(--on)) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:idc 6s linear infinite}@keyframes idc{to{background-position:-300% 0}}.id .b{min-height:46px}.fold{margin:0 0 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card)}.fold summary{padding:13px 16px;font-weight:600;cursor:pointer;border-radius:14px}.fold summary:focus-visible{outline:3px solid var(--on);outline-offset:2px}.fold>:not(summary){margin-left:14px;margin-right:14px}.fold>.b{width:calc(100% - 28px)}' +
     '.b{user-select:none;-webkit-user-select:none}.shot{display:block;width:auto;max-width:100%;margin:0 auto 12px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#FFF;cursor:zoom-in}.shot img{display:block;max-width:100%;max-height:230px}.shot.full{cursor:zoom-out}.shot.full img{max-height:none}.shot:focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
-    '.apps{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.apps .b{margin:0;min-height:48px;padding:8px 10px;font-size:16px}' +
+    // The button to press next (owner, 27-12-2026): a ring in the look's own colour.
+    '.next{outline:3px solid var(--on);outline-offset:2px;animation:nx 1.4s ease-in-out infinite}@keyframes nx{50%{outline-offset:6px}}@media(prefers-reduced-motion:reduce){.next{animation:none}}' +
+    '.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}.kinds .b{margin:0;min-height:48px;padding:8px 4px;font-size:16px}.b.soon{justify-content:space-between;gap:10px;opacity:.6;cursor:default}.b.soon small{font-weight:500;font-size:14px}' +
+    '.ways{color:var(--ink);font:400 16px/1.5 var(--sans)}.ways>.b:last-of-type{margin-bottom:12px}::slotted(*){margin:0 0 12px!important}' +
     '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
   // The colours are fixed (gold marker, dark letters), readable on every look.
   const READ_CSS = '.epf-read .w{padding:1px 2px;margin:0 -2px;border-radius:4px;animation:epfRead .85s calc(var(--i)*.27s) both paused}.epf-read.is-on .w{animation-play-state:running}@keyframes epfRead{0%{background:transparent}35%{background:#8E4E32;color:#FFF}100%{background:#F6D98E;color:#302C2A}}@media(prefers-reduced-motion:reduce){.epf-read .w{animation:none;background:#F6D98E;color:#302C2A}}';
@@ -64,10 +67,16 @@
   let busy = false;
   function say(text) { const s = body.querySelector('.say'); if (s) s.textContent = text || ''; busy = !!text; body.querySelectorAll('.b,input').forEach(function (x) { x.disabled = busy; }); }
   function fail(text, field) { say(''); const e = body.querySelector('.err'); if (e) { e.textContent = text; e.scrollIntoView({ block: 'nearest' }); } const f = field && body.querySelector('[name=' + field + ']'); if (f) f.focus(); }
+  // Lights the one button to press now; the lit one is also the coloured one.
+  function next(el, at) {
+    (at || body).querySelectorAll('.next').forEach(function (b) { b.classList.remove('next', 'go'); });
+    if (el) { el.classList.add('next'); if (!el.classList.contains('drop')) el.classList.add('go'); }
+  }
   function page(title, kn, html, acts) {
     head.innerHTML = (kn ? '<span lang="kn">' + kn + '</span>' : '') + esc(title);
     body.innerHTML = html; busy = false;
     body.querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { if (!busy) acts[b.dataset.act](b); }); });
+    next(body.querySelector('.drop') || body.querySelector('.b.go:not([hidden])'));
     if (!box.open) box.showModal();
     box.scrollTop = 0; head.focus({ preventScroll: true });
   }
@@ -130,7 +139,7 @@
     if (key === 'any' || onIphone()) return app[3] + '?' + query;
     return 'intent://pay?' + query + '#Intent;scheme=upi;package=' + app[2] + ';end';
   }
-  // The QR as a picture (PNG) with the amount and the payee written under it:
+  // The QR as a picture (canvas) with the amount and the payee written under it:
   // for a UPI app that refuses the link, the member chooses it from Photos.
   function qrPicture(uri, amount, payee, upiId) {
     if (!window.QRCode) return '';
@@ -145,33 +154,53 @@
     g.textAlign = 'center';
     const line = function (text, size, y, bold) { do { g.font = (bold ? '700 ' : '') + size + 'px Arial,sans-serif'; size -= 2; } while (g.measureText(text).width > w - 60 && size > 14); g.fillText(text, w / 2, left + n * s + y); };
     line(money(amount), 64, 85, true); line(payee || '', 30, 135); line(upiId || '', 30, 180);
-    return c.toDataURL('image/png');
+    return c;
   }
-  // Share sheet first (Save Image, or straight to a UPI app). Where the browser
-  // does not allow it: a download on Android, and the picture itself to press
-  // and hold. show = where the picture goes, tell(text) = the message line.
-  function savePicture(url, amount, show, tell) {
-    const name = 'Society-UPI-QR-Rs-' + String(amount).replace(/[^\d.]/g, '') + '.png';
+  // JPG, PNG or PDF: the phone's share sheet first (Save Image, Save to Files, or
+  // straight to an app), else a download. Copy = the picture on the clipboard.
+  // show = the QR on the page, tell(text) = the message line, done() = next button.
+  function giveQr(kind, canvas, amount, show, tell, done) {
+    const picture = function (text) { show.innerHTML = '<img src="' + canvas.toDataURL('image/png') + '" alt="QR code to pay the Society ' + money(amount) + '" style="display:block;width:100%;height:auto;-webkit-touch-callout:default">'; tell(text); show.scrollIntoView({ block: 'nearest' }); };
+    const hold = 'Press and hold the QR picture above, then save or copy it.';
+    tell('');
+    if (kind === 'copy') {
+      const png = new Blob([bytesOf(canvas.toDataURL('image/png'))], { type: 'image/png' });
+      try { navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(function () { tell('Copied'); done(); }, function () { picture(hold); done(); }); } catch (e) { picture(hold); done(); }
+      return;
+    }
+    const jpg = kind === 'png' ? null : bytesOf(canvas.toDataURL('image/jpeg', 0.95)), type = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' }[kind];
+    const file = new File([kind === 'pdf' ? pdfOf(jpg, canvas.width, canvas.height) : jpg || bytesOf(canvas.toDataURL('image/png'))], 'Society-UPI-QR-Rs-' + String(amount).replace(/[^\d.]/g, '') + '.' + kind, { type: type });
     const plain = function () {
-      show.innerHTML = '<img src="' + url + '" alt="QR code to pay the Society ' + money(amount) + '" style="display:block;width:100%;height:auto;-webkit-touch-callout:default">';
-      if (!onIphone()) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-      tell(onIphone() ? 'Press and hold the QR picture above, then choose “Save to Photos”.' : onPhone() ? 'The QR picture is saved in Downloads. If you cannot find it, press and hold the picture above and save it.' : 'The QR picture is saved in Downloads. Send it to the phone; there open the UPI app, press Scan, then the gallery (photos) sign, and choose it.');
-      show.scrollIntoView({ block: 'nearest' });
+      if (onIphone() && kind !== 'pdf') { picture(hold); done(); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      tell('Saved in Downloads'); done();
     };
-    let file = null;
-    try {
-      const raw = atob(url.split(',')[1]), bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      file = new File([bytes], name, { type: 'image/png' });
-      if (!onPhone() || !navigator.canShare || !navigator.canShare({ files: [file] })) file = null;
-    } catch (e) { file = null; }
-    if (!file) { plain(); return; }
-    navigator.share({ files: [file] }).then(function () { tell('Now open your UPI app, press Scan, then the gallery (photos) sign, and choose the QR picture.'); },
-      function (e) { if (!e || e.name !== 'AbortError') plain(); });
+    let share = false; try { share = onPhone() && navigator.canShare && navigator.canShare({ files: [file] }); } catch (ignore) {}
+    if (!share) { plain(); return; }
+    navigator.share({ files: [file] }).then(done, function (e) { if (!e || e.name !== 'AbortError') plain(); });
   }
-  function saveQr(uri, amount, payee, upiId, show, tell) {
-    const url = qrPicture(uri, amount, payee, upiId);
-    if (url) savePicture(url, amount, show, tell); else tell('The picture could not be made on this device. Take a screenshot of the QR.');
+  function bytesOf(url) {
+    const raw = atob(url.split(',')[1]), out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  // A PDF of one page that holds only the picture (jpg = its bytes).
+  function pdfOf(jpg, w, h) {
+    const pw = 420, ph = Math.round(pw * h / w), draw = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Q Do Q', parts = [], at = [];
+    let size = 0;
+    const add = function (x) { const b = typeof x === 'string' ? new TextEncoder().encode(x) : x; parts.push(b); size += b.length; };
+    const object = function (n, text) { at[n] = size; add(n + ' 0 obj\n' + text); };
+    add('%PDF-1.4\n');
+    object(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
+    object(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+    object(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + pw + ' ' + ph + ']/Resources<</XObject<</Q 5 0 R>>>>/Contents 4 0 R>>\nendobj\n');
+    object(4, '<</Length ' + draw.length + '>>\nstream\n' + draw + '\nendstream\nendobj\n');
+    object(5, '<</Type/XObject/Subtype/Image/Width ' + w + '/Height ' + h + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + jpg.length + '>>\nstream\n');
+    add(jpg); add('\nendstream\nendobj\n');
+    const table = size;
+    add('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(function (n) { return ('0000000000' + at[n]).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n' + table + '\n%%EOF');
+    return new Blob(parts);
   }
   function logoUrl() {
     const css = getComputedStyle(root), v = css.getPropertyValue('--sx-logo') || css.getPropertyValue('--epf-logo') || '';
@@ -204,10 +233,10 @@
     place.onclick = function (e) { e.stopPropagation(); open(); };
     place.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(); } };
   }
-  function copyId(b) {
+  function copyId(b, id) {
     const label = b.dataset.label = b.dataset.label || b.textContent;
-    const range = document.createRange(), id = body.querySelector('.id b'), pick = getSelection(), text = id.textContent;
-    range.selectNodeContents(id); pick.removeAllRanges(); pick.addRange(range);
+    const range = document.createRange(), marked = getSelection(), text = id.textContent;
+    range.selectNodeContents(id); marked.removeAllRanges(); marked.addRange(range);
     let done = false; try { done = document.execCommand('copy'); } catch (ignore) {}
     const end = function (ok) { b.textContent = ok ? 'Copied' : 'Press and hold the ID to copy'; setTimeout(function () { b.textContent = label; }, 2500); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { end(true); }, function () { end(done); }); else end(done);
@@ -215,57 +244,86 @@
   // The amount, its QR, the UPI ID and, on a phone, the button for the UPI app.
   // An Android phone set to "Desktop site" calls itself a Linux computer.
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches); };
-  const onAndroid = function () { return onPhone() && !onIphone(); };
   // The app buttons of this device: Android = any app (the phone asks which),
   // iPhone = CRED and Google Pay by their own addresses. Computer: none. Both may
   // refuse a payment opened by a link; "Pay again" on that failed payment in the
   // app's history then pays it, amount included (owner, 26-12-2026).
   const appButtons = function () { return onIphone() ? [{ key: 'cred', label: 'Pay with CRED' }, { key: 'gpay', label: 'Pay with Google Pay' }] : onPhone() ? [{ key: 'any', label: 'Open my UPI app' }] : []; };
   const PAY_AGAIN = 'If the app says the payment failed: open that payment in the app’s history and press “Pay again”. The amount is already there. If it says pending or processing, wait and do not pay again.';
-  let paying = null;
-  body.addEventListener('click', function (e) {
-    const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]'), copy = e.target.closest('[data-copy-id]');
-    const tell = function (text) { const m = body.querySelector('[data-pay-say]'); if (m) { m.textContent = text; m.hidden = false; } };
-    if (copy) copyId(copy);
-    else if (app) {
-      app.href = appLink(app.dataset.upi, upiUri(paying.r, paying.amount, paying.note));
-      setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? ' + 'See the lines under the button.'); }, 2500);
-    } else if (save) saveQr(upiUri(paying.r, paying.amount, paying.note), paying.amount, paying.r.payeeName, paying.r.upiId, body.querySelector('.qr'), function (text) { const m = body.querySelector('[data-pay-say]'); if (m) body.querySelector('.qr').after(m); tell(text); });
-  });
-  // Short page (owner, 26-12-2026): amount, QR, the UPI ID to copy in moving
-  // colours with the amount to type, and the app buttons of the device
-  // (appButtons). An iPhone never gets the plain upi:// address: it opened WhatsApp.
-  function scanSteps(amount, apps) {
-    const list = function (a) { return '<ol style="margin:6px 0 10px;padding-left:22px">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
-    return '<details class="fold"><summary>' + (apps.length ? 'Another way to pay on this phone' : onPhone() ? 'Paying on this same phone?' : 'How to scan') + '</summary>' + (!onPhone() ?
-      list(['Open your UPI app on your phone and press Scan.', 'Point the phone at the QR on this screen. The amount is already in it.', 'Check the Society name and ' + money(amount) + ', and pay with your UPI PIN.', 'Come back here and press “I have paid”.']) :
-      (amount > 2000 ? '' : '<p class="dim">With the QR picture:</p><button class="b" type="button" data-save-qr>Save the QR picture</button>' + list(['Open your UPI app, press Scan, then the gallery (photos) sign.', 'Choose the QR picture. The amount is already in it.', 'Check the Society name and pay.'])) +
-      '<p class="dim">With the UPI ID:</p>' + list(['Press “Copy the UPI ID” below.', 'In your UPI app choose “Pay to UPI ID” and paste it.', 'Enter ' + money(amount) + ', check the Society name and pay.'])) + '</details>';
-  }
-  function qrHtml(r, amount, note) {
-    const uri = upiUri(r, amount, note), svg = qrSvg(uri, 'QR code to pay the Society ' + money(amount)), apps = r.appLinks ? appButtons() : [];
-    paying = { r: r, amount: amount, note: note };
-    return '<p class="big">' + money(amount) + '</p>' +
-      (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(amount) + ' to the UPI ID below.</p>') +
-      '<p class="mid dim">' + esc(r.payeeName) + '</p>' +
-      '<p class="mid"><b>Scan this QR with any UPI app' + (onPhone() ? ' on another phone' : ' on your phone') + '</b></p>' +
-      apps.map(function (a) { return '<a class="b go" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, uri)) + '">' + a.label + '</a>'; }).join('') + (apps.length ? '<p class="n wait">' + PAY_AGAIN + '</p>' : '') + scanSteps(amount, apps) +
+  // The app buttons wait (owner, 27-12-2026: "coming soon"): payments opened by a
+  // link are refused in most apps. false = the real buttons of this device again.
+  const APPS_SOON = true;
+  // Opens the phone's own choice of pictures and files in the same press. A
+  // receipt shared from another app is already on its way into the box.
+  function pick(input) { if (!shared && input && !input.disabled) input.click(); }
+  // Everything about paying one amount, on the window and on a page: the QR,
+  // "Save the QR picture", "Copy the UPI ID". p = { r, amount, uri }.
+  function payHtml(p) {
+    const svg = qrSvg(p.uri, 'QR code to pay the Society ' + money(p.amount));
+    return '<p class="big">' + money(p.amount) + '</p>' +
+      (svg ? '<div class="qr">' + svg + '</div>' : '<p class="n wait">The QR could not be drawn on this device. Pay ' + money(p.amount) + ' to the UPI ID.</p>') +
+      '<p class="mid dim">' + esc(p.r.payeeName) + '</p>' +
+      (svg ? '<button class="b" type="button" data-save-qr aria-expanded="false">Save the QR picture</button><div class="kinds" data-kinds hidden>' +
+        [['jpg', 'JPG'], ['png', 'PNG'], ['pdf', 'PDF'], ['copy', 'Copy']].map(function (k) { return '<button class="b" type="button" data-kind="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' : '') +
       '<p class="n good" data-pay-say role="status" hidden></p>' +
-      '<div class="id"><small>UPI ID of the Society</small><b>' + esc(r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(amount) + '</p>' + btn('copy', 'Copy the UPI ID', true) + '</div>' +
-      '<p class="dim">Pay exactly ' + money(amount) + ': a receipt with another amount is not accepted.</p>';
+      '<div class="id"><small>UPI ID of the Society</small><b>' + esc(p.r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(p.amount) + '</p><button class="b" type="button" data-copy-id>Copy the UPI ID</button></div>';
   }
-  // opts: amount, title, kn, note, back(), paid(), paidText
+  // Folded, under every other button.
+  function appsHtml(p) {
+    if (!p.r.appLinks) return '';
+    const apps = APPS_SOON ? ['PhonePe', 'Google Pay', 'CRED'].map(function (n) { return '<button class="b soon" type="button" disabled>Pay with ' + n + '<small>Coming soon</small></button>'; }) :
+      appButtons().map(function (a) { return '<a class="b" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, p.uri)) + '">' + a.label + '</a>'; });
+    return apps.length ? '<details class="fold" style="margin-top:12px"><summary>' + (APPS_SOON ? '<span lang="kn">ಶೀಘ್ರದಲ್ಲಿ ಬರಲಿದೆ</span> · Coming soon: pay with a UPI app' : 'Pay with a UPI app') + '</summary>' + apps.join('') + (APPS_SOON ? '' : '<p class="dim">' + PAY_AGAIN + '</p>') + '</details>' : '';
+  }
+  // The presses of those buttons. at = where they stand, now() = the payment shown.
+  function wirePay(at, now) {
+    const get = function (q) { return at.querySelector(q); };
+    const tell = function (text) { const m = get('[data-pay-say]'); if (m) { m.textContent = text; m.hidden = !text; } };
+    at.addEventListener('click', function (e) {
+      const app = e.target.closest('[data-upi]'), save = e.target.closest('[data-save-qr]'), kind = e.target.closest('[data-kind]'), copy = e.target.closest('[data-copy-id]'), p = now();
+      const paid = function () { next(get('[data-act=paid],[data-act=upload]'), at); };
+      if (copy) { copyId(copy, get('.id b')); paid(); }
+      else if (save) { const k = get('[data-kinds]'); k.hidden = !k.hidden; save.setAttribute('aria-expanded', String(!k.hidden)); if (!k.hidden) k.scrollIntoView({ block: 'nearest' }); }
+      else if (kind) { const c = qrPicture(p.uri, p.amount, p.r.payeeName, p.r.upiId); if (c) giveQr(kind.dataset.kind, c, p.amount, get('.qr'), tell, paid); else tell('The picture could not be made on this device. Take a screenshot of the QR.'); }
+      else if (app) { app.href = appLink(app.dataset.upi, p.uri); setTimeout(function () { if (document.visibilityState === 'visible') tell((app.dataset.upi === 'any' ? 'No app opened' : appName(app.dataset.upi) + ' did not open') + ', or the payment was refused? Press “Save the QR picture” and pay with the picture.'); }, 2500); }
+    });
+  }
+  let paying = null;
+  wirePay(body, function () { return paying; });
+  // On a phone the picture is saved first; on a computer the QR is scanned, then "I have paid".
+  function lightPay(at) { at = at || body; next((onPhone() && at.querySelector('[data-save-qr]')) || at.querySelector('[data-act=paid],[data-act=upload]'), at); }
+  // The same on a page of the portal. opts: amount, note (or uri, the finished
+  // request), paid(), paidText. What stands inside place (internet banking) is
+  // shown between "I have paid" and the folded apps.
+  function ways(place, opts) {
+    const at = place.shadowRoot || place.attachShadow({ mode: 'open' }), draw = function (html) { at.innerHTML = '<style>' + CSS + '</style><div class="ways">' + html + '</div>'; };
+    const colour = function () { const l = root.getAttribute('data-look'); if (l) place.setAttribute('data-look', l); else place.removeAttribute('data-look'); };
+    colour();
+    if (!place.epfPay_) { new MutationObserver(colour).observe(root, { attributes: true, attributeFilter: ['data-look'] }); wirePay(at, function () { return place.epfPay_; }); }
+    place.epfPay_ = {};
+    const mine = place.epfPay_;
+    if (!details) draw('<p class="mid dim">Making the QR for ' + money(opts.amount) + '…</p><slot></slot>');
+    getDetails(function (r) {
+      if (place.epfPay_ !== mine) return;
+      if (!r.success) { draw('<p class="n bad">' + esc(r.message || 'The Society payment details could not be loaded.') + '</p>' + btn('paid', opts.paidText || 'I have paid') + '<slot></slot>'); }
+      else { Object.assign(mine, { r: r, amount: opts.amount, uri: opts.uri || upiUri(r, opts.amount, opts.note) }); draw(payHtml(mine) + btn('paid', opts.paidText || 'I have paid') + '<slot></slot>' + appsHtml(mine)); }
+      at.querySelector('[data-act=paid]').onclick = function () { opts.paid(); };
+      lightPay(at);
+    });
+  }
+  // opts: amount, title, kn, note, back(), paid(), paidText.
+  // The window always closes on "I have paid"; paid() then brings the receipt box.
   function showQr(opts) {
     page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', '<p class="big">' + money(opts.amount) + '</p><div data-q></div>' + FOOT, {});
     say('Making the QR…');
     getDetails(function (r) {
       if (!body.querySelector('[data-q]')) return;
       if (!r.success) { fail(r.message || 'The Society payment details could not be loaded. Close this and try again.'); return; }
-      page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', qrHtml(r, opts.amount, opts.note) +
-        btn('paid', opts.paidText || 'I have paid: upload the receipt', !onPhone()) + (opts.back ? btn('back', 'Back') : ''), {
-        copy: copyId,
-        paid: opts.paid || function () { box.close(); }, back: opts.back
+      paying = { r: r, amount: opts.amount, uri: upiUri(r, opts.amount, opts.note) };
+      page(opts.title || 'Pay the Society', opts.kn || 'ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ', payHtml(paying) + btn('paid', opts.paidText || 'I have paid') + (opts.back ? btn('back', 'Back') : '') + appsHtml(paying), {
+        paid: function () { box.close(); if (opts.paid) opts.paid(); }, back: opts.back
       });
+      lightPay();
     });
   }
 
@@ -332,25 +390,25 @@
     page(heading[0], heading[1], rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
       purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' +
-      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid: upload the screenshot') + btn('back', 'Another mobile number') +
+      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid') + btn('back', 'Another mobile number') + '<div data-others></div>' +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
-        copy: copyId, upload: function () { keep(); if (chosen()) upload(); }, back: start
+        upload: function () { keep(); if (chosen()) { upload(); pick(body.querySelector('input[type=file]')); } }, back: start
       });
-    const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]');
+    const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]'), others = body.querySelector('[data-others]');
     let shown = '', wait = 0;
     const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.amount = amount.value; };
     const live = function (bring) {
       keep();
       const n = amountOf(), stop = form.purpose && dueOf(form.purpose).stop, key = stop ? 'stop' : n + ' ' + form.purpose;
       if (key === shown) return;
-      shown = key;
+      shown = key; others.innerHTML = ''; next(null);
       if (stop || !n) { place.innerHTML = '<p class="n ' + (stop ? 'wait' : 'good') + '">' + (stop ? esc(dueOf(form.purpose).text) : 'Choose what to pay, or enter the amount. The QR with the amount comes by itself.') + '</p>'; return; }
       place.innerHTML = '<p class="dim mid">Making the QR for ' + money(n) + '…</p>';
       getDetails(function (r) {
         if (shown !== key || !place.isConnected) return;
         if (!r.success) { shown = ''; place.innerHTML = '<p class="n bad">' + esc(r.message || 'The Society payment details could not be loaded.') + '</p>'; return; }
-        place.innerHTML = qrHtml(r, n, (purposeName() || 'Payment') + ' ' + form.digits);
-        const copy = place.querySelector('[data-act=copy]'); copy.addEventListener('click', function () { copyId(copy); });
+        paying = { r: r, amount: n, uri: upiUri(r, n, (purposeName() || 'Payment') + ' ' + form.digits) };
+        place.innerHTML = payHtml(paying); others.innerHTML = appsHtml(paying); lightPay();
         if (bring) place.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
       });
     };
@@ -486,14 +544,6 @@
   }
   window.epfReadAlong_ = readAlong;
 
-  // The amount QR drawn straight in the member's page. place = an empty element.
-  function amountQr(place, amount, note) {
-    getDetails(function (r) {
-      const svg = r.success ? qrSvg(upiUri(r, amount, note), 'QR code to pay the Society ' + money(amount)) : '';
-      if (svg) place.innerHTML = svg; else place.hidden = true;
-    });
-  }
-
   /* ---------------- Receipt shared from another app ---------------- */
   // Android, app icon installed: "Share" in the UPI app lists Sahakari. The
   // launcher page (GitHub Pages) takes the picture and hands it over here.
@@ -547,9 +597,9 @@
   // The same window for something else (AppFeedbackUI.html); gives back its body.
   function card(title, kn, html, acts) {
     lent.splice(0).forEach(function (k) { host.style.removeProperty(k); });
-    page(title, kn, html, acts);
+    page(title, kn, html, acts); next(null);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, amountQr: amountQr, appLink: appLink, appName: appName, onAndroid: onAndroid, appButtons: appButtons, PAY_AGAIN: PAY_AGAIN, saveQr: saveQr, giveShared: giveShared, close: function () { box.close(); } };
+  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, ways: ways, pick: pick, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

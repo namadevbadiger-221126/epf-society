@@ -213,7 +213,7 @@
       if (paid) return h + feeCheck() + foot('');
       h += '<fieldset class="ez-q"><legend>How do you pay?</legend><div class="ez-opts">' + [['UPI', 'ಯುಪಿಐ · UPI', 'Scan the QR or copy the UPI ID'], ['BANK', 'Internet banking, NEFT or IMPS', 'To the Society’s account'], ['PAID', 'I have already paid', 'Upload the receipt']].map(function (o) { return opt('radio', 'way', o[0], way === o[0], o[1], o[2], false, 'data-way="1"'); }).join('') + '</div></fieldset>';
       const b = v.bank, copy = function (s) { return esc(s) + ' <button class="hub-btn" type="button" data-copy="' + esc(s) + '">Copy</button>'; };
-      if (way === 'UPI') h += '<section class="hub-card hub"><p style="text-align:center"><strong>Scan to pay ' + money(x.due) + '</strong></p><div data-qr style="width:min(230px,70%);margin:0 auto;border-radius:12px;overflow:hidden;background:#fff"></div>' + btn('upi', '' + (window.epfPay.appButtons().length ? 'Open my UPI app or a larger QR' : 'Larger QR or the UPI ID') + '') + '</section>';
+      if (way === 'UPI') h += '<section class="hub-card hub"><div data-ways></div></section>';
       if (way === 'BANK') h += '<section class="hub-card"><h3>Pay ' + money(x.due) + ' to the Society</h3>' + (b ? '<dl class="hub-rows">' + [['Pay to', esc(b.name)], ['Bank', esc(b.bank)], ['Account number', copy(b.account)], ['IFSC', copy(b.ifsc)]].map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' : '<p>Please ask the Society office for the account number and IFSC, or pay by UPI.</p>') + '</section>';
       if (way) h += '<label class="hub-drop"><input type="file" data-file="receipt" accept="image/*,application/pdf,.pdf"><strong>' + (way === 'PAID' ? 'Choose the receipt' : 'Paid? Choose the receipt') + '</strong><span class="hub-dim">Screenshot, photo or PDF. It is read at once.</span></label>' + btn('typed', 'I have no receipt: type the details');
       return h + foot('');
@@ -316,7 +316,6 @@
     surety: function () { const id = box().querySelector('[data-suretyid]').value.trim(); if (!id) { talk('Enter the Member ID of your surety.', true); return; } surety(id); },
     send: function () { send(false); }, again: function () { send(true); },
     look: function () { ask('epfEasyLoanOpen', [], 'Checking…', function (r) { take(r); talk('Checked just now.'); draw(); }); },
-    upi: function () { window.epfPay.showQr({ amount: v.fee.due, title: 'Loan processing fee', kn: 'ಸಾಲ ಸಂಸ್ಕರಣಾ ಶುಲ್ಕ', note: feeNote(), paid: function () { way = 'PAID'; draw(); } }); },
     typed: function () { paid = { read: {}, similar: [] }; draw(); },
     unpaid: function () { paid = null; draw(); },
     pay: function () {
@@ -401,7 +400,8 @@
       draw(); refocus('[data-k="' + n.dataset.k + '"]' + (n.type === 'radio' ? ':checked' : ''));
       if (n.dataset.k === 'special') { if (n.value === 'No' && Number(d.amount) > v.f.max) set('amount', Math.floor(v.f.max / 1000) * 1000); figures(); }
     };
-    const qr = b.querySelector('[data-qr]'); if (qr) window.epfPay.amountQr(qr, v.fee.due, feeNote());
+    const ways = b.querySelector('[data-ways]');
+    if (ways) window.epfPay.ways(ways, { amount: v.fee.due, note: feeNote(), paid: function () { const drop = b.querySelector('.hub-drop'); drop.classList.add('pay-next'); drop.scrollIntoView({ block: 'center' }); window.epfPay.pick(drop.querySelector('input')); } });
   }
   // Earlier service complete: the server says at once whether the two years are met.
   function service() { if (d.priorDept && (d.priorTo || '').length === 7 && (d.priorFrom || '').length === 7) save('Checking the service…', function () { talk(''); draw(); }); }

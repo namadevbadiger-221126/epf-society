@@ -56,6 +56,10 @@ html[data-theme="light"] .hub-card{box-shadow:0 6px 18px rgba(16,38,58,.07)}
 .hub-btn.is-primary{background:var(--hub-accent);border-color:var(--hub-accent);color:#062A2E}
 html[data-theme="light"] .hub-btn.is-primary{color:#FFFFFF}
 .hub-btn[disabled]{opacity:.5;cursor:not-allowed}
+/* Payment pages: a ring on the button to press next (owner, 27-12-2026) */
+.pay-next,.hub-btn[data-submit]:not([disabled]){outline:3px solid #C98F2E;outline-offset:2px;animation:payNext 1.4s ease-in-out infinite}
+@keyframes payNext{50%{outline-offset:6px}}
+@media (prefers-reduced-motion:reduce){.pay-next,.hub-btn[data-submit]:not([disabled]){animation:none}}
 .hub-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .hub-list li{background:var(--hub-surface-2);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
 .hub-consent{display:flex;flex-wrap:wrap;gap:6px}
@@ -438,6 +442,7 @@ function hubPaidUpload_(amount) {
   hubPay_.expected = amount;
   const drop = hubContent_().querySelector('[data-drop]');
   if (drop) { hubPayState_('PAID'); drop.scrollIntoView({ block: 'center' }); drop.querySelector('input').focus({ preventScroll: true }); } else openSmartPayment_(hubPayAgain_(hubPay_));
+  window.epfPay.pick(hubContent_().querySelector('[data-drop] input')); // the phone's pictures open at once
 }
 
 // Beside a payment: the interest in the loan balance and its latest
@@ -519,19 +524,17 @@ function hubHint_(o, hint) {
   return one ? (one.festival ? 'FESTIVAL' : 'LOAN') : has(hint) || !has(other) ? hint : other;
 }
 
-// How to pay the chosen amount: the QR first (the amount is already in it),
-// then internet banking / NEFT / IMPS (owner, 23-12-2026).
+// How to pay the chosen amount (epfPay.ways): the QR, its picture to save, the
+// UPI ID to copy, then "I have paid". Internet banking and the UPI apps are
+// folded after it (owner, 27-12-2026).
 function hubPayWays_(amount) {
   const b = hubPay_.bank, copy = function (v) { return hubEsc_(v) + ' <button class="hub-btn" type="button" data-copy="' + hubEsc_(v) + '">Copy</button>'; };
   const line = function (name, html) { return '<div><dt>' + name + '</dt><dd>' + html + '</dd></div>'; };
-  return '<p style="text-align:center"><strong>Scan to pay ' + hubMoney_(amount) + '</strong></p><div data-qr-here style="width:min(230px,70%);margin:0 auto;border-radius:12px;overflow:hidden;background:#fff"></div>' +
-    '<button class="hub-btn is-primary" type="button" data-qr>' + (window.epfPay.appButtons().length ? 'Open my UPI app or a larger QR' : 'Larger QR or the UPI ID') + '</button>' +
-    '<details class="hub-card"><summary>Internet banking, NEFT or IMPS instead</summary><div class="hub" style="margin-top:10px">' +
+  return '<div data-ways><details class="hub-card"><summary>Internet banking, NEFT or IMPS</summary><div class="hub" style="margin-top:10px">' +
     (b ? '<dl class="hub-rows">' + line('Amount', hubMoney_(amount)) + line('Pay to', hubEsc_(b.name)) + line('Bank', hubEsc_(b.bank)) + line('Account number', copy(b.account)) + line('IFSC', copy(b.ifsc)) + '</dl>' :
       '<p>Transfer <strong>' + hubMoney_(amount) + '</strong> to the Society’s bank account. Please ask the Society office for the account number and IFSC.</p>') +
     '<label class="hub-field"><span>Your bank</span><select id="society-bank-transfer-choice"><option value="">Choose your bank</option>' + [['pnb', 'Punjab National Bank'], ['sbi', 'State Bank of India'], ['canara', 'Canara Bank'], ['hdfc', 'HDFC Bank'], ['icici', 'ICICI Bank'], ['axis', 'Axis Bank'], ['idbi', 'IDBI Bank']].map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select></label>' +
-    '<button class="hub-btn" type="button" data-bank-site>Open my bank’s website</button><p class="hub-dim" id="society-bank-portal-message" role="status">Another bank? Use its own app or website.</p></div></details>' +
-    '<button class="hub-btn" type="button" data-paid>I have paid: upload the receipt</button>';
+    '<button class="hub-btn" type="button" data-bank-site>Open my bank’s website</button><p class="hub-dim" id="society-bank-portal-message" role="status">Another bank? Use its own app or website.</p></div></details></div>';
 }
 
 function hubCopy_(button, text) {
@@ -625,14 +628,11 @@ function hubPayNowForm_(box, o, hint) {
     box.querySelectorAll('[data-more]').forEach(function (b) { b.onclick = function () { state.shares = Math.max(5, state.shares + Number(b.dataset.more)); draw('[data-more="' + b.dataset.more + '"]'); }; });
     box.querySelectorAll('[data-feemore]').forEach(function (b) { b.onclick = function () { state.feeShares = Math.max(5, state.feeShares + Number(b.dataset.feemore)); draw('[data-feemore="' + b.dataset.feemore + '"]'); }; });
     const rest = box.querySelector('[name=payRest]'); if (rest) rest.onchange = function () { state.rest = rest.checked; draw('[name=payRest]'); };
-    const qr = box.querySelector('[data-qr]');
-    if (qr) window.epfPay.amountQr(box.querySelector('[data-qr-here]'), part.amount, hubPayNote_(HUB_PURPOSE_NAME_[state.purpose]));
+    const ways = box.querySelector('[data-ways]');
+    if (ways) window.epfPay.ways(ways, { amount: part.amount, note: hubPayNote_(HUB_PURPOSE_NAME_[state.purpose]), paid: function () { hubPay_.hint = state.purpose; hubPaidUpload_(part.amount); } });
     box.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { hubCopy_(b, b.dataset.copy); }; });
     const bankSite = box.querySelector('[data-bank-site]');
     if (bankSite) bankSite.onclick = openSocietyOfficialBankPortal;
-    const upload = box.querySelector('[data-paid]');
-    if (upload) upload.onclick = function () { hubPay_.hint = state.purpose; hubPaidUpload_(part.amount); };
-    if (qr) qr.onclick = function () { hubPay_.hint = state.purpose; window.epfPay.showQr({ amount: part.amount, title: HUB_PURPOSE_NAME_[state.purpose], kn: HUB_PURPOSE_KN_[state.purpose], note: hubPayNote_(HUB_PURPOSE_NAME_[state.purpose]), paid: function () { hubPaidUpload_(part.amount); } }); };
     const back = focus && box.querySelector(focus); if (back) back.focus({ preventScroll: true });
   };
   draw();
@@ -734,7 +734,7 @@ function openSmartPayment_(payload) {
     '<div data-state="DUE" hidden><div class="hub-card" data-paynow-body></div></div>' +
     '<div class="hub" data-state="PAID" hidden><div class="hub-alert is-good" data-expected hidden></div>' +
     '<ol class="hub-steps" aria-label="Steps"><li aria-current="step">1 Upload receipt</li><li>2 Choose purpose</li><li>3 Done</li></ol>' +
-    '<label class="hub-drop" data-drop><input type="file" accept="image/*,application/pdf" aria-label="Choose payment screenshot, photo or PDF"><strong>Choose or drop your receipt</strong><span class="hub-dim">UPI screenshot, bank transfer receipt, photo or PDF (up to 5 MB). The amount, date and bank reference are read from it.</span></label>' +
+    '<label class="hub-drop pay-next" data-drop><input type="file" accept="image/*,application/pdf" aria-label="Choose payment screenshot, photo or PDF"><strong>Choose or drop your receipt</strong><span class="hub-dim">UPI screenshot, bank transfer receipt, photo or PDF (up to 5 MB). The amount, date and bank reference are read from it.</span></label>' +
     '<p class="hub-status" role="status" aria-live="polite" data-status></p>' +
     '<div class="hub-actions"><button class="hub-btn" type="button" data-type-it>No receipt? Type the details</button></div>' +
     '</div><p class="hub-dim">Cash is paid at the Society office, which records it and gives you a receipt.</p>' +

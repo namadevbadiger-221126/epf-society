@@ -68,6 +68,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/MemberEnquiry.js`, `MemberEnquiryUI.html` | Enquiry / Grievance: member writes to the Society and reads the reply; office answers and decides nominee withdrawals (both apps, same files). |
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
+| `SOCIETY-APP/AmitaFontUI.html`, `fonts/amita-*` | English letters in Amita on every page (both apps, same file). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
@@ -2407,7 +2408,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
   390 and 1300 px with made-up data.
 - 27-12-2026 (owner: the code email "in simple lines and otp be displayed in notification only"; chose "Yes, in all three apps" on a card, then
-  "With ring moving logo below the message"): **short code email** (both apps, `CodeEmail.js`, same file; version 2.37.0). `epfSendCodeEmail_(to, name,
+  "With ring moving logo below the message"): **short code email** (both apps, `CodeEmail.js`, same file; version 2.40.0). `epfSendCodeEmail_(to, name,
   code, kind)` (LOGIN, PASSWORD, OFFICE, RECOVERY) for the member login and password codes (`generateMemberEmailOTP`), the office code and the Loan
   Follow-up Officer code. **The code stands first in the subject** (`123456 ಲಾಗಿನ್ ಕೋಡ್ · Login code – EPF Society`), so the phone's notification shows it.
   Body: ನಮಸ್ಕಾರ, the code and one line in Kannada, then the same in English, the Society's name; below it the Society logo with a turning gold ring
@@ -2688,6 +2689,31 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - No right changes by switching. Every switch is in the Audit Log; a second approval given after a switch gets a line "Decided … after switching from …" (`epfSwDecided_`): **use it in any new second approval that does not go through `epfAdminDecideCleanup`**.
   - The switch script puts a thin guard round `google.script.run`: answers still on their way for the account left behind are dropped.
   Dry run `epfDryRunSwitchAccount` (37 checks; all pass in both apps); pressed through in a browser with made-up data, phone and computer. Not yet tested in Apps Script.
+- 27-12-2026 (owner: "save QR picture is working great"; hide the CRED / Google Pay / PhonePe buttons, that picture first, "I have paid button not working", "highlight the button
+  which is to be clicked next"; version 2.37.0, both apps): **payment page: Save the QR picture first**. Order everywhere (Pay without login, Upload a Payment, Smart Loan fee, new
+  member, Detailed form): amount, QR, Save the QR picture (now also above ₹2,000), "I have paid", then one closed fold **Other ways to pay** (UPI ID, app buttons, internet banking).
+  This replaces the open UPI ID and app buttons of 26-12. QR and link unchanged.
+  - Causes found for "I have paid": in Smart Loan the QR window stayed open over the receipt box; on the new member's payment step it only closed. `epfPay.showQr` now always closes
+    itself, then `paid()` brings the receipt box: **every caller passes `paid`**. The other pages worked in the test; which page the owner used was not said.
+  - **Next button**: a moving ring (`next()` in `MemberPayUI.html`, class `pay-next` on portal pages): Save the QR picture → I have paid → choose the receipt → Send / Submit. On a
+    computer it starts at "I have paid", because the QR is scanned there. A new payment step must light its next button.
+  - English font: not changed; the owner asked for a preview of fonts with a Kannada / Sanskrit look first.
+  Pressed through in a test browser (iPhone and Android sizes, made-up data); no server code changed. Smart Loan's own page was not pressed. Not yet tested in Apps Script.
+- 27-12-2026 (owner, from a preview of 14 fonts: "13 Amita be used for both alongwith"; "display in sanskrit आवृत्ति (āvṛtti) as it is"; version 2.38.0, both apps):
+  **English letters and figures are in Amita**, headings and ordinary text, on every page, the link pages too; Kannada stays Nudi 06, colours and sizes unchanged.
+  `AmitaFontUI.html` (same file, included after NudiFontUI) gives every font name the portal uses an Amita face, so no other style was touched; files `fonts/amita-*-latin.woff2` on
+  GitHub Pages. Caveat, Lobster and Grenze get it smaller (`size-adjust`), so their lines keep their width. Unchanged: the Society name of the accounts@ app (Audiowide), record numbers in
+  fixed-width letters, printed letters and emails. **A new font name needs its faces there; better, use one already listed.** To go back, remove the include (and `Amita` in
+  `AnnouncementLineUI.html`, `MembersIntake.html`). The version line reads "आवृत्ति (āvṛtti) 2.38.0 · Updated …"; its letters are inside `AppVersionUI.html`. Checked in a browser at 360, 390 and
+  1366 px with made-up data; not yet in Apps Script or on an iPhone.
+- 27-12-2026 (owner: "1st Save the QR picture with pay with option design … as jpg, png pdf like for copy or download. 2nd Copy the UPI ID … both app option be fixed below in hiden mode coming
+  soon style … above the pay with app be I have paid and currently this option is not working properly"; version 2.39.0, both apps): **payment page, final order** (replaces 2.37.0): QR → Save the QR
+  picture (JPG / PNG / PDF / Copy) → Copy the UPI ID → I have paid → folded: internet banking (after login), then PhonePe / Google Pay / CRED "Coming soon", not pressable, on Android too.
+  - **"I have paid" now opens the phone's pictures in the same press** (`epfPay.pick`); before, it only moved the page to a receipt box, which looked like nothing happened (likely cause; the owner
+    did not say which page). Same on Pay without login, Upload a Payment, Smart Loan fee, new member, Detailed form (which had no such button).
+  - One block for every page: `epfPay.ways(place, { amount, note, paid })` in `MemberPayUI.html`; the window uses the same `payHtml`. **A new payment page uses it, and calls `pick` in `paid`.**
+  - QR and link unchanged; `APPS_SOON = false` there brings the app buttons back. JPG, PNG and PDF were read back: same request as the QR. A UPI app reads only a picture, not a PDF.
+  Pressed through in a test browser (iPhone, Android, computer; made-up data). Not yet tested in Apps Script or on a real phone.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

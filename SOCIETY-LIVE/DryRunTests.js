@@ -71,6 +71,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunProvisionalMember', title: 'New member in one form: remarks, provisional membership with password and shares, bank check, Administrator accepts, Audit Cell confirms, committee only outside Hubballi; member updates and payments sent as they are', run: function (t) { epfDryScProvisionalMember_(t); } },
   { fn: 'epfDryRunStatusFlags', title: 'Status flags on information given by members: red provisional, yellow administrator, green Audit Cell, blue corrected; Audit Cell confirms, corrects or asks', run: function (t) { epfDryScFlags_(t); } },
   { fn: 'epfDryRunRemoveFile', title: 'A wrong statement file is removed in one press with everything recorded from it; a cancelled record is no duplicate case', run: function (t) { epfDryScRemoveFile_(t); } },
+  { fn: 'epfDryRunMoneyMove', title: 'Show Money Move: payments divided by category, share fee not paid pointed out only when it is really missing; a member sees only the own payments', run: function (t) { epfDryScMoneyMove_(t); } },
   { fn: 'epfDryRunShareCheck', title: 'Members’ shares: the PNB reset takes joining shares along, the bank line brings them back once; members with too many shares are listed and corrected after a second approval', run: function (t) { epfDryScShareCheck_(t); } },
   { fn: 'epfDryRunBankLinePieces', title: 'One bank payment, all its pieces: what is missing, too much, dated wrongly or without a member is found and put right; the Audit Cell moves any record at once', run: function (t) { epfDryScBankPieces_(t); } },
   { fn: 'epfDryRunMemberMove', title: 'Payment in the name of the wrong member: fee named again without any posting; loan, shares, deposit and payout moved, bank and cash, with later payments, and back', run: function (t) { epfDryScMemberMove_(t); } },
@@ -1531,6 +1532,7 @@ function epfDryScAuditRealloc_(t) {
 
 
 function epfDryRunRemoveFile() { return epfDryRunOne_('epfDryRunRemoveFile'); }
+function epfDryRunMoneyMove() { return epfDryRunOne_('epfDryRunMoneyMove'); }
 function epfDryRunShareCheck() { return epfDryRunOne_('epfDryRunShareCheck'); }
 function epfDryRunBankLinePieces() { return epfDryRunOne_('epfDryRunBankLinePieces'); }
 function epfDryRunMemberMove() { return epfDryRunOne_('epfDryRunMemberMove'); }
@@ -5563,4 +5565,69 @@ function epfDryScShareCheck_(t) {
   const a5 = t.step('Audit Cell: corrected in one press', function () { return epfAdminPrepareCleanup(audit, { action: 'SHARE_COUNT', target: id(5), to: both.causes[0].key, reason: '' }); }); t.ok(a5); t.balanced(a5);
   t.check('5 shares, and the second entry is reversed', shares(5) === 5 && (t.journal(a5)['Share Capital'] || {}).dr === 500 && !item(epfAdminShareCheck(t.token), 5), shares(5) + ' ' + JSON.stringify(t.journal(a5)));
   t.check('only for the office', epfAdminShareCheck('nobody').success === false && epfAdminShareCheckPreview('nobody', { target: id(4), to: 'OPENING' }).success === false);
+}
+
+function epfDryScMoneyMove_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = 'CS9000000003', D = 'CS9000000004', S = EPF_PORTAL_SHEETS, day = epfDryDate_, session = 'DRYRUN-MONEYMOVE';
+  const voucher = function (type, no, m, d, id, ledger, group, amount, side) {
+    epfDryBridgeRow_('Portal Voucher Import', { 'Date': day(2026, m, d), 'Voucher Type': type, 'Invoice Number': no, 'Ledger Name': ledger, _group: group, 'Member ID': id, 'Ledger Amt': amount, 'DrCr': side || 'CR' });
+  };
+  const SH = 'Members Share Capital', LN = 'Loans & Advances (Asset)';
+  const books = function (id, date, member, lines, more) { epfDryJournal_(id, Object.assign({ date: date, sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + id, memberId: member, reference: '88' + id.replace(/\D/g, ''), lines: [['Bank', lines.reduce(function (s, l) { return s + l[1]; }, 0), 0]].concat(lines.map(function (l) { return [l[0], 0, l[1]]; })) }, more || {})); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDryMember_(C, 'DRYRUN GAMMA MADEUP'); epfDryMember_(D, 'DRYRUN DELTA MADEUP');
+    const plan = epfDryPortalLoan_(A, { 'EMI Amount': 9500 });
+    // ALPHA: loan and shares, no fee anywhere. Interest ₹1,240 was charged on 31-08.
+    voucher('Receipt', 'DRYM1', 8, 8, A, 'L DRYRUN ALPHA', LN, 9500); voucher('Interest_on_advance', 'DRYI1', 8, 31, A, 'L DRYRUN ALPHA', LN, 1240, 'DR');
+    voucher('Receipt', 'DRYM2', 9, 8, A, 'L DRYRUN ALPHA', LN, 9500); voucher('Receipt', 'DRYM2', 9, 8, A, 'S DRYRUN ALPHA', SH, 500);
+    voucher('Receipt', 'DRYM3', 9, 20, A, 'L DRYRUN ALPHA', LN, 20000);
+    // BETA: ₹525 inside the share account; processing fee and entry fee on one receipt; festival advance paid back.
+    voucher('Receipt', 'DRYM4', 9, 5, B, 'S DRYRUN BETA', SH, 525); voucher('Receipt', 'DRYM5', 9, 6, B, 'S DRYRUN BETA', SH, 500); voucher('Receipt', 'DRYM5', 9, 6, '', 'Share Fees', 'Indirect Incomes', 25);
+    voucher('Receipt', 'DRYM5', 9, 6, '', 'Loan Processing Fees', 'Indirect Incomes', 1000); voucher('Receipt', 'DRYM5', 9, 6, '', 'MEMBERS ENTRY FEES', 'Indirect Incomes', 100);
+    voucher('Receipt', 'DRYM6', 9, 7, B, 'BETA FESTIVAL ADVANCE', LN, 2000);
+    // GAMMA: the fee of September was paid in November. DELTA: two members with one fee on one receipt.
+    voucher('Receipt', 'DRYM7', 9, 11, C, 'S DRYRUN GAMMA', SH, 1000);
+    books('JRN-DRYM-1', day(2026, 11, 3), C, [['Share Fee Income', 50]]);
+    voucher('Receipt', 'DRYM8', 9, 12, C, 'S DRYRUN GAMMA', SH, 500); voucher('Receipt', 'DRYM8', 9, 12, D, 'S DRYRUN DELTA', SH, 500); voucher('Receipt', 'DRYM8', 9, 12, '', 'Share Fees', 'Indirect Incomes', 50);
+    // The books: an EMI and a bit more, shares without the fee, a head corrected later, and a fee without a member.
+    books('JRN-DRYM-2', day(2026, 12, 5), A, [['Loans Receivable', 9000], ['Interest Income', 1000]], { sourceType: 'PAYMENT_INTIMATION', sourceId: 'PI-2612-P0901' });
+    epfDrySeed_(S.LOAN_TRANSACTIONS, { 'Transaction ID': 'LTX-DRYM-1', 'Loan Account ID': plan, 'Member ID': A, 'Transaction Date': day(2026, 12, 5), 'Transaction Type': 'EMI Payment', 'EMI Months': '2026-12', 'EMI Month': '2026-12', 'EMI Month Allocation Details': '{"2026-12":9500}',
+      'Principal Amount': 9000, 'Interest Amount': 1000, 'Penalty Amount': 0, 'Total Amount': 10000, 'New Outstanding Principal': 90000, 'Verification Status': 'VERIFIED', 'Remarks': 'Payment Intimation: PI-2612-P0901' });
+    books('JRN-DRYM-3', day(2026, 12, 6), D, [['Share Capital', 500]]);
+    books('JRN-DRYM-4', day(2026, 12, 7), B, [['Loans Receivable', 525]]);
+    epfDryJournal_('JRN-DRYM-5', { date: day(2026, 12, 7), sourceType: 'LOAN_TO_SHARES', sourceId: 'LTS-DRYM', memberId: B, lines: [['Loans Receivable', 525, 0], ['Share Capital', 0, 500], ['Share Fee Income', 0, 25]] });
+    if (!epfFindSheet_(EPF_LS_SHEET_)) { epfGetSpreadsheet_().insertSheet(EPF_LS_SHEET_).getRange(1, 1, 1, EPF_LS_HEADERS_.length).setValues([EPF_LS_HEADERS_]); epfCacheDirty_(); }
+    epfDrySeed_(EPF_LS_SHEET_, { 'Correction ID': 'LTS-DRYM', 'Payment Journal ID': 'JRN-DRYM-4', 'Journal Entry ID': 'JRN-DRYM-5', 'Member ID': B });
+    books('JRN-DRYM-6', day(2026, 12, 8), '', [['Share Fee Income', 25]]);
+    // Sent by the member, not yet in the books.
+    epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Date': day(2026, 12, 24), 'Submitted Date': day(2026, 12, 24), 'Payment Mode': 'UPI', 'Total Amount': 525, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': '690000007701', 'Member Note': 'Uploaded receipt read as: made-up' });
+    epfDrySeed_(S.PAYMENT_ALLOCATIONS, { 'Allocation ID': 'PI-2612-P0902-A', 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Category': 'Share Contribution', 'Number of Shares': 5, 'Component Amount': 525 });
+    epfCache_().put('MEMBER_SESSION_' + session, D, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + D); epfPuSessionStart_(session);
+  });
+  const all = t.step('Every member, all months', function () { return epfAdminMoneyMove(t.token); }); t.ok(all);
+  const answer = all.result, of = function (id) { return (answer.members.find(function (m) { return m.id === id; }) || { rows: [] }).rows; };
+  const row = function (id, v) { return of(id).find(function (r) { return r.voucher === v || r.voucher === 'Receipt ' + v; }) || { a: {}, notes: [] }; };
+  const is = function (r, a, gap) { return Object.keys(a).length === Object.keys(r.a).length && Object.keys(a).every(function (k) { return Math.abs(a[k] - r.a[k]) < 0.011; }) && r.gap === (gap || 0); };
+  const say = function () { return Array.prototype.map.call(arguments, function (r) { return JSON.stringify([r.voucher, r.a, r.gap, r.notes]); }).join(' '); };
+  const m2 = row(A, 'DRYM2'), m3 = row(A, 'DRYM3');
+  t.check('Tally: interest first, then the regular EMI; ₹500 shares without a fee are pointed out with ₹25', is(m2, { share: 500, int: 1240, emi: 8260 }, 25) && m2.worked && m2.month === '2026-09', say(m2));
+  t.check('Tally: what is above the usual EMI is a part payment', is(m3, { emi: 9500, part: 10500 }), say(m3));
+  t.check('₹525 in the share account holds the fee; the fees on a receipt of one member are the member’s', is(row(B, 'DRYM4'), { share: 500, fee: 25 }) && is(row(B, 'DRYM5'), { share: 500, fee: 25, proc: 1000, mem: 100 }), say(row(B, 'DRYM4'), row(B, 'DRYM5')));
+  t.check('the festival advance paid back is there, under Other', is(row(B, 'DRYM6'), { other: 2000 }), say(row(B, 'DRYM6')));
+  t.check('a fee paid on another day is not called missing', is(row(C, 'DRYM7'), { share: 1000 }) && /another day/.test(row(C, 'DRYM7').notes.join(' ')), say(row(C, 'DRYM7')));
+  t.check('two members with one fee on one receipt: said, not pointed out', row(D, 'DRYM8').gap === 0 && /several members/.test(row(D, 'DRYM8').notes.join(' ')), say(row(D, 'DRYM8')));
+  t.check('the books: EMI of the month, interest, the rest a part payment', is(row(A, 'PI-2612-P0901'), { int: 1000, emi: 8500, part: 500 }), say(row(A, 'PI-2612-P0901')));
+  const d3 = of(D).find(function (r) { return r.source === 'PORTAL'; }) || { a: {}, notes: [] }, b4 = of(B).find(function (r) { return r.source === 'PORTAL'; }) || { a: {}, notes: [] }, w = of(D).find(function (r) { return r.source === 'WAITING'; }) || { a: {}, notes: [] };
+  t.check('shares in the books without the fee are pointed out', is(d3, { share: 500 }, 25), say(d3));
+  t.check('a payment moved from the loan to shares shows as shares and fee', is(b4, { share: 500, fee: 25 }), say(b4));
+  t.check('a payment not yet in the books is provisional and is never called missing', is(w, { share: 500, fee: 25 }) && w.flag === 'PROVISIONAL', say(w));
+  t.check('each payment adds up to its total', answer.members.every(function (m) { return m.rows.every(function (r) { return Math.abs(Object.keys(r.a).reduce(function (s, k) { return s + r.a[k]; }, 0) - r.total) < 0.011 && (r.received === undefined || Math.abs(r.received - r.total) < 0.011); }); }), '');
+  t.check('the office is told of a share fee without a member', answer.notes.some(function (n) { return /without a member/.test(n); }), JSON.stringify(answer.notes));
+  t.check('nothing in the answer is lost on the way to the screen (no dates in it)', JSON.stringify(answer) === JSON.stringify(epfClientSafe_(answer)) && !answer.members.some(function (m) { return m.rows.some(function (r) { return r.date instanceof Date; }); }), '');
+  t.check('the Audit Cell sees everybody too', epfAdminMoneyMove(epfDryAuditorToken_()).members.length === answer.members.length, '');
+  const own = t.step('A member', function () { return epfGetMyMoneyMove(session); }); t.ok(own);
+  t.check('a member sees the own payments only, and no other name', own.result.members.length === 1 && own.result.members[0].id === D && own.result.members[0].rows.length === of(D).length && !/ALPHA|BETA|GAMMA|CS900000000[123]/.test(JSON.stringify(own.result)), JSON.stringify(own.result).slice(0, 300));
+  t.check('refused without login, and to a member for everybody', !epfGetMyMoneyMove('nobody').success && !epfAdminMoneyMove('nobody').success && !epfAdminMoneyMove(session).success, '');
+  t.check('View Member Portal shows it as the member sees it', epfAdminViewAsMemberCall(t.token, A, 'epfGetMyMoneyMove', ['']).members[0].id === A, '');
+  t.check('look only: nothing was written', !(all.changes || []).length && !(own.changes || []).length, JSON.stringify(all.changes || ''));
 }

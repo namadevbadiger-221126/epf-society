@@ -1468,6 +1468,7 @@
 
   function showPage(action, title, payload) {
     if (action === 'level-all-options') { epfLevelAllOptions_(); return; }
+    if (action === 'money-move') { epfMoneyMove_(); return; }
     if (typeof epfViewAs_ !== 'undefined' && epfViewAs_) window.epfViewLastAction_ = { action: action, title: title, payload: payload };
     detailReturnScreen = currentScreenId === 'group-screen' ? 'group-screen' : 'portal-screen';
     detailReturnAction = '';

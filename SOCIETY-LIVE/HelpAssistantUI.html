@@ -240,6 +240,12 @@ const EPF_HELP_TOPICS_ = [
     steps: ['The page lists every open loan against deposit with its last day. "Adjust with the deposit…" appears after the last day, or on it when the member chose the deposit.', 'Press it, read what will change, and press Prepare for approval.', 'A different administrator or the Audit Cell approves it, here or under Waiting for approval. The loan closes, the deposit goes down by the same amount, and the member gets an email.'], note: 'No bank or cash entry is made. A payment of the member that waits in Payment Verification must be decided first.', action: 'admin-deposit-loans', title: 'Smart Loan: Deposit Loans', k: 'loan against deposit fixed deposit adjust set off last day three months overdue not repaid smart loan easy loan' },
   { who: 'member', q: 'How is a loan against deposit repaid?', path: 'Smart Loan → Loan against deposit',
     steps: ['It is repaid in one payment within the 1, 2 or 3 months you chose, counted from the day the loan was paid out. My Permanent Accounts shows the last day.', 'To repay it yourself, open Upload a Payment and choose this loan. Interest is charged only up to the day you pay.', 'If you chose the deposit, or if it is not repaid by the last day, the loan and its interest are adjusted with your fixed deposit. You get an email.'], action: 'my-loan', title: 'My Permanent Accounts', k: 'loan against deposit repay last day three months one payment adjust fixed deposit' },
+  { who: 'admin', q: 'Who paid shares without the share fee? How is a payment divided?', path: 'Round coin with the Society logo (on every page)',
+    steps: ['Press the coin. The window opens on September 2026, the last Tally month; choose another month in the list.', 'Each member who paid has one line: shares, share fee, regular EMI, part payment, interest and fees, each figure in its own colour. Those who paid shares without the share fee come first.', 'Press "Share fee not paid" to see only them, or type a name, Member ID or mobile number. Press a name for the single receipts.', 'Press Close window when you are done. The coin can be moved to another place; put it back on the picture at the top and it stays there.'],
+    note: 'Look only: nothing is changed, and Tally is not touched. A fee paid on another day, or kept inside the share account in Tally, is not called missing. The interest of Tally months is worked out: interest first, then the EMI.', action: 'money-move', title: 'Show Money Move', k: 'money move movement breakup divided category share fee not paid without fee missing emi part payment interest tally last month receipts coin colour ಹಣದ ಚಲನೆ' },
+  { who: 'member', q: 'What was each of my payments for?', path: 'Home → round coin with the Society logo',
+    steps: ['Press the coin on Home. You see your own payments, each divided into shares, share fee, EMI, part payment, interest and fees.', 'Choose the month in the list.', 'If you paid for shares without the share fee, it is shown at the top, and you can pay it from there.'],
+    note: 'Only your own payments are shown.', action: 'money-move', title: 'Show Money Move', k: 'money move movement breakup divided category share fee not paid without fee missing emi part payment interest tally last month receipts coin colour ಹಣದ ಚಲನೆ' },
   { who: 'member', q: 'How do I apply with Smart Loan?', path: 'Home → Smart Loan (floating button)',
     steps: ['Press the floating Smart Loan button on Home. Choose a regular loan, a loan against your deposit or a festival loan; you see at once how much you can take.', 'Upload last month\'s salary slip from the HR portal. It is read; press "Something is wrong" to correct it.', 'Answer the questions, choose the amount and the repayment, and check the preview. You can still change the amount. A loan against deposit is repaid in one payment within 1, 2 or 3 months, by you or from the deposit.', 'Pay the processing fee by UPI, or by internet banking, NEFT or IMPS, and upload the receipt.', 'Press Send the email. Your surety reads the loan and presses "I confirm"; your nominee is only informed and presses "I have read this". The ticks appear by themselves. A festival loan needs neither.', 'Press Submit with the code sent to your email. Only then does the Society see it.'],
     note: 'Your choices are kept. You can stop and continue later. Apply for New Loan is still there as before.', action: 'easy-loan', title: 'Smart Loan', k: 'smart loan easy loan apply simple select deposit 90 festival retired pension salary slip pdf rebond additional fee surety nominee consent agree submit code sulabha ಸ್ಮಾರ್ಟ್ ಸಾಲ ಸುಲಭ ಸಾಲ' },
@@ -773,6 +779,7 @@ const EPF_SCREEN_WORDS_ = {
   'admin-audit-details': 'confirm accepted member details profile nominee email membership green flag second step admin-2 audit',
   'admin-audit-queries': 'query question answer reply audit cell admin-2 office',
   'admin-audit-register': 'audit review register decisions history csv',
+  'money-move': 'money movement breakup payment divided category share fee not paid without fee shares emi part payment interest processing tally last month legacy receipts coin colour ಹಣದ ಚಲನೆ',
   'level-all-options': 'all options admin-1 first step other screens',
   'admin-access': 'login administrator user role auditor audit cell follow-up officer password',
   // Loan Follow-up Officer
@@ -885,9 +892,10 @@ function epfHelpShow_(t) {
   out.scrollTop = 0;
 }
 
-// Screens opened by a floating button, not by the menu (EasyLoanButtonUI.html).
+// Screens opened by a floating button, not by the menu (EasyLoanButtonUI.html, MoneyMoveUI.html).
 function epfHelpFloating_() {
-  return currentPortal === 'MEMBER' ? [{ title: 'Floating button', children: [{ icon: '⚡', title: 'Smart Loan', action: 'easy-loan' }] }] : [];
+  const money = { icon: '🪙', title: 'Show Money Move', action: 'money-move' };
+  return currentPortal === 'MEMBER' ? [{ title: 'Floating button', children: [{ icon: '⚡', title: 'Smart Loan', action: 'easy-loan' }, money] }] : currentPortal === 'ADMIN' ? [{ title: 'Floating button', children: [money] }] : [];
 }
 
 function epfHelpHasScreen_(action) {

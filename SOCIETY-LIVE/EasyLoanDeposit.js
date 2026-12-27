@@ -128,7 +128,7 @@ function epfEzdApply_(admin, details, reason, requestId) {
       epfSendSocietyEmail_({ to: p.email, subject: 'Loan against deposit adjusted with your fixed deposit – ' + p.loanId, body: 'Dear ' + (p.name || 'Member') + ',\n\n' + (p.from === 'DEPOSIT' ? 'As you chose, your loan against deposit was taken from your fixed deposit.' : 'Your loan against deposit was to be repaid by ' + p.by + '. As agreed in your application, it is now adjusted with your fixed deposit.') +
         '\n\nLoan: ' + p.loanId + '\nDate: ' + epfEzStamp_(p.day) + '\nPrincipal: ' + epfPayRupees_(principal) + '\nInterest: ' + epfPayRupees_(interest) + '\nTaken from the deposit: ' + epfPayRupees_(p.amount) + '\nDeposit now: ' + epfPayRupees_(p.depositLeft) + '\n' + (p.left > 0 ? 'Still to pay on the loan: ' + epfPayRupees_(p.left) : 'The loan is closed.') +
         '\n\nIf something is not right, please tell the Society office or use Enquiry / Grievance in the portal.\n\nThe EPF Employees’ Co-operative Credit Society Limited' });
-      told = ' The member was told by email.';
+      told = ' The email to the member waits in Emails to be sent.';
     }
   } catch (error) { told = ' The email to the member could not be sent; please tell the member.'; }
   finally { EPF_SUPPRESS_EMAIL_ = quiet; }

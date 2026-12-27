@@ -9,8 +9,14 @@
 .ar-root .ar-checks input{margin-top:4px}
 .ar-root .ar-line{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;border:1px dashed rgba(128,128,128,.55);border-radius:10px;padding:8px;margin:8px 0}
 .ar-root .ar-line .portal-field{flex:1 1 150px;min-width:130px}
-.ar-root .ar-cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
-.ar-root .ar-cmp>div{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:8px 10px}
+.ar-root table.ar-side{width:100%;min-width:0;table-layout:fixed;margin:8px 0}
+.ar-root table.ar-side th,.ar-root table.ar-side td{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:top;padding:6px 8px}
+.ar-root .ar-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ar-root .ar-bulk label{display:inline-flex;gap:6px;align-items:center}
+.ar-root .ar-tick{width:20px;height:20px}
+.ar-root .mt-tag{white-space:normal;border-radius:10px}
+.ar-root .ar-do{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:112px}
+.ar-root .ar-do button{white-space:nowrap}
 .ar-root textarea{width:100%;min-height:70px}
 .ar-root .ar-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
 </style>
@@ -21,11 +27,21 @@
 // justification and evidence. A reallocation is tested on a copy first.
 // 22-12-2026: decisions are the Audit Cell's (separate sign-in, User Role
 // "Auditor"); its reallocation is final. Administrators read and answer queries.
-let arData_ = null, arFilter_ = 'TODO', arRec_ = null, arTested_ = '';
+// 26-12-2026: an Admin-2 administrator confirms and asks too (not what the same person accepted); corrections
+// and reallocation stay with the Audit Cell. Each part opens as an option of its own (AR_VIEWS_).
+let arData_ = null, arFilter_ = 'TODO', arRec_ = null;
+let arGoTo_ = null;   // {tab, id}: the record to open, chosen on Home
+const AR_VIEWS_ = {
+  payments: { tab: 'list', filter: 'CONFIRM', title: 'Confirm Payments', say: 'Payments that Admin-1 accepted and that wait for the confirmation. Open one, compare it with the bank line, then press Level 1: Confirm, or raise a query.' },
+  details: { tab: 'det', filter: 'TODO', title: 'Confirm Member Details', say: 'Profile, nominee, email, membership and loan details that Admin-1 accepted. Open one, compare it, then press Confirm, or ask the office.' },
+  approvals: { tab: 'app', title: 'Waiting for Approval', say: 'Changes one administrator prepared and special provision loans with the first approval. Read what will change, then approve or reject.' },
+  queries: { tab: 'list', filter: 'QUERY', title: 'Queries', say: 'Questions of Admin-2 about recorded payments. The office opens the record and writes the answer under Audit history. Questions about member details are under Member details → Queries.' },
+  register: { tab: 'reg', title: 'Audit Register', say: 'Every decision taken in the audit, newest first.' }
+};
 
 function arMoney_(v) { return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 function arTone_(code) {
-  return { OPEN: 'warn', QUERY: 'bad', ANSWERED: 'warn', WAITING: 'info', VERIFIED: 'ok', REALLOCATED: 'ok', REVISED: 'ok', NEW_FROM_REALLOCATION: 'warn', REALLOC_REJECTED: 'info', REALLOC_FAILED: 'bad', REALLOCATION_PREPARED: 'info' }[code] || 'info';
+  return { OPEN: 'warn', QUERY: 'bad', ANSWERED: 'warn', WAITING: 'info', VERIFIED: 'ok', FINAL: 'ok', DISPUTED: 'bad', RENAMED: 'info', MEMBER_NAMED: 'info', EDITED: 'info', REALLOCATED: 'ok', REVISED: 'ok', NEW_FROM_REALLOCATION: 'warn', REALLOC_REJECTED: 'info', REALLOC_FAILED: 'bad', REALLOCATION_PREPARED: 'info' }[code] || 'info';
 }
 function arTag_(code, label) { return '<span class="mt-tag is-' + arTone_(code) + '">' + escapeHtml(label) + '</span>'; }
 function arKv_(obj) {
@@ -38,22 +54,26 @@ function arList_(rows, title) {
   return '<details class="mt-fold" open><summary>' + escapeHtml(title) + ' (' + rows.length + ')</summary>' + rows.map(arKv_).join('<hr>') + '</details>';
 }
 
-function loadAuditReview_() {
-  const content = document.getElementById('app-content');
-  arRec_ = null;
-  content.innerHTML = '<div class="mt-root ar-root"><h2>Audit of Accounted Records</h2>' +
+function loadAuditReview_(view) {
+  const content = document.getElementById('app-content'), v = AR_VIEWS_[view] || null, go = arGoTo_;
+  arRec_ = null; arGoTo_ = null;
+  arFilter_ = v && v.tab === 'list' ? v.filter : 'TODO';
+  arDetFilter_ = view === 'queries' ? 'QUERY' : 'TODO';
+  content.innerHTML = '<div class="mt-root ar-root"><h2>' + escapeHtml(v ? v.title : 'Audit of Accounted Records') + '</h2>' + (v ? '<p class="mt-note">' + escapeHtml(v.say) + '</p><details class="mt-fold"><summary>More about the audit page</summary>' : '') +
     '<p class="mt-note">Every receipt already recorded in the books from 01-10-2026 (PNB and cash) can be audited here with its complete record: the bank line, what the member submitted, the Journal lines, the share and loan register rows, and who recorded and verified it.</p>' +
     '<ol class="mt-steps"><li>Press <strong>Show</strong> and open a record (those not yet audited come first).</li>' +
-    '<li>Read the complete record, then choose: <strong>Verified – correct</strong> (tick what you checked), <strong>Raise a query</strong> for the office, or <strong>Reallocate</strong> when the money was put under the wrong head, member or loan.</li>' +
-    '<li>A reallocation needs a reason, a justification and the evidence. A <strong>test run</strong> on a copy of the books shows exactly what will change; then the Audit Cell carries it out. The Audit Cell\'s decision is <strong>final</strong> (no second approval, no email to the member; the member sees it in My Permanent Accounts → Corrections).</li>' +
-    '<li>Verify, query and reallocate are done from the <strong>Audit Cell sign-in</strong> (Users &amp; Access, User Role “Auditor”). Administrators read the records here and answer the Audit Cell\'s queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' +
+    '<li>Read the complete record, then correct it (<strong>Reallocate</strong>, <strong>Another member</strong>, <strong>Change the name</strong> or <strong>the narration</strong>) or decide its level. Every change shows what stands now and what it becomes, side by side.</li>' +
+    '<li><strong>Reallocate</strong>: choose where the money belongs and press Move it now. Nothing is refused: what a member’s account cannot take stands in Suspense with the reason. No second approval and no email; the member sees it in My Permanent Accounts → Corrections.</li>' +
+    '<li><strong>Three levels:</strong> Level 1 Confirmed. Level 2 Disputed / Revisit: opened again, or corrected and to be confirmed. Level 3 Final: the member agreed with a code sent to the registered email. The Audit Cell can open and change a record at any level, its own decisions too.</li>' +
+    '<li><strong>Who does what:</strong> the Audit Cell (User Role “Auditor”) and an Admin-2 administrator verify and raise queries, but not on what they accepted themselves. Only the Audit Cell corrects and reallocates. Admin-1 reads the records and answers the queries.</li><li><strong>Member details</strong>: profile, nominee, email, membership and loan application details an administrator accepted are confirmed or corrected there.</li></ol>' + (v ? '</details>' : '') +
     '<div class="ar-tabs"><button type="button" class="secondary-action-button" id="ar-tab-list" aria-pressed="true">Records to audit</button><button type="button" class="secondary-action-button" id="ar-tab-app" aria-pressed="false">Waiting for approval</button><button type="button" class="secondary-action-button" id="ar-tab-det" aria-pressed="false">Member details</button><button type="button" class="secondary-action-button" id="ar-tab-reg" aria-pressed="false">Audit register</button></div>' +
     '<div id="ar-main"></div></div>';
   document.getElementById('ar-tab-list').onclick = function () { arShowList_(); };
   document.getElementById('ar-tab-det').onclick = function () { arShowDetails_(); };
   document.getElementById('ar-tab-app').onclick = function () { arShowApprovals_(); };
   document.getElementById('ar-tab-reg').onclick = function () { arShowRegister_(); };
-  arShowList_();
+  if (go && go.tab === 'list') { arTabs_('list'); arOpen_(go.id); }
+  else ({ det: function () { arShowDetails_(go && go.id); }, app: arShowApprovals_, reg: arShowRegister_ }[go ? go.tab : v ? v.tab : 'list'] || arShowList_)();
   // How many wait, on the tab itself.
   google.script.run.withSuccessHandler(function (r) { if (r && r.success) arApprovalCount_(r); }).withFailureHandler(function () {}).epfAdminAuditApprovals(adminSessionToken);
 }
@@ -67,7 +87,7 @@ function arShowList_() {
   const main = document.getElementById('ar-main');
   main.innerHTML = '<form class="portal-form mt-form" id="ar-form"><label class="portal-field"><span>Member (ID or name, blank = all)</span><input id="ar-member" autocomplete="off"></label>' +
     '<label class="portal-field"><span>From date</span><input type="date" id="ar-from"></label><label class="portal-field"><span>To date</span><input type="date" id="ar-to"></label>' +
-    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="ar-msg" role="status"></p><div id="ar-waiting"></div><div id="ar-body"></div>';
+    '<button class="action-button" type="submit">Show</button></form><p class="inline-message" id="ar-msg" role="status"></p><div id="ar-waiting"></div><div id="ar-lines-check"></div><div id="ar-body"></div>';
   if (arData_) { document.getElementById('ar-from').value = arData_.fromIso || ''; document.getElementById('ar-to').value = arData_.toIso || ''; document.getElementById('ar-member').value = arData_.memberText || ''; }
   document.getElementById('ar-form').onsubmit = function (e) { e.preventDefault(); arFetch_(); };
   arFetch_();
@@ -82,7 +102,8 @@ function arFetch_() {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The list could not be loaded.'; return; }
     r.memberText = memberText; arData_ = r; msg.textContent = '';
-    arRenderWaiting_(); arRenderList_();
+    if (arManyNote_) { msg.textContent = arManyNote_.text; msg.className = 'inline-message ' + (arManyNote_.bad ? 'is-error' : 'is-success'); arManyNote_ = null; setTimeout(function () { msg.scrollIntoView({ block: 'center' }); }, 50); }
+    arRenderWaiting_(); arRenderLineCheck_(); arRenderList_();
   }).withFailureHandler(function (e) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The list could not be loaded.'; })
     .epfAdminAuditList(adminSessionToken, { member: memberText, from: document.getElementById('ar-from').value, to: document.getElementById('ar-to').value });
 }
@@ -95,41 +116,84 @@ function arRenderWaiting_() {
   if (w.length) mtWireDecide_(box);
 }
 
+// Bank payments whose entries do not add up to them (BankLineCheckUI.html).
+let arLineOpen_ = false;
+function arRenderLineCheck_() {
+  const box = document.getElementById('ar-lines-check'), list = arData_.lineCheck || [];
+  if (!box) return;
+  box.innerHTML = blBoxHtml_(list, arLineOpen_);
+  blWire_(box, list, function (text) { arLineOpen_ = true; arManyNote_ = { text: text }; arFetch_(); }, function (key) { arOpen_(key, 'REALLOC'); });
+}
+// For the money of a record: the Audit Cell reallocates; Admin-2 corrects the head (another person approves).
+function arMoveButton_(r) {
+  if (arData_.role === 'AUDITOR') return '<button type="button" class="secondary-action-button" data-realloc="' + escapeHtml(r.key) + '">' + (r.memberId || !(r.who && r.who.memberId) ? 'Reallocate…' : 'Put on this member…') + '</button>';
+  return arData_.second ? '<button type="button" class="secondary-action-button" data-head="' + escapeHtml(r.memberId || 'SOCIETY') + '">Correct the head…</button>' : '';
+}
+
+// A record without a member: whom the bank names.
+function arWho_(r) {
+  if (r.memberId) return escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId) + '</small>';
+  const w = r.who || {};
+  return w.memberId ? '<strong>' + escapeHtml(w.name || w.memberId) + '</strong><br><small>' + escapeHtml(w.memberId) + '<br>named by the bank, not on the member yet</small>'
+    : r.paidBy || w.payer ? escapeHtml(r.paidBy || w.payer) + '<br><small>paid it; no member with this name or number</small>' : '<small>No member, and the bank names nobody</small>';
+}
+
 const AR_FILTERS_ = [
-  { id: 'TODO', label: 'To do', test: function (r) { return ['OPEN', 'QUERY', 'ANSWERED', 'NEW_FROM_REALLOCATION', 'REALLOC_REJECTED', 'REALLOC_FAILED'].indexOf(r.status) >= 0; } },
+  { id: 'CONFIRM', label: 'Accepted, to confirm', test: function (r) { return r.flag === 'ADMIN1' && r.status !== 'QUERY'; } },
+  { id: 'TODO', label: 'To do', test: function (r) { return ['OPEN', 'DISPUTED', 'QUERY', 'ANSWERED', 'NEW_FROM_REALLOCATION', 'REALLOC_REJECTED', 'REALLOC_FAILED'].indexOf(r.status) >= 0; } },
   { id: 'OPEN', label: 'Not yet audited', test: function (r) { return r.status === 'OPEN' || r.status === 'NEW_FROM_REALLOCATION'; } },
+  { id: 'NOMEMBER', label: 'Not on a member', test: function (r) { return !r.memberId; } },
   { id: 'QUERY', label: 'Queries', test: function (r) { return r.status === 'QUERY' || r.status === 'ANSWERED'; } },
   { id: 'WAITING', label: 'Waiting for approval', test: function (r) { return r.status === 'WAITING'; } },
-  { id: 'VERIFIED', label: 'Verified', test: function (r) { return r.status === 'VERIFIED'; } },
+  { id: 'VERIFIED', label: 'Level 1: Confirmed', test: function (r) { return r.status === 'VERIFIED'; } },
+  { id: 'DISPUTED', label: 'Level 2: Revisit', test: function (r) { return r.status === 'DISPUTED' || r.status === 'NEW_FROM_REALLOCATION'; } },
+  { id: 'FINAL', label: 'Level 3: Final', test: function (r) { return r.status === 'FINAL'; } },
   { id: 'ALL', label: 'All', test: function () { return true; } }
 ];
 
 function arRenderList_() {
   const body = document.getElementById('ar-body'), rows = arData_.rows || [];
-  const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[0];
+  const f = AR_FILTERS_.find(function (x) { return x.id === arFilter_; }) || AR_FILTERS_[1];
   const shown = rows.filter(f.test);
   const total = shown.reduce(function (t, r) { return t + (Number(r.amount) || 0); }, 0);
+  const tick = !!arData_.second;
+  const bulk = function (n) {
+    return !tick || !shown.length ? '' : '<div class="ar-bulk" data-bulk="' + n + '"><label><input type="checkbox" class="ar-tick" data-all> Tick all in this list</label><strong data-count></strong>' +
+      '<button type="button" class="action-button" data-many="VERIFY" disabled>Level 1: confirm the ticked</button>' + (arData_.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-many="DISPUTE" disabled>Level 2: disputed</button><button type="button" class="secondary-action-button" data-many="FINAL" disabled>Level 3: final, one member</button>' : '') + '<button type="button" class="secondary-action-button" data-many="EMI" disabled>Name the ticked “Regular EMI”</button></div><div class="inline-message" role="status" data-many-out></div>';
+  };
   body.innerHTML = '<div class="mt-chips">' + AR_FILTERS_.map(function (x) {
     return '<button type="button" class="secondary-action-button" data-f="' + x.id + '" aria-pressed="' + (x.id === f.id) + '">' + escapeHtml(x.label) + ' (' + rows.filter(x.test).length + ')</button>';
   }).join('') + '</div>' +
     '<p><strong>' + shown.length + '</strong> record(s), ' + arMoney_(total) + '. <button type="button" class="secondary-action-button" id="ar-csv">Download CSV</button></p>' +
-    '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' +
-    '<div class="mt-scroll"><table class="report-table"><thead><tr><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th><th></th></tr></thead><tbody>' +
+    '<label class="portal-field"><span>Search this list</span><input type="search" id="ar-search" placeholder="Name, Member ID, record, reference"></label>' + bulk('top') +
+    '<div class="mt-scroll"><table class="report-table"><thead><tr>' + (tick ? '<th>Tick</th>' : '') + '<th>Open</th><th>Date</th><th>Member</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Source</th><th>Bank line</th><th>Audit status</th></tr></thead><tbody>' +
     shown.map(function (r) {
-      return '<tr data-row="' + escapeHtml((r.name + ' ' + r.memberId + ' ' + r.key + ' ' + r.reference).toUpperCase()) + '"><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml(r.memberId || '(ledger)') + '</small></td>' +
-        '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + escapeHtml(r.recordedAs) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
-        '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small></td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td>' +
-        '<td><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button></td></tr>';
-    }).join('') + '</tbody></table></div>';
+      return '<tr data-row="' + escapeHtml([r.name, r.memberId, r.key, r.reference, r.paidBy, r.who && r.who.name, r.who && r.who.memberId, r.who && r.who.payer].join(' ').toUpperCase()) + '">' + (tick ? '<td><input type="checkbox" class="ar-tick" data-tick="' + escapeHtml(r.key) + '" aria-label="Tick ' + escapeHtml((r.name || r.key) + ' ' + r.date) + '"></td>' : '') + '<td><div class="ar-do"><button type="button" class="action-button" data-open="' + escapeHtml(r.key) + '">Open</button>' + arMoveButton_(r) + (tick && r.canMove ? '<button type="button" class="secondary-action-button" data-feemember="' + escapeHtml(r.key) + '">Another member…</button>' : '') + '</div></td><td>' + escapeHtml(r.date) + '</td><td>' + arWho_(r) + '</td>' +
+        '<td class="mt-num">' + arMoney_(r.amount) + '<br><small>' + escapeHtml(r.mode) + '</small></td><td>' + (r.loanName ? '<strong>' + escapeHtml(r.loanName) + '</strong><br><small>' + escapeHtml(r.recordedAs) + '</small>' : escapeHtml(r.recordedAs)) + '</td><td>' + escapeHtml(r.source) + '<br><small>' + escapeHtml(r.key) + '</small></td>' +
+        '<td><small>' + escapeHtml(r.bank || 'not linked') + '</small>' + (r.bankNote ? '<br><strong><small>' + escapeHtml(r.bankNote) + '</small></strong>' : '') + (r.bankFix ? '<br><button type="button" class="secondary-action-button" data-bankfix="' + escapeHtml(r.bankFix) + '">Put it right…</button>' : '') + '</td><td>' + epfFlagHtml(r.flag, { compact: true }) + arTag_(r.status, r.statusLabel) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + (shown.length > 8 ? bulk('end') : '');
+  if (tick) arWireTicks_(body, shown);
   body.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { arFilter_ = b.dataset.f; arRenderList_(); }; });
   body.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.open); }; });
+  body.querySelectorAll('[data-realloc]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.realloc, 'REALLOC'); }; });
+  body.querySelectorAll('[data-feemember]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.feemember, 'MEMBER'); }; });
+  body.querySelectorAll('[data-head]').forEach(function (b) { b.onclick = function () { epfOpenPaymentMove_(b.dataset.head); }; });
+  body.querySelectorAll('[data-bankfix]').forEach(function (b) {
+    b.onclick = function () {
+      const box = document.querySelector('#ar-lines-check [data-bl-box]'), row = box && Array.from(box.querySelectorAll('.bl-row')).find(function (x) { return x.dataset.line === b.dataset.bankfix; });
+      if (row) { box.open = true; row.scrollIntoView({ block: 'center' }); }
+    };
+  });
   document.getElementById('ar-search').oninput = function () {
+    arSearch_ = this.value;
     const q = this.value.trim().toUpperCase();
     body.querySelectorAll('tr[data-row]').forEach(function (tr) { tr.style.display = !q || tr.dataset.row.indexOf(q) >= 0 ? '' : 'none'; });
+    if (tick) arTicked_(body);
   };
+  if (arSearch_) { document.getElementById('ar-search').value = arSearch_; document.getElementById('ar-search').oninput(); } // kept after an action
   document.getElementById('ar-csv').onclick = function () {
     const head = ['Date', 'Member ID', 'Name', 'Amount', 'Mode', 'Recorded as', 'Source', 'Record', 'Reference', 'Bank line', 'Audit status'];
-    const csv = [head].concat(shown.map(function (r) { return [r.date, r.memberId, r.name, r.amount, r.mode, r.recordedAs, r.source, r.key, r.reference, r.bank, r.statusLabel]; }))
+    const csv = [head].concat(shown.map(function (r) { return [r.date, r.memberId, r.name || (r.who && (r.who.name || r.who.payer) ? 'bank names: ' + (r.who.name || r.who.payer) : ''), r.amount, r.mode, r.recordedAs, r.source, r.key, r.reference, r.bank, r.statusLabel]; }))
       .map(function (row) { return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
@@ -137,7 +201,54 @@ function arRenderList_() {
   };
 }
 
-function arOpen_(key) {
+// Ticked records that are on the screen (the search hides the others).
+function arTicked_(body) {
+  const boxes = Array.prototype.filter.call(body.querySelectorAll('[data-tick]'), function (b) { return b.closest('tr').style.display !== 'none'; });
+  const on = boxes.filter(function (b) { return b.checked; });
+  body.querySelectorAll('[data-all]').forEach(function (a) { a.checked = !!boxes.length && on.length === boxes.length; a.indeterminate = !!on.length && on.length < boxes.length; });
+  body.querySelectorAll('[data-count]').forEach(function (c) { c.textContent = on.length + ' ticked'; });
+  body.querySelectorAll('[data-many]').forEach(function (b) { b.disabled = !on.length; });
+  return on.map(function (b) { return b.dataset.tick; });
+}
+function arWireTicks_(body, shown) {
+  body.querySelectorAll('[data-tick]').forEach(function (b) { b.onchange = function () { arTicked_(body); }; });
+  body.querySelectorAll('[data-all]').forEach(function (a) {
+    a.onchange = function () { const on = a.checked; body.querySelectorAll('[data-tick]').forEach(function (b) { if (b.closest('tr').style.display !== 'none') b.checked = on; }); arTicked_(body); };
+  });
+  body.querySelectorAll('[data-many]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.dataset.many === 'FINAL') { const out = b.closest('.ar-bulk').nextElementSibling; arFinal_(out, arTicked_(body), function (res) { arManyNote_ = { text: res.message }; arFetch_(); }); out.className = ''; return; }
+      const dispute = b.dataset.many === 'DISPUTE', emi = b.dataset.many === 'EMI', keys = arTicked_(body), order = shown.map(function (r) { return r.key; }).filter(function (k) { return keys.indexOf(k) >= 0; });
+      arMany_(b.closest('.ar-bulk').nextElementSibling, body, order, emi ? 'epfAdminAuditRename' : dispute ? 'epfAdminAuditDispute' : 'epfAdminAuditVerifyMany', emi ? 10 : 200, emi ? ['EMI', 'NEXT'] : [''], emi ? 'named Regular EMI' : dispute ? 'marked as disputed (Level 2)' : 'confirmed (Level 1)');
+    };
+  });
+  arTicked_(body);
+}
+// Sends the ticked records in parts, then loads the list again and says what was done.
+function arMany_(out, body, keys, fn, size, more, what) {
+  const nameOf = {}; (arData_.rows || []).forEach(function (r) { nameOf[r.key] = (r.name || r.key) + ' ' + r.date; });
+  const done = [], left = [];
+  body.querySelectorAll('button,input').forEach(function (x) { x.disabled = true; });
+  const say = function (text, bad) { out.className = 'inline-message' + (bad ? ' is-error' : ''); out.textContent = text; };
+  const finish = function (stopped) {
+    const text = done.length + ' of ' + keys.length + ' ' + what + '.' + (left.length ? ' Not done (' + left.length + '): ' + left.map(function (x) { return (nameOf[x.key] || x.key) + ' – ' + x.message; }).join(' · ') : '') + (stopped ? ' Stopped: ' + stopped : '');
+    arManyNote_ = { text: text, bad: !!stopped };
+    arFetch_();
+  };
+  const step = function (i) {
+    if (i >= keys.length) { finish(''); return; }
+    say('Working… ' + i + ' of ' + keys.length + ' done, please wait');
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res || !res.success) { finish((res && res.message) || 'no answer from the server.'); return; }
+      (res.done || []).forEach(function (x) { done.push(x); }); (res.left || []).forEach(function (x) { left.push(x); });
+      step(i + size);
+    }).withFailureHandler(function (e) { finish((e && e.message) || 'the connection was lost.'); })[fn](adminSessionToken, keys.slice(i, i + size), more[0], more[1]);
+  };
+  step(0);
+}
+let arManyNote_ = null, arSearch_ = '';
+
+function arOpen_(key, act) {
   const main = document.getElementById('ar-main');
   main.innerHTML = '<p><button type="button" class="secondary-action-button" id="ar-back">← Back to the list</button></p><p class="inline-message" id="ar-rmsg" role="status">Opening the complete record… please wait.</p><div id="ar-rec"></div>';
   document.getElementById('ar-back').onclick = function () { arShowList_(); };
@@ -145,8 +256,11 @@ function arOpen_(key) {
     const msg = document.getElementById('ar-rmsg');
     if (!msg) return;
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = (r && r.message) || 'The record could not be opened.'; return; }
-    msg.textContent = ''; arRec_ = r; arTested_ = '';
+    msg.textContent = ''; arRec_ = r;
     arRenderRecord_();
+    const go = act && document.querySelector('#ar-rec [data-act="' + act + '"]');
+    if (go) { go.click(); go.scrollIntoView({ block: 'start' }); }
+    else if (act) { const step = document.getElementById('ar-step'); if (step) step.scrollIntoView({ block: 'start' }); }
   }).withFailureHandler(function (e) { const msg = document.getElementById('ar-rmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = (e && e.message) || 'The record could not be opened.'; } })
     .epfAdminAuditRecord(adminSessionToken, key);
 }
@@ -165,12 +279,12 @@ function arRenderRecord_() {
     (now.loans || []).map(function (l) { return '<p>' + escapeHtml(l.label || l.ref) + ': principal ' + arMoney_(l.principal) + ', EMI ' + arMoney_(l.emi) + ', payable to close ' + arMoney_(l.payoff) + '</p>'; }).join('') +
     (now.shareFeeDue ? '<p>Share fee due: ' + arMoney_(now.shareFeeDue) + '</p>' : '') +
     ((now.recent || []).length ? '<details class="mt-fold"><summary>Recent receipts (' + now.recent.length + ')</summary>' + now.recent.map(function (c) { return '<p>' + escapeHtml([c.date, arMoney_(c.amount), c.what || '', c.id || '', c.reference || '', c.cash ? 'cash' : ''].filter(Boolean).join(' · ')) + '</p>'; }).join('') + '</details>' : '')
-    : '<p>' + (x.memberId ? 'Could not be read.' : 'No member on this entry (ledger receipt).') + '</p>';
+    : '<p>' + (x.memberId ? 'Could not be read.' : 'The entry is not on a member yet.') + '</p>';
   const hist = (r.history || []).map(function (h) {
     return '<div class="mt-card is-' + arTone_(h['Decision'] === 'QUERY' && h['Answer'] ? 'ANSWERED' : h['Decision']) + '"><div class="mt-card-head"><strong>' + escapeHtml(h.decisionLabel) + '</strong><span>' + escapeHtml(h['Audited At'] + ' · ' + h['Auditor']) + '</span></div>' +
       (h['Checks'] ? '<p style="white-space:pre-line">' + escapeHtml(h['Checks']) + '</p>' : '') + (h['Remark'] ? '<p><strong>Remark:</strong> ' + escapeHtml(h['Remark']) + '</p>' : '') +
       (h['Reason Category'] ? '<p><strong>Reason:</strong> ' + escapeHtml(h['Reason Category']) + '</p>' : '') + (h['Justification'] ? '<p><strong>Justification:</strong> ' + escapeHtml(h['Justification']) + '</p>' : '') +
-      (h['Evidence'] ? '<p><strong>Evidence:</strong> ' + escapeHtml(h['Evidence']) + '</p>' : '') + (h['New Allocation'] ? '<p><strong>New allocation:</strong> ' + escapeHtml(h['New Allocation']) + '</p>' : '') +
+      (h['Evidence'] ? '<p><strong>Evidence:</strong> ' + escapeHtml(h['Evidence']) + '</p>' : '') + (h['New Allocation'] ? arSide_([[h['Decision'] === 'EDITED' ? 'Narration' : 'Recorded as', h['Decision'] === 'EDITED' ? String(h['Remark']).replace(/^Narration before: /, '') : h['Recorded As'] || '–', h['New Allocation']]], true) : '') +
       (h['Request ID'] ? '<p><small>Request ' + escapeHtml(h['Request ID']) + (h['Related Record'] ? ' · related ' + escapeHtml(h['Related Record']) : '') + '</small></p>' : '') +
       (h['Answer'] ? '<p><strong>Answer (' + escapeHtml(h['Answered By'] + ', ' + h['Answered At']) + '):</strong> ' + escapeHtml(h['Answer']) + '</p>' : '') +
       (h['Decision'] === 'QUERY' && !h['Answer'] && r.role !== 'AUDITOR' ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer="' + escapeHtml(h['Audit ID']) + '"></textarea></label><button type="button" class="action-button" data-ans="' + escapeHtml(h['Audit ID']) + '">Save the answer</button><p class="inline-message" data-ansout="' + escapeHtml(h['Audit ID']) + '"></p>' : '') +
@@ -178,21 +292,27 @@ function arRenderRecord_() {
   }).join('') || '<p>Not audited yet.</p>';
   const reqs = (r.requests || []).map(function (q) { return mtRequestHtml_(q, r.me); }).join('');
   box.innerHTML = '<section class="mt-card is-info"><div class="mt-card-head"><strong>' + escapeHtml(x.key) + ' · ' + escapeHtml(x.source) + '</strong><span>' + escapeHtml(x.date) + '</span></div>' +
-    epfFlagHtml(x.flag) + '<div class="mt-strip"><div><small>Member</small>' + escapeHtml(x.name || '–') + '<br><small>' + escapeHtml(x.memberId || 'ledger') + '</small></div><div><small>Amount</small>' + arMoney_(x.amount) + '<br><small>' + escapeHtml(x.mode) + '</small></div>' +
-    '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
-    '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + '</div>' +
+    epfFlagHtml(x.flag) + '<div class="mt-strip"><div><small>Member</small>' + (x.memberId ? escapeHtml(x.name || '–') + '<br><small>' + escapeHtml(x.memberId) + '</small>' : r.suggest && r.suggest.memberId ? escapeHtml(r.suggest.name) + '<br><small>' + escapeHtml(r.suggest.memberId) + ', named by the bank; not on the member yet</small>' : 'No member<br><small>' + escapeHtml(r.suggest && r.suggest.payer ? 'the bank names ' + r.suggest.payer : '') + '</small>') + '</div><div><small>Amount</small>' + arMoney_(x.amount) + '<br><small>' + escapeHtml(x.mode) + '</small></div>' +
+    '<div><small>Recorded as</small>' + escapeHtml(x.recordedAs) + (r.naming && r.naming.now ? '<br><small>' + escapeHtml(r.naming.now) + '</small>' : '') + '</div><div><small>Reference</small>' + escapeHtml(x.reference || '–') + '</div></div></section>' +
+    '<div class="ar-sec"><h3>1. The money – bank evidence</h3>' + bank + (r.lineCheck || []).map(blItemHtml_).join('') + '</div>' +
+    arRelatedHtml_(r) +
     '<div class="ar-sec"><h3>2. What the member submitted</h3>' + ((r.submission || []).length ? r.submission.map(arKv_).join('') : '<p>Recorded by the office (no member submission).</p>') + '</div>' +
     '<div class="ar-sec"><h3>3. How it was accounted</h3>' + journal + arList_(r.receipts, 'Receipts') + arList_(r.shares, 'Share register rows') + arList_(r.loanTx, 'Loan transactions (EMI months, principal, interest)') + arList_(r.loanLedger, 'Loan account ledger rows') + '</div>' +
     '<div class="ar-sec"><h3>4. The member’s position now</h3>' + nowHtml + '</div>' +
     '<div class="ar-sec"><h3>5. Audit history</h3>' + hist + reqs + '</div>' +
-    '<div class="ar-sec"><h3>6. Audit Cell’s decision</h3>' + (r.role === 'AUDITOR' ? '<div class="ar-tabs">' +
-    '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Verified – correct</button>' +
+    '<div class="ar-sec" id="ar-step"><h3>6. Correct it, or decide its level</h3>' + (r.second && !r.own ? '<div class="ar-tabs">' +
+    '<button type="button" class="secondary-action-button" data-act="VERIFY" aria-pressed="false">Level 1: Confirm</button>' +
+    (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="DISPUTE" aria-pressed="false">Level 2: Disputed / Revisit</button><button type="button" class="secondary-action-button" data-act="FINAL" aria-pressed="false">Level 3: Final, with the member’s code</button>' : '') +
     '<button type="button" class="secondary-action-button" data-act="QUERY" aria-pressed="false">Raise a query</button>' +
-    '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate</button></div><div id="ar-act"></div>'
-      : '<p class="mt-note">Verify, query and reallocate are decided by the Audit Cell from its own sign-in (Users &amp; Access, User Role “Auditor”); its decision is final. As an administrator you can read this record and answer the Audit Cell’s queries above.</p>') + '</div>';
+    (r.naming && r.naming.can ? '<button type="button" class="secondary-action-button" data-act="NAME" aria-pressed="false">Change only the name (EMI / part payment)</button>' : '') +
+    (r.another && !r.another.why ? '<button type="button" class="secondary-action-button" data-act="MEMBER" aria-pressed="false">Another member: it belongs to someone else</button>' : '') +
+    (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-act="REALLOC" aria-pressed="false">Reallocate: member, head, loan or split</button><button type="button" class="secondary-action-button" data-act="WORDS" aria-pressed="false">Change the narration</button>' : '') + '</div>' + (r.role === 'AUDITOR' ? '' : '<p class="mt-note">If the money is under the wrong head, member or loan, the Audit Cell reallocates it here. You can also correct the head yourself; another person then approves it. <button type="button" class="secondary-action-button" id="ar-head">Correct the head…</button></p>') + '<div id="ar-act"></div>'
+      : r.second ? '<p class="mt-note"><strong>You cannot confirm this one.</strong> ' + escapeHtml(r.own) + '</p>'
+      : '<p class="mt-note">This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms the record. You are signed in as Admin-1, so you can read it here and answer a query above.</p>') + '</div>';
   box.querySelectorAll('[data-act]').forEach(function (b) {
     b.onclick = function () { box.querySelectorAll('[data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); arAction_(b.dataset.act); };
   });
+  if (r.role === 'AUDITOR') box.insertAdjacentHTML('beforeend', arMemberList_());
   box.querySelectorAll('[data-ans]').forEach(function (b) {
     b.onclick = function () {
       const id = b.dataset.ans, out = box.querySelector('[data-ansout="' + id + '"]');
@@ -204,7 +324,22 @@ function arRenderRecord_() {
         .epfAdminAuditAnswer(adminSessionToken, id, box.querySelector('[data-answer="' + id + '"]').value);
     };
   });
+  box.querySelectorAll('[data-rel]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.rel); }; });
+  box.querySelectorAll('[data-relmove]').forEach(function (b) { b.onclick = function () { arOpen_(b.dataset.relmove, 'REALLOC'); }; });
+  blWire_(box, r.lineCheck || [], function (text) { setTimeout(function () { arOpen_(x.key); }, 2500); }, function (key) { arOpen_(key, 'REALLOC'); });
+  const head = document.getElementById('ar-head');
+  if (head) head.onclick = function () { epfOpenPaymentMove_(x.memberId || 'SOCIETY'); };
   if (reqs) mtWireDecide_(box);
+}
+
+// The other pieces of the same bank payment, and the member's other records.
+function arRelatedHtml_(r) {
+  const list = r.related || [], n = list.filter(function (g) { return g.same; }).length;
+  if (!list.length) return '';
+  return '<div class="ar-sec"><h3>Records that belong together</h3><p class="mt-note">' + (n ? 'First the other part' + (n === 1 ? '' : 's') + ' of the same bank payment, then the member’s other records.' : 'This member’s other records, nearest date first.') + '</p><div class="mt-scroll"><table class="report-table"><thead><tr><th>Open</th><th>Date</th><th class="mt-num">Amount</th><th>Recorded as</th><th>Bank</th></tr></thead><tbody>' +
+    list.map(function (g) {
+      return '<tr><td><div class="ar-do"><button type="button" class="secondary-action-button" data-rel="' + escapeHtml(g.key) + '">Open</button>' + (r.role === 'AUDITOR' ? '<button type="button" class="secondary-action-button" data-relmove="' + escapeHtml(g.key) + '">Reallocate…</button>' : '') + '</div></td><td>' + escapeHtml(g.date) + '</td><td class="mt-num">' + arMoney_(g.amount) + '</td><td>' + escapeHtml(g.recordedAs) + '<br><small>' + escapeHtml(g.key) + '</small></td><td>' + (g.same ? '<strong>Same bank payment</strong><br>' : '') + '<small>' + escapeHtml(g.bank || (g.mode === 'Cash' ? 'cash' : 'not linked')) + '</small></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
 }
 
 function arSend_(btn, out, fnName, args, onOk) {
@@ -222,12 +357,34 @@ function arAction_(kind) {
   const r = arRec_, x = r.record, box = document.getElementById('ar-act');
   if (kind === 'VERIFY') {
     box.innerHTML = '<div class="ar-checks">' + r.checks.map(function (c, i) { return '<label><input type="checkbox" value="' + escapeHtml(c.id) + '"><span>' + escapeHtml(c.text) + (i === 4 ? ' (if there is one)' : '') + '</span></label>'; }).join('') + '</div>' +
-      '<label class="portal-field"><span>Audit remark (what you saw, at least 10 characters)</span><textarea id="ar-remark"></textarea></label>' +
-      '<button type="button" class="action-button" id="ar-go">Record as verified</button><p class="inline-message" id="ar-out" role="status"></p>';
+      (r.role === 'AUDITOR' ? '<p class="mt-note">Ticks and remark are for the register. The Audit Cell can also confirm without them.</p>' : '') + '<label class="portal-field"><span>Audit remark (what you saw' + (r.role === 'AUDITOR' ? '' : ', at least 10 characters') + ')</span><textarea id="ar-remark"></textarea></label>' +
+      '<button type="button" class="action-button" id="ar-go">Level 1: Confirm</button><p class="inline-message" id="ar-out" role="status"></p>';
     document.getElementById('ar-go').onclick = function () {
       const checks = Array.prototype.map.call(box.querySelectorAll('.ar-checks input:checked'), function (i) { return i.value; });
+      const remark = document.getElementById('ar-remark').value.trim();
+      if (r.role === 'AUDITOR' && (checks.length < 4 || remark.length < 10)) { arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditVerifyMany', [[x.key], remark], function () { setTimeout(function () { arOpen_(x.key); }, 900); }); return; }
       arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditVerify', [x.key, { checks: checks, remark: document.getElementById('ar-remark').value, sig: x.sig }], function () { setTimeout(function () { arOpen_(x.key); }, 900); });
     };
+    return;
+  }
+  if (kind === 'DISPUTE') {
+    box.innerHTML = '<p class="mt-note">Level 2 opens the record again, also after your own confirmation or a final approval. No amount changes. Then correct it, or confirm it when it is right.</p><label class="portal-field"><span>What is disputed (if you wish)</span><textarea id="ar-q"></textarea></label>' +
+      '<button type="button" class="action-button" id="ar-go">Level 2: Disputed / Revisit</button><p class="inline-message" id="ar-out" role="status"></p>';
+    document.getElementById('ar-go').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditDispute', [[x.key], document.getElementById('ar-q').value], function () { setTimeout(function () { arOpen_(x.key); }, 900); }); };
+    return;
+  }
+  if (kind === 'FINAL') {
+    if (!x.memberId) { box.innerHTML = '<p class="mt-note">This record is on no member yet, so nobody can agree to it. Press <strong>Reallocate</strong> and put it on the member first.</p>'; return; }
+    arFinal_(box, [x.key], function () { setTimeout(function () { arOpen_(x.key); }, 1500); });
+    box.insertAdjacentHTML('afterbegin', '<p>' + (r.email ? 'The code goes to <strong>' + escapeHtml(r.email) + '</strong>, the registered email of ' + escapeHtml(x.name) + '.' : '<strong>' + escapeHtml(x.name) + ' has no registered email.</strong> Add it under Member details first.') + '</p>');
+    return;
+  }
+  if (kind === 'WORDS') {
+    box.innerHTML = '<p class="mt-note">The narration of the entry in the books. What the bank wrote on its own line stays as it is; the amount and accounts do not change.</p><label class="portal-field"><span>Narration</span><textarea id="ar-words"></textarea></label><div id="ar-result"></div>' +
+      '<p><button type="button" class="action-button" id="ar-go">Save the narration</button></p><p class="inline-message" id="ar-out" role="status"></p>';
+    const words = document.getElementById('ar-words'), was = (r.words || []).join(' | '), show = function () { document.getElementById('ar-result').innerHTML = arSide_([['Narration', was || '–', words.value]]); };
+    words.value = was; words.oninput = show; show();
+    document.getElementById('ar-go').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditEditWords', [x.key, words.value], function (res) { arDone_(box, res, x.key); }); };
     return;
   }
   if (kind === 'QUERY') {
@@ -238,59 +395,170 @@ function arAction_(kind) {
     };
     return;
   }
-  if (!r.canReallocate) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(r.reallocBlock) + '</p>'; return; }
-  box.innerHTML = '<p class="mt-note">The amount, date and bank line stay as they are. The original entry is reversed and the same money is recorded again under the heads below. Shares are ₹105 each with the fee (₹100 without), in groups of 5.</p>' +
-    '<label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
-    '<h4>New allocation (must add up to ' + arMoney_(x.amount) + ')</h4><div id="ar-lines"></div>' +
-    '<p><button type="button" class="secondary-action-button" id="ar-add">+ Add a line</button> <strong id="ar-total"></strong></p>' +
-    '<label class="portal-field"><span>Justification: what was wrong, what is right, how you know (at least 30 characters)</span><textarea id="ar-just"></textarea></label>' +
-    '<label class="portal-field"><span>Evidence (document, date, bank narration…)</span><input id="ar-evid"></label>' +
-    '<p><button type="button" class="secondary-action-button" id="ar-test">1. Test run (changes nothing)</button> <button type="button" class="action-button" id="ar-send" disabled>2. Reallocate now – final</button></p>' +
-    '<p class="mt-note">Step 2 is open only after a test run that went through, with nothing changed since. It is carried out at once and cannot be approved or rejected by anyone else.</p>' +
-    '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>';
-  arAddLine_({ memberId: x.memberId, amount: x.amount });
-  document.getElementById('ar-add').onclick = function () { arAddLine_({ memberId: x.memberId, amount: '' }); };
-  box.addEventListener('input', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
-  box.addEventListener('change', function () { arTested_ = ''; document.getElementById('ar-send').disabled = true; arTotal_(); });
-  const input = function () {
-    return { key: x.key, sig: x.sig, category: document.getElementById('ar-cat').value, justification: document.getElementById('ar-just').value, evidence: document.getElementById('ar-evid').value, lines: arLines_() };
-  };
-  document.getElementById('ar-test').onclick = function () {
-    const data = input();
-    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [data], function (res) {
-      arShowTest_(res);
-      if (res.ok) { arTested_ = JSON.stringify(data); document.getElementById('ar-send').disabled = false; }
+  if (kind === 'NAME') {
+    const n = r.naming;
+    box.innerHTML = '<p class="mt-note">Now: <strong>' + escapeHtml(n.now) + '</strong>. Only the name changes. The amount, interest, principal, balances and later payments stay exactly as they are.</p>' +
+      '<label class="portal-field"><span>Regular EMI for the month</span><select id="ar-month">' + n.months.map(function (m) { return '<option value="' + m.id + '"' + (m.id === n.month ? ' selected' : '') + '>' + escapeHtml(m.label) + '</option>'; }).join('') + '</select></label>' +
+      '<p><button type="button" class="action-button" data-name="EMI">Name it “Regular EMI”</button>' + (n.isEmi ? ' <button type="button" class="secondary-action-button" data-name="PART">Name it “Part payment”</button>' : '') + '</p><div id="ar-result"></div><p class="inline-message" id="ar-out" role="status"></p>';
+    const month = document.getElementById('ar-month'), side = function () { document.getElementById('ar-result').innerHTML = arSide_([['Name', n.now, 'Regular EMI – ' + (month.selectedOptions[0] ? month.selectedOptions[0].textContent : '')], ['Amount received', arMoney_(x.amount), arMoney_(x.amount)]]); };
+    month.onchange = side; side();
+    box.querySelectorAll('[data-name]').forEach(function (b) {
+      b.onclick = function () { arSend_(b, document.getElementById('ar-out'), 'epfAdminAuditRename', [x.key, b.dataset.name, month.value], function (res) { arDone_(box, res, x.key); }); };
     });
+    return;
+  }
+  if (kind === 'MEMBER') {
+    box.innerHTML = '<p class="mt-note">' + (r.another.fee ? 'This fee is income of the Society, so no member account changes. Only the member named with it changes: in the narration, on the receipt and on the bank line.' : 'The ' + arMoney_(x.amount) + ' is taken off this member’s account and recorded for the right member: same heads, same date, same ' + (x.mode === 'Cash' ? 'cash book' : 'bank line') + '.') + ' Recorded now for: <strong>' + escapeHtml(x.memberId ? (x.name || '') + ' (' + x.memberId + ')' : 'no member') + '</strong>.</p>' +
+      '<label class="portal-field"><span>The right member (name, Member ID or mobile number)</span><input id="ar-feemember" list="ar-members" autocomplete="off"></label>' + (document.getElementById('ar-members') ? '' : arMemberList_()) +
+      '<p><button type="button" class="action-button" id="ar-go">' + (r.another.fee ? 'Put this member’s name' : r.role === 'AUDITOR' ? 'Move it now' : 'Send for approval') + '</button> <button type="button" class="secondary-action-button" id="ar-test">Show the effect first</button></p><p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>';
+    const ask = function () { return { target: x.key, member: document.getElementById('ar-feemember').value }; };
+    document.getElementById('ar-test').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminMemberMovePreview', [ask()], function (res) { document.getElementById('ar-result').innerHTML = arSide_(res.rows) + (res.notes || []).map(function (t) { return '<p class="mt-note">' + escapeHtml(t) + '</p>'; }).join(''); }); };
+    document.getElementById('ar-go').onclick = function () {
+      arSend_(this, document.getElementById('ar-out'), 'epfAdminMemberMove', [ask()], function (res) { arDone_(box, res, x.key); });
+    };
+    return;
+  }
+  if (!r.canReallocate) { arHeadHere_(box); return; }
+  const guess = !x.memberId && r.suggest || {}, id0 = x.memberId || guess.memberId || '', full = function (id) { const m = arMember_(id); return m ? (m.name || m.id) + ' (' + m.id + ')' : id; };
+  box.innerHTML = (guess.memberId ? '<p><strong>The bank names ' + escapeHtml(guess.name) + ' (' + escapeHtml(guess.memberId) + ')</strong>, by the ' + escapeHtml(guess.how) + '.' + (guess.why ? ' Filled in below; ' + escapeHtml(guess.why) + '.' : '') + ' Change anything that is not right.</p>' : guess.payer ? '<p><strong>The bank names ' + escapeHtml(guess.payer) + '</strong>, who is not in the members’ list. A fee can be recorded all the same; the name is kept in the narration.</p>' : '') +
+    '<p class="mt-note">Choose where the ' + arMoney_(x.amount) + ' belongs' + (x.bankLines[0] ? ' (recorded on the bank’s date, ' + escapeHtml(x.bankLines[0].date) + ')' : '') + '. What you do not name goes to Suspense and can be moved later.</p>' +
+    '<div id="ar-lines"></div><p><button type="button" class="secondary-action-button" id="ar-add">+ Divide: add a line</button> <strong id="ar-total"></strong></p>' +
+    '<p><button type="button" class="action-button" id="ar-send">Move it now</button> <button type="button" class="secondary-action-button" id="ar-test">Show the effect first</button></p>' +
+    '<p class="inline-message" id="ar-out" role="status"></p><div id="ar-result"></div>' +
+    '<details class="mt-fold"><summary>Write a reason for the register (if you wish)</summary><label class="portal-field"><span>Reason</span><select id="ar-cat"><option value="">Choose…</option>' + Object.keys(r.reasons).map(function (k) { return '<option value="' + escapeHtml(k) + '">' + escapeHtml(r.reasons[k]) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="portal-field"><span>What was wrong, what is right</span><textarea id="ar-just"></textarea></label><label class="portal-field"><span>Evidence (letter, bank narration…)</span><input id="ar-evid"></label></details>';
+  if ((guess.parts || []).length) guess.parts.forEach(function (p) { arAddLine_({ memberId: full(id0), purpose: p.purpose, amount: p.amount }); });
+  else arAddLine_({ memberId: full(id0), amount: x.amount });
+  document.getElementById('ar-add').onclick = function () {
+    const left = Math.round((x.amount - arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0)) * 100) / 100;
+    arAddLine_({ memberId: full(id0), amount: left > 0 ? left : '' }); arTotal_();
   };
+  let anyway = false; // asked once whether the person named is really no member; pressed again = go on
+  const typed = function () { anyway = false; arTotal_(); arLive_(); }, form = document.getElementById('ar-lines');
+  form.addEventListener('input', typed); form.addEventListener('change', typed); form.addEventListener('click', typed);
+  const input = function () {
+    return { anyway: anyway, key: x.key, sig: x.sig, category: document.getElementById('ar-cat').value, justification: document.getElementById('ar-just').value, evidence: document.getElementById('ar-evid').value, lines: arLines_() };
+  };
+  const nameOnly = function (res) { // nothing to move: the name is changed instead
+    if (!(res.sameLoan && r.naming && r.naming.can)) return false;
+    document.querySelectorAll('#ar-rec [data-act]').forEach(function (y) { y.setAttribute('aria-pressed', y.dataset.act === 'NAME' ? 'true' : 'false'); });
+    arAction_('NAME'); document.getElementById('ar-out').textContent = res.message; return true;
+  };
+  // A question of the server: once more to go on, or the head is corrected instead.
+  const asked = function (res) {
+    if (nameOnly(res)) return true;
+    if (res.useHead) { box.innerHTML = '<p class="mt-note">' + escapeHtml(res.message) + '</p><div></div>'; arHeadHere_(box.lastElementChild); return true; }
+    if (res.unknown) anyway = true;
+    return !!res.ask;
+  };
+  document.getElementById('ar-test').onclick = function () { arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocTest', [input()], function (res) { if (!asked(res)) arShowTest_(res); }); };
   document.getElementById('ar-send').onclick = function () {
-    const data = input();
-    if (JSON.stringify(data) !== arTested_) { document.getElementById('ar-out').textContent = 'Something changed after the test run. Run the test again.'; this.disabled = true; return; }
-    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocate', [data], function () { document.getElementById('ar-send').disabled = true; setTimeout(function () { arOpen_(x.key); }, 2500); });
+    arSend_(this, document.getElementById('ar-out'), 'epfAdminAuditReallocate', [input()], function (res) { if (!asked(res)) arDone_(box, res, x.key); });
   };
-  arTotal_();
+  arTotal_(); arLive_();
 }
 
+// Cash, no bank line, or two bank lines: the head is corrected right here, at once (HeadMove.js).
+function arHeadHere_(box) {
+  const r = arRec_, x = r.record;
+  box.innerHTML = '<p>Reading the entry…</p>';
+  const failed = function (text) { box.innerHTML = '<p class="inline-message is-error">' + escapeHtml(text || 'The entry could not be read.') + '</p>'; };
+  google.script.run.withSuccessHandler(function (h) {
+    if (!h || !h.success) { failed(h && h.message); return; }
+    const rows = h.rows.filter(function (y) { return x.journalIds.indexOf(y.id) >= 0; });
+    if (!rows.length) { failed(r.reallocBlock); return; }
+    hmRender_(box, Object.assign({}, h, { rows: rows, more: 0 }), x.memberId || 'SOCIETY', '');
+    if (rows.length === 1) { const go = box.querySelector('[data-hm]'); if (go) go.click(); }
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminHeadMoveList(adminSessionToken, x.memberId || 'SOCIETY');
+}
+
+// Now and after, side by side. Rows that change stand first and bold. done: the change is made.
+function arSide_(rows, done) {
+  rows = (rows || []).map(function (x) { return Array.isArray(x) ? { what: x[0], now: x[1], after: x[2], same: x[1] === x[2] } : x; });
+  if (!rows.length) return '';
+  const line = function (x) { return '<tr><th scope="row">' + escapeHtml(x.what) + '</th><td>' + escapeHtml(x.now) + '</td><td>' + (x.same ? escapeHtml(x.after) : '<strong>' + escapeHtml(x.after) + '</strong>') + '</td></tr>'; };
+  return '<table class="report-table ar-side"><thead><tr><th scope="col">What</th><th scope="col">' + (done ? 'Before' : 'Now') + '</th><th scope="col">' + (done ? 'Now' : 'After the change') + '</th></tr></thead><tbody>' +
+    rows.filter(function (x) { return !x.same; }).concat(rows.filter(function (x) { return x.same; })).map(line).join('') + '</tbody></table>';
+}
 function arShowTest_(res) {
   const out = document.getElementById('ar-result');
   if (!out) return;
   const s = res.summary;
-  out.innerHTML = '<div class="ar-cmp"><div><strong>Recorded now</strong><p>' + escapeHtml(res.before || '') + '</p></div><div><strong>After the reallocation</strong><p>' + escapeHtml(res.after || '') + '</p></div></div>' +
-    (s ? '<h4>Effect on the books (net of the reversal and the new entry)</h4><div class="mt-scroll"><table class="report-table"><thead><tr><th>Account</th><th class="mt-num">Debit</th><th class="mt-num">Credit</th><th class="mt-num">Net</th></tr></thead><tbody>' +
+  out.innerHTML = arSide_(res.compare) + (res.notes || []).map(function (n) { return '<p class="mt-note">' + escapeHtml(n) + '</p>'; }).join('') +
+    (s ? '<details class="mt-fold"><summary>Entries in the books</summary><div class="mt-scroll"><table class="report-table"><thead><tr><th>Account</th><th class="mt-num">Debit</th><th class="mt-num">Credit</th><th class="mt-num">Net</th></tr></thead><tbody>' +
       s.journal.map(function (j) { return '<tr><td>' + escapeHtml(j.account) + '</td><td class="mt-num">' + arMoney_(j.debit) + '</td><td class="mt-num">' + arMoney_(j.credit) + '</td><td class="mt-num">' + (Math.abs(j.net) < 0.005 ? '–' : (j.net > 0 ? 'Dr ' : 'Cr ') + arMoney_(Math.abs(j.net))) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><details class="mt-fold"><summary>Registers that change (' + s.registers.length + ')</summary>' + s.registers.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('') + '</details>' : '');
+      '</tbody></table></div>' + s.registers.map(function (t) { return '<p>' + escapeHtml(t) + '</p>'; }).join('') + '</details>' : '');
+}
+// After a change: what stood before and what stands now, until the person goes on.
+function arDone_(box, res, key) {
+  const next = (res.newKeys || [])[0] || key;
+  box.innerHTML = '<p class="inline-message is-success" role="status">' + escapeHtml(res.message || 'Done.') + '</p>' + arSide_(res.compare, true) +
+    '<p><button type="button" class="action-button" data-arnext="list">Back to the list</button> <button type="button" class="secondary-action-button" data-arnext="open">Open the record as it stands now</button></p>';
+  box.querySelector('[data-arnext="list"]').onclick = function () { arShowList_(); };
+  box.querySelector('[data-arnext="open"]').onclick = function () { arOpen_(next); };
+  box.scrollIntoView({ block: 'start' });
+}
+
+// What the lines put in mean, while they are being written (the server works out the balances).
+function arLive_() {
+  const out = document.getElementById('ar-result'), r = arRec_;
+  if (!out || !document.getElementById('ar-lines')) return;
+  const round = function (n) { return Math.round(n * 100) / 100; }, after = {}, people = [], put = function (head, a) { if (a > 0.004) after[head] = round((after[head] || 0) + a); };
+  let named = 0;
+  arLines_().forEach(function (l) {
+    const a = Number(l.amount) || 0; named += a;
+    if (l.type === 'LEDGER') { put(l.ledger === 'Suspense Account' ? 'Suspense' : ({ 'Share Fee Income': 'Share fee', 'Membership Fee Income': 'Membership fee', 'Loan Processing Fee Income': 'Loan processing fee' }[l.ledger] || l.ledger), a); return; }
+    const m = arMember_(l.memberId), who = m ? m.name + ' (' + m.id + ')' : l.memberId; if (who && people.indexOf(who) < 0) people.push(who);
+    if (l.purpose === 'SHARES') { const n = Math.floor(a / 525 + 1e-9) * 525; if (n || a % 500) { put('Share capital', n / 105 * 100); put('Share fee', n / 105 * 5); put('Part payment kept: Share Contribution', a - n); } else put('Share capital', a); }
+    else put({ LOAN: 'Loan (interest first, then principal)', TALLY_LOAN: 'Loan (interest first, then principal)', SHARES_NOFEE: 'Share capital', SHARE_FEE_DUE: 'Share fee due received', SHARE_FEE: 'Share fee', FEE: 'Loan processing fee', MEMBERSHIP_FEE: 'Membership fee', PART_HOLD: 'Part payment kept: Share Contribution', DEPOSIT: 'Fixed deposit' }[l.purpose] || l.purpose, a);
+  });
+  put('Suspense', r.record.amount - named);
+  const now = r.nowRows || [], heads = now.filter(function (x) { return x.kind === 'head'; }), rows = [];
+  const member = (now.find(function (x) { return x.kind === 'member'; }) || {}).now || 'No member', to = people.join(', ') || 'No member';
+  rows.push({ what: 'Member', now: member, after: to, same: member === to });
+  heads.forEach(function (h) { const v = after[h.what] ? arMoney_(after[h.what]) : '–'; rows.push({ what: h.what, now: h.now, after: v, same: v === h.now }); delete after[h.what]; });
+  Object.keys(after).forEach(function (h) { rows.push({ what: h, now: '–', after: arMoney_(after[h]), same: false }); });
+  now.filter(function (x) { return x.what === 'Amount received' || x.what === 'Bank line'; }).forEach(function (x) { rows.push(x); });
+  out.innerHTML = arSide_(rows) + '<p class="mt-note">Shares and loan balances after the change: press “Show the effect first”.</p>';
+}
+
+// Name, "Name (ID)", Member ID or mobile number typed in the member box.
+function arMember_(typed) {
+  const t = String(typed || '').trim(), inner = ((t.match(/\(([^()]+)\)$/) || [])[1] || t).toUpperCase().replace(/\s/g, ''), digits = inner.replace(/\D/g, '');
+  if (!t) return null;
+  const list = arRec_.members || [], hits = list.filter(function (m) { return m.id.toUpperCase() === inner; });
+  if (hits.length) return hits[0];
+  const byName = list.filter(function (m) { return m.name.toUpperCase() === t.toUpperCase(); });
+  if (byName.length === 1) return byName[0];
+  return digits.length >= 10 ? list.find(function (m) { return m.id.replace(/\D/g, '').slice(-10) === digits.slice(-10); }) || null : null;
+}
+function arMemberList_() { return '<datalist id="ar-members">' + (arRec_.members || []).map(function (m) { return '<option value="' + escapeHtml((m.name || m.id) + ' (' + m.id + ')') + '"></option>'; }).join('') + '</datalist>'; }
+
+// Level 3: the code goes to the member's registered email; with it the record is final.
+function arFinal_(box, keys, after) {
+  box.innerHTML = '<p class="mt-note"><strong>Level 3, final approval.</strong> The member gets an email that says in plain words how ' + (keys.length === 1 ? 'this payment is' : 'these ' + keys.length + ' payments are') + ' recorded, with a six-digit code. When the member gives you the code, ' + (keys.length === 1 ? 'the record is' : 'the records are') + ' final with that consent. The Audit Cell can still open it again later.</p>' +
+    '<p><button type="button" class="action-button" data-send data-fin-send>Send the code to the member</button></p><label class="portal-field"><span>Code the member gave you</span><input data-code inputmode="numeric" maxlength="6" autocomplete="off"></label>' +
+    '<p><button type="button" class="secondary-action-button" data-ok data-fin-ok>Final approval</button></p><p class="inline-message" data-out role="status"></p>';
+  const out = box.querySelector('[data-out]'), send = box.querySelector('[data-send]');
+  send.onclick = function () { arSend_(send, out, 'epfAdminAuditConsentSend', [keys], function () { send.textContent = 'Send a new code'; box.querySelector('[data-code]').focus(); }); };
+  box.querySelector('[data-ok]').onclick = function () { arSend_(this, out, 'epfAdminAuditConsentConfirm', [keys, box.querySelector('[data-code]').value], after); };
 }
 
 /* ---- Member details: profile, nominee, email, membership, loan application ---- */
 let arDet_ = null, arDetFilter_ = 'TODO';
-function arShowDetails_() {
+function arShowDetails_(openKey) {
   arTabs_('det');
   const main = document.getElementById('ar-main');
-  main.innerHTML = '<p class="mt-note">What members gave and an administrator accepted from 23-12-2026. The Audit Cell confirms it, corrects it, or asks the office.</p><p class="inline-message" id="ar-dmsg" role="status">Loading… please wait.</p><div id="ar-dbody"></div>';
+  main.innerHTML = '<p class="mt-note">What members gave and an administrator accepted from 23-12-2026. Admin-2 (the Audit Cell or an Admin-2 administrator) confirms it or asks the office; only the Audit Cell corrects it.</p><p class="inline-message" id="ar-dmsg" role="status">Loading… please wait.</p><div id="ar-dbody"></div>';
   google.script.run.withSuccessHandler(function (r) {
     const msg = document.getElementById('ar-dmsg');
     if (!msg) return;
     if (!r || !r.success) { msg.className = 'inline-message is-error'; msg.textContent = r && r.message || 'The list could not be loaded.'; return; }
-    msg.textContent = ''; arDet_ = r; arRenderDetails_();
+    msg.textContent = ''; arDet_ = r;
+    if (openKey) { const x = r.rows.find(function (d) { return d.key === openKey; }); arDetFilter_ = x && x.status === 'QUERY' ? 'QUERY' : x && x.flag !== 'ADMIN1' ? 'ALL' : 'TODO'; }
+    arRenderDetails_();
+    const node = openKey && Array.from(document.querySelectorAll('#ar-dbody [data-det]')).find(function (d) { return d.dataset.det === openKey; });
+    if (node) { node.open = true; node.scrollIntoView({ block: 'start' }); }
   }).withFailureHandler(function (e) { const msg = document.getElementById('ar-dmsg'); if (msg) { msg.className = 'inline-message is-error'; msg.textContent = e && e.message || 'The list could not be loaded.'; } }).epfAdminAuditDetails(adminSessionToken);
 }
 const AR_DET_FILTERS_ = [
@@ -310,8 +578,8 @@ function arRenderDetails_() {
   body.querySelectorAll('[data-det]').forEach(function (d) { d.addEventListener('toggle', function () { if (d.open && !d.dataset.filled) { d.dataset.filled = '1'; arFillDetail_(d); } }); });
 }
 function arFillDetail_(node) {
-  const x = arDet_.rows.find(function (r) { return r.key === node.dataset.det; }), box = node.querySelector('[data-detbody]'), auditor = arDet_.role === 'AUDITOR';
-  const before = x.lines.some(function (l) { return l.before != null; }), decide = auditor && x.flag === 'ADMIN1', again = auditor && !decide && x.canRevise, edit = decide || again;
+  const x = arDet_.rows.find(function (r) { return r.key === node.dataset.det; }), box = node.querySelector('[data-detbody]'), auditor = arDet_.role === 'AUDITOR', second = !!arDet_.second && !x.own;
+  const before = x.lines.some(function (l) { return l.before != null; }), decide = second && x.flag === 'ADMIN1', again = auditor && !decide && x.canRevise, edit = decide || again;
   let part = false;
   box.innerHTML = epfFlagHtml(x.flag) + '<p><small>' + escapeHtml([x.memberId, x.key, x.by ? 'accepted by ' + x.by : ''].filter(Boolean).join(' · ')) + '</small></p>' +
     '<div class="mt-scroll"><table class="report-table" data-dettable><thead><tr><th scope="col">Detail</th>' + (before ? '<th scope="col">Before</th>' : '') + '<th scope="col">On record now</th></tr></thead><tbody>' +
@@ -324,9 +592,9 @@ function arFillDetail_(node) {
     (again ? '<p class="mt-note">Already decided. If something is still wrong, it can be corrected again.</p>' : '') +
     (edit ? '<div class="ar-checks"><label><input type="checkbox" data-checked><span>I compared these details with the Society’s records.</span></label></div>' +
       '<label class="portal-field"><span>Remark (needed for a correction or a query)</span><textarea data-remark></textarea></label>' +
-      '<p>' + (decide ? '<button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' : '') + (x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + (decide ? '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button>' : '') + '</p>' : '') +
+      '<p>' + (decide ? '<button type="button" class="action-button" data-do="CONFIRM">Confirm</button> ' : '') + (auditor && x.canRevise ? '<button type="button" class="secondary-action-button" data-do="REVISE">Correct the details</button> ' : '') + (decide ? '<button type="button" class="secondary-action-button" data-do="QUERY">Ask the office</button>' : '') + '</p>' : '') +
     (!auditor && x.query ? '<label class="portal-field"><span>Office answer to this query</span><textarea data-answer></textarea></label><button type="button" class="action-button" data-do="ANSWER">Save the answer</button>' : '') +
-    (!auditor && x.flag === 'ADMIN1' && !x.query ? '<p class="mt-note">The Audit Cell confirms this from its own sign-in.</p>' : '') + '<p class="inline-message" data-out role="status"></p>';
+    (!auditor && x.flag === 'ADMIN1' && !x.query ? (second ? '' : '<p class="mt-note">' + (x.own ? '<strong>You cannot confirm this one.</strong> ' + escapeHtml(x.own) : 'This is the step of Admin-2: the Audit Cell or an Admin-2 administrator confirms it.') + '</p>') : '') + '<p class="inline-message" data-out role="status"></p>';
   // Fits a phone: name and value must be seen together while correcting.
   const table = box.querySelector('[data-dettable]');
   table.style.cssText = 'min-width:0;width:100%';
@@ -337,7 +605,7 @@ function arFillDetail_(node) {
   box.querySelectorAll('[data-do]').forEach(function (b) {
     b.onclick = function () {
       const what = b.dataset.do;
-      if (what === 'ANSWER') { arSend_(b, out, 'epfAdminAuditAnswer', [x.query, box.querySelector('[data-answer]').value], function () { setTimeout(arShowDetails_, 900); }); return; }
+      if (what === 'ANSWER') { arSend_(b, out, 'epfAdminAuditAnswer', [x.query, box.querySelector('[data-answer]').value], function () { setTimeout(function () { arShowDetails_(); }, 900); }); return; }
       if (what === 'REVISE' && !editing) {
         editing = true; b.textContent = 'Save the correction';
         box.querySelectorAll('[data-line]').forEach(function (i) { i.hidden = false; i.parentNode.querySelector('[data-show]').hidden = true; });
@@ -348,7 +616,7 @@ function arFillDetail_(node) {
       const values = {};
       if (what === 'REVISE') box.querySelectorAll('[data-line]').forEach(function (i) { const l = x.lines.find(function (y) { return y.id === i.dataset.line; }); if (i.value.trim() !== l.value) values[i.dataset.line] = i.value; });
       const wanted = JSON.stringify(values); // a new Member ID is confirmed once more, for exactly these values
-      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, confirmed: asked === wanted, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function (res) { if (res.ask) { asked = wanted; return; } setTimeout(arShowDetails_, what === 'REVISE' ? 6000 : 1200); });
+      arSend_(b, out, 'epfAdminAuditDetailsDecide', [x.key, { decision: what, confirmed: asked === wanted, sig: x.sig, checked: box.querySelector('[data-checked]').checked, remark: box.querySelector('[data-remark]').value, values: values }], function (res) { if (res.ask) { asked = wanted; return; } setTimeout(function () { arShowDetails_(); }, what === 'REVISE' ? 6000 : 1200); });
     };
   });
 }
@@ -359,14 +627,15 @@ function arAddLine_(v) {
   const div = document.createElement('div');
   div.className = 'ar-line'; div.id = id;
   div.innerHTML = '<label class="portal-field"><span>To</span><select data-k="type"><option value="MEMBER">A member</option><option value="LEDGER">A ledger</option></select></label>' +
-    '<label class="portal-field" data-m><span>Member ID</span><input data-k="memberId" value="' + escapeHtml(v.memberId || '') + '"></label>' +
-    '<label class="portal-field" data-m><span>For</span><select data-k="purpose"><option value="LOAN">Loan EMI / repayment (portal loan)</option><option value="TALLY_LOAN">Loan repayment into PLAN (loan kept in Tally)</option><option value="SHARES">Shares with share fee (₹105 a share)</option><option value="SHARES_NOFEE">Shares, fee not paid (₹100 a share)</option><option value="SHARE_FEE_DUE">Share fee due</option><option value="FEE">Loan processing fee</option></select></label>' +
+    '<label class="portal-field" data-m><span>Member (name, ID or mobile number)</span><input data-k="memberId" list="ar-members" autocomplete="off" value="' + escapeHtml(v.memberId || '') + '"></label>' +
+    '<label class="portal-field" data-m><span>For</span><select data-k="purpose"><option value="LOAN">Loan EMI / repayment (portal loan)</option><option value="TALLY_LOAN">Loan repayment into PLAN (loan kept in Tally)</option><option value="SHARES">Shares with share fee (₹105 a share)</option><option value="SHARES_NOFEE">Shares, fee not paid (₹100 a share)</option><option value="SHARE_FEE_DUE">Share fee due</option><option value="SHARE_FEE">Share fee, not noted as due</option><option value="PART_HOLD">Part payment for shares, kept until the rest comes</option><option value="FEE">Loan processing fee</option><option value="MEMBERSHIP_FEE">Membership (entry) fee</option><option value="DEPOSIT">Fixed deposit</option></select></label>' +
     '<label class="portal-field" data-m data-loan><span>Loan account</span><select data-k="loanRef"></select></label>' +
     '<label class="portal-field" data-l hidden><span>Ledger</span><select data-k="ledger">' + (arRec_.ledgers || []).map(function (l) { return '<option>' + escapeHtml(l) + '</option>'; }).join('') + '</select></label>' +
     '<label class="portal-field"><span>Amount</span><input data-k="amount" inputmode="decimal" value="' + escapeHtml(v.amount === '' ? '' : String(v.amount || '')) + '"></label>' +
     '<button type="button" class="secondary-action-button" data-del>Remove</button>';
   wrap.appendChild(div);
   const sel = function (k) { return div.querySelector('[data-k="' + k + '"]'); };
+  if (v.purpose) sel('purpose').value = v.purpose;
   const sync = function () {
     const isLedger = sel('type').value === 'LEDGER';
     div.querySelectorAll('[data-m]').forEach(function (e) { e.hidden = isLedger; });
@@ -374,7 +643,7 @@ function arAddLine_(v) {
     div.querySelector('[data-loan]').hidden = isLedger || sel('purpose').value !== 'LOAN';
   };
   const loadLoans = function () {
-    const m = sel('memberId').value.trim(), loan = sel('loanRef');
+    const found = arMember_(sel('memberId').value), m = found ? found.id : sel('memberId').value.trim(), loan = sel('loanRef');
     if (!m) { loan.innerHTML = ''; return; }
     if (m.toUpperCase() === String(arRec_.record.memberId || '').toUpperCase() && arRec_.memberNow) { loan.innerHTML = arLoanOptions_(arRec_.memberNow.loans); return; }
     loan.innerHTML = '<option value="">Loading…</option>';
@@ -404,7 +673,7 @@ function arLines_() {
 function arTotal_() {
   const t = arLines_().reduce(function (s, l) { return s + (Number(l.amount) || 0); }, 0), want = Number(arRec_.record.amount) || 0;
   const el = document.getElementById('ar-total');
-  if (el) el.textContent = 'Total ' + arMoney_(t) + (Math.abs(t - want) > 0.005 ? ' – must be ' + arMoney_(want) : ' ✓');
+  if (el) el.textContent = 'Total ' + arMoney_(t) + (t - want > 0.005 ? ' – more than the ' + arMoney_(want) + ' received' : want - t > 0.005 ? ' – the other ' + arMoney_(want - t) + ' goes to Suspense' : ' ✓');
 }
 
 // Second approvals: changes an administrator prepared, and special provision
@@ -427,7 +696,7 @@ function arSpecialHtml_(x, canDecide) {
 function arShowApprovals_() {
   arTabs_('app');
   const main = document.getElementById('ar-main');
-  main.innerHTML = '<p class="mt-note">Changes an administrator prepared, and special provision loans with the first approval. The Audit Cell or a second administrator approves or rejects; whoever comes first decides, and the record shows who. Nothing changes before that.</p><p class="inline-message" id="ar-amsg" role="status">Loading… please wait.</p><div id="ar-abody"></div>';
+  main.innerHTML = '<p class="mt-note">Changes an administrator prepared, and special provision loans with the first approval. The Audit Cell or another administrator than the one who prepared it approves or rejects; whoever comes first decides, and the record shows who. Nothing changes before that.</p><p class="inline-message" id="ar-amsg" role="status">Loading… please wait.</p><div id="ar-abody"></div>';
   google.script.run.withSuccessHandler(function (r) {
     const msg = document.getElementById('ar-amsg');
     if (!msg) return;

@@ -11,6 +11,9 @@
      to the page that was open (Scripts.html restores the sign-in itself).
 -->
 <style id="epf-mobile-fit">
+  /* A plain label stands above its box; the draft line takes the whole width of a form with two columns (26-12-2026) */
+  #app-content .portal-form>label:not([class]):has(>:is(input:not([type="checkbox"]):not([type="radio"]),select)){display:grid;gap:6px;align-content:start}
+  #app-content .portal-form>:is(.draft-note,.sx-draft-save){grid-column:1/-1;justify-self:start}
   @media (max-width:899px){
     .portal-form{grid-template-columns:minmax(0,1fr)}
     .portal-form>*,.portal-field,#app-content fieldset{min-width:0;max-width:100%}

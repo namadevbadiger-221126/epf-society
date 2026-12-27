@@ -132,7 +132,7 @@
   const VIEW = {
     gate: function () {
       return '<div class="gate v1" id="g"><span class="ban" role="img" aria-label="Together We Grow, Together We Progress"><span>' + ART['Together We Grow, Together We Progress'] + '</span></span><div class="stage" data-do="skipdoor"><div class="in">' + SIGN +
-        '<p class="tag" role="img" aria-label="Save Time-ly, Share Time-ly">' + ART['Save Time-ly, Share Time-ly'] + '</p><h1>Hearty welcome to the Society Application Portal</h1><p class="wel kn" lang="kn">ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p>' + opt('Log in', 'door') + opt('App Preview', 'preview') +
+        '<p class="tag" role="img" aria-label="Save Time-ly, Share Time-ly">' + ART['Save Time-ly, Share Time-ly'] + '</p><p class="wel kn" lang="kn">ಸೊಸೈಟಿ ಅಪ್ಲಿಕೇಶನ್ ಪೋರ್ಟಲ್‌ಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ</p><h1>Hearty welcome to the Society Application Portal</h1>' + opt('Log in', 'door') + opt('App Preview', 'preview') +
         '</div><div class="way">' + TOP + '<div class="room"></div>' + DOORS + '<div class="step"></div></div></div></div><p class="hint" role="status">' + esc(gateNote) + '</p>';
     },
     mobile: function () {
@@ -170,7 +170,7 @@
       return '<h2>We could not find this number</h2><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number. To join, ask a present member to refer you.</p>' + go_('mobile', 'Try another number') + '<a class="alt" href="' + esc(intakeUrl) + '" target="_top">Ask the Society to check</a>' + back('gate', 'Back to the first page');
     }
   };
-  const ask = function () { return '<h2>Do you want to login as a member?</h2><p class="q kn" lang="kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p>' + opt('Yes', 'yes') + opt('No', 'others'); };
+  const ask = function () { return '<p class="q kn" style="margin:0 0 4px" lang="kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p><h2>Do you want to login as a member?</h2>' + opt('Yes', 'yes') + opt('No', 'others'); };
 
   function show(name) {
     clearTimeout(doorTimer);

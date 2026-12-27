@@ -1,0 +1,57 @@
+<!-- Questions and messages of the portal in a box on the page itself (owner, 26-12-2026).
+     Same file in both apps. The browser's own small windows (prompt, confirm, alert)
+     do not open on some devices when the portal runs inside the app: the portal then
+     asked for a reason and showed no place to write it. Use these instead:
+       const reason = await epfAsk_('Reason:', 'ready text');   text, or null when cancelled
+       if (!await epfConfirm_('Are you sure?')) return;         true or false
+     window.alert(text) also shows its text in this box. Colours are the app's own. -->
+<style>
+.ask-box{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);margin:auto;padding:20px;overflow:auto;border:1px solid #d7b96e;border-radius:16px;background:var(--cx-card,#fffdf6);color:var(--cx-ink,#303741)}
+.ask-box::backdrop{background:rgba(8,12,16,.62)}
+.ask-box p{margin:0 0 14px;white-space:pre-line;overflow-wrap:anywhere;text-align:left;color:inherit;font-size:16px;line-height:1.5}
+.ask-box textarea{box-sizing:border-box;display:block;width:100%;min-height:76px;margin:0 0 14px;padding:10px 12px;border:1.5px solid #a98f52;border-radius:10px;background:#fff;color:#141012;font:inherit;font-size:16px}
+.ask-box div{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+.ask-box button{min-width:96px;min-height:44px;margin:0}
+</style>
+<script>
+let epfAskLast_ = Promise.resolve();
+
+// kind: 'ASK' (text or null), 'CONFIRM' (true / false) or 'TELL'. One box at a time, in order.
+function epfAskBox_(kind, text, ready) {
+  const show = function () {
+    return new Promise(function (resolve) {
+      const box = document.createElement('dialog'), words = document.createElement('p'), row = document.createElement('div');
+      const before = document.activeElement;
+      let answer = kind === 'ASK' ? null : false, field = null;
+      const button = function (label, look, press) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = look; b.textContent = label; b.onclick = press; row.appendChild(b); return b;
+      };
+      const end = function () { box.remove(); if (before && before.isConnected && before.focus) before.focus({ preventScroll: true }); resolve(answer); };
+      const yes = function () { answer = field ? field.value : true; box.close(); };
+      box.className = 'ask-box'; words.id = 'ask-words'; words.textContent = String(text == null ? '' : text);
+      box.setAttribute('aria-labelledby', 'ask-words');
+      box.appendChild(words);
+      if (kind === 'ASK') {
+        field = document.createElement('textarea');
+        field.value = ready == null ? '' : String(ready); field.setAttribute('aria-labelledby', 'ask-words');
+        field.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); yes(); } };
+        box.appendChild(field);
+      }
+      if (kind !== 'TELL') button('Cancel', 'secondary-action-button', function () { box.close(); });
+      const ok = button('OK', 'action-button', yes);
+      box.appendChild(row);
+      box.addEventListener('close', end);
+      document.body.appendChild(box);
+      box.showModal();
+      (field || ok).focus();
+    });
+  };
+  const now = epfAskLast_.then(show);
+  epfAskLast_ = now.catch(function () {});
+  return now;
+}
+function epfAsk_(text, ready) { return epfAskBox_('ASK', text, ready); }
+function epfConfirm_(text) { return epfAskBox_('CONFIRM', text); }
+window.alert = function (text) { epfAskBox_('TELL', text); };
+</script>

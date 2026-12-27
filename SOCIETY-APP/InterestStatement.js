@@ -131,6 +131,7 @@ function epfIsBuild_(fromValue, toValue, step) {
         row.dueEnd += end.interest;
         row.dueEndLegacy += Math.min(end.interest, end.legacy);
         row.loans.push({ loan: account, principal: r2(end.principal), rate: Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0, due: r2(end.interest), open: end.principal > 0.005 || end.interest > 0.005 });
+        if (step.eachLoan) step.eachLoan(memberId, loan, mine, loans);
         const missing = Math.max(start.missing || 0, end.missing || 0);
         if (missing > 1) row.notes.push('About ' + epfIsMoney_(missing) + ' of interest on ' + account + ' was never put on the loan (the balance after a payment or loan payout does not include it). Check this loan.');
       } catch (error) {
@@ -312,8 +313,8 @@ function epfIsTallyInterest_(from, to) {
 // interest is added to the loan and the whole receipt reduces the loan. So it
 // is worked out by the Society's own rule, interest first: each Receipt voucher
 // pays the interest charged from 01-04-2026 to its date and not yet paid.
-// Journals are not money received.
-function epfIsTallyReceived_(from, to) {
+// Journals are not money received. each(date, paid): every receipt's interest.
+function epfIsTallyReceived_(from, to, each) {
   const due = Object.create(null), out = Object.create(null);
   epfIsTallyLoanLines_().sort(function (a, b) { return a.date - b.date || (b.interest ? 1 : 0) - (a.interest ? 1 : 0); }).forEach(function (x) {
     if (x.date > to) return;
@@ -323,6 +324,7 @@ function epfIsTallyReceived_(from, to) {
     const paid = Math.min(-x.amount, Math.max(0, due[k] || 0));
     if (paid <= 0) return;
     due[k] -= paid;
+    if (x.date >= from && each) each(x.date, paid);
     if (x.date >= from) out[k] = { memberId: x.memberId, ledger: x.ledger, amount: (out[k] ? out[k].amount : 0) + paid };
   });
   return Object.keys(out).map(function (k) { return out[k]; });
@@ -424,10 +426,10 @@ function epfIsLoanWorking_(memberId, loan, txs, loans, today) {
     const due = r2(legacy + other + fresh);
     const before = principal, legacyDue = r2(legacy), otherDue = r2(other);
     const available = Math.max(0, r2(total - x.penalty));
-    const afterTopUp = /before the loan (?:top-up|payout)/.test(x.remarks), fromPenalty = /penalty/i.test(x.mode);
+    const afterTopUp = /before (?:the loan (?:top-up|payout)|later entries of the loan)/.test(x.remarks), fromPenalty = /penalty/i.test(x.mode);
     const why = [];
     let expected = Math.min(available, due);
-    if (afterTopUp || fromPenalty) { expected = 0; why.push(afterTopUp ? 'Recorded after the loan top-up as a principal reduction (Society’s rule), so no interest is taken from it.' : 'Late penalty moved to the loan principal, so no interest is taken from it.'); }
+    if (afterTopUp || fromPenalty) { expected = 0; why.push(afterTopUp ? 'Recorded after a later entry of the loan as a principal reduction (Society’s rule), so no interest is taken from it.' : 'Late penalty moved to the loan principal, so no interest is taken from it.'); }
     else if (/Legacy interest only/.test(x.remarks)) { expected = available; why.push('Recorded as legacy interest balance only.'); }
     else if (x.splitReason) { expected = x.interest; why.push('Split entered by an administrator: ' + x.splitReason); }
     else if (lastReceipt && lastReceipt.date.getTime() === x.date.getTime() && due < 0.01) why.push((x.reference && x.reference === lastReceipt.reference ? 'Same bank amount as' : 'Same date as') + ' the receipt above, which already took all the interest up to ' + fmt(x.date) + '. So this whole amount reduces the principal.');
@@ -484,6 +486,7 @@ function epfIsEmiDues_(loan, today) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', r2 = epfCbRound_;
   const bulk = typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan);
   const emi = bulk ? 0 : r2(Math.max(0, Number(epfReadCell_(loan, 'EMI Amount')) || 0));
+  const emiOf = bulk ? function () { return 0; } : epfLoanEmiOf_(loan); // EMI of each month (EmiRevision.js)
   const first = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')), baseline = epfLoanEmiScheduleBaseline_(loan);
   const months = {};
   const month = function (key) {
@@ -498,7 +501,7 @@ function epfIsEmiDues_(loan, today) {
   if (emi > 0) epfLoanEmiPenaltySchedule_(loan, [], today, baseline).rows.forEach(function (x) { if (month(x.monthKey).due > today) delete months[x.monthKey]; });
   let paidAll = 0;   // every receipt towards the loan, for the overdue (LoanOverdue.js)
   const out = function (m, due) {
-    const left = r2(Math.max(0, emi - m.paid));
+    const left = r2(Math.max(0, emiOf(m.key) - m.paid));
     return { month: epfMtMonthLabel_(m.key), dueDate: Utilities.formatDate(m.due, tz, 'dd-MM-yyyy'), due: due, first: !m.seen, left: left < 0.02 ? 0 : left, early: m.due > today };
   };
   return {
@@ -507,9 +510,9 @@ function epfIsEmiDues_(loan, today) {
     pay: function (x) {
       if (emi > 0 && x.record && (!baseline || x.date > baseline)) paidAll += epfLoanPaidTowardsEmi_(x.record, x.total, x.penalty);
       if (!(emi > 0) || !epfVerifiedEmiDesignation_(x.record, epfNormalize_(x.label)) || (baseline && x.date <= baseline)) return [];
-      const given = epfVerifiedEmiMonthAllocations_(x.record, emi, x.total, x.penalty);
+      const given = epfVerifiedEmiMonthAllocations_(x.record, emiOf, x.total, x.penalty);
       return Object.keys(given).sort().map(function (key) {
-        const m = month(key), before = r2(Math.max(0, emi - m.paid));
+        const m = month(key), before = r2(Math.max(0, emiOf(key) - m.paid));
         m.paid += given[key];
         const line = Object.assign(out(m, before), { paid: r2(given[key]) });
         m.seen = true;
@@ -521,17 +524,17 @@ function epfIsEmiDues_(loan, today) {
       const all = Object.keys(months).sort().map(function (k) { return months[k]; }).filter(function (m) { return m.seen || (owes && m.due <= today); });
       all.filter(function (m) { return !m.seen; }).forEach(function (m) {
         const at = lines.findIndex(function (l) { return l.day > m.due; });
-        lines.splice(at < 0 ? lines.length : at, 0, { kind: 'DUE', day: m.due, emis: [out(m, emi)] });
+        lines.splice(at < 0 ? lines.length : at, 0, { kind: 'DUE', day: m.due, emis: [out(m, emiOf(m.key))] });
       });
-      const left = function (m) { const v = r2(Math.max(0, emi - m.paid)); return owes && v >= 0.02 ? v : 0; };
+      const left = function (m) { const v = r2(Math.max(0, emiOf(m.key) - m.paid)); return owes && v >= 0.02 ? v : 0; };
       // Overdue = total EMI due to today less everything paid towards the loan
       // (LoanOverdue.js), the same figure as the member's loan screen.
       const dueNow = Object.keys(months).sort().map(function (k) { return months[k]; }).filter(function (m) { return m.due <= today; });
-      const byTotal = epfOverdueByTotal_(dueNow.map(function (m) { return { key: m.key, amount: emi }; }), paidAll).rows;
+      const byTotal = epfOverdueByTotal_(dueNow.map(function (m) { return { key: m.key, amount: emiOf(m.key) }; }), paidAll).rows;
       const late = owes ? byTotal.filter(function (r) { return r.unpaid >= 0.02; }) : [];
       if (!owes) lines.forEach(function (l) { (l.emis || []).forEach(function (e) { e.left = 0; }); });
       lines.forEach(function (l) { delete l.day; });
-      return { lines: lines, emiTotal: r2(all.length * emi), emiLeft: r2(all.reduce(function (s, m) { return s + left(m); }, 0)),
+      return { lines: lines, emiTotal: r2(all.reduce(function (s, m) { return s + emiOf(m.key); }, 0)), emiLeft: r2(all.reduce(function (s, m) { return s + left(m); }, 0)),
         overdue: r2(late.reduce(function (s, r) { return s + r.unpaid; }, 0)), overdueMonths: late.map(function (r) { return epfMtMonthLabel_(r.key); }) };
     }
   };

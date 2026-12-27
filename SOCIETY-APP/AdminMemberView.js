@@ -18,7 +18,7 @@ const EPF_VIEW_AS_ALLOWED_ = [
   'getLoanApplicationForm', 'getLoanSuretyDisplay', 'getMyLoanApplications', 'getMyLoans', 'getMyNominee',
   'getMyProfile', 'getMyShares', 'checkLoanConsentCompletion', 'getMyAccountSnapshot', 'epfGetFormDraftOwner', 'epfGetMyAccountChanges',
   'epfGetMyBulkRepaymentQuote', 'epfGetMyInterestStatement', 'epfGetMemberPayScreen', 'epfGetMyPayTransactions', 'epfMemberPaymentForEdit',
-  'epfGetMyMembershipState', 'epfGetMyJoiningForm', 'epfEasyLoanOpen'
+  'epfGetMyMembershipState', 'epfGetMyJoiningForm', 'epfEasyLoanOpen', 'epfGetMyMoneyMove'
 ];
 
 // Used by validateMemberSession: true only inside an administrator's view call.
@@ -82,8 +82,9 @@ function epfCheckAdminAccess(emailOrMobile) {
       ' · email ' + (email ? email.replace(/^(.).*(@.*)$/, '$1***$2') : 'missing') + ' · mobile ' + (mobile ? '******' + mobile.slice(-4) : 'missing'));
   });
   if (emailOrMobile) {
-    const match = epfFindAdmin_(emailOrMobile);
-    lines.push('Sign-in with "' + emailOrMobile + '": ' + (match ? 'FOUND as ' + epfReadCell_(match.record, 'User ID') : 'NOT found as an active administrator'));
+    let match = null, twice = '';
+    try { match = epfFindAdmin_(emailOrMobile); } catch (error) { twice = error.message; }
+    lines.push(twice ? 'Sign-in with "' + emailOrMobile + '": ' + twice : 'Sign-in with "' + emailOrMobile + '": ' + (match ? 'FOUND as ' + epfReadCell_(match.record, 'User ID') : 'NOT found as an active administrator'));
   }
   try { lines.push('Email quota left today: ' + MailApp.getRemainingDailyQuota()); } catch (ignore) {}
   Logger.log(lines.join('\n'));

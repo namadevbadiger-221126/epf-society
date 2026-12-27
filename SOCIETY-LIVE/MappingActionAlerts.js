@@ -115,8 +115,7 @@ function epfMappingActionRows_() {
         [value(r,'Status'),value(r,'Receipt / Payment Category'),value(r,'Notes')].filter(Boolean).join(' · '),'admin-bank-statement');
     });
   });
-  source('Duplicate alerts',function(){read(EPF_FINANCE_SHEETS_.DUPLICATES).forEach(function(r){
-    if(epfNormalize_(value(r,'Status'))!=='pending')return;
+  source('Duplicate alerts',function(){epfFinancePendingDuplicates_().rows.forEach(function(r){
     add('Possible duplicates',value(r,'Duplicate Alert ID'),value(r,'Member ID'),value(r,'Category'),epfReadCell_(r,'Transaction Date'),value(r,'Reason'),'admin-financial-statements');
   });});
   source('Legacy loan completion',function(){

@@ -1,0 +1,301 @@
+<!--
+  Show Money Move (owner, 27-12-2026; server: MoneyMove.js). Same file in both apps.
+  1. A round crystal coin with the Society logo floats on every page of the
+     administrators and the Audit Cell, and where the Smart Loan button is for a
+     member. It never rests on an option; it can be moved by hand.
+  2. A window of its own with a Close button: each payment divided into shares,
+     share fee, EMI, part payment, interest and fees. Only the FIGURES carry a
+     colour, like a highlighter; shares paid without the share fee stand out.
+  Look only. Colours and coin stay inside the window and the button.
+-->
+<script>
+(function () {
+  const root = document.documentElement;
+  const VARS = ':host{--bg:#FFFBF2;--ink:#302C2A;--dim:#5F544E;--line:#D8C49A;--card:#FFFFFF;--on:#8E4E32;--soft:#FBF1DC;--btn:linear-gradient(145deg,#F1CF77,#D99147 54%,#B95E32);--btni:#302C2A;--bad:#A21B2A;--badb:#FCE7E9;--good:#1D5B3A;--sans:"DM Sans",Arial,sans-serif;--mix:42%;' +
+      '--k-share:#257de0;--k-fee:#f47230;--k-emi:#00b894;--k-part:#f2a600;--k-int:#ee7fac;--k-proc:#008a17;--k-mem:#6a4ce2}' +
+    ':host([data-look=light]){--bg:#F4F7FB;--ink:#0F1B2D;--dim:#4A5A70;--line:#C3CFDE;--card:#FFFFFF;--on:#1B4FA8;--soft:#E9F0FB;--btn:linear-gradient(#143A73,#0E2A55);--btni:#FFFFFF;--bad:#A21B2A;--badb:#FCE4E6;--good:#0B5A37;--sans:Inter,"Segoe UI",sans-serif}' +
+    ':host([data-look=dark]){--bg:#0B1220;--ink:#F1F5FB;--dim:#AAB7CB;--line:#46597A;--card:#111A2B;--on:#8DB4FF;--soft:#1A2A48;--btn:linear-gradient(#2F69E6,#2458D0);--btni:#FFFFFF;--bad:#FFA3AA;--badb:#431A22;--good:#7DEBBB}' +
+    ':host([data-look=crystal]){--bg:#101319;--ink:#F6F3EC;--dim:#C3C5CB;--line:#7C6D4B;--card:#1A1D24;--on:#F3CB7C;--soft:#2A2519;--btn:linear-gradient(180deg,#FBE3A6,#E9BE68 48%,#C9973B);--btni:#221703;--bad:#FFB4B4;--badb:#431A1D;--good:#9BEBBB}' +
+    ':host(:is([data-look=dark],[data-look=crystal])){--sans:Inter,"Segoe UI",sans-serif;--mix:52%;--k-share:#338ced;--k-fee:#e76624;--k-emi:#00a888;--k-part:#d28e05;--k-int:#e24d8b;--k-proc:#0aac23;--k-mem:#9887ef}';
+  const CSS = VARS + '*{box-sizing:border-box}[hidden]{display:none!important}' +
+    'dialog{width:min(1080px,calc(100vw - 20px));max-height:calc(100dvh - 20px);margin:auto;padding:0;overflow:hidden;border:1.5px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--sans)}dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(8,12,16,.66)}' +
+    '.top{flex:none;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;padding:16px 18px 12px;border-bottom:1px solid var(--line)}h2{margin:0;font:700 22px/1.25 var(--sans);outline:0}[lang=kn]{font-family:NudiKn,"Noto Sans Kannada","Hind Mysuru","Nirmala UI",sans-serif}h2 [lang=kn]{display:block;font-size:17px;font-weight:600;color:var(--dim);margin-bottom:2px}' +
+    '.x{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:400 24px/1 var(--sans);cursor:pointer}' +
+    '#b{overflow:auto;padding:14px 18px;flex:1 1 auto}.foot{flex:none;display:flex;justify-content:center;padding:10px 18px 12px;border-top:1px solid var(--line)}' +
+    '.b{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:600 16px/1.3 var(--sans);cursor:pointer}.b.go{border-color:transparent;background:var(--btn);color:var(--btni)}' +
+    '.find{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;margin-bottom:12px}.find.solo{grid-template-columns:minmax(0,330px)}label{display:block;font-weight:600;font-size:15px}label :is(input,select){display:block;width:100%;min-height:48px;margin-top:5px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 17px/1.3 var(--sans)}' +
+    '.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.pick .b{min-height:42px;padding:6px 16px;font-size:15.5px}.pick .b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pick .b.miss::before{content:"!";display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;font-size:14px}.pick .b.miss[aria-pressed=true]::before{background:var(--bg);color:var(--ink)}' +
+    '.wrap{border:1px solid var(--line);border-radius:14px;background:var(--card)}table{width:100%;border-collapse:collapse;font-size:15px}th{padding:10px 9px 8px;text-align:right;font-weight:600;font-size:13.5px;line-height:1.25;vertical-align:bottom;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:14px}td{padding:10px 9px;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}tr:first-child td{border-top:0}mark{display:inline-block;padding:1px 9px 2px;border-radius:7px;background:color-mix(in srgb,var(--k) var(--mix),var(--card));color:var(--ink);font-weight:700}mark.no{background:var(--bad);color:var(--bg)}td.t{font-weight:700}td .nm{display:block;font-weight:700;white-space:normal}td small{color:var(--dim);font-size:13.5px}' +
+    '.nob{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px}td.gap{font-weight:600}td.gap mark{display:block;width:fit-content;margin:2px 0 0 auto}' +
+    '.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:9px;margin:0 0 14px}.tile{padding:9px 12px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.tile span{display:block;font-size:14px;line-height:1.3}.tile b{display:block;margin-top:3px;font-size:19px;font-variant-numeric:tabular-nums}.tile small{display:block;font-size:13px;line-height:1.35;color:var(--dim)}.tile.gap span{font-weight:700}' +
+    '.r{margin:0 0 12px;padding:12px 14px 4px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.r header{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-bottom:9px}.r header b{font-size:18px}.r header .amt{font-size:21px;font-variant-numeric:tabular-nums}.r header small{grid-column:1/-1;color:var(--dim);font-size:14.5px}.r .sum{margin-bottom:10px}' +
+    '.warn{display:grid;grid-template-columns:30px 1fr;gap:10px;margin:0 0 12px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.warn i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font:800 17px/1 var(--sans)}.warn b,.warn span{display:block}.go2{display:inline-flex!important;align-items:center;gap:10px;margin-top:9px;font-weight:600;cursor:default}.go2 button{width:48px;height:48px;padding:0;border:2px solid #D9B262;border-radius:50%;background:#FFF var(--sx-logo,var(--epf-logo)) 50% 57%/104% no-repeat;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer}.go2.lit button{outline:4px solid var(--on);outline-offset:2px}' +
+    '.who{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px}.who b{font-size:20px}.who small{color:var(--dim);font-size:15px}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}p.dim{margin:4px 0 10px;color:var(--dim);font-size:14px}p.say{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:15px}.r>p.dim{margin:0 0 9px}.wrap{overflow-x:auto}' +
+    ':is(.b,.x,.nob,.go2 button,input,select):focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
+    '@media(max-width:720px){dialog{height:calc(100dvh - 20px)}#b{padding:12px}.top{padding:13px 12px 10px}.find,.find.solo{grid-template-columns:minmax(0,1fr)}.sum{grid-template-columns:1fr 1fr}.card .nob{font-weight:700;font-size:18px}}';
+  const K = [['share', 'Shares'], ['fee', 'Share fee'], ['emi', 'Regular EMI'], ['part', 'Part payment'], ['int', 'Interest'], ['proc', 'Processing fee'], ['mem', 'Membership fee'], ['other', 'Other']];
+  const TALLY = '2026-09', NOW = '2026-10', NONE = 'NO-MEMBER', NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  const money = function (n) { return (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+  const host = document.createElement('div'); host.id = 'epfMmHost';
+  const ui = host.attachShadow({ mode: 'open' });
+  ui.innerHTML = '<style>' + CSS + '</style><dialog aria-labelledby="h"><div class="top"><h2 id="h" tabindex="-1"><span lang="kn">ಹಣದ ಚಲನೆ ತೋರಿಸು</span>Show Money Move</h2><button class="x" type="button" aria-label="Close window">×</button></div><div id="b"></div><div class="foot"><button class="b go x2" type="button">Close window</button></div></dialog>';
+  document.body.appendChild(host);
+  const box = ui.querySelector('dialog'), body = ui.getElementById('b');
+  const look = function () { const l = root.getAttribute('data-look'); if (l) host.setAttribute('data-look', l); else host.removeAttribute('data-look'); };
+  look(); new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ['data-look'] });
+  ui.querySelectorAll('.x,.x2').forEach(function (x) { x.onclick = function () { box.close(); }; });
+
+  const st = { m: 'NOW', only: '', one: null, q: '' };
+  let data = null, kept = { key: '', at: 0 };
+  const token = function () { return currentPortal === 'ADMIN' ? adminSessionToken : currentPortal === 'MEMBER' ? memberSessionToken : ''; };
+  const signedIn = function () { return !!token() && !isPreviewMode && !document.getElementById('login-screen').classList.contains('is-active'); };
+  const inMonth = function (x) { return x.rows.filter(function (r) { return st.m === 'NOW' ? r.month >= NOW : st.m === 'TALLY' ? r.month < NOW : r.month === st.m; }); };
+  const add = function (list) { const t = { a: {}, gap: 0, total: 0 }; list.forEach(function (r) { Object.keys(r.a).forEach(function (k) { t.a[k] = (t.a[k] || 0) + r.a[k]; }); t.gap += r.gap; t.total += r.total; }); return t; };
+  const mark = function (k, v) { return '<mark' + (k === 'other' ? ' style="--k:#8A8F98"' : k ? ' style="--k:var(--k-' + k + ')"' : ' class="no"') + '>' + money(v) + '</mark>'; }; // only the figure is coloured, like a highlighter pen
+  const tiles = function (t) {
+    return '<div class="sum">' + K.map(function (k) {
+      return (t.a[k[0]] ? '<div class="tile"><span>' + k[1] + '</span><b>' + mark(k[0], t.a[k[0]]) + '</b></div>' : '') +
+        (k[0] === 'fee' && t.gap ? '<div class="tile gap"><span>Share fee not paid</span><b>' + mark('', t.gap) + '</b></div>' : '');
+    }).join('') + '</div>';
+  };
+  function month() {
+    const list = [];
+    for (let y = +data.today.slice(0, 4), m = +data.today.slice(5); y + '-' + String(m).padStart(2, '0') >= NOW; m === 1 ? (y--, m = 12) : m--) list.push([y + '-' + String(m).padStart(2, '0'), NAMES[m - 1] + ' ' + y]);
+    return '<label>Payments of<select id="mo">' + [['NOW', '01-10-2026 to today']].concat(list, [[TALLY, 'Earlier: September 2026'], ['TALLY', 'Earlier: 01-04 to 30-09-2026']]).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === st.m ? ' selected' : '') + '>' + o[1] + (/^Earlier/.test(o[1]) ? ' (Tally)' : '') + '</option>'; }).join('') + '</select></label>';
+  }
+  function warn(t, admin) {
+    const button = !admin ? 'Pay the share fee' : adminIsAuditor_ ? '' : 'Open Share fees due';
+    return t.gap ? '<div class="warn"><i aria-hidden="true">!</i><div><b>Shares paid, share fee not paid: ' + mark('', t.gap) + '</b><span>The share fee is ₹5 a share.</span>' +
+      (button ? '<span class="go2"><button type="button" id="fee" aria-label="' + button + '"></button>' + button + '</span>' : '') + '</div></div>' : '';
+  }
+  const check = function (text) { return '<p class="say"><b>To check:</b> ' + esc(text) + '</p>'; };
+  // The position now: plain figures, the colours belong to the payments.
+  function position(x) {
+    const n = x.now, d = x.dues, tile = function (name, value, small) { return '<div class="tile"><span>' + name + '</span><b>' + value + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</div>'; };
+    if (!n) return '';
+    const loans = d && d.length === n.loans.length ? d.map(function (l) {
+      return tile('Loan ' + esc(l.account), money(l.principal), 'Interest to today ' + money(l.interest)) + (l.bulk ? '' : tile('EMI overdue', l.overdue > 0.5 ? money(l.overdue) : 'Nothing', (l.overdue > 0.5 && l.missed ? l.missed + ' month' + (l.missed > 1 ? 's' : '') + '. ' : '') + 'Monthly EMI ' + (l.emi ? money(l.emi) : 'not on record')));
+    }) : n.loans.map(function (l) { return tile('Loan ' + esc(l.account), money(l.principal), 'As recorded on ' + esc(l.asOf)); });
+    return '<h3>Position now</h3><div class="sum">' + tile('Shares', n.shares.toLocaleString('en-IN'), money(n.shares * 100) + (n.recorded && n.recorded !== n.shares ? '. Recorded as ' + n.recorded.toLocaleString('en-IN') : '')) + (loans.join('') || tile('Loan', 'None')) + (n.feeDue ? tile('Share fee due', money(n.feeDue)) : '') + '</div>' + (n.check || []).map(function (c) { return check(c); }).join('') + (n.check ? '<p class="dim">Correct the shares in Finance and Registers → Members’ Shares to Check.</p>' : '');
+  }
+  const brief = function (n) { return n ? 'Now: ' + n.shares.toLocaleString('en-IN') + ' shares, ' + (n.loans.length ? 'loan ' + money(n.loans.reduce(function (s, l) { return s + l.principal; }, 0)) : 'no loan') : ''; };
+  // One flag for several payments: the step that is still furthest from done.
+  const flagOf = function (list) { const f = ['PROVISIONAL', 'ADMIN1', 'REVISED', 'ADMIN2'].find(function (s) { return list.some(function (r) { return r.flag === s; }); }); return f && window.epfFlagHtml ? window.epfFlagHtml(f, { compact: true }) : ''; };
+  const failed = function () { return data.failed.map(function (n) { return '<p class="say" role="alert"><b>Not complete.</b> ' + esc(n) + '</p>'; }).join(''); };
+  function one(x, admin) {
+    const list = inMonth(x), t = add(list);
+    return (admin ? '<div class="who"><button class="b" id="back" type="button">‹ All members</button><span><b>' + esc(x.name || 'Not in the members list') + '</b> <small>' + (x.id === NONE ? '' : esc(x.id)) + '</small></span></div>' : '') + failed() + '<div id="pos">' + position(x) + '</div>' + '<h3>Payments</h3><div class="find solo">' + month() + '</div>' +
+      warn(t, admin) + (list.length > 1 ? '<div class="who"><b>Together ' + money(t.total) + '</b></div>' + tiles(t) : '') + list.map(function (r) {
+        const paid = r.source === 'WAITING' ? 'Sent on the portal, ' + r.voucher : r.source === 'TALLY' ? 'Tally ' + r.voucher : 'Society books ' + r.voucher;
+        return '<section class="r"><header><b>' + esc(r.date) + '</b><b class="amt">' + money(r.total) + '</b><small>' + esc(paid) + (r.bank ? '. ' + esc(r.bank) + '.' : '') + '</small></header>' + (r.flag && window.epfFlagHtml ? window.epfFlagHtml(r.flag, { compact: true }) : '') + (r.check ? check(r.check) : '') + tiles(r) + r.notes.map(function (n) { return '<p class="dim">' + esc(n) + '</p>'; }).join('') + '</section>';
+      }).join('') + (list.length ? '' : '<p class="say">No payment in these dates. Choose other dates above.</p>') +
+      (list.some(function (r) { return r.worked; }) ? '<p class="dim">Tally does not write the interest on a receipt. For Tally months it is worked out: interest first, then the regular EMI, the rest is a part payment.</p>' : '');
+  }
+  // Also a member who paid nothing in these dates, when the number of shares is in question.
+  const toCheckCount = function () { const q = st.q.trim().toLowerCase(); return data.members.filter(function (x) { return hit(x, q) && (x.now && x.now.check || inMonth(x).some(function (r) { return r.check; })); }).length; };
+  const hit = function (x, q) { return !q || (x.name + ' ' + x.id + ' ' + x.mobile).toLowerCase().indexOf(q) >= 0; };
+  function found() {
+    const q = st.q.trim().toLowerCase(), all = data.members.map(function (x) { const list = inMonth(x); return { x: x, n: list.length, t: add(list), f: flagOf(list), c: !!(x.now && x.now.check) || list.some(function (r) { return r.check; }) }; })
+      .filter(function (e) { return (e.n || q || (e.c && st.only === 'check')) && hit(e.x, q); });
+    const miss = all.filter(function (e) { return e.t.gap; }), tocheck = all.filter(function (e) { return e.c; }), list = st.only === 'check' ? tocheck : st.only ? miss : miss.concat(all.filter(function (e) { return !e.t.gap; }).sort(function (a, b) { return !a.n - !b.n || (a.x.id === NONE) - (b.x.id === NONE); })), phone = innerWidth <= 720;
+    const cols = K.filter(function (k) { return k[0] !== 'other' || list.some(function (e) { return e.t.a.other; }); }), name = function (e, cls) { return '<button class="' + cls + '" type="button" data-id="' + esc(e.x.id) + '">' + esc(e.x.name || 'Not in the members list') + '</button>'; };
+    const under = function (e) { return (e.x.id === NONE ? 'Open it to see the bank lines' : esc(e.x.id)) + (e.x.now ? '<br>' + brief(e.x.now) : '') + (e.n ? '' : '<br>No payment in these dates') + (e.c ? '<br><b>To check</b>' : ''); };
+    return '<div class="pick" role="group"><button class="b" type="button" data-only="" aria-pressed="' + !st.only + '">' + (phone || q ? 'All' : 'All who paid') + ' (' + all.filter(function (e) { return e.x.id !== NONE; }).length + ')</button><button class="b miss" type="button" data-only="fee" aria-pressed="' + (st.only === 'fee') + '">' + (phone ? 'Fee not paid' : 'Share fee not paid') + ' (' + miss.length + ')</button><button class="b" type="button" data-only="check" aria-pressed="' + (st.only === 'check') + '">To check (' + toCheckCount() + ')</button></div>' +
+      (!list.length ? '<p class="say">' + (st.only === 'check' ? 'Nothing to check here.' : st.only && all.length ? 'Nobody here paid shares without the share fee.' : q ? 'Nobody found for these words.' : 'No payment in these dates. Choose other dates above.') + '</p>'
+        : phone ? list.map(function (e) { return '<section class="r card"><header>' + name(e, 'nob') + '<b class="amt">' + money(e.t.total) + '</b><small>' + under(e) + '</small></header>' + e.f + tiles(e.t) + '</section>'; }).join('')
+        : '<div class="wrap"><table><thead><tr><th>Member</th>' + cols.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '<th>Total</th></tr></thead><tbody>' + list.map(function (e) {
+          return '<tr><td>' + name(e, 'nob nm') + '<small>' + under(e) + '</small>' + (e.f ? '<br>' + e.f : '') + '</td>' + cols.map(function (k) { const v = e.t.a[k[0]], fig = v ? mark(k[0], v) : ''; return k[0] === 'fee' && e.t.gap ? '<td class="gap">' + fig + (fig ? '<br>' : '') + 'Not paid' + mark('', e.t.gap) + '</td>' : '<td>' + fig + '</td>'; }).join('') + '<td class="t">' + money(e.t.total) + '</td></tr>';
+        }).join('') + '</tbody></table></div>') + (data.bankTo ? '<p class="dim">The bank statement is uploaded up to ' + esc(data.bankTo) + '. Payments of later days show here as provisional when the member has sent them.</p>' : '') + data.notes.map(function (n) { return '<p class="dim">' + esc(n) + '</p>'; }).join('');
+  }
+  const on = function (s, e, f) { body.querySelectorAll(s).forEach(function (n) { n.addEventListener(e, f); }); };
+  function results() {
+    body.querySelector('#res').innerHTML = found();
+    on('[data-only]', 'click', function () { st.only = this.dataset.only; results(); body.querySelector('[data-only="' + this.dataset.only + '"]').focus(); });
+    on('[data-id]', 'click', function () { st.one = this.dataset.id; draw(); body.scrollTop = 0; body.querySelector('#back').focus(); dues(st.one); });
+  }
+  // Interest to today and overdue EMIs of the member just opened; the page is not kept waiting for them.
+  function dues(id) {
+    const from = data, x = data.members.find(function (m) { return m.id === id; });
+    if (!x || x.dues || !x.now || !x.now.loans.length) return;
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success || data !== from) return;
+      x.dues = r.dues;
+      const p = st.one === id && body.querySelector('#pos'); if (p) p.innerHTML = position(x);
+    }).epfAdminMoneyMoveDues(adminSessionToken, id);
+  }
+  function draw() {
+    const admin = currentPortal === 'ADMIN';
+    if (admin && !st.one) {
+      body.innerHTML = '<div class="find"><label>Whose payments?<input id="q" type="search" autocomplete="off" placeholder="Name, Member ID or mobile number" value="' + esc(st.q) + '"></label>' + month() + '</div>' + failed() + '<div id="res"></div>';
+      results();
+      on('#q', 'input', function () { st.q = this.value; results(); });
+    } else body.innerHTML = one(data.members.find(function (x) { return !admin || x.id === st.one; }) || { id: '', name: '', rows: [] }, admin) + (admin ? '' : data.notes.map(function (n) { return '<p class="dim">' + esc(n) + '</p>'; }).join(''));
+    on('#mo', 'change', function () { st.m = this.value; draw(); body.querySelector('#mo').focus(); });
+    on('#back', 'click', function () { st.one = null; draw(); body.scrollTop = 0; });
+    on('.go2', 'click', function (e) { if (e.target.id !== 'fee') { this.classList.add('lit'); return; } box.close(); if (admin) feesDue(); else openSmartPayment_({ payNow: true, hint: 'SHAREFEE', forTitle: 'Share fee' }); });
+  }
+  // Cash & Bank → Balances → Show share fees due, as if pressed there.
+  function feesDue() {
+    cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book');
+    let tries = 0; const wait = setInterval(function () { const n = document.getElementById('cb-feedue-show'); if (n) { n.click(); n.scrollIntoView({ block: 'center' }); } if (n || ++tries > 60) clearInterval(wait); }, 500);
+  }
+  function show_() { if (!box.open) box.showModal(); body.scrollTop = 0; ui.getElementById('h').focus(); }
+  function open() {
+    if (!signedIn() || b.classList.contains('busy')) return;
+    const admin = currentPortal === 'ADMIN', key = currentPortal + '|' + token();
+    Object.assign(st, { m: 'NOW', only: '', one: null, q: '' });
+    if (data && kept.key === key && Date.now() - kept.at < 180000) { ready(); return; }
+    busy(true); data = null;
+    const fail = function (text) { busy(false); if (key !== currentPortal + '|' + token()) return; body.innerHTML = '<p class="say" role="alert">' + esc(text || 'The payments could not be read. Check your connection and press the coin again.') + '</p>'; show_(); };
+    const call = google.script.run.withFailureHandler(function (e) { fail(e && e.message); }).withSuccessHandler(function (r) {
+      if (!r || !r.success || !r.members) { fail(r && r.message); return; }
+      busy(false); if (key !== currentPortal + '|' + token()) return; // logged out meanwhile
+      data = r; kept = { key: key, at: Date.now() }; ready();
+    });
+    if (admin) call.epfAdminMoneyMove(adminSessionToken); else call.epfGetMyMoneyMove(memberSessionToken);
+  }
+  function ready() {
+    draw(); show_();
+  }
+  window.epfMoneyMove_ = open; // search box and Help
+
+  // The button: the Society logo as it is, inside the apps' own loading ring,
+  // with the name in small print turning on the logo's golden border.
+  // A real coin in space: two faces and, between them, thin layers of cut glass that make it thick.
+  const css = document.createElement('style');
+  css.textContent = 'html body #mmBtn{--w:124px;position:fixed;z-index:2147480895;width:var(--w);height:var(--w);min-width:0;min-height:0;margin:0;padding:0;border:0!important;border-radius:50%;background:none!important;box-shadow:none!important;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;perspective:620px;transition:left .5s ease,top .5s ease}html body #mmBtn[hidden]{display:none!important}@media print{html body #mmBtn{display:none!important}}@media(max-width:640px){html body #mmBtn{--w:76px}}html body #mmBtn.tiny{--w:68px}html body #mmBtn.mini{--w:52px}@media(max-width:640px){html body #mmBtn.tiny{--w:62px}html body #mmBtn.mini{--w:50px}}html body #mmBtn.away{visibility:hidden}html body #mmBtn.ride{transition:none}html body #mmBtn.held{cursor:grabbing;transition:none}html body #mmBtn.busy{cursor:progress}html body #mmBtn:focus-visible{outline:3px solid #141012;outline-offset:3px}' +
+    'html body #mmBtn :is(b,i,u){position:absolute;inset:0;display:block;border-radius:50%;pointer-events:none;margin:0;text-decoration:none}html body #mmBtn .mm-shade{inset:78% 8% -10%;background:radial-gradient(closest-side,rgba(0,0,0,.5),transparent)}html body #mmBtn .mm-coin{transform-style:preserve-3d;transform:rotateX(31deg) rotateY(-8deg)}' +
+    'html body #mmBtn .mm-l{transform:translateZ(calc(var(--w)*var(--z)));background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}html body #mmBtn .mm-face{transform-style:flat;backface-visibility:hidden;overflow:hidden;background:#EAF6FF;transform:translateZ(calc(var(--w)*.095))}html body #mmBtn .mm-face.back{transform:rotateX(180deg) translateZ(calc(var(--w)*.095))}' +
+    'html body #mmBtn .mm-cut{background:repeating-conic-gradient(from 4deg,rgba(255,255,255,.95) 0 5deg,rgba(150,205,240,.75) 5deg 11deg,rgba(255,236,186,.85) 11deg 16deg,rgba(96,150,196,.6) 16deg 20deg)}html body #mmBtn .mm-ring{background:conic-gradient(transparent 0 40%,rgba(255,158,46,.6) 60%,#FFA800 86%,#FFF3CF 98%,transparent 99%)}html body #mmBtn .mm-logo{inset:9.4%;background:#FFF var(--sx-logo,var(--epf-logo)) 50% 57%/104% no-repeat;box-shadow:0 0 0 2px #D9B262,0 1px 5px 2px rgba(40,70,100,.5)}html body #mmBtn .mm-face svg{position:absolute;inset:0;width:100%;height:100%}' +
+    'html body #mmBtn .mm-glass{background:radial-gradient(58% 32% at 40% 14%,rgba(255,255,255,.85),rgba(255,255,255,.16) 62%,transparent 72%),linear-gradient(118deg,transparent 54%,rgba(255,255,255,.4) 61%,transparent 69%);box-shadow:inset 0 2px 3px #FFF,inset 0 -5px 9px rgba(70,120,165,.45),inset 0 0 0 1px rgba(255,255,255,.8)}';
+  document.head.appendChild(css);
+  const b = document.createElement('button');
+  b.id = 'mmBtn'; b.type = 'button'; b.hidden = true; b.setAttribute('aria-label', 'Show Money Move'); b.title = 'Show Money Move';
+  const face = function (n) { return '<b class="mm-face' + (n ? ' back' : '') + '"><i class="mm-cut"></i><i class="mm-ring"></i><i class="mm-logo"></i><svg viewBox="0 0 120 120" aria-hidden="true"><defs><path id="mmT' + n + '" d="M60 18.6a41.4 41.4 0 1 1-.01 0"/></defs>' +
+    '<g fill="#241804" stroke="#FFF3CF" stroke-width="1.5" stroke-linejoin="round" paint-order="stroke" font-weight="800" text-anchor="middle"><text font-size="10.4" font-family="DM Sans,Poppins,Inter,Arial,sans-serif"><textPath href="#mmT' + n + '" startOffset="25%">Show Money Move</textPath></text>' +
+    '<text lang="kn" font-size="11.4" font-family="NudiKn,Hind Mysuru,Nirmala UI,sans-serif"><textPath href="#mmT' + n + '" startOffset="75%">ಹಣದ ಚಲನೆ ತೋರಿಸು</textPath></text><g fill="#8A3B12" stroke-width="1"><circle cx="60" cy="16.2" r="1.9"/><circle cx="60" cy="103.8" r="1.9"/></g></g></svg><i class="mm-glass"></i></b>'; };
+  const layers = Array.from({ length: 13 }, function (x, n) { return '<u class="mm-l" style="--z:' + (-.09 + n * .015).toFixed(4) + ';--c:' + ['#FFFFFF', '#BFE0F3', '#F3D58E', '#8FBEDB', '#E4F4FD'][n % 5] + '"></u>'; }).join('');
+  b.innerHTML = '<i class="mm-shade"></i><b class="mm-coin">' + layers + face(0) + face(1) + '</b>';
+  const coin = b.querySelector('.mm-coin'), shade = b.querySelector('.mm-shade');
+  // Forward while it waits; after a press the same turning goes backward, faster, until the window opens.
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches, turn = [];
+  if (!still) [['.mm-ring', 3200], ['.mm-face svg', 16000]].forEach(function (x) { b.querySelectorAll(x[0]).forEach(function (n) {
+    const a = n.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: x[1], iterations: Infinity });
+    a.currentTime = x[1] * 1000; a.back = x[1] > 5000 ? -4 : -2.3; turn.push(a);
+  }); });
+  // Nobody touches it: it is tossed up, flips over and lands again, and again.
+  let toss = [], drag = null;
+  function tossNow() {
+    if (still || b.hidden || drag || document.hidden || b.classList.contains('busy') || toss.some(function (a) { return a.playState === 'running'; })) return;
+    const up = Math.max(14, Math.min(96, b.offsetTop - 8)), K = [], N = 24;
+    for (let n = 0; n <= N; n++) { const t = n / N, h = 4 * t * (1 - t); K.push({ transform: 'translateY(' + (-up * h).toFixed(1) + 'px) rotateX(' + (31 + 720 * t).toFixed(1) + 'deg) rotateY(-8deg)' }); }
+    toss = [coin.animate(K, { duration: 1500 }), shade.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.55)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 1500, easing: 'ease-in-out' })];
+  }
+  setInterval(tossNow, 3400);
+  function busy(on) { b.classList.toggle('busy', on); b.setAttribute('aria-busy', String(on)); if (on) toss.forEach(function (a) { a.cancel(); }); turn.forEach(function (a) { a.updatePlaybackRate(on ? a.back : 1); }); }
+  document.body.appendChild(b);
+  // Where it stands. It has a wished place (its own, or where it was put by
+  // hand, kept on the device as a share of the screen), but it never rests on an
+  // option, button or box: it goes to the nearest free place by itself.
+  const KEY = 'epfMoneyMoveAt', UP = 4, DOWN = 10, EDGE = 6;
+  let at = null, moved = false, timer = 0;
+  try { at = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!at || !isFinite(at.x) || !isFinite(at.y)) at = null;
+  const size = function (step) { return innerWidth <= 640 ? [76, 62, 50][step] : [124, 68, 52][step]; };
+  const roomX = function (w) { return Math.max(1, innerWidth - w - 2 * EDGE); }, roomY = function (w) { return Math.max(1, innerHeight - w - UP - DOWN); };
+  const PRESS = 'a[href],button,input,select,textarea,summary,label,[role=button],[role=tab],[role=option],[onclick],[tabindex="0"]';
+  function boxes(list, small) {
+    const out = [], area = innerWidth * innerHeight;
+    document.querySelectorAll(list).forEach(function (n) {
+      if (n === b || b.contains(n) || n.id === 'greetingOpen') return; // the greeting is as wide as the page; only its words count
+      const r = n.getBoundingClientRect();
+      if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || r.width * r.height > area * small) return;
+      if (n.checkVisibility && !n.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+      out.push(r);
+    });
+    return out;
+  }
+  const over = function (x, y, w, list) { let t = 0; list.forEach(function (r) { const a = Math.min(x + w + 3, r.right) - Math.max(x - 3, r.left), c = Math.min(y + w + DOWN, r.bottom) - Math.max(y - UP, r.top); if (a > 0 && c > 0) t += a * c; }); return t; };
+  function words() { // where the letters really are, not the wide boxes round them
+    const out = [], g = document.createRange(), BIG = /^(TR|LI|SECTION|ARTICLE|DETAILS|FORM|FIELDSET)$/;
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, function (n) { // long lists: what is off the screen is passed over
+      if (n.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+      if (!BIG.test(n.tagName)) return NodeFilter.FILTER_SKIP;
+      const r = n.getBoundingClientRect(); return r.height && (r.bottom < 0 || r.top > innerHeight) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    });
+    for (let n; (n = w.nextNode());) {
+      if (!n.data.trim() || b.contains(n) || !n.parentElement || /^(SCRIPT|STYLE|OPTION)$/.test(n.parentElement.tagName)) continue;
+      g.selectNodeContents(n); const r = g.getBoundingClientRect();
+      if (r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && n.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })) out.push(r);
+    }
+    return out;
+  }
+  // Its home is the Society banner, on the right side of the picture; it scrolls with it.
+  function onBanner() {
+    if (at) return null; // put somewhere by hand
+    const n = Array.from(document.querySelectorAll('.welcome-card')).filter(function (x) { return x.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && x.getBoundingClientRect().height > 50; }).pop();
+    if (!n) return null;
+    const r = n.getBoundingClientRect(), w = Math.min(size(0), r.height - 8), x = Math.min(r.right - w - 10, innerWidth - w - EDGE), y = r.top + (r.height - w) / 2 - 2;
+    return y < UP || y + w > innerHeight - DOWN || over(x, y, w, boxes(PRESS, .5)) ? null : { x: x, y: y, w: w };
+  }
+  function show(x, y, w) { b.style.setProperty('--w', w + 'px'); b.style.right = b.style.bottom = 'auto'; b.style.left = x + 'px'; b.style.top = y + 'px'; }
+  let home = false;
+  function place() {
+    const member = currentPortal === 'MEMBER', el = document.getElementById('elBtn');
+    const hide = !signedIn() || (member && (!el || el.hidden)); // a member sees it where the Smart Loan button is
+    if (b.hidden !== hide) b.hidden = hide;
+    if (hide || drag) return;
+    const h = onBanner(); b.style.removeProperty('--w'); home = !!h; b.classList.remove('away', 'ride');
+    if (h) { b.classList.remove('tiny', 'mini'); show(h.x, h.y, h.w); return; }
+    const wish = at || { x: 1, y: innerWidth <= 640 && scrollY < 200 ? (member ? .2 : .3) : member ? .8 : .45 }, press = boxes(PRESS, .5), text = words();
+    let best = null;
+    [0, 1, 2].some(function (tiny) {
+      const w = size(tiny), wx = EDGE + wish.x * roomX(w), wy = UP + wish.y * roomY(w), xs = [wx, EDGE, EDGE + roomX(w)], ys = [wy];
+      for (let x = EDGE; x < EDGE + roomX(w); x += 14) xs.push(x);
+      for (let y = UP; y < UP + roomY(w); y += 14) ys.push(y);
+      best = null;
+      xs.forEach(function (x) { ys.forEach(function (y) {
+        const hit = over(x, y, w, press);
+        if (best && hit > best.hit) return;
+        const cost = Math.hypot(x - wx, y - wy) + (hit ? 0 : over(x, y, w, text) / 10);
+        if (!best || hit < best.hit || cost < best.cost) best = { x: x, y: y, hit: hit, cost: cost, tiny: tiny };
+      }); });
+      return best.hit === 0;
+    });
+    b.classList.toggle('away', best.hit > 0); // no free place at all: out of sight until the page is moved
+    b.classList.toggle('tiny', best.tiny === 1); b.classList.toggle('mini', best.tiny === 2);
+    b.style.right = b.style.bottom = 'auto'; const far = Math.hypot(best.x - b.offsetLeft, best.y - b.offsetTop) > 24;
+    b.style.left = best.x + 'px'; b.style.top = best.y + 'px'; if (far) tossNow(); // it flips as it goes
+  }
+  const soon = function () { clearTimeout(timer); timer = setTimeout(place, 120); };
+  // Pages that change all the time (running lines) may not ask for it again and again.
+  let later = 0, last = 0, seen = '';
+  const changed = function () { if (!later) later = setTimeout(function () { later = 0; last = Date.now(); place(); }, Math.max(150, 700 - (Date.now() - last))); };
+  addEventListener('scroll', function () { if (home && !drag) { const h = onBanner(); b.classList.toggle('ride', !!h); if (h) show(h.x, h.y, h.w); } }, { passive: true, capture: true });
+  addEventListener('scroll', soon, { passive: true, capture: true });
+  addEventListener('resize', soon);
+  new MutationObserver(function (list) { if (list.some(function (m) { return !b.contains(m.target) && m.target !== b; })) changed(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  const clamp = function (v) { return Math.min(1, Math.max(0, v)); };
+  b.addEventListener('pointerdown', function (e) { moved = false; if (e.button) return; drag = { x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop }; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 8) return;
+    moved = true; b.classList.add('held');
+    const w = b.offsetWidth; at = { x: clamp((drag.l + dx - EDGE) / roomX(w)), y: clamp((drag.t + dy - UP) / roomY(w)) };
+    b.style.left = EDGE + at.x * roomX(w) + 'px'; b.style.top = UP + at.y * roomY(w) + 'px';
+  });
+  const drop = function () {
+    drag = null; b.classList.remove('held');
+    if (moved) { const c = b.getBoundingClientRect(), keep = at; at = null; const h = onBanner(); // left on the banner again: that is its home
+      if (!h || Math.abs(h.x - c.left) > 90 || Math.abs(h.y - c.top) > 60) at = keep; }
+    if (moved) try { localStorage.setItem(KEY, JSON.stringify(at)); } catch (e) {}
+    place();
+  };
+  b.addEventListener('pointerup', drop); b.addEventListener('pointercancel', drop);
+  setInterval(function () { const now = [currentPortal, scrollY, innerWidth, innerHeight, document.body.scrollHeight].join(); if (now !== seen) { seen = now; place(); } }, 1500);
+  place();
+  b.onclick = function () { if (moved) { moved = false; return; } open(); };
+})();
+</script>

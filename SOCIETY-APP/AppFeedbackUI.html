@@ -38,9 +38,9 @@ function epfThanks_(token) {
     setTimeout(function () { if (mark.isConnected) close(); }, 5000);
   };
   const ask = function () {
-    const body = card('Thank you for using the app', thanksKn, EPF_FB_CSS_ + '<p class="dim">You are logged out. If you wish, press your answers and send. Not compulsory.<br><span lang="kn">ಇಷ್ಟವಿದ್ದರೆ ಮಾತ್ರ ಉತ್ತರಿಸಿ, ಕಡ್ಡಾಯವಲ್ಲ.</span></p>' +
+    const body = card('Thank you for using the app', thanksKn, EPF_FB_CSS_ + '<p class="dim"><span lang="kn">ಇಷ್ಟವಿದ್ದರೆ ಮಾತ್ರ ಉತ್ತರಿಸಿ, ಕಡ್ಡಾಯವಲ್ಲ.</span><br>You are logged out. If you wish, press your answers and send. Not compulsory.</p>' +
       EPF_FB_ASK_.map(function (a) {
-        return '<fieldset class="fb" data-ask="' + a.key + '"><legend>' + a.q + '<span lang="kn">' + a.kn + '</span></legend>' + a.list.map(function (o) { return '<button type="button" aria-pressed="false" data-code="' + o[0] + '">' + o[1] + '<span lang="kn">' + o[2] + '</span></button>'; }).join('') + '</fieldset>';
+        return '<fieldset class="fb" data-ask="' + a.key + '"><legend><span lang="kn">' + a.kn + '</span>' + a.q + '</legend>' + a.list.map(function (o) { return '<button type="button" aria-pressed="false" data-code="' + o[0] + '"><span lang="kn">' + o[2] + '</span>' + o[1] + '</button>'; }).join('') + '</fieldset>';
       }).join('') +
       '<details class="fbt"><summary>Add a suggestion (only if you wish)</summary><textarea maxlength="500" aria-label="Your suggestion"></textarea></details>' +
       '<p class="err" role="alert"></p><p class="say" role="status"></p><div class="two end"><button class="b" type="button" data-act="close">No, thanks</button><button class="b go" type="button" data-act="send">Send</button></div>', { close: close, send: send });

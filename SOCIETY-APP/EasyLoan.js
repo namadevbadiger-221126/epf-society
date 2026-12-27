@@ -142,7 +142,7 @@ function epfEzApplyRules_(e, x) {
     if (!e.nomineeFound) why.push('Complete active nominee details, including nominee name, mobile and email, are required before applying.');
     return Object.assign({}, e, { depositBalance: d.balance, oneTimeRepayment: true, shareLimit: d.limit, retirementLimit: d.limit, salaryLimit: d.limit, grossEligibleAmount: d.limit, eligibleAmount: d.limit,
       regularEligibleAmount: d.limit, existingRegularOutstanding: 0, existingRegularPrincipalOutstanding: 0, openLoanCount: 0, existingLoans: 0, monthsToRetirement: EPF_EZ_DEPOSIT_MONTHS_ + 1,
-      missingData: false, salaryMatrixMismatch: false, ineligibilityReasons: why, eligible: !why.length });
+      missingData: false, salaryMatrixMismatch: false, provisionalShareNote: '', ineligibilityReasons: why, eligible: !why.length });
   }
   if (x.kind === 'FESTIVAL') {
     // Active membership and shares, one at a time; no service condition, no surety, no nominee (owner, 24-12-2026).
@@ -205,6 +205,7 @@ function epfEzFigures_(memberId, d) {
     // The same figures as the existing form uses for this relaxation.
     e.retirementLimit = e.shareLimit; e.grossEligibleAmount = Math.max(0, Math.floor(Math.min(e.shareLimit, e.salaryLimit, 1000000)));
     e.eligibleAmount = Math.max(0, e.grossEligibleAmount - e.existingRegularOutstanding); e.monthsToRetirement = Math.max(Number(e.monthsToRetirement) || 0, 85);
+    epfWsNote_(e);
   }
   const special = d.special === 'Yes' && kind === 'REGULAR';
   e.specialLoanRequested = special; e.specialLoanJustification = special ? epfEzReason_(d.specialReason, d.specialText) : '';
@@ -431,7 +432,7 @@ function epfEasyLoanSendConsents(token, again) {
         summary.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + (type === 'SURETY' ? '\n\nWhat you confirm as surety\n' : '\n\nInformation for the nominee\n') + EPF_EZ_DUTIES_[type].map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') +
         '\n\n' + EPF_EZ_LAW_NOTE_ + '\n\nOpen the link below' + (type === 'SURETY' ? ', read it once more and press “I confirm” or “I do not agree”.' : ' and press “I have read this”.') + ' The link is only for you and works for 7 days. Please do not forward it. The loan is decided by the Society; this is not a sanction.';
       try {
-        epfSendSocietyEmail_({ to: who.email, subject: (type === 'SURETY' ? 'Your confirmation as surety' : 'Information for the nominee') + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: type === 'SURETY' ? 'Read and answer' : 'Read the information' } });
+        epfSendSocietyEmail_({ now: true, to: who.email, subject: (type === 'SURETY' ? 'Your confirmation as surety' : 'Information for the nominee') + ' – loan application ' + s.id, body: body, actionLink: { url: url + '?easyLoan=' + key, label: type === 'SURETY' ? 'Read and answer' : 'Read the information' } });
         epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'SENT_TO_MAIL_SERVICE' }); sent.push(who.name);
       } catch (error) { epfSetRecordFields_(table, row, { 'Consent Link Dispatch Status': 'FAILED', 'Consent Link Status': 'FAILED', 'Consent Link Dispatch Error': String(error.message || 'failed').slice(0, 300) }); failed.push(who.name); }
     };
@@ -549,6 +550,7 @@ function epfEzView_(memberId) {
       busy: !!busy, open: !busy && !!f && (!f.blocked.length || (kind === 'REGULAR' && f.relaxNeeded.length > 0 && f.blocked.length <= f.relaxNeeded.length)) };
   });
   const out = { success: true, id: id, d: d, name: String(epfReadCell_(member, 'Full Name') || ''), memberId: memberId, email: epfEzMask_(mail),
+    shareNote: d.kind === 'DEPOSIT' ? '' : e.provisionalShareNote || '',
     accounts: { span: numbers.span, shares: e.shareCount || 0, shareValue: e.shareCredit || 0, fixd: numbers.fixd, deposit: deposit, loans: loans },
     service: { epfo: e.epfoServiceMonths, society: e.societyServiceMonths, prior: epfEzPrior_(d) }, limits: { share: e.shareLimit, salary: e.salaryLimit, retirement: e.retirementLimit },
     basicOnRecord: e.registeredBasicSalary || 0, types: types, slipMonth: epfPreviousMonthKey_(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM')),
@@ -753,7 +755,7 @@ function epfEasyLoanCode(token) {
     epfReserveOtpRequest_('EASY_LOAN', s.memberId);
     const code = epfNewOtpCode_(), salt = Utilities.getUuid();
     epfCache_().put(epfEzSubmitKey_(s), salt + ':' + epfHash_(salt + code), 600);
-    epfSendSocietyEmail_({ to: email, subject: 'Code to submit your loan application ' + s.id, includePortalLink: false,
+    epfSendSocietyEmail_({ now: true, to: email, subject: 'Code to submit your loan application ' + s.id, includePortalLink: false,
       body: 'Dear ' + String(epfReadCell_(member, 'Full Name') || 'Member') + ',\n\nYour code to submit loan application ' + s.id + ' is ' + code + '. It works for 10 minutes.\n\nBy entering it you confirm the loan details shown on the preview and agree to repay the loan as shown there. Do not give this code to anyone.' });
     return { success: true, message: 'A code was sent to ' + epfEzMask_(email) + '.' };
   } catch (error) { return { success: false, message: error.message || 'The code could not be sent.' }; }

@@ -460,7 +460,7 @@ function epfAdminMergeSameTypeLoanAccounts(token, payload) {
     epfLoanMergeAuditSet_(auditSheet,actualAuditHeaders,auditRow,'Member Email Sent At',emailSent?new Date():'');
     epfLoanMergeAuditSet_(auditSheet,actualAuditHeaders,auditRow,'Member Email Error',emailSent?'':emailError);
     SpreadsheetApp.flush();
-    return {success:true,mergeId:mergeId,retainedLoanAccountId:keepAccountId,consolidatedLoanAccountId:mergeAccountId,emailSent:emailSent,emailError:emailError,message:'The same-type accounts were consolidated into '+keepAccountId+'. The combined disbursed amount and outstanding balances are recorded, and the retained account now shows the latest disbursement date. '+(emailSent?'A member email was sent with the new single account ID, recorded EMI and balance.':'The account update succeeded, but member email was not sent: '+emailError+' The failure is recorded in Loan Account Merge Log.')+' The source row and its historical transactions remain available for audit.'};
+    return {success:true,mergeId:mergeId,retainedLoanAccountId:keepAccountId,consolidatedLoanAccountId:mergeAccountId,emailSent:emailSent,emailError:emailError,message:'The same-type accounts were consolidated into '+keepAccountId+'. The combined disbursed amount and outstanding balances are recorded, and the retained account now shows the latest disbursement date. '+(emailSent?'The email to the member waits in Emails to be sent.':'The account update succeeded, but member email was not sent: '+emailError+' The failure is recorded in Loan Account Merge Log.')+' The source row and its historical transactions remain available for audit.'};
   } finally { lock.releaseLock(); }
 }
 

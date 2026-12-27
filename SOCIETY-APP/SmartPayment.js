@@ -30,15 +30,18 @@ function epfPaymentUploadsTable_() {
   return epfEnsureColumns_(EPF_PAYMENT_UPLOADS_SHEET_, EPF_PAYMENT_UPLOAD_COLUMNS_);
 }
 
-// PI-2612-0042: year and month, then a running number for that month.
-// Call only while holding the script lock.
+// PI-2612-P0042: year and month, the letter of this app (P personal portal,
+// A accounts@ app; never S, which marks a part: -S01), then a running number for that month. The letter is needed:
+// the counter belongs to one Apps Script project, but both apps write into the
+// same Payment Intimations sheet. Without it two members got the same number
+// (26-12-2026, see PaymentNumbers.js). Call only while holding the script lock.
 function epfNextPiNumber_() {
   const ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyMM');
   const props = epfProps_();
   const key = 'EPF_PI_SEQ_' + ym;
   const next = (Number(props.getProperty(key)) || 0) + 1;
   props.setProperty(key, String(next));
-  return 'PI-' + ym + '-' + ('000' + next).slice(-4);
+  return 'PI-' + ym + '-' + epfPnLetter_() + (next < 10000 ? ('000' + next).slice(-4) : next);
 }
 
 function epfOcrProofFileText_(fileId) {
@@ -527,10 +530,10 @@ function epfSmartPaymentRecent(token) {
     const intimations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records.filter(function (row) {
       return epfMemberIdMatches_(epfReadCell_(row, 'Member ID'), member.memberId);
     });
-    const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records, byPayment = epfPvAllocations_(), confirmed = epfAuditConfirmed_(), flags = epfFlagAudit_();
+    const byPayment = epfPvAllocations_(), confirmed = epfAuditConfirmed_(), flags = epfFlagAudit_();
     const rows = intimations.map(function (row) {
       const id = String(epfReadCell_(row, 'Intimation ID') || '').trim();
-      const allocation = allocations.find(function (a) { return String(epfReadCell_(a, 'Intimation ID')).trim() === id; }) || {};
+      const allocation = epfPnAllocations_(row, byPayment[id])[0] || {};
       return {
         pi: id, date: epfToClientValue_(epfReadCell_(row, 'Payment Date')), sort: epfDateNumber_(epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date')),
         amount: Number(epfReadCell_(row, 'Total Amount')) || 0,

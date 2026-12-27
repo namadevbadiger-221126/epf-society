@@ -127,7 +127,7 @@
   function hub(message, bad) {
     const t = app.todo, item = function (n, key, title, kn, text, button) {
       const s = t[key];
-      return '<li><i aria-hidden="true">' + (s.done ? '✓' : n) + '</i><div><strong>' + title + '</strong><small lang="kn">' + kn + '</small><small>' + text + '</small>' + (button ? '<button class="' + (s.done ? 'secondary-action-button' : 'action-button') + '" type="button" data-nm="' + key + '">' + button + '</button>' : '') + '</div></li>';
+      return '<li><i aria-hidden="true">' + (s.done ? '✓' : n) + '</i><div><small lang="kn">' + kn + '</small><strong>' + title + '</strong><small>' + text + '</small>' + (button ? '<button class="' + (s.done ? 'secondary-action-button' : 'action-button') + '" type="button" data-nm="' + key + '">' + button + '</button>' : '') + '</div></li>';
     };
     const need = function (list) { return 'Still to give: ' + esc(list.join(', ')) + '.'; };
     const pay = t.payment, nom = t.nominee, started = pay.state === 'open' && (app.paid || app.reference || app.hasReceipt);
@@ -240,9 +240,9 @@
       field('Upload the receipt or screenshot (JPG, PNG or PDF, up to 5 MB)', '<input type="file" data-file accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">') + '<div data-read aria-live="polite"></div>';
     put('<h3>Welcome to your new Society family, ' + esc(app.name || 'new member') + '</h3>' + (referredBy ? '<p>Your membership was referred by <strong>' + esc(referredBy) + '</strong>.</p>' : '') +
       '<p>Pay, upload the receipt, look at your details and send. The receipt is read for you. Your membership opens at once, and the Society confirms it afterwards. If you do not know something now, leave it empty.</p>' +
-      '<div class="nm-form"><fieldset><legend>1. Payment · <span lang="kn">ಪಾವತಿ</span></legend>' + payment + '</fieldset>' +
-      '<fieldset><legend>2. Your details · <span lang="kn">ನಿಮ್ಮ ವಿವರಗಳು</span></legend><p>Mobile ' + esc(app.mobile) + ' and email ' + esc(app.email) + ' are your login. If one of them is wrong, tell the Society office.</p>' + detailFields(app) + '</fieldset>' +
-      '<fieldset><legend>3. Your nominee · <span lang="kn">ನಾಮಿನಿ</span></legend>' + (app.todo.nominee.note ? '<p class="inline-message is-error">The Society asked you to correct this: ' + esc(app.todo.nominee.note) + '</p>' : '') + nomineeFields(app) + nomineeRules() + '</fieldset>' + SAY +
+      '<div class="nm-form"><fieldset><legend>1. <span lang="kn">ಪಾವತಿ</span> · Payment</legend>' + payment + '</fieldset>' +
+      '<fieldset><legend>2. <span lang="kn">ನಿಮ್ಮ ವಿವರಗಳು</span> · Your details</legend><p>Mobile ' + esc(app.mobile) + ' and email ' + esc(app.email) + ' are your login. If one of them is wrong, tell the Society office.</p>' + detailFields(app) + '</fieldset>' +
+      '<fieldset><legend>3. <span lang="kn">ನಾಮಿನಿ</span> · Your nominee</legend>' + (app.todo.nominee.note ? '<p class="inline-message is-error">The Society asked you to correct this: ' + esc(app.todo.nominee.note) + '</p>' : '') + nomineeFields(app) + nomineeRules() + '</fieldset>' + SAY +
       '<button class="action-button" type="button" data-send>' + (asMember ? 'Send my details' : 'Send and open my membership') + '</button>' +
       '<button class="secondary-action-button" type="button" data-keep>Save and continue later</button>' +
       '<button class="secondary-action-button" type="button" data-steps>' + (asMember ? 'Back to Home' : 'Do it in three short steps instead') + '</button></div>');

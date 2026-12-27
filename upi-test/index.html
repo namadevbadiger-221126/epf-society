@@ -1,27 +1,37 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Google Pay test, ₹1</title>
+<title>UPI test without the amount</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:32rem;margin:0 auto;padding:16px;color:#222;background:#fff}h1{font-size:1.35rem}input,.go{font:inherit;box-sizing:border-box;width:100%;min-height:52px;padding:12px;margin:6px 0 14px;border:1px solid #777;border-radius:10px;background:#fff;color:#222}.go{display:block;text-align:center;text-decoration:none;background:#222;color:#fff;font-weight:600}.off{opacity:.4;pointer-events:none}</style></head>
 <body>
-<h1>Google Pay test, ₹1</h1>
-<p>For the Society office. One press opens Google Pay with ₹1 for the Society. Nothing is recorded in the portal.</p>
+<h1>UPI test without the amount</h1>
+<p>For the Society office. The app opens with the Society and the remarks filled in. <b>You type ₹1.</b> Nothing is recorded in the portal.</p>
 <label>Society UPI ID<input id="pa" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the Society UPI ID"></label>
-<a class="go off" id="go" href="#">Pay ₹1 in Google Pay</a>
-<p>If Google Pay refuses, take a screenshot of its message and send it in the chat.</p>
+<p><b>1.</b> Press one app, type ₹1 and pay. The remarks should read “EPF Loan EMI TEST”.</p>
+<a class="go off" data-app="gpay://upi/pay" data-pack="com.google.android.apps.nbu.paisa.user" href="#">Google Pay, no amount</a>
+<a class="go off" data-app="credpay://upi/pay" data-pack="com.dreamplug.androidapp" href="#">CRED, no amount</a>
+<div id="two"><p><b>2. Only if number 1 is refused.</b> This copies the UPI ID and only opens the app. There choose “Pay to UPI ID”, paste, and type ₹1.</p>
+<a class="go off" data-open="gpay://" href="#">Copy the UPI ID, open Google Pay</a>
+<a class="go off" data-open="credpay://" href="#">Copy the UPI ID, open CRED</a></div>
+<p>Send a screenshot of the result in the chat.</p>
 <script>
-// One test (26-12-2026): the portal's present link with ONE thing added, the
-// payment reference (tr), which Google's guide shows and the NPCI rules ask of
-// merchants. The UPI ID is not kept here: it is typed, or comes after # in the
-// address (never sent to a server). Earlier tests 1 to 8 are over.
-const pa = document.getElementById('pa'), go = document.getElementById('go');
+// Owner's question of 26-12-2026: can the app open without the amount, with the
+// payment details in the remarks? 1 = the portal's present link with ONE thing
+// taken out, the amount (NPCI linking rules: without "am" the payer types it).
+// 2 = no payment in the link at all: the app only opens, the UPI ID is copied.
+// The UPI ID is not kept here: it is typed, or comes after # in the address.
+const pa = document.getElementById('pa'), all = document.querySelectorAll('.go');
 const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const ok = function () { return /^[\w.-]+@[\w.-]+$/.test(pa.value.trim()); };
-const show = function () { go.classList.toggle('off', !ok()); };
+const id = function () { return pa.value.trim(); }, ok = function () { return /^[\w.-]+@[\w.-]+$/.test(id()); };
+const show = function () { all.forEach(function (a) { a.classList.toggle('off', !ok()); }); };
 pa.value = decodeURIComponent(location.hash.slice(1));
 pa.addEventListener('input', show); show();
-go.addEventListener('click', function (e) {
-  if (!ok()) { e.preventDefault(); return; }
-  const p = ['pa=' + pa.value.trim(), 'pn=' + encodeURIComponent('EMPLOYEES  PROVIDENT FUND STAFF CO OP CREDIT SOCIETY LTD'), 'am=1.00', 'cu=INR', 'tn=' + encodeURIComponent('Share fee payable'), 'mc=5021', 'mode=04', 'tr=EPF' + Date.now()].join('&');
-  go.href = iphone ? 'gpay://upi/pay?' + p : 'intent://pay?' + p + '#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end';
+document.getElementById('two').hidden = !iphone;
+all.forEach(function (a) {
+  a.addEventListener('click', function (e) {
+    if (!ok()) { e.preventDefault(); return; }
+    if (a.dataset.open) { if (navigator.clipboard) navigator.clipboard.writeText(id()).catch(function () {}); a.href = a.dataset.open; return; }
+    const q = ['pa=' + id(), 'pn=' + encodeURIComponent('EMPLOYEES  PROVIDENT FUND STAFF CO OP CREDIT SOCIETY LTD'), 'cu=INR', 'tn=' + encodeURIComponent('EPF Loan EMI TEST'), 'mc=5021', 'mode=04'].join('&');
+    a.href = iphone ? a.dataset.app + '?' + q : 'intent://pay?' + q + '#Intent;scheme=upi;package=' + a.dataset.pack + ';end';
+  });
 });
 </script></body></html>

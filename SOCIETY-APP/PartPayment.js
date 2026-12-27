@@ -93,13 +93,13 @@ function epfPpHoldPost_(admin, row, bankRowId, suffix, g, note) {
   const date = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
   const ref = String(epfReadCell_(row, 'Reference') || '').trim() || String(bankRowId);
   const narr = String(epfReadCell_(row, 'Narration') || '').trim();
-  const account = 'Member Payment Credits - ' + p.head.category;
+  const account = 'Member Payment Credits - ' + p.head.category, place = epfCbPlace_(bankRowId);
   const journalId = epfJournalPost_({ sourceType: 'CASHBANK_MEMBER_RECEIPT', sourceId: 'BANKROW-' + bankRowId + suffix, date: date, memberId: g.memberId,
     description: 'Part payment kept for the ' + p.head.words + ' (full ' + epfPpMoney_(p.full) + ', ' + epfPpMoney_(p.still) + ' still to pay)' + (note ? ' · ' + note : ''),
-    paymentMode: 'Bank transfer', reference: ref, preparedBy: admin.userId,
-    lines: [{ accountName: 'Bank', debit: p.amount, credit: 0, description: 'Received in PNB · ' + narr.slice(0, 80) },
+    paymentMode: place.mode, reference: ref, preparedBy: admin.userId,
+    lines: [{ accountName: place.account, debit: p.amount, credit: 0, description: 'Received ' + place.where + ' · ' + narr.slice(0, 80) },
       { accountName: account, debit: 0, credit: p.amount, description: 'Part payment kept until the rest is paid' }] }, true);
-  epfPpAddCredit_(admin, g.memberId, p, journalId, bankRowId, 'Part payment from PNB statement line ' + bankRowId + ' (' + ref + ')');
+  epfPpAddCredit_(admin, g.memberId, p, journalId, place.line, (EPF_CB_PLACE_ ? 'Part payment. ' + place.from : 'Part payment from PNB statement line ' + bankRowId) + ' (' + ref + ')');
   g.emailNote = epfPpTellMember_(g.memberId, 'KEPT', { head: p.head, amount: p.amount, held: p.after, full: p.full, still: p.still, date: date, ref: ref, mode: 'Punjab National Bank' });
   return journalId;
 }
@@ -213,7 +213,7 @@ function epfPpCashComplete_(admin, req) {
   const date = checked.date, receipt = checked.receipt;
   const p = epfPpDonePrepare_(memberId, name, req.holdFor, amount);
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
-  if (req.preview) return { success: true, preview: true, message: name + ': ' + p.text + '. Cash receipt ' + receipt + ' on ' + Utilities.formatDate(date, tz, 'dd-MM-yyyy') + '. Press Record to save it; the member is told by email.' };
+  if (req.preview) return { success: true, preview: true, message: name + ': ' + p.text + '. Cash receipt ' + receipt + ' on ' + Utilities.formatDate(date, tz, 'dd-MM-yyyy') + '. Press Record to save it.' };
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const first = String(epfReadCell_(epfPpHeld_(memberId, p.head.key).rows[0], 'Credit ID') || '');
@@ -291,7 +291,7 @@ function epfPpTellMember_(memberId, kind, d) {
         epfPpMoney_(d.total) + ' is now recorded as your ' + d.head.words + (d.shares ? ' (' + d.shares + ' shares)' : '') + '.\n\nMember ID: ' + memberId;
     }
     const r = epfSendSocietyEmail_({ to: email, subject: subject, body: body });
-    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Permanent Accounts.' : 'The member was told by email.';
+    return r && r.suppressed ? 'No email was sent (emails are switched off for this step); the member sees it in My Permanent Accounts.' : 'The email to the member waits in Emails to be sent.';
   }, 'The email to the member could not be sent; they see it in My Permanent Accounts.');
 }
 

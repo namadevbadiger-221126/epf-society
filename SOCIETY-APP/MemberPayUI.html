@@ -26,7 +26,7 @@
     '*{box-sizing:border-box}[hidden]{display:none!important}' +
     'dialog{width:min(460px,calc(100vw - 20px));max-height:calc(100dvh - 20px);margin:auto;padding:18px 18px 20px;overflow:auto;border:1.5px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans)}' +
     'dialog::backdrop{background:rgba(8,12,16,.66)}:host([data-look=light]) dialog{filter:brightness(.94)}' +
-    '.top{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;margin-bottom:12px}h2{margin:0;font:700 22px/1.25 var(--sans);outline:0}[lang=kn]{font-family:NudiKn,"Noto Sans Kannada","Hind Mysuru","Nirmala UI",sans-serif}h2 [lang=kn]{display:block;font-size:17px;font-weight:600;color:var(--dim);margin-top:2px}' +
+    '.top{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;margin-bottom:12px}h2{margin:0;font:700 22px/1.25 var(--sans);outline:0}[lang=kn]{font-family:NudiKn,"Noto Sans Kannada","Hind Mysuru","Nirmala UI",sans-serif}h2 [lang=kn]{display:block;font-size:17px;font-weight:600;color:var(--dim);margin-bottom:2px}' +
     '.x{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:400 24px/1 var(--sans);cursor:pointer}' +
     'p{margin:0 0 10px;text-align:left}.dim{color:var(--dim);font-size:14.5px}' +
     'label.f{display:block;margin:0 0 14px;font-weight:600}label.f input{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 18px/1.3 var(--sans)}' +
@@ -65,7 +65,7 @@
   function say(text) { const s = body.querySelector('.say'); if (s) s.textContent = text || ''; busy = !!text; body.querySelectorAll('.b,input').forEach(function (x) { x.disabled = busy; }); }
   function fail(text, field) { say(''); const e = body.querySelector('.err'); if (e) { e.textContent = text; e.scrollIntoView({ block: 'nearest' }); } const f = field && body.querySelector('[name=' + field + ']'); if (f) f.focus(); }
   function page(title, kn, html, acts) {
-    head.innerHTML = esc(title) + (kn ? '<span lang="kn">' + kn + '</span>' : '');
+    head.innerHTML = (kn ? '<span lang="kn">' + kn + '</span>' : '') + esc(title);
     body.innerHTML = html; busy = false;
     body.querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { if (!busy) acts[b.dataset.act](b); }); });
     if (!box.open) box.showModal();
@@ -323,7 +323,7 @@
     const none = { SHARES: '₹525 buys 5 shares, with the share fee', SHAREFEE: '₹5 a share, if paid for shares without it', LOAN: 'No loan is running', FEE: 'Nothing due', FESTIVAL: 'Nothing due' };
     return '<fieldset><legend>' + (legend || 'What is it for?') + '</legend>' + (withDues ? PURPOSES.slice().sort(function (a, b) { return (dueOf(b[0]).due > 0) - (dueOf(a[0]).due > 0); }) : PURPOSES).map(function (p) {
       const d = dueOf(p[0]);
-      return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small lang="kn">' + p[2] + '</small>' +
+      return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><small lang="kn">' + p[2] + '</small><b>' + p[1] + '</b>' +
         (withDues ? (d.due ? '<small class="due">' + money(d.due) + ' to pay</small>' : '') + '<small>' + esc(d.text || none[p[0]]) + '</small>' : '') + '</span></label>';
     }).join('') + '</fieldset>';
   }
@@ -465,8 +465,8 @@
         return;
       }
       page('Receipt received', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ', rows([['Payment number', s.pi], ['Paid to', o.askOffice ? '' : 'EPF Society ✓'], ['Amount', money(s.amount)], ['Paid on', s.date], ['Bank reference', s.reference]]) +
-        '<div class="n good"><b>' + (s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.accepted ? 'The receipt and the balance after this payment are in the email.' : s.office ? 'The Society office will check this receipt and tell the member.' : (s.provisional ? 'It is received, subject to bank check, and shows in the member’s account after login. ' : '') + 'It is accepted when it matches the Society’s bank statement. The receipt and the balance after payment then go to the registered email.') + '</div>' +
-        '<div class="n wait"><b>' + (s.mailedTo ? 'An email was sent to ' + esc(s.mailedTo) : 'No email was sent') + '</b>' + (s.mailedTo ? 'Please open it and check the details. If anything is wrong, reply to that email with the payment number ' + esc(s.pi) + '.' : 'No working email address is registered for this member. Keep the payment number, and give your email address to the Society office.') + '</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; dues = null; box.close(); } });
+        '<div class="n good"><b>' + (s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.accepted ? 'The balance after this payment shows in the member’s account after login.' : s.office ? 'The Society office will check this receipt and tell the member.' : (s.provisional ? 'It is received, subject to bank check, and shows in the member’s account after login. ' : '') + 'It is accepted when it matches the Society’s bank statement.') + '</div>' +
+        '<div class="n wait"><b>It is saved with the Society</b>You need not wait for an email. Keep the payment number ' + esc(s.pi) + '. If anything is wrong, tell the Society office this number.' + '</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; dues = null; box.close(); } });
     }, 'Sending to the Society…');
   }
 

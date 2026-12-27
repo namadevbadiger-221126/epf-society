@@ -98,16 +98,16 @@
     content.querySelectorAll('.rd-approve').forEach(function (form) {
       const code = form.querySelector('.rd-code');
       code.addEventListener('click', function () { rdSend_(form, code, 'Sending the code…', 'epfAdminRecoverySigningCode', [adminSessionToken, form.dataset.case], function (r) { code.disabled = false; recoveryActionMessage(form, r.message, false); form.elements.otp.focus(); }); });
-      form.addEventListener('submit', function (e) {
+      form.addEventListener('submit', async function (e) {
         e.preventDefault();
-        if (!window.confirm('Sign this notice and send it now? A sent notice cannot be taken back.')) return;
+        if (!await epfConfirm_('Sign this notice and send it now? A sent notice cannot be taken back.')) return;
         rdSend_(form, form.querySelector('[type="submit"]'), 'Signing and sending… please wait', 'epfAdminApproveRecoveryNotice', [adminSessionToken, form.dataset.case, rdValues_(form)], reload);
       });
     });
     content.querySelectorAll('.rd-return').forEach(function (form) { form.addEventListener('submit', function (e) { e.preventDefault(); rdSend_(form, form.querySelector('button'), 'Returning…', 'epfAdminReturnRecoveryNotice', [adminSessionToken, form.dataset.case, form.elements.reason.value], reload); }); });
-    content.querySelectorAll('.rd-consent').forEach(function (form) { form.addEventListener('submit', function (e) {
+    content.querySelectorAll('.rd-consent').forEach(function (form) { form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      if (!window.confirm('Send this request by email now?')) return;
+      if (!await epfConfirm_('Send this request by email now?')) return;
       rdSend_(form, form.querySelector('button'), 'Sending…', 'epfAdminRecoveryRequestConsent', [adminSessionToken, form.dataset.case, form.dataset.type, rdValues_(form)], reload);
     }); });
   }

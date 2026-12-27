@@ -267,7 +267,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         const total = r2(linked.reduce(function (t, e) { return t + Math.abs(e.move.PNB); }, 0));
         if (rep && rep.bothRecorded) {
           g.tone = 'bad'; g.where = 'CASHBANK';
-          g.advice = 'This bank line is in the archive twice (also ' + (rep.keep.file || 'another file') + ', line ' + rep.keep.statementRow + ') and BOTH copies were recorded, so the money is counted twice. In Cash & Bank → PNB Statement, set aside this copy ("Same bank line uploaded twice"), then remove the extra booking under "In portal, not in bank".';
+          g.advice = 'This bank line is in the archive twice (also ' + (rep.keep.file || 'another file') + ', line ' + rep.keep.statementRow + ') and BOTH copies were recorded, so the money is counted twice. Cash & Bank → PNB Statement → "Take out the second recording" puts it right in one press.';
         } else if (!linked.length && !g.items.length) {
           g.tone = 'warn'; g.where = 'CASHBANK';
           g.advice = 'Marked done (' + (s.decision || s.status) + ') but the portal entry it was linked to (' + (s.linked || 'none') + ') is no longer in the books (removed or reversed). Check it in Cash & Bank; record the line again if the money is real.';
@@ -287,7 +287,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         pend.forEach(function (p) { piTaken[p.id] = true; g.items.push(itemOfPi(p)); });
         if (rep) {
           g.tone = 'warn'; g.where = 'CASHBANK';
-          g.advice = 'Same bank line from the second statement file (first copy: ' + fmt(rep.keep.date) + ', ' + (rep.keep.file || 'earlier upload') + ', line ' + rep.keep.statementRow + '). Do not record it: set it aside in Cash & Bank → PNB Statement → "Same bank line uploaded twice".';
+          g.advice = 'Same bank line from the second statement file (first copy: ' + fmt(rep.keep.date) + ', ' + (rep.keep.file || 'earlier upload') + ', line ' + rep.keep.statementRow + '). It is not counted; the portal keeps one copy by itself when Cash & Bank is opened.';
           g.items.forEach(function (it) { it.keep = false; it.remove = false; });
         } else if (att.length > 1) {
           g.tone = 'bad'; g.where = 'CASHBANK';
@@ -389,7 +389,7 @@ function epfMtBuild_(admin, wantedId, fromValue, toValue, step) {
         return inRange(d) && /emi|repayment|partpayment|foreclosure/.test(epfNormalize_(epfReadCell_(row, 'Transaction Type')));
       }).map(function (row) {
         const total = Number(epfReadCell_(row, 'Total Amount')) || 0, penalty = Number(epfReadCell_(row, 'Penalty Amount')) || 0;
-        const months = Object.keys(epfSafeCall_(function () { return epfVerifiedEmiMonthAllocations_(row, emiAmount, total, penalty); }, {}) || {}).sort();
+        const months = Object.keys(epfSafeCall_(function () { return epfVerifiedEmiMonthAllocations_(row, epfLoanEmiOf_(loan), total, penalty); }, {}) || {}).sort();
         const pi = (String(epfReadCell_(row, 'Remarks') || '').match(/Payment Intimation: (\S+?)(?:\s|\||$)/) || [])[1] || '';
         const d = epfCbDate_(epfReadCell_(row, 'Transaction Date'));
         return { d: d, date: fmt(d), id: String(epfReadCell_(row, 'Transaction ID') || ''), type: String(epfReadCell_(row, 'Transaction Type') || ''),
@@ -574,15 +574,15 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
     return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId;
   });
   if (loans.length !== 1) throw new Error('The member and loan account must match exactly one loan record (found ' + loans.length + ').');
-  const loan = loans[0], emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
-  if (!(emi > 0)) throw new Error('The loan record has no monthly EMI amount.');
+  const loan = loans[0], emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0, emiOf = epfLoanEmiOf_(loan);
+  if (!(emi > 0)) throw new Error('The loan record has no monthly EMI amount. Enter it in Member Records → Revise Monthly EMI.');
   const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
   const mine = table.records.filter(function (r) {
     return epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId) && String(epfReadCell_(r, 'Loan Account ID') || '').trim() === accountId &&
       epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'verified';
   });
   const alloc = function (r) {
-    return epfVerifiedEmiMonthAllocations_(r, emi, Number(epfReadCell_(r, 'Total Amount')) || 0, Number(epfReadCell_(r, 'Penalty Amount')) || 0);
+    return epfVerifiedEmiMonthAllocations_(r, emiOf, Number(epfReadCell_(r, 'Total Amount')) || 0, Number(epfReadCell_(r, 'Penalty Amount')) || 0);
   };
   const inSet = [], usedOutside = Object.create(null), parts = [];
   const wantAll = convertIds == null || convertIds === 'ALL';
@@ -615,12 +615,12 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
   let start = String(startMonth || '').trim();
   if (start && !/^\d{4}-\d{2}$/.test(start)) throw new Error('Start month must be yyyy-mm (for example 2026-10).');
   if (!start) start = minOld && minOld < lower ? minOld : lower;
-  let cursor = start, room = Math.max(0, emi - (usedOutside[cursor] || 0)), guard = 0;
+  let cursor = start, room = Math.max(0, emiOf(cursor) - (usedOutside[cursor] || 0)), guard = 0;
   const plan = inSet.map(function (x) {
     let left = x.convert != null ? x.convert : Math.round(Object.keys(x.old).reduce(function (t, k) { return t + x.old[k]; }, 0) * 100) / 100;
     const next = {};
     while (left > 0.005 && guard++ < 2000) {
-      if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emi - (usedOutside[cursor] || 0)); continue; }
+      if (room <= 0.005) { cursor = epfMtNextMonth_(cursor); room = Math.max(0, emiOf(cursor) - (usedOutside[cursor] || 0)); continue; }
       // Owner's rule (22-12-2026): only whole EMIs count for a month; money
       // short of the next EMI stays a part payment of the loan (no month).
       if (left + 0.5 < room && !EPF_EMI_SHORT_TO_MONTH_) break;
@@ -639,6 +639,18 @@ function epfMtReorderPlan_(memberId, accountId, startMonth, convertIds) {
     return { row: x.row, date: x.date, old: x.old, next: next, newType: newType, changed: !!newType || sig(x.old) !== sig(next) };
   });
   return { table: table, loan: loan, emi: emi, start: start, plan: plan, parts: parts };
+}
+
+// One row of "Verified EMI Allocation Audit" (the sheet is made when needed).
+function epfMtEmiAudit_(fields) {
+  const name = 'Verified EMI Allocation Audit', headers = ['Audit ID', 'Recorded At', 'Administrator', 'Member ID', 'Loan Account ID', 'Transaction ID', 'Previous Allocation', 'New Allocation', 'Reason', 'Status'];
+  if (!epfFindSheet_(name)) {
+    const sheet = epfGetSpreadsheet_().insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold'); sheet.setFrozenRows(1);
+    epfCacheDirty_();
+  }
+  epfEnsureColumns_(name, headers);
+  epfAppendRecordUnlocked_(name, Object.assign({ 'Audit ID': epfNewId_('EMIA'), 'Recorded At': new Date() }, fields));
 }
 
 function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reasonValue, apply, expected, convertIds) {
@@ -673,13 +685,6 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
     if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
     if (expected !== signature) throw new Error('The receipts changed after the preview. Press Preview again.');
     if (!changed) return { success: true, message: 'The EMI months are already in date order. Nothing was changed.' };
-    const auditName = 'Verified EMI Allocation Audit';
-    const auditHeaders = ['Audit ID', 'Recorded At', 'Administrator', 'Member ID', 'Loan Account ID', 'Transaction ID', 'Previous Allocation', 'New Allocation', 'Reason', 'Status'];
-    if (!epfFindSheet_(auditName)) {
-      const sheet = epfGetSpreadsheet_().insertSheet(auditName);
-      sheet.getRange(1, 1, 1, auditHeaders.length).setValues([auditHeaders]).setFontWeight('bold'); sheet.setFrozenRows(1);
-    }
-    epfEnsureColumns_(auditName, auditHeaders);
     epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['EMI Month', 'EMI Months', 'EMI Month Allocation Details']);
     const table = epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, true);
     p.plan.forEach(function (x) {
@@ -688,7 +693,7 @@ function epfAdminReorderEmiMonths(token, memberId, accountId, startMonth, reason
       const fresh = table.records.find(function (r) { return String(epfReadCell_(r, 'Transaction ID') || '') === id; });
       if (!fresh) throw new Error('Loan transaction ' + id + ' was not found while saving.');
       const months = Object.keys(x.next).sort();
-      epfAppendRecordUnlocked_(auditName, { 'Audit ID': epfNewId_('EMIA'), 'Recorded At': new Date(), 'Administrator': admin.userId, 'Member ID': memberId,
+      epfMtEmiAudit_({ 'Administrator': admin.userId, 'Member ID': memberId,
         'Loan Account ID': accountId, 'Transaction ID': id,
         'Previous Allocation': JSON.stringify(['EMI Month', 'EMI Months', 'EMI Month Allocation Details'].reduce(function (o, k) { o[k] = epfReadCell_(fresh, k); return o; }, {})),
         'New Allocation': JSON.stringify(x.newType ? { type: x.newType, months: x.next } : x.next),
@@ -812,6 +817,11 @@ const EPF_MT_ACTIONS_ = {
   REALLOCATE: 'Reallocate an accounted receipt after audit',
   TALLY_SPLIT: 'Correct how a Tally receipt was divided between shares, share fee and loan',
   LOAN_TO_SHARES: 'Move a payment from the loan to shares and share fee',
+  SHARES_TO_LOAN: 'Move a payment from shares and share fee to the loan',
+  HEAD_MOVE: 'Put a receipt or payment under its correct head',
+  MEMBER_MOVE: 'Move a payment to the member it belongs to',
+  SHARE_COUNT: 'Correct the number of shares of a member',
+  REVISE_EMI: 'Revise the monthly EMI of a loan',
   DEPOSIT_ADJUST: 'Adjust a loan against deposit with the member’s fixed deposit'
 };
 let EPF_SUPPRESS_EMAIL_ = false;
@@ -843,7 +853,7 @@ function epfMtReqOut_(row) {
 // so for the share / loan corrections the books are looked at, not only the
 // status: the correction row is written last, the Journal entry first.
 //   canDecide: it can be approved (again), because nothing of it was posted.
-const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
+const EPF_MT_CORRECTIONS_ = { TALLY_SPLIT: 'Tally Split Corrections', LOAN_TO_SHARES: 'Loan To Shares Corrections', SHARES_TO_LOAN: 'Shares To Loan Corrections', HEAD_MOVE: 'Head Corrections', MEMBER_MOVE: 'Member Moves', SHARE_COUNT: 'Share Count Corrections', DEPOSIT_ADJUST: 'Loan Transactions' };
 
 function epfMtPosted_(action, requestId) {
   if (action === 'DEPOSIT_ADJUST') {
@@ -852,8 +862,11 @@ function epfMtPosted_(action, requestId) {
     return epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records.some(function (r) { return String(epfReadCell_(r, 'Receipt Number')) === source; }) ? { done: false, id: source, journalId: '',
       text: ' was cut off part-way: the loan is reduced (' + source + '), but the Journal entry is missing. It cannot be approved or prepared again, so that nothing is posted twice. The Journal entry has to be made by hand first.' } : null;
   }
-  const sheet = EPF_MT_CORRECTIONS_[action];
-  const row = epfFindSheet_(sheet) ? epfReadTable_(sheet, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID') || '').trim() === requestId; }) : null;
+  // A corrected head from or to the loan is written in the sheets of the loan corrections.
+  const row = (action === 'HEAD_MOVE' ? EPF_HM_ACTIONS_ : [action]).map(function (a) {
+    const sheet = EPF_MT_CORRECTIONS_[a];
+    return epfFindSheet_(sheet) ? epfReadTable_(sheet, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID') || '').trim() === requestId; }) : null;
+  }).filter(Boolean)[0] || null;
   if (row) return { done: true, id: String(epfReadCell_(row, 'Correction ID')), journalId: String(epfReadCell_(row, 'Journal Entry ID')) };
   const e = epfCbJournalEntries_().find(function (x) { return x.description.indexOf('(' + requestId + ')') >= 0; });
   return e ? { done: false, id: e.sourceId, journalId: e.id } : null;
@@ -880,7 +893,8 @@ function epfMtReqState_(row) {
 function epfMtOpenCorrection_(action, target, receiptKeys) {
   if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return null;
   return epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) {
-    if (String(epfReadCell_(r, 'Action')) !== action || !/^(PENDING_APPROVAL|APPROVING|FAILED)$/.test(String(epfReadCell_(r, 'Status')))) return false;
+    // One entry can wait for one correction of its head only, whichever screen prepared it.
+    if ((EPF_HM_ACTIONS_.indexOf(action) >= 0 ? EPF_HM_ACTIONS_ : [action]).indexOf(String(epfReadCell_(r, 'Action'))) < 0 || !/^(PENDING_APPROVAL|APPROVING|FAILED)$/.test(String(epfReadCell_(r, 'Status')))) return false;
     if (action !== 'TALLY_SPLIT') return String(epfReadCell_(r, 'Target')).trim() === target;
     let d = {};
     try { d = JSON.parse(String(epfReadCell_(r, 'Details') || '{}')); } catch (ignore) { d = {}; }
@@ -897,7 +911,9 @@ function epfAdminGetCleanup(token, requestId) {
     const admin = epfAuditRun_(token, 'ANY', function (a) { return a; }), id = String(requestId || '').trim();
     const row = epfFindSheet_(EPF_MT_REQ_SHEET_) ? epfReadTable_(EPF_MT_REQ_SHEET_, false).records.find(function (r) { return String(epfReadCell_(r, 'Request ID')).trim() === id; }) : null;
     if (!row) throw new Error('Request ' + id + ' was not found.');
-    return { success: true, me: admin.userId, row: epfMtReqOut_(row) };
+    const out = epfMtReqOut_(row);
+    if (admin.role === 'AUDITOR' && out.canDecide && epfAuditSamePerson_(admin.userId, out['Prepared By'])) out.blocked = epfLvSameText_(out['Prepared By']);
+    return { success: true, me: admin.userId, row: out };
   } catch (error) { return { success: false, message: error.message || 'The request could not be read.' }; }
 }
 
@@ -970,6 +986,26 @@ function epfMtReqPreview_(token, action, input) {
     const p = epfLsPlan_(input), b = p.back ? p.was : null;
     return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
   }
+  if (action === 'SHARES_TO_LOAN') {
+    const p = epfSlPlan_(input), b = p.back ? p.was : null;
+    return { memberId: p.memberId, amount: b ? epfCbRound_((Number(epfReadCell_(b, 'Shares Amount')) || 0) + (Number(epfReadCell_(b, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text };
+  }
+  if (action === 'HEAD_MOVE') {
+    const p = epfHmPlan_(input);
+    return { memberId: p.memberId, amount: p.amount, loan: p.loan, key: p.key, text: p.text };
+  }
+  if (action === 'MEMBER_MOVE') {
+    const p = epfMmPlan_(epfAuditRun_(token, 'ANY', function (a) { return a; }), input);
+    return { memberId: p.from.id, amount: p.rec.amount, loan: p.rec.loanAccountId || '', key: p.key, text: p.text };
+  }
+  if (action === 'SHARE_COUNT') {
+    const p = epfScPlan_(epfAuditRun_(token, 'ANY', function (a) { return a; }), input);
+    return { memberId: p.memberId, amount: Math.abs(p.now - p.after) * 100, loan: '', key: p.key, text: p.text };
+  }
+  if (action === 'REVISE_EMI') {
+    const p = epfErPlan_(input);
+    return { memberId: p.memberId, amount: p.emi, loan: p.account, key: p.key, text: p.text };
+  }
   if (action === 'DEPOSIT_ADJUST') {
     const p = epfEzdPlan_(input);
     return { memberId: p.memberId, amount: p.amount, loan: p.loanId, key: p.key, text: p.text };
@@ -978,11 +1014,19 @@ function epfMtReqPreview_(token, action, input) {
 }
 
 function epfAdminPrepareCleanup(token, input) {
+  let admin;
+  try { admin = epfAuditRun_(token, 'ANY', function (a) { return a; }); } catch (error) { return { success: false, message: error.message || 'Please sign in again.' }; }
+  // The Audit Cell does not prepare: what it moves is moved at once (owner, 26-12-2026).
+  if (admin.role === 'AUDITOR') return epfAuditRun_(token, 'AUDITOR', function () { return epfAuditHeadNow_(token, admin, input || {}); });
+  return epfMtPrepare_(token, admin, input);
+}
+
+function epfMtPrepare_(token, admin, input) {
   try {
-    const admin = epfRequireAdmin_(token);
     input = input || {};
     const action = String(input.action || '').trim().toUpperCase();
     if (!EPF_MT_ACTIONS_[action]) throw new Error('Choose what to do.');
+    epfSfPurposeOnlyAdmin2_(admin, action);
     const reason = String(input.reason || '').trim();
     if (reason.length < 10) throw new Error('Enter a reason of at least 10 characters.');
     input.target = String(input.target || '').trim(); input.memberId = String(input.memberId || '').trim(); input.loan = String(input.loan || '').trim();
@@ -1002,7 +1046,7 @@ function epfAdminPrepareCleanup(token, input) {
     const id = epfNewId_('MCR');
     epfAppendRecord_(EPF_MT_REQ_SHEET_, { 'Request ID': id, 'Prepared At': new Date(), 'Prepared By': admin.userId, 'Member ID': memberId === '*ALL*' ? 'ALL MEMBERS' : memberId,
       'Member Name': name, 'Action': action, 'Target': input.target || input.loan || input.memberId, 'Loan Account ID': pv.loan || input.loan || '', 'Amount': pv.amount || 0,
-      'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', convert: pv.convert || [], amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', receipts: input.receipts || [], charge: !!input.charge, share: input.share == null ? '' : input.share, fee: input.fee == null ? '' : input.fee, key: pv.key }),
+      'Details': JSON.stringify({ target: input.target, memberId: input.memberId, loan: input.loan, start: pv.start || input.start || '', convert: pv.convert || [], amount: input.amount == null ? '' : input.amount, month: input.month || '', date: input.date || '', receipts: input.receipts || [], charge: !!input.charge, share: input.share == null ? '' : input.share, fee: input.fee == null ? '' : input.fee, from: input.from || '', to: input.to || '', member: input.member || '', application: input.application || '', back: !!input.back, key: pv.key }),
       'What Will Change': pv.text, 'Reason': reason, 'Status': 'PENDING_APPROVAL', 'Audit Status': 'OPEN' });
     return { success: true, requestId: id, message: 'Prepared as ' + id + '. A second administrator (Member-wise Transactions → Waiting for approval) or the Audit Cell must approve it. Nothing is changed until then.', text: pv.text };
   } catch (error) { return { success: false, message: error.message || 'The change could not be prepared.' }; }
@@ -1010,7 +1054,7 @@ function epfAdminPrepareCleanup(token, input) {
 
 // A second administrator or the Audit Cell decides (owner, 23-12-2026).
 function epfAdminDecideCleanup(token, requestId, decision, note) {
-  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfMtDecide_(token, admin, requestId, decision, note); }); }
+  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfSwDecided_(token, requestId, decision, epfMtDecide_(token, admin, requestId, decision, note)); }); }
   catch (error) { return { success: false, message: error.message || 'The decision could not be saved.' }; }
 }
 
@@ -1045,8 +1089,8 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       take({ 'Status': 'REJECTED', 'Reviewed By': admin.userId, 'Reviewed At': new Date(), 'Review Note': 'Withdrawn by the administrator who prepared it. ' + String(note || ''), 'Result': 'Not carried out.' });
       return { success: true, message: 'Request ' + requestId + ' withdrawn. Nothing was changed.' };
     }
-    if (own) throw new Error('You prepared this change. A different administrator or the Audit Cell must approve or reject it.');
-    epfAuditOtherPerson_(admin, preparedBy);
+    if (own && !EPF_AUDIT_FINAL_) throw new Error('You prepared this change. A different administrator or the Audit Cell must approve or reject it.');
+    if (!EPF_AUDIT_FINAL_) epfAuditOtherPerson_(admin, preparedBy);
     const reviewNote = String(note || '').trim();
     if (reviewNote.length < 5) throw new Error('Enter a short note (at least 5 characters).');
     const d = String(decision || '').toUpperCase();
@@ -1077,11 +1121,18 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       else if (action === 'REALLOCATE') result = epfAuditReallocApply_(token, admin, details, reason, requestId);
       else if (action === 'TALLY_SPLIT') result = epfPrWithBridgeMemo_(function () { return epfRsApply_(admin, details, reason, requestId); });
       else if (action === 'LOAN_TO_SHARES') result = epfLsApply_(admin, details, reason, requestId);
+      else if (action === 'SHARES_TO_LOAN') result = epfSlApply_(admin, details, reason, requestId);
+      else if (action === 'HEAD_MOVE') result = epfHmApply_(admin, details, reason, requestId);
+      else if (action === 'MEMBER_MOVE') result = epfMmApply_(token, admin, details, reason, requestId);
+      else if (action === 'SHARE_COUNT') result = epfScApply_(token, admin, details, reason, requestId);
+      else if (action === 'REVISE_EMI') result = epfErApply_(admin, details, reason, requestId);
       else if (action === 'DEPOSIT_ADJUST') result = epfEzdApply_(admin, details, reason, requestId);
     } catch (error) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
     const ok = !!(result && result.success !== false);
+    // A confirmed record whose money moved has to be confirmed again (AuditLevels.js).
+    if (ok && ['HEAD_MOVE', 'LOAN_TO_SHARES', 'SHARES_TO_LOAN'].indexOf(action) >= 0) result.message = String(result && result.message || '') + epfAlReopen_(admin, details.target, true, 'Correction ' + requestId + '.');
     const fresh = epfMtReqTable_().records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === requestId; }) || row;
     epfSetRecordFields_(epfMtReqTable_(), fresh, { 'Status': ok ? 'DONE' : 'FAILED', 'Result': String(result && result.message || (ok ? 'Done.' : 'Failed.')).slice(0, 2000) });
     return { success: ok, message: (ok ? (action === 'DEPOSIT_ADJUST' ? 'Approved and carried out. ' : 'Approved and carried out (no email to the member). ') : 'Approved, but it could not be carried out: ') + (result && result.message || '') };
@@ -1137,6 +1188,11 @@ const EPF_MT_MEMBER_WORDS_ = {
   REALLOCATE: 'A payment of yours was put under the correct head after the Society’s audit (for example from shares to loan EMI)',
   TALLY_SPLIT: 'A payment you made before 01-10-2026 is now divided correctly between your shares, the share fee and your loan',
   LOAN_TO_SHARES: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  SHARE_COUNT: 'The number of your shares shown in the portal was corrected; no money of yours changed',
+  SHARES_TO_LOAN: 'A payment of yours is now divided correctly between your shares, the share fee and your loan',
+  HEAD_MOVE: 'A receipt or payment in your account was put under its correct head',
+  MEMBER_MOVE: 'A payment recorded for the wrong member was moved to the member it belongs to',
+  REVISE_EMI: 'The monthly EMI of your loan was revised',
   DEPOSIT_ADJUST: 'Your loan against deposit was adjusted with your fixed deposit'
 };
 
@@ -1153,8 +1209,14 @@ function epfGetMyAccountChanges(token) {
     if (!epfFindSheet_(EPF_MT_REQ_SHEET_)) return { success: true, changes: [], partPayments: partPayments };
     const reqs = epfReadTable_(EPF_MT_REQ_SHEET_, false).records.filter(function (r) { return String(epfReadCell_(r, 'Status')) === 'DONE'; });
     reqs.forEach(function (r) {
-      if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
       const action = String(epfReadCell_(r, 'Action'));
+      if (action === 'MEMBER_MOVE') { // both members see it, neither sees who the other one is
+        const to = epfSafeCall_(function () { return JSON.parse(String(epfReadCell_(r, 'Details'))).member; }, ''), mine = epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId);
+        if (!mine && !epfMemberIdMatches_(to, memberId)) return;
+        out.push({ date: day(epfReadCell_(r, 'Reviewed At')), title: mine ? 'A payment that belongs to another member was taken out of your account' : 'A payment of yours, recorded for another member by mistake, was put in your account', amount: Number(epfReadCell_(r, 'Amount')) || 0, loan: '', detail: '', ref: String(epfReadCell_(r, 'Request ID') || ''), sort: epfReadCell_(r, 'Reviewed At') });
+        return;
+      }
+      if (!epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId)) return;
       if (!EPF_MT_MEMBER_WORDS_[action]) return;
       out.push({ date: day(epfReadCell_(r, 'Reviewed At')), title: EPF_MT_MEMBER_WORDS_[action], amount: Number(epfReadCell_(r, 'Amount')) || 0,
         loan: String(epfReadCell_(r, 'Loan Account ID') || ''), detail: String(epfReadCell_(r, 'What Will Change') || ''), ref: String(epfReadCell_(r, 'Request ID') || ''), sort: epfReadCell_(r, 'Reviewed At') });

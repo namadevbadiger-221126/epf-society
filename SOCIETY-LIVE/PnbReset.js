@@ -31,7 +31,7 @@
 
 const EPF_PR_FROM_ = new Date(2026, 9, 1);
 // Shown on the Guided restart card so the owner can tell which code is live.
-const EPF_CODE_STAMP_ = '26-12-2026 10:46';
+const EPF_CODE_STAMP_ = '27-12-2026 12:57';
 const EPF_PR_REGISTER_ = 'PNB Reset Register';
 const EPF_PR_REGISTER_HEADERS_ = ['Reset Line ID', 'Request ID', 'Reset At', 'Kind', 'Record ID', 'Journal Entry ID', 'Reversal Journal ID', 'Member ID',
   'Loan Account ID', 'Entry Date', 'Amount', 'What', 'Before', 'After', 'Status', 'Restored By', 'Restored At', 'Restored Journal ID', 'Restored Bank Line'];
@@ -118,7 +118,8 @@ function epfPnbResetPlan_(adminUserId) {
   const penaltyMoves = all.filter(function (e) { return e.sourceType === 'PENALTY_TO_LOAN' && entryIds[String(e.sourceId || '').replace(/-PM\d*$/, '')]; });
   penaltyMoves.forEach(function (e) { entryIds[e.id] = e; });
   // So does a part of it that was moved from the loan to shares.
-  const shareMoves = epfLsEntriesOf_(all, entryIds);
+  // (or to the loan, or to any other head).
+  const shareMoves = epfLsEntriesOf_(all, entryIds).concat(epfSlEntriesOf_(all, entryIds), epfHmEntriesOf_(all, entryIds));
   shareMoves.forEach(function (e) { entryIds[e.id] = e; });
   const reverse = entries.concat(penaltyMoves, shareMoves);
 
@@ -129,6 +130,10 @@ function epfPnbResetPlan_(adminUserId) {
     else if (e.sourceType === 'LOAN_DISBURSEMENT') ltxFromDisb[e.sourceId] = e;
     else cbJournal[e.id] = e;
   });
+  // A new member's joining payment: its shares and receipts carry the application,
+  // not the entry, and go with it (26-12-2026: they stayed and counted twice).
+  const joinApps = Object.create(null);
+  reverse.forEach(function (e) { if (e.sourceType === 'NEW_MEMBERSHIP_PAYMENT') joinApps[epfScBase_(e.sourceId)] = e; });
   const piMarker = function (text) {
     const m = String(text || '').match(/(?:Payment Intimation|Intimation ID):\s*(PI-[A-Za-z0-9-]+)/i);
     return m ? m[1].replace(/-S\d+$/, '') : '';
@@ -152,7 +157,7 @@ function epfPnbResetPlan_(adminUserId) {
   const receiptTable = epfPrTable_(EPF_PORTAL_SHEETS.RECEIPTS, ['Receipt Number', 'Verification Status', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Voided By', 'Voided At', 'Void Reason']);
   const receipts = receiptTable.records.filter(function (row) {
     if (epfPrDone_(epfPrStatus_(row))) return false;
-    return !!(receiptIds[String(epfReadCell_(row, 'Receipt Number') || '').trim()] || piIds[piMarker(epfReadCell_(row, 'Remarks'))]);
+    return !!(receiptIds[String(epfReadCell_(row, 'Receipt Number') || '').trim()] || piIds[piMarker(epfReadCell_(row, 'Remarks'))] || joinApps[epfScReceiptApp_(epfReadCell_(row, 'Remarks'))]);
   });
 
   const ltxTable = epfPrTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Verification Status', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Void Reason', 'Voided By', 'Voided At']);
@@ -176,7 +181,7 @@ function epfPnbResetPlan_(adminUserId) {
   const shares = shareTable.records.filter(function (row) {
     if (epfPrDone_(epfPrStatus_(row))) return false;
     const rn = String(epfReadCell_(row, 'Receipt Number') || '').trim();
-    return !!(entryIds[rn] || receiptIds[rn] || piIds[piMarker(epfReadCell_(row, 'Remarks'))]);
+    return !!(entryIds[rn] || receiptIds[rn] || piIds[piMarker(epfReadCell_(row, 'Remarks'))] || joinApps[epfScApp_(epfReadCell_(row, 'Remarks'))]);
   });
 
   const allocTable = epfPrTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, ['Intimation ID', 'Accounting Status', 'Accounting Reference', 'Remarks', 'Voided By', 'Voided At', 'Void Reason']);
@@ -444,7 +449,7 @@ function epfPnbResetApply_(token, admin, reason, requestId, expectedKey) {
       const ltxIds = e.sourceType === 'LOAN_DISBURSEMENT' ? [e.sourceId] : [];
       const ledgerIds = plan.ledger.filter(function (r) { return String(epfReadCell_(r, 'Receipt Number') || '').trim() === e.id || ltxIds.indexOf(String(epfReadCell_(r, 'Ledger Entry ID') || '').trim()) >= 0; })
         .map(function (r) { return String(epfReadCell_(r, 'Ledger Entry ID') || '').trim(); });
-      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : e.sourceType === EPF_LS_SOURCE_ ? 'SHARE_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
+      add({ 'Reset Line ID': epfNewId_('PRS'), 'Request ID': requestId, 'Reset At': now, 'Kind': payout ? 'LOAN_PAYOUT' : (e.sourceType === 'PENALTY_TO_LOAN' ? 'PENALTY_MOVE' : e.sourceType === EPF_LS_SOURCE_ || e.sourceType === EPF_SL_SOURCE_ || e.sourceType === EPF_HM_SOURCE_ ? 'SHARE_MOVE' : (e.move.PNB > 0 ? 'MONEY_IN' : 'MONEY_OUT')),
         'Record ID': e.sourceId || e.id, 'Journal Entry ID': e.id, 'Reversal Journal ID': revOf[e.id] || '', 'Member ID': e.memberId, 'Loan Account ID': e.loanAccountId,
         'Entry Date': e.date, 'Amount': epfCbRound_(e.move.PNB), 'What': epfCbCategory_(e) + (e.reference ? ' · ref ' + e.reference : ''),
         'Before': payout ? JSON.stringify({ sourceType: e.sourceType, sourceId: e.sourceId, application: e.loanApplicationId || '', reference: e.reference, lines: lines, ltx: ltxIds, ledger: ledgerIds }) : '',
@@ -784,6 +789,7 @@ function epfPnbStatementMonths_(tables) {
   if (tables && tables.archive && tables.archive.spreadsheet) {
     const log = epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log'));
     log.records.forEach(function (r) {
+      if (epfSuGone_(r)) return; // a removed file covers no dates
       if (epfCbAccountFor_(epfReadCell_(r, 'Bank Ledger Name')) !== 'PNB') return;
       const at = epfReadCell_(r, 'Uploaded At'), atD = at instanceof Date ? at : (at ? new Date(at) : null);
       if (resetAt && (!atD || isNaN(atD.getTime()) || atD < resetAt)) return;
@@ -869,7 +875,7 @@ function epfBankCheckUploadDates_(tables, ledger, from, to) {
   } else {
     const ranges = [];
     epfFinanceReadExternalTable_(tables.archive.spreadsheet.getSheetByName('Statement Upload Log')).records.forEach(function (r) {
-      if (epfNormalize_(epfReadCell_(r, 'Bank Ledger Name')) !== epfNormalize_(ledger)) return;
+      if (epfSuGone_(r) || epfNormalize_(epfReadCell_(r, 'Bank Ledger Name')) !== epfNormalize_(ledger)) return;
       const at = epfReadCell_(r, 'Uploaded At'), atD = at instanceof Date ? at : (at ? new Date(at) : null);
       const t = epfCbDate_(epfReadCell_(r, 'To Date'));
       if (t) ranges.push({ to: t, at: atD && !isNaN(atD.getTime()) ? atD : null });
@@ -885,7 +891,7 @@ function epfBankCheckUploadDates_(tables, ledger, from, to) {
       'Upload a statement that starts on ' + epfPrDay_(expected) + ' (From ' + epfPrDay_(expected) + '), so no bank line is left out.');
   }
   if (covered && (from < earliest || to <= covered)) {
-    throw new Error('These dates are already uploaded (saved up to ' + saved + '). ' + (expected > lastDay
+    throw new Error('These dates are already uploaded (saved up to ' + saved + '). Was the wrong file uploaded? Press "Remove this file" beside it (Uploaded statement files), then upload the right one. Otherwise: ' + (expected > lastDay
       ? 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(expected) + ' can be uploaded from the next day.'
       : 'Choose From ' + epfPrDay_(expected) + ' and a To date from ' + epfPrDay_(expected) + ' up to yesterday (' + epfPrDay_(lastDay) + ').'));
   }
@@ -905,7 +911,7 @@ function epfCbUploadMonth(token, encoded, fileName, sheetName, monthKey) {
   if (!month) throw new Error('Statements are uploaded from October 2026 up to yesterday. Choose one of those months.');
   const missing = info.months.filter(function (m) { return m.key < key && m.state !== 'DONE'; });
   if (missing.length) throw new Error('Upload ' + missing[0].label + ' first' + (missing[0].coveredTo ? ' (uploaded only up to ' + missing[0].coveredTo + ')' : '') + '. Statements go month by month from October 2026, so every line is reconciled in date order.');
-  if (month.state === 'DONE' || month.state === 'TO_DATE') throw new Error('These dates are already uploaded (' + month.label + ' is saved up to ' + month.coveredTo + '). ' + (info.next ? 'Upload from ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' next.' : 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' can be uploaded from the next day.'));
+  if (month.state === 'DONE' || month.state === 'TO_DATE') throw new Error('These dates are already uploaded (' + month.label + ' is saved up to ' + month.coveredTo + '). Was the wrong file uploaded? Press "Remove this file" beside it (Uploaded statement files), then upload the right one. Otherwise: ' + (info.next ? 'Upload from ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' next.' : 'Nothing more can be uploaded today: the statement of ' + epfPrDay_(epfCbDate_(info.nextFrom)) + ' can be uploaded from the next day.'));
   // Only the days not uploaded yet are taken from the file.
   const from = info.earliestFrom > month.from ? info.earliestFrom : month.from;
   const res = epfFinanceImportBankStatementBridge(token, encoded, fileName, sheetName, 'Bank', { fromDate: from, toDate: month.to });

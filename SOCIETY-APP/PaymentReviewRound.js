@@ -32,6 +32,7 @@ function epfAdminAskPaymentCorrection(token, intimationId, noteValue) {
     const admin = epfRequireAdmin_(token);
     const id = String(intimationId || '').trim();
     const note = String(noteValue || '').trim();
+    epfPnOne_(id);
     if (note.length < 10) throw new Error('Write what the member should correct (at least 10 characters), for example "Upload the receipt that shows the UTR number" or "Choose Loan EMI, not shares".');
     const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, EPF_PAY_ROUND_COLUMNS_);
     const record = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === id; });
@@ -51,7 +52,7 @@ function epfAdminAskPaymentCorrection(token, intimationId, noteValue) {
     let mail;
     try { mail = epfPaymentCorrectionEmail_(memberId, record, note); } catch (mailError) { mail = { sent: false, message: 'The email could not be sent (' + (mailError && mailError.message || mailError) + '); tell the member another way.' }; }
     return { success: true, message: 'The member was asked to edit payment ' + id + '. Nothing was posted. ' +
-      (mail && mail.sent ? 'An email with your note went to the member.' : mail.message) +
+      (mail && mail.sent ? 'The email with your note waits in Emails to be sent; the member also sees it in the portal.' : mail.message) +
       ' When the member sends it back it comes here again for the second and last review: Accept or Reject.' };
   } catch (error) { return { success: false, message: error.message || 'The request to edit could not be saved.' }; }
 }

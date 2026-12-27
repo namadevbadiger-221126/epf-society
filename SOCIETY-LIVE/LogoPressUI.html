@@ -4,8 +4,8 @@
      the option; a press anywhere else on it shows "press the logo to proceed"
      and lights the logo. Keyboard and screen readers open the option directly.
      The logo buttons themselves are the Society app's own (SocietyExtras,
-     SocietyHomeUI); its colours and fonts are unchanged. Group headings, which
-     only fold and unfold, still open by a press anywhere. -->
+     SocietyHomeUI); its colours and fonts are unchanged. Since 27-12-2026 also the
+     group headings and every other button that opens an option (list ADD below). -->
 <style id="logoPress">
 html body :is(.piano-action,.sx-quick,.sx-gate-btn,.sx-choice){cursor:default!important}
 html body :is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){cursor:pointer}
@@ -18,12 +18,37 @@ html body .sx-choice .sx-gate-press{position:absolute;right:9px;top:50%;width:42
 html body .piano-action-list .piano-action{grid-template-columns:36px minmax(0,1fr) 44px!important}
 @media(max-width:760px){html body .piano-panel-static .piano-action{height:auto!important}
  html body .piano-panel-static .piano-action .piano-action-arrow{position:static;order:3;flex:none;width:42px;height:42px;margin:4px auto 0}}
-html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animation:lpLit .55s ease-in-out 3!important}
+html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press,.lp-coin){animation:lpLit .55s ease-in-out 3!important}
 @keyframes lpLit{50%{transform:scale(1.14);box-shadow:0 0 0 5px rgba(212,173,89,.8),0 0 18px 6px rgba(212,173,89,.6)}}
+/* the logo on every other button that opens an option (27-12-2026); colours and
+   shapes of the buttons stay as they were */
+html body .lp-coin{box-sizing:border-box;display:inline-block;flex:none;width:36px;height:36px;border:2px solid transparent;border-radius:50%;background:var(--sx-logo) center/80% no-repeat padding-box,linear-gradient(#fff,#fff) padding-box,linear-gradient(145deg,#fff3c9,#c08c32 34%,#8a5d17 58%,#f0cf83 82%,#a97724) border-box;box-shadow:0 2px 0 #6e4a10,0 3px 7px rgba(0,0,0,.25);cursor:pointer}
+html body :is(button,a):has(>.lp-coin):not([hidden]):not(#elBtn):not(#sqBtn):not(.hub-way):not(.intake-entry){display:inline-flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding-top:6px!important;padding-bottom:6px!important;padding-right:8px!important;text-align:left!important}
+html body :is(button,a,.piano-panel>summary):has(.lp-coin){cursor:default}
+html body .hub-way:has(>.lp-coin){grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;column-gap:12px!important}
+html body .hub-way>.lp-coin{grid-column:2;grid-row:1/span 2}
+html body :is(.sx-search-option,.header-search-option)>.lp-coin{margin-left:auto!important}
+html body :is(.tile-open,.greeting-open-hint):has(>.lp-coin):not([hidden]){display:inline-flex!important;align-items:center!important;gap:10px!important}
+html body .greeting-open:disabled .greeting-open-hint{display:none!important}
+html body .greeting-open-hint:has(>.lp-coin){max-width:none!important;padding:6px 8px 6px 14px!important}
+html body .intake-entry>.lp-coin{margin-left:12px!important;vertical-align:middle}
+html body .piano-panel>summary>.lp-coin{margin:0!important;transition:transform .2s ease}
+html body .piano-panel[open]>summary>.lp-coin{transform:rotate(90deg)}
+@media(max-width:560px){
+ html:has(#login-screen.is-active .auth-card[data-sx-step="gate"]) body :is(#sqBtn,#elBtn)>.lp-coin{display:none} /* round there: the whole button presses */
+}
+@media(max-width:640px){
+ html body .greeting-open{flex-wrap:wrap;gap:8px}
+}
+html body .sx-getapp>.lp-coin{width:28px;height:28px}
+html body .sx-getapp:has(>.lp-coin){padding-top:3px!important;padding-bottom:3px!important}
+html body .piano-panel>summary::after{display:none!important}
+html body .piano-panel>summary{grid-template-columns:46px minmax(0,1fr) auto 38px!important;cursor:default!important}
+html body .piano-panel>summary>.lp-coin{width:38px;height:38px}
 #lpTip{position:fixed;z-index:2147483000;left:0;top:0;max-width:min(300px,calc(100vw - 20px));padding:9px 14px;border:1.5px solid #d4ad59;border-radius:12px;background:#3d3b43;color:#FFF;text-align:center;font:600 14px/1.4 "DM Sans",Arial,sans-serif;box-shadow:0 8px 22px rgba(56,37,28,.4);pointer-events:none}
 #lpTip[hidden]{display:none}
 #lpTip b{display:block;font:700 15.5px/1.4 NudiKn,"Hind Mysuru","Nirmala UI",sans-serif;color:#f4dda0}
-@media(prefers-reduced-motion:reduce){html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animation:none!important;outline:4px solid #d4ad59!important;outline-offset:2px}}
+@media(prefers-reduced-motion:reduce){html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press,.lp-coin){animation:none!important;outline:4px solid #d4ad59!important;outline-offset:2px}}
 </style>
 <script>
 (function () {
@@ -49,6 +74,9 @@ html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animati
   function show(logo) {
     clearTimeout(hideTimer);
     tip.innerHTML = '<b lang="kn">ಮುಂದುವರಿಯಲು ಲೋಗೋ ಒತ್ತಿ</b>Click on the logo to proceed';
+    // In front of an open window (a dialog lies over everything else).
+    const window_ = logo.closest('dialog[open]') || document.body;
+    if (tip.parentNode !== window_) window_.appendChild(tip);
     tip.hidden = false;
     const box = logo.getBoundingClientRect(), own = tip.getBoundingClientRect();
     const left = Math.max(10, Math.min(innerWidth - own.width - 10, box.right - own.width));
@@ -63,10 +91,33 @@ html body .lp-lit:is(.piano-action-arrow,.sx-quick-press,.sx-gate-press){animati
     show(logo);
     return false;
   };
+  /* Buttons that open an option but were drawn without the logo get it here
+     (owner, 27-12-2026: every option opens only on the logo; "not required for
+     processing", so Save, Submit, Continue, Back, tabs and the bottom bar stay
+     as they are). A new button that opens an option only needs data-lp. */
+  const ADD = '[data-lp], .piano-panel>summary, .member-tile[data-tile-action], .greeting-open, [data-peek], ' +
+    '[data-go]:not([data-go=""]):not([disabled]), #elBtn, #sqBtn, .sh-open:not([data-sh-months]), #detail-admin-quick-actions button, ' +
+    '[data-eh-screen], [data-eh-open], [data-pending-all], [data-admin-pending-action], [data-member-pending-action], ' +
+    '.sx-search-option:not(.is-help), .header-search-option:not(.is-help), .intake-entry, .sx-getapp';
+  const HAVE = '.piano-action, .quick-action, .sx-quick, .sx-gate-btn, .sx-choice';
+  const LOGO = '.lp-coin, .piano-action-arrow, .gw-press, .sx-quick-press, .sx-gate-press';
+  let queued = false;
+  function addLogos() {
+    queued = false;
+    document.querySelectorAll(ADD).forEach(function (option) {
+      if (option.querySelector('.lp-coin') || option.closest('#epfTestBar')) return;
+      const coin = document.createElement('i');
+      coin.className = 'lp-coin'; coin.setAttribute('aria-hidden', 'true');
+      (option.querySelector('.tile-open, .greeting-open-hint') || option).appendChild(coin);
+    });
+  }
+  function queue() { if (!queued) { queued = true; requestAnimationFrame(addLogos); } }
+  new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
+  addLogos();
   document.addEventListener('click', function (event) {
-    const option = event.target.closest && event.target.closest('.piano-action, .sx-quick, .sx-gate-btn, .sx-choice');
-    if (!option) return;
-    if (!window.epfLogoPress_(event, option.querySelector('.piano-action-arrow, .sx-quick-press, .sx-gate-press'))) {
+    const option = event.target.closest && event.target.closest(HAVE + ', ' + ADD);
+    if (!option || option.disabled) return;
+    if (!window.epfLogoPress_(event, option.querySelector(LOGO))) {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }, true);

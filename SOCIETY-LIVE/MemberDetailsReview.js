@@ -226,7 +226,7 @@ function epfSendMemberDetailsClarification(adminToken, requestId, previewToken) 
       'Member Clarification Email Status':'SENDING', 'Member Clarification Email Error':''
     });
     try {
-      epfSendSocietyEmail_({to:prepared.preview.email.to, subject:prepared.preview.email.subject, body:epfMemberReviewEmailBodyForSend_(prepared.preview.email.body)});
+      epfSendSocietyEmail_({now:true, to:prepared.preview.email.to, subject:prepared.preview.email.subject, body:epfMemberReviewEmailBodyForSend_(prepared.preview.email.body)});
       epfSetRecordFields_(table, row, {'Member Clarification Email Status':'SENT','Member Clarification Email Error':''});
     } catch (emailError) {
       epfSetRecordFields_(table, row, {'Member Clarification Email Status':'FAILED','Member Clarification Email Error':String(emailError.message || emailError).slice(0,1000)});

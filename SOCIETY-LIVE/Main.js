@@ -83,12 +83,28 @@ function epfSendSocietyEmail_(toOrOptions, subject, body) {
   // Test members (TestMembers.js): kept in "Test Emails", never sent.
   if (EPF_TEST_) return epfTestEmailSent_(options);
   // Dry run (DryRun.js): the email is listed in the report, never sent.
-  if (typeof EPF_DRY_RUN_ !== 'undefined' && EPF_DRY_RUN_) return epfDryEmailSent_(options);
+  if (EPF_DRY_RUN_ && !EPF_DRY_OUTBOX_) return epfDryEmailSent_(options);
+  // Nothing goes out by itself (owner, 26-12-2026): it waits in Emails to be
+  // sent. now: only a code or link somebody asked for, or a Send button (EmailOutbox.js).
+  const now = options.now === true;
+  delete options.now;
+  return now ? epfMailSendNow_(options, '') : epfMailKeep_(options);
+}
+
+let EPF_MAIL_PORTAL_URL_ = '';   // the app an email was made in, while it is sent
+function epfMailSendNow_(options, portalAddress) {
+  if (EPF_DRY_RUN_) return epfDryEmailSent_(options);
+  EPF_MAIL_PORTAL_URL_ = portalAddress || '';
+  try { return epfMailCompose_(options); }
+  finally { EPF_MAIL_PORTAL_URL_ = ''; }
+}
+
+function epfMailCompose_(options) {
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
   const originalBody = String(options.body == null ? '' : options.body).trim();
   const hasGreeting = /\b(dear|hello|hi|respected|greetings)\b/i.test(originalBody.slice(0, 500));
-  const portalUrl = ScriptApp.getService().getUrl();
+  const portalUrl = EPF_MAIL_PORTAL_URL_ || ScriptApp.getService().getUrl();
   let textBody = (hasGreeting ? '' : 'Greetings from the Society.\n\n') + originalBody;
   if (options.recoveryOfficerCorrespondence === true) {
     if (!/\n\s*(?:regards|sincerely|yours faithfully|with thanks)\s*[,!]?\s*\n/i.test(textBody)) {
@@ -253,7 +269,7 @@ function epfSocietyEmailFrame_(content, plainText, includePortalLink, actionLink
   const greeting = hasGreeting ? '' : '<p style="margin:0 0 14px;line-height:1.55">Greetings from the Society.</p>';
   const hasClosing = /\b(regards|sincerely|yours faithfully|with thanks)\s*[,!]?/i.test(source.slice(-700));
   const signature = hasClosing ? '' : '<p style="margin:20px 0 4px">Regards,</p><p style="margin:0;font-weight:bold;color:#123b68">The Society Office</p><p style="margin:2px 0 16px;color:#5c6874">' + escapeHtml(APP_CONFIG.SOCIETY_NAME) + ' (R)<br>' + escapeHtml(APP_CONFIG.SOCIETY_LOCATION) + '</p>';
-  const appUrl = ScriptApp.getService().getUrl();
+  const appUrl = EPF_MAIL_PORTAL_URL_ || ScriptApp.getService().getUrl();
   const portalButton = includePortalLink === false && !actionLink ? '' : '<p style="margin:18px 0 4px"><a href="' + escapeHtml(actionLink ? actionLink.url : appUrl) + '" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0d6859;color:#fff;text-decoration:none;font-weight:bold">' + escapeHtml(actionLink ? actionLink.label : 'Open Society Portal') + '</a></p>';
   const footer = includePortalLink === false
     ? 'This is an official Society OTP notification. Use the Society app screen where you requested this code. Never share the OTP with anyone.'
@@ -490,6 +506,7 @@ function generateMemberEmailOTP(memberId, purpose) {
 
   try {
     epfSendSocietyEmail_({
+      now: true,
       to: email,
       subject: passwordSetup ? 'EPF Society – Password setup OTP' : 'EPF Society – Login OTP',
       includePortalLink: false,
@@ -878,6 +895,7 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
   cache.remove(failureKey);
   if (first) epfFirstPasswordUsed_(memberId);
   const token = Utilities.getUuid();
+  if (first) cache.put('MEMBER_SESSION_FIRST_' + token, '1', 21600); // SwitchAccount.js asks for a code first
   cache.put('MEMBER_SESSION_' + token, String(memberId).trim(), 21600);
   epfPuSessionStart_(token);
   epfRememberMemberSessionRow_(token, login.member);
@@ -1042,13 +1060,16 @@ function getMyAccountSnapshot(token) {
   // Loans: how much of the portal loans' disbursed amount has been repaid.
   // Tally opening balances have no original amount, so they count towards
   // the outstanding figure but not towards this share.
-  let loanBase = 0, loanOutstanding = 0, portalAccounts = 0;
+  let loanBase = 0, loanOutstanding = 0, portalAccounts = 0, dueToday = 0;
   try {
     epfGetMemberLoans_(memberId).forEach(function (loan) {
       portalAccounts += 1;
       const amount = Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || Number(epfReadCell_(loan, 'Loan Amount Sanctioned')) || 0;
       const principal = Math.max(0, Number(epfReadCell_(loan, 'Outstanding Principal')) || 0);
       if (amount > 0) { loanBase += amount; loanOutstanding += Math.min(principal, amount); }
+      // With the interest up to today, so it is the amount the loan page shows.
+      const stored = principal + Math.max(0, Number(epfReadCell_(loan, 'Outstanding Interest')) || 0) + Math.max(0, Number(epfReadCell_(loan, 'Outstanding Penalty')) || 0);
+      try { dueToday += Number(epfLoanDueSnapshot_(memberId, loan, new Date()).totalDue) || 0; } catch (ignore) { dueToday += stored; }
     });
   } catch (ignore) {}
   const loans = summary && summary.loans ? summary.loans : null;
@@ -1090,7 +1111,7 @@ function getMyAccountSnapshot(token) {
     success: true,
     loans: {
       outstanding: loans ? loans.currentPrincipal : null,
-      totalDue: loans ? loans.currentTotalDue : null,
+      totalDue: loans ? Math.round((loans.tallyOpeningPrincipal + dueToday) * 100) / 100 : null,
       accounts: portalAccounts + (hasTallyOpening ? 1 : 0),
       repaidPercent: loanBase > 0 ? Math.max(0, Math.min(100, Math.round((1 - loanOutstanding / loanBase) * 100))) : null,
       openingAsOf: loans ? loans.tallyOpeningAsOfDate : null
@@ -1700,6 +1721,7 @@ function epfSendLoanConsentCode_(applicantId, applicationId, type, name, memberI
   });
 
   epfSendSocietyEmail_({
+    now: true,
     to: email,
     subject: 'Loan Application – Consent Verification',
     body:
@@ -2132,7 +2154,7 @@ function notifySecretaryLoanApplication(token, applicationId, forceResend) {
       'The application will be sent for Society scrutiny only after the member, nominee and surety have each recorded consent. This application copy is not a sanction letter.\n\n' +
       'Yours faithfully,\nThe EPF Employees’ Co-operative Credit Society Limited\nNavanagar, Hubballi – 580025';
     try {
-      epfSendSocietyEmail_({ to:item.party.email, subject:'Review and consent: Loan Application ' + applicationId, body:body, attachments:[pdfFile.getBlob()] });
+      epfSendSocietyEmail_({ now:true, to:item.party.email, subject:'Review and consent: Loan Application ' + applicationId, body:body, attachments:[pdfFile.getBlob()] });
       epfSetRecordFields_(linkTable, item.party.row, { 'Consent Link Dispatch Status':'SENT_TO_MAIL_SERVICE', 'Consent Link Dispatch Error':'', 'Consent Link Sent At':new Date() });
     } catch (mailError) {
       const errorText = epfLimit_(mailError && mailError.message ? mailError.message : 'Mail service rejected the request.', 500, 'Email error');
@@ -2531,7 +2553,7 @@ function createLoanApplicationForConsent(token, form) {
       let notificationError = '';
       try { notificationEmail = epfEmailIncompleteLoanNotice_(memberRecord, applicationId, missing, pdfUrl); }
       catch (emailError) { notificationError = emailError && emailError.message ? emailError.message : 'Member email could not be sent.'; }
-      return { success:true, incomplete:true, applicationId:applicationId, pdfUrl:pdfUrl, notificationSent:!!notificationEmail, message:'Your application has been registered as incomplete. ' + (pdfUrl ? 'A missing-details checklist has been emailed to ' + (notificationEmail || 'your registered email') + ' and is available as a PDF.' : 'The Society must authorize Documents and Drive access; the missing-details list has been emailed where a valid registered email is available.') + ' It cannot proceed to OTP consent, Society scrutiny, or sanction until the Society verifies the required details.' + (notificationError ? ' Email notice could not be sent: ' + notificationError : '') + pdfGenerationMessage };
+      return { success:true, incomplete:true, applicationId:applicationId, pdfUrl:pdfUrl, notificationSent:!!notificationEmail, message:'Your application has been registered as incomplete. ' + (pdfUrl ? 'A missing-details checklist is available as a PDF.' : 'The Society must authorize Documents and Drive access.') + ' It cannot proceed to OTP consent, Society scrutiny, or sanction until the Society verifies the required details.' + (notificationError ? ' Email notice could not be sent: ' + notificationError : '') + pdfGenerationMessage };
     }
     const otpResult = startLoanConsentOtp(token, applicationId, consentDetails.nominee, consentDetails.surety);
     if (!otpResult.success) return { success:false, applicationId:applicationId, message:otpResult.message || 'OTP delivery failed. Please contact the Society.' };
@@ -2540,20 +2562,25 @@ function createLoanApplicationForConsent(token, form) {
 }
 
 
-function confirmMissingMemberStatus(adminToken, mobile) {
-  epfRequireAdmin_(adminToken);
-  const id = intakeMobileId_(mobile);
+// memberId: the member shown on the screen (AdminPendingUI.html). The name must still be the one shown.
+function confirmMissingMemberStatus(adminToken, memberId, shownName) {
+  const admin = epfRequireAdmin_(adminToken), id = String(memberId || '').trim();
+  if (!id) throw Error('Choose the member first.');
   return intakeLock_(function () {
     const table = epfReadTable_('Members', true);
-    const matches = intakeMatches_(table.records, id);
-    intakeRequireMatch_(matches);
-    const member = matches[0];
+    const matches = table.records.filter(function (r) { return String(epfReadCell_(r, 'Member ID') || '').trim() === id; });
+    if (!matches.length) throw Error('No member has the Member ID ' + id + '.');
+    if (matches.length > 1) throw Error('The Member ID ' + id + ' is on ' + matches.length + ' rows of the Members sheet. Correct that first; nothing was recorded.');
+    const member = matches[0], name = String(epfReadCell_(member, 'Full Name') || epfReadCell_(member, 'Member Name') || '').trim();
+    if (name !== String(shownName || '').trim()) throw Error('The record of ' + id + ' has changed. Open this page again and check the name; nothing was recorded.');
     const current = String(epfReadCell_(member, 'Membership Status') || '').trim();
-    if (current.toLowerCase() === 'active') return 'This member is already active.';
-    if (current) throw Error('The recorded status is ' + current + '. Please review the Society record.');
+    if (current.toLowerCase() === 'active') return name + ' (' + id + ') is already active.';
+    if (current) throw Error('The recorded status of ' + name + ' is ' + current + '. Please review the Society record.');
+    if (epfIsClosedMember_(member)) throw Error(name + ' (' + id + ') is a closed member; nothing was recorded.');
     const updated = epfEnsureColumns_('Members', ['Membership Status']);
     epfSetRecordFields_(updated, member, {'Membership Status':'Active'});
-    return 'Active membership recorded for ' + id + '.';
+    try { epfAppendRecord_('Audit Log', { 'Log ID': epfNewId_('LOG'), 'Date & Time': new Date(), 'User ID': admin.userId, 'Member ID': id, 'Action Performed': 'Active membership recorded for ' + name, 'Module': 'Confirm active membership', 'Record ID': id }); } catch (ignore) {}
+    return 'Active membership recorded for ' + name + ' (' + id + ').';
   });
 }
 

@@ -1,0 +1,56 @@
+<!-- Members' shares to check (server: ShareCheck.js). Its own page and the top part of Mismatch & Duplicate Review. No colours of its own. -->
+<style>
+.sc-one{border:1px solid rgba(128,128,128,.45);border-radius:10px;padding:10px 12px;margin:10px 0;text-align:left;background:var(--cx-soft,transparent);color:var(--cx-ink,inherit)}
+.sc-one h3{margin:0 0 6px;text-align:left!important}
+.sc-one p{margin:4px 0;text-align:left!important}
+.sc-one p,.sc-one label.sc-why,.sc-one .rs-was{color:inherit!important}
+.sc-now{display:flex;flex-wrap:wrap;gap:6px 26px;margin:6px 0;font-size:1.05em}
+.sc-one label.sc-why{display:flex;gap:9px;align-items:flex-start;margin:8px 0}
+.sc-one label.sc-why input{width:20px;height:20px;flex:none;margin:2px 0 0}
+</style>
+<script>
+function loadShareCheck_() {
+  const content = document.getElementById('app-content');
+  content.innerHTML = '<h2>Members’ Shares to Check</h2>' +
+    '<p style="text-align:justify">Every member whose number of shares does not agree, with the figure shown now, the correct figure and the reason. Nothing is changed by opening this list. ' + (adminIsAuditor_ ? 'What you correct here is corrected at once.' : 'You prepare a correction, and another person approves it here or in Waiting for Approval.') + '</p><div data-sc></div>';
+  scLoad_(content.querySelector('[data-sc]'), true);
+}
+
+function scShares_(n) { return Number(n).toLocaleString('en-IN') + ' = ' + mismatchMoney_(n * 100).replace(/\.00$/, ''); }
+
+function scLoad_(box, own) {
+  if (!box) return;
+  const head = own ? '' : '<h3>Members’ shares that do not agree</h3>';
+  const failed = function (text) { box.innerHTML = head + '<p class="inline-message is-error">' + escapeHtml(text || 'The shares could not be checked.') + '</p>'; };
+  box.innerHTML = head + '<p>Checking the shares of all members…</p>';
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { failed(r && r.message); return; }
+    scDraw_(box, r.rows, head, function () { scLoad_(box, own); });
+  }).withFailureHandler(function (e) { failed(e && e.message); }).epfAdminShareCheck(adminSessionToken);
+}
+
+function scDraw_(box, rows, head, reload) {
+  const can = function (x) { return x.causes.some(function (c) { return c.key; }); };
+  const fix = rows.filter(can), look = rows.filter(function (x) { return !can(x); });
+  const one = function (x) {
+    const i = rows.indexOf(x);
+    return '<section class="sc-one" data-sc-one="' + i + '"><h3>' + escapeHtml(x.name || x.memberId) + ' <span class="rs-was">' + escapeHtml(x.memberId) + (x.joined ? ' · joined ' + escapeHtml(x.joined) : '') + '</span></h3>' +
+      '<p class="sc-now"><span>Shows now: <strong>' + scShares_(x.now) + '</strong></span>' + (can(x) ? '<span>Correct: <strong>' + scShares_(x.correct) + '</strong></span>' : '') + '</p>' +
+      x.causes.map(function (c) {
+        const words = '<span>' + escapeHtml(c.text) + ' <strong>' + escapeHtml(c.fix) + '</strong></span>';
+        return c.key && !x.waiting ? '<label class="sc-why"><input type="checkbox" data-key="' + escapeHtml(c.key) + '"' + (c.sure ? ' checked' : '') + '>' + words + '</label>' : '<p>' + words + '</p>';
+      }).join('') +
+      (!can(x) ? '' : x.waiting ? '<p>' + mtWaitingHtml_(x.waiting) + '</p>' : '<button type="button" class="secondary-action-button" data-preview>Show the effect</button> <span class="inline-message" data-msg role="status"></span><div data-effect></div>') + '</section>';
+  };
+  box.innerHTML = head + (rows.length ? '' : '<p class="success-note">The shares of all members agree.</p>') +
+    (fix.length ? '<p><strong>' + fix.length + ' member' + (fix.length === 1 ? '' : 's') + ' to correct.</strong> A tick is set where the reason is certain. Without a tick, please check first.</p>' + fix.map(one).join('') : '') +
+    (look.length ? '<details class="data-record"' + (fix.length ? '' : ' open') + '><summary>Only to look at (' + look.length + ')</summary>' + look.map(one).join('') + '</details>' : '');
+  mtWireWaiting_(box, reload);
+  box.querySelectorAll('[data-sc-one]').forEach(function (el) {
+    if (!el.querySelector('[data-preview]')) return;
+    prepareChange_(el, { action: 'SHARE_COUNT', preview: 'epfAdminShareCheckPreview', done: reload, input: function () {
+      return { target: rows[Number(el.dataset.scOne)].memberId, to: Array.prototype.map.call(el.querySelectorAll('[data-key]:checked'), function (k) { return k.dataset.key; }).join(',') };
+    } });
+  });
+}
+</script>

@@ -116,7 +116,7 @@ function epfAdminAnswerMemberRequest(token, requestId, decision, reply, nominee)
       epfSendSocietyEmail_({ to: email, subject: enquiry ? 'Reply to your message ' + view.id : 'Your request to withdraw a nominee ' + view.id,
         body: 'Dear ' + (epfReadCell_(member, 'Full Name') || 'Member') + ',\n\n' + (enquiry ? 'You wrote to the Society (' + view.subject + '):\n' + view.message + '\n\nReply of the Society:\n' : '') + answer + '\n\nYou can read this again in the portal under Enquiry / Grievance.' });
     } catch (mailError) { return { success: true, message: result + ' The email to the member could not be sent (' + (mailError && mailError.message || 'mail error') + '); the reply is shown in the portal.' }; }
-    return { success: true, message: result + ' The member was informed by email.' };
+    return { success: true, message: result + ' The member sees it in the portal; the email waits in Emails to be sent.' };
   } catch (error) { return { success: false, message: error && error.message || 'The answer could not be recorded.' }; }
   finally { try { lock.releaseLock(); } catch (ignore) {} }
 }

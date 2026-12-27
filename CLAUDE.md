@@ -73,15 +73,32 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/SwitchAccount.js`, `SwitchAccountUI.html` | **Switch account**: a person who is member, administrator and Audit Cell goes from one to another without a new login; connected once per device and app (both apps, same files). |
+| `SOCIETY-APP/MoneyMove.js`, `MoneyMoveUI.html` | **Show Money Move**: floating coin button and window: each payment divided by category, shares paid without the share fee pointed out; look only (both apps, same files). |
+| `SOCIETY-APP/ShareCheck.js`, `ShareCheckUI.html` | **Members' Shares to Check**: every member whose number of shares does not agree, with the correct figure and its correction; joining payment put back after a PNB reset (both apps, same files). |
+| `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
+| `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press; the member named on a fee (both apps). |
+| `SOCIETY-APP/AuditLevels.js` | Audit Cell: the member the bank names, what stands now and after the change side by side, three audit levels, final approval with the member's code, narration changed (both apps, same file). |
+| `SOCIETY-APP/MemberMove.js` | Payment recorded for the wrong member: moved to the right one, bank and cash (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
 | `SOCIETY-APP/LoanPayoutPlan.js` | Loan paid from PNB joins the member's open PLAN loan; list of older payouts to put on the loan (both apps). |
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/AdminPendingCases.js`, `AdminPendingUI.html` | Pending work on Administrator Home: folded lines, a radio button for each case (both apps, same files). |
 | `SOCIETY-APP/AdminLevel.js`, `AdminLevelUI.html` | Office sign-ins: level signed in as on every page, whose turn each waiting case is, "Before you press" above the buttons (both apps, same files). |
-| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | Society health card on Administrator Home: bank, cash, interest received / earned, share growth (both apps, same files). |
+| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | ***Society Wealth Card*** ("health card" until 27-12-2026) on Administrator Home: turning tiles with a liquid line: shares and loans, interest, cash, PNB, KCC (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
+| `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/AskBoxUI.html` | Questions and messages in a box on the page (`epfAsk_`, `epfConfirm_`, `window.alert`) in place of the browser's own small windows (both apps, same file). |
+| `SOCIETY-APP/StatementFiles.js` | **Uploaded statement files**: "Remove this file" takes away one upload and everything recorded from it; one copy of a bank line kept by itself (both apps, same file). |
+| `SOCIETY-APP/StatementFirst.js` | Reconciliation from the bank statement alone: every open line recorded in one press; statement money cannot be taken out; purpose changed by Admin-2 only (both apps, same file). |
+| `SOCIETY-APP/EmailOutbox.js`, `EmailOutboxUI.html` | **Emails to be sent**: every email waits here until an administrator presses Send (both apps, same files). |
+| `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
+| `SOCIETY-APP/BankProof.js`, `BankProofUI.html` | A payment is confirmed only against the uploaded bank statement; one payment for several purposes told apart from a duplicate; refused payments checked; member details on pressing a Member ID or ledger name (both apps, same files). |
+| `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
+| `SOCIETY-APP/LoanProvisionalShares.js` | Loan eligibility with share payments not yet confirmed from the bank; payout waits for them (both apps, same file). |
+| `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
 | `SOCIETY-APP/ShareDue.js` | Share payment that is less than the price: create the due (share value + fee) or record the rest as cash; share fee paid later (both apps). |
@@ -1586,7 +1603,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   recorded from 01-10-2026; before, only the Audit Cell could, and not with
   later payments on the loan. Mismatch & Duplicate Review → "Loan payments that
   were for shares": payments that look like it are listed, or all of one member.
-  Any administrator prepares (action `LOAN_TO_SHARES`), another approves; no
+  Any administrator (since 26-12-2026 only Admin-2) prepares (action `LOAN_TO_SHARES`), another approves; no
   email. The payment is **not** voided: one Journal `LOAN_TO_SHARES` on the
   payment's date (no bank or cash), principal first and interest only beyond it;
   loan transaction, ledger, receipts, EMI months and later balances follow; a
@@ -1633,8 +1650,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   back to open and recorded again with `epfCbPostLines_` (other entries on
   the same line kept via `alreadyIds`; new option `idTag` makes new
   BANKROW/CBL/SHR IDs so the reversed ones are not reused). Only PNB money
-  linked to a statement line can be reallocated; a loan payment with later
-  payments on the same loan is refused (test run says why). Sheet **Audit
+  linked to a statement line can be reallocated (later payments on the same
+  loan: see 26-12-2026). Sheet **Audit
   Review Register** (VERIFIED, QUERY, QUERY_ANSWERED, REALLOCATION_PREPARED,
   REALLOCATED, NEW_FROM_REALLOCATION; CSV). Dry-run scenario
   `epfDryRunAuditReallocation` (44 checks). Not yet tested in Apps Script.
@@ -1821,6 +1838,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (17 checks; all 548 pass in both apps); also tried in a browser with the
   owner's own archive (353 ledgers agree). Code stamp 23-12-2026 00:45. Not
   yet tested in Apps Script; the owner has still to load the file.
+  26-12-2026 (owner: Tally details for a member from 01-04-2026 only, the
+  administrator sees all with a choice of financial year; the message said
+  01-04-2026 for both, read as 01-04-2020 for administrators): one
+  **Financial year** list (`epfFinancialYearPick_`, Scripts.html, 2020-21 to
+  the running year, loads by itself) on Tally Ledger & Voucher History,
+  Member Portfolio and both screens inside View Member Portal. Members get no
+  such list and their date boxes start at 01-04-2026 (the server already
+  refused earlier dates). In a past year Member Portfolio shows that year's
+  loan movement, labels the totals "(all years)" and leaves out the
+  comparison with today's Members-sheet figures. Dry run 19 checks. Version
+  2.16.2. Not yet tested in Apps Script.
 - 23-12-2026 (owner: "Does all this changes can search in search box and ask
   help?"): **search box and Help find features, not only screen names** (both
   apps, `HelpAssistantUI.html`). The search box used to match only option
@@ -1981,7 +2009,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   Audit Cell's only. Whoever comes first decides; Reviewed By / Special Loan
   Approved By show "Audit Cell (<User ID>)" (`epfAuditWho_`). The Audit Cell never
   prepares, never gives a first approval, and is refused when its sign-in has the
-  same email or mobile as the one who prepared. **Recovery notices stay with an
+  same email as the one who prepared (the same mobile alone is allowed since 26-12-2026). **Recovery notices stay with an
   administrator** (a letter of the Society). **A new two-person approval should go
   through Member Cleanup Requests, so it appears there by itself.** Dry run
   `epfDryRunAuditApproves` (39 checks; all 1,365 pass in both apps); PNB reset,
@@ -2309,6 +2337,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   the payee's bank refuse link payments for an offline non-verified merchant (likely cause, only PNB can confirm or change it). **Do not send `mode=00` or `02` in
   a link**: it would call a link payment something else. Version 2.15.11 (both apps): iPhone has Pay with CRED and Pay with Google Pay (`epfPay.appButtons()`), and
   under the buttons, on Android too, the "Pay again" way with the warning to wait when the app says pending. Link and QR unchanged. No ₹1 test asked.
+  26-12-2026 evening (owner: open the apps without the amount, details in the remarks?): the NPCI linking rules allow it ("If 'am' is not present then field is editable"; `tn` = remarks). Whether PNB
+  accepts it is not known: it is still a payment opened by a link. `upi-test/` is now this one ₹1 test (present link less `am`), with a second way that only copies the UPI ID and opens the app (no payment in the link).
+  The portal's QR and link already carry the purpose (after login also the mobile number) as the note. How much of it reaches the PNB narration is not known; `epfCbParseNarration_` reads up to the UPI ID only. No app changed.
+  Same evening, owner after the test: "not working dont add this". **The link without the amount is not added to any app.** The owner will look through the older versions that worked and say which one; until then no
+  change to the payment page, link or QR, and no test is asked.
 - 25-12-2026 (owner: "I dont want to type"): **Test Members** (both apps, Member Records →
   Test Members). Suresh Kamble, Girija Hegde, Manjunath Patil (Employee ID TEST001 to TEST003,
   Member ID CS9000000001 to 3), two test administrators and a test Audit Cell. **They are never
@@ -2396,6 +2429,273 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`named`, `ON`). No dividend is recorded anywhere, so that option says so and leads to the meeting or to a message. Letters
   (`SimpleFontsUI.html`, inside the app, both apps): English Book Antiqua where the device has it, else TeX Gyre Pagella (same
   design); Sanskrit and ₹ Tiro Devanagari Sanskrit; Kannada Nudi 06, as in the present apps.
+- 26-12-2026 (owner's six screenshots, points 1, 2 and 6): **three screens put right**.
+  - **Confirm active membership** (both apps) was an empty form with a mobile number box and named nobody. It now lists
+    the members whose Membership Status is empty (`epfAdminMembersWithoutStatus`, AdminPendingCases.js; screen in
+    AdminPendingUI.html), shows the chosen member's details, and tick and button carry the name.
+    `confirmMissingMemberStatus(token, memberId, shownName)` refuses another name or an ID on two rows, and writes the
+    Audit Log. The same members are in the pending work on Home ("Active membership to confirm"), so that count goes up.
+  - **Text not visible in Dark and Crystal** (personal portal only): about 40 kinds of boxes from the first design had a
+    fixed white or cream background under the look's light text (historical loan page, reminders, Tally loan
+    summary, nominee notices, signature box and others). Block `#darkBoxes` at the end of `ModernTheme.html` gives them
+    the look's own card colour; no new colour, Light unchanged. **A new box uses `var(--cx-soft)` and `var(--cx-ink)`,
+    never a fixed colour.** Also there: second buttons that send a form were gold with pale text; the "Close and
+    return" button let the text under it show through. A plain label now stands above its box in two-column forms.
+  - **Account numbers** in Member's permanent accounts (both apps) follow the width of their tile (`cqi`).
+  Every administrator and member option was opened with made-up data and its contrast measured. Dry run
+  `epfDryRunPendingCases` 22 checks; all 1,783 pass in both apps. Not yet tested in Apps Script.
+- 26-12-2026 (owner's screenshots: "no option to fix revised emi", "payment made was against share contribution but it is
+  booked as loan repayment … make an option for such diversion", "only one loan but it is showing two"): **EMI, payments moved
+  both ways, one loan counted once** (both apps).
+  - **Revise Monthly EMI** (Member Records; also from Member Portfolio → Loan). Likely cause of the wrong details: EMI and
+    months are stored apart and nothing worked one out from the other; loans opened from Tally without a regular receipt amount
+    had EMI 0 and no screen to enter it. Loans whose EMI and months do not fit are listed first. "Recorded wrongly" = whole
+    loan; "changed from a month" keeps the older EMI in Loans column `EMI History`. **Use `epfLoanEmiOf_(loan)(month)`, not
+    `EMI Amount`, wherever a past month's EMI is needed.** Action `REVISE_EMI` of Member Cleanup Requests; no money changes.
+    The historical loan forms point out months that do not fit the EMI and offer the right number.
+  - **Move a Payment: Shares ↔ Loan** (Finance and Registers; also from reconciled lines in Cash & Bank and "Other actions" in
+    Payment Verification). New direction `SHARES_TO_LOAN` (sheet **Shares To Loan Corrections**): payments from 01-10-2026, one
+    Journal on the payment's date without bank or cash, interest first and the rest principal, also with later loan entries
+    (interest charged meanwhile is given back only when ticked), a part payment on the loan, closes it when nothing is left.
+    0 and 0 = put back. While moved, void / remove / reallocate are refused; the PNB reset takes it along.
+  - **One loan shown as two / total too high on Home**: the Tally opening on the Members sheet was added to the PLAN loan that
+    already contains it, until the two are linked. `epfOpeningInsideLoan_` counts it once (display only; "Link" in Mismatch
+    Review stays). Home's total due now has the interest to today, like the loan page.
+  Dry runs `epfDryRunEmiRevision` (25 checks), `epfDryRunSharesToLoan` (62); all 1,777 pass in both apps; screens tried in a
+  browser with made-up data. No member record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner's recording: in Payment Verification "the selected payment is different … member details shown was different"):
+  **two payments with one number** (both apps, `PaymentNumbers.js`). Cause: the short number PI-yyMM-NNNN was counted in Script
+  Properties, which each app has for itself, while both write into the same Payment Intimations sheet. Every lookup by number took
+  the first of the two, so an acceptance could go to the other payment. **Never number records of the shared sheets with a counter
+  of one app.** New numbers: PI-2612-P0004 (personal portal), PI-2612-A0004 (accounts@ app); never the letter S (`-S01` is a part of a
+  payment). A number already taken is never saved again.
+  - On a shared number nothing is accepted, rejected, sent back or voided (`epfPnOne_`; **call it in any new routine that decides a
+    payment by its number**, and join allocations with `epfPnAllocations_(row, list)`, by number and member).
+  - Top of Payment Verification: "Payments that share one number": each payment with what the bank statement and the books say (Correct /
+    To check / Wrong), and "Give each payment its own number": the one in the books, else the first, keeps it. Only numbers
+    change; sheet **Payment Number Changes**; an accepted payment that was not received is voided by the owner.
+  - The list and the page that opens now name the member.
+  Dry run `epfDryRunSharedNumbers` (34 checks); all pass in both apps; pressed through in a browser with made-up data. The live sheet was not
+  seen; not yet tested in Apps Script.
+- 26-12-2026 (owner: "the only confirmation starts by uploading statements", "single payment for multiple purpose", "other receipts
+  and payment also want to fix", "allowed for applying loan eligibility even if the member intimation only"): **confirmed by the bank
+  statement, any head corrected, shares count for the loan at once** (both apps).
+  - **Members can always send a payment**; it shows to them at once as provisional, as before. Only the CONFIRMATION waits for the
+    uploaded statement (`epfBpRequire_` in every routine that accepts a bank payment; without a readable reference the administrator
+    chooses the bank line). Only cash is confirmed by hand. **Any new way to accept a payment must call it.**
+  - One bank line recorded in parts (shares + fee, loan + shares) is ONE payment; a real duplicate is settled in one place, top of
+    Payment Verification. Rejected, removed and sent-back payments are compared with the bank; one whose money came can be reopened.
+  - Finance and Registers → **Correct the Head of a Receipt or Payment** (action `HEAD_MOVE` of Member Cleanup Requests): from 01-10-2026,
+    no bank or cash moves. Not possible, with the reason shown (Claude's choice): to penalty or document charge, bank ↔ cash, to
+    another member (possible since 26-12-2026, MemberMove.js), payouts sanctioned in the portal, joining payments; one correction at a time (put back first).
+  - **Health card, PNB**: balance as per the uploaded statement, the Society's books on that same day and the difference (same figures
+    as Cash & Bank → Balances); the books to today are on the back.
+  - **Loan eligibility counts share payments sent but not confirmed** (`epfCalculateLoanEligibility_`, one place; which count =
+    ProvisionalPayments.js; one bank reference once), named to member and administrator with the amount on confirmed shares alone.
+    Claude's choice, told to the owner: application and sanction go on, the **payout** is refused until confirmed shares reach
+    `Share Value Needed at Sanction` (`epfWsPayoutProblem_`; festival advance too). **A new route that saves a sanction must call
+    `epfWsSaveNeed_`.** Use `epfShareBalance_` for confirmed shares, never for eligibility.
+  Dry runs `epfDryRunBankProof` (42 checks), `epfDryRunHeadMove`, `epfDryRunWaitingShares` (21); screens tried in a browser with
+  made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: the Audit Cell's code "sends to gmail id"; "audit cell is showing as logged in as admin"; "Dont show
+  everything in all levels like what is showing in admin 1"): **each level has its own sign-in, page and cases** (both apps,
+  `AdminLevel.js`, `AdminLevelUI.html`). Cause: the Audit Cell row has the same mobile number as ADMIN-1, and `epfFindAdmin_` took
+  the first row, so code and session were ADMIN-1's.
+  - **Sign-in**: `epfOfficeWho(typed, door)` asks which row is meant before the code (door Administrator or Audit Cell; two left →
+    the person chooses), the page goes on with the User ID and shows the covered email. `epfFindAdmin_` never picks one of two
+    silently. A User ID can be typed. Two rows with one User ID are refused in words.
+  - **Level from the role**: "audit" in User Role, Access Level or User ID = Audit Cell, also beside "admin" (unless no other
+    administrator exists); then a role / access level naming admin 2; the User ID ending only after that.
+  - **Own page**: Admin-2 sees only `EPF_LEVEL_TILES_.ADMIN2` and "Show all administrator options" (for this sign-in); the Audit Cell its six
+    options, and lands on Home. Home (`epfLoadOfficeHome_`; **use it for any new Home box**) lists only the own cases; the other level's
+    are a number; Admin-1 also has the members' part folded. The loan list hides what is not the own step behind a button.
+  - **New queues**: accepted payments / member details to confirm (yellow flag), queries to answer, penalty waivers. **An Admin-2
+    administrator may now confirm and ask too** (`epfAuditRun_(…, 'SECOND')`), never what the same person accepted
+    (`epfLvOwnWork_`); correcting and reallocating stay with the Audit Cell (Claude's choice, told to the owner).
+  - **Same mobile, different email** (owner, 26-12-2026, on a decision card): the Audit Cell with the mobile number of an administrator but
+    its own User ID and email counts as another person and gives the second approval (`epfAuditSamePerson_`). The same email, or no email of
+    its own, is still refused. This holds for the Audit Cell only. The whole address is compared: the owner's two have the same name at two mail services.
+  Dry run `epfDryRunOfficeSignIn` (39 checks). The login was run to the end in a browser in both apps. Not yet tested in Apps Script.
+- 26-12-2026 (owner's screenshots from live use: linking refused because of a shared number; his own ₹1 on the statement refused on the
+  loan): **two stops removed in Cash & Bank** (both apps).
+  - The red message about a number on two payments has the button "Give each payment its own number" right under it, on every screen
+    (`epfPnErrorButton_`, called by `epfHelpWatchErrors_`).
+  - Money received up to ₹10 (`EPF_CB_TEST_MAX_`) is proposed as a **test payment** (kind `TEST_PAYMENT`): Dr Bank, Cr Suspense Account, no
+    member, no email. Before, a ₹1 test was proposed as a loan EMI. Suspense, because the money is in the bank and the balance must agree
+    (Claude's choice, told to the owner); it can be moved with Correct the Head → Entries without a member.
+  - The date order rule for loan payments is unchanged.
+  Checks are in `epfDryRunPortalLoanEmi` (29; all 1,962 pass in both apps). Not yet tested in Apps Script.
+- 26-12-2026 (owner: "Ignore the Payment intimation and run based on the bank statements"; "after reconciliation the bank statement
+  record only final only thing the admin 2 can change the payment purpose"; "i want to finish reconciliation easily"): **the bank
+  statement is the record** (both apps, `StatementFirst.js`). The repeated stops came from our design, which treated the member's
+  message as the authority. This replaces the earlier entries where they differ:
+  - Cash & Bank → PNB Statement → **Record all n lines now** (action `BANK_AUTO`, six lines a call, the page goes on by itself). A member's
+    message is provisional until its date is reconciled and is only a hint for the purpose; it never blocks. The same amount twice on a day,
+    a shared number, another member's message and a loan payment older than later entries (`epfSfPlace_`: principal reduction after the
+    latest entry) are all recorded. Not clear → Suspense. What was unsure stands under **To look at later** ("It is right", or Admin-2
+    "Change the purpose…"). Only guard: one line is never recorded twice.
+  - A message not on the reconciled statement becomes `NOT_RECEIVED_IN_BANK` by itself and is not counted; the member sees it.
+  - Money linked to a statement line cannot be voided or removed (`epfSfRequireNotFinal_`; own routines wrap their voids in `epfSfFree_`).
+    Head / shares / loan moves are prepared by **Admin-2 only** and approved by another person (`epfSfPurposeOnlyAdmin2_`; when no Admin-2
+    sign-in exists, any administrator).
+  - **Never add a confirmation, a warning or a refusal to this path**: record it and put it on the list for later.
+- 26-12-2026 (owner: "Dont send any email directly when submits any record … show it in a separate folder option as email tobe sent"):
+  **Emails to be sent** (both apps, `EmailOutbox.js`; Member Records, and Admin-2's page). `epfSendSocietyEmail_` puts every email into the sheet
+  Emails To Be Sent; tick and Send, or Leave unsent (can be put back). The daily reminders wait there too. **Only a call with `now: true` goes
+  at once**: a code or private link somebody asked for to go on, and a button that is only for sending (reminder, meeting notice, signed loan
+  notice, reviewed sanction letter, "Email what is left"); Claude's choice, told to the owner. **New emails must not use `now` otherwise, and
+  no text may say "emailed" for a waiting one.** Status columns such as "Email Status: SENT" in older sheets then mean "given to that folder".
+  An attachment waits in the Drive of the app that made it, so such an email is sent from that app.
+  Dry runs `epfDryRunStatementFirst` (20 checks, sixteen made-up lines), `epfDryRunEmailOutbox` (13); all 1,995 pass in both apps; both
+  screens pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: a part payment "has tobe shifted to regular emi but it is not allowing to change nomenclature only"; "select multiple cases
+  at a time"): **Audit of Accounted Records without stops** (both apps, `AuditNames.js`).
+  - **Change only the name** (part payment ↔ regular EMI, with the month): one press, no Journal, no figure, no approval, later payments do not matter.
+    Audit Cell and Admin-2. Decision `RENAMED` in the Audit Review Register (does not count as audited) and Verified EMI Allocation Audit. Reallocate
+    with the money staying on the same loan opens this instead. The payment that closed a loan keeps its name.
+  - **Tick boxes** in the list: Confirm the ticked as correct, Name the ticked "Regular EMI" (earliest payment first, next month without an EMI). The
+    answer names every record not done, with the reason.
+  - **Reallocate with later payments on the loan** is no longer refused: the later payments stay, their balances follow, a closed loan opens again if
+    money is owed, and the test run shows the loan before and after. "Loan into PLAN (Tally-style)" is recorded on the member's portal loan when
+    there is one (it wrote no loan balance before).
+  Dry run `epfDryRunAuditNames` (22 checks; all 2,020 pass in both apps); screens pressed through in a browser with made-up data. No record was
+  changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "No any other options at all, earlier it was the provision to reallocate"; ₹625 received, ₹525 recorded, "not verifying with the bank
+  statement"; "allow audit cell to move or divert dont stop them"; "Dont skip anything fix it properly"): **the Audit Cell moves anything at once; the pieces of
+  one bank payment are checked** (both apps, `BankLineCheck.js`, `AuditReview.js`).
+  - Our mistake in 2.22.0: the new Tick column pushed the Open button out of the screen, and Reallocate is inside the record. Open and Reallocate now stand
+    right after the tick. **On a wide table the buttons belong in the first column.**
+  - **Bank payments that do not agree with what is recorded** (Audit of Accounted Records; Cash & Bank → PNB Statement): every recorded line against its entries;
+    missing, too much, removed later, counted twice, more than 3 days from the bank date, a fee without a member. "Put it right" records only the missing part, on the
+    bank's date. An opened record shows "Records that belong together".
+  - **Reallocate = one press for the Audit Cell** (standing rule: never stop it from moving or diverting): no compulsory reason, justification, evidence or test run; shares
+    not in whole groups are kept as a part payment; what is not named goes to Suspense; a head corrected before is put back by itself; an older waiting proposal is
+    replaced; recorded on the bank's date. Cash, unlinked entries and payments out: Correct the Head opens on the record and is done at once (`epfAuditHeadNow_`).
+    Still not possible: bank ↔ cash, payouts sanctioned in the portal, penalty / document charge. (Cash of another member: possible since MemberMove.js.) Admin-2's corrections still need a second person.
+  - Bug found: a payment whose head was corrected and put back could never be voided or reallocated (its voided receipt line and correcting share row counted against it).
+  Dry run `epfDryRunBankLinePieces` (28 checks; all 2,047 pass in both apps); screens pressed through in a browser with made-up data. No record was changed; not yet tested in
+  Apps Script.
+- 26-12-2026 (owner: a ₹100 loan processing fee stood in another member's name; "the loan processing fees is an income ledger … but in the narration it should
+  be mentioned", "if it affected member account that is also wrong and it needs to change"): **"Another member…" on every record** of Audit of Accounted Records
+  (both apps, `AuditNames.js`, `MemberMove.js`).
+  - **Only a fee** (income of the Society): nothing is posted. Member ID and narration, receipt, payment and bank line name the right member (`epfAdminAuditFeeMember`,
+    decision `MEMBER_NAMED`; at once for the Audit Cell and Admin-2). What the bank wrote stays. If the fee stood on a loan application, it is due again there and
+    paid on the right member's waiting application; an application that went on is only named in the message.
+  - **Loan, shares, deposit, kept part payment, loan paid from the bank**: action `MEMBER_MOVE`, sheet **Member Moves**. Taken back through its own routine and
+    recorded again with `epfCbPostLines_` for the right member: same heads, date, bank or cash (`EPF_CB_PLACE_` tells the posting routines where the money is).
+    Later payments stay. Tried on a copy first; what the right member cannot take goes to Suspense and is named, never a refusal. Audit Cell at once; Admin-2's
+    waits for another person. Both members see it under Corrections, without the other's name.
+  - Not possible: payouts sanctioned in the portal, a new member's joining payment, KCC entries, other office payments out.
+  Dry run `epfDryRunMemberMove` (45 checks); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: a member who joined in December showed ₹1,30,500 of shares instead of ₹20,500; "Dont skip anything fix it properly"; wrong openings to be shown to
+  the owner before any is removed): **shares counted once** (both apps, `ShareCheck.js`). Two causes. (1) Our mistake in the PNB reset: it reversed a new member's joining payment
+  (`NEW_MEMBERSHIP_PAYMENT`) but left its share row and receipts, so recording the bank line again counted the joining shares twice. (2) An opening share balance on the Members
+  sheet that Tally does not have (worked out from the list the owner sent; the cell itself was not seen, and who entered it is not known).
+  - The reset now takes joining shares and receipts along. When the bank line comes again (Record all lines, or as suggested), the joining payment is **put back**
+    (`epfScRestore_`), not recorded anew; recorded by hand as shares, the joining shares stop counting (`epfScAfterLine_`, called in `epfCbMarkRow_`). A joining entry posted again
+    has Source ID `<application>-R1`: **compare with `epfScBase_(sourceId)`**.
+  - **Members' Shares to Check** (Finance and Registers, top of Mismatch & Duplicate Review, Admin-2 and Audit Cell pages): shows now, correct, each reason with a tick (set only when
+    certain). Action `SHARE_COUNT` of Member Cleanup Requests, sheet **Share Count Corrections** with what was there before; Audit Cell at once; no email. "Only to look at" = the share
+    register and the money of the books differ from 01-10-2026, or number and amount do not fit.
+  Dry run `epfDryRunShareCheck` (35 checks; all 2,127 pass in both apps); screen pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "for a small mistake of bank statement upload instead of removing a file data and to allow only one file you are creating and adding too much
+  work"; "I want removing option"): **a wrong statement file is removed in one press** (both apps, `StatementFiles.js`).
+  - Cash & Bank → PNB Statement → **Uploaded statement files** → Remove this file (action `FILE_REMOVE`, a few recorded lines a call; the page goes on by itself). One press when
+    nothing is recorded yet; else one "Yes, remove it" (Claude's choice). Its lines get Status RESET with decision FILE_REMOVED (so every screen already leaves them out), what was recorded
+    FROM them is reversed through its own routine (later loan payments stay), its dates can be uploaded again (`epfSuGone_`). A line another file has too stays, once. What was not made
+    from the file (payment sent by the member, portal payout, joining payment) stays in the books and joins the right file again. Any administrator; no second approval, no email. Nothing is deleted.
+  - **One copy of a bank line**: extra copies are set aside by themselves when Cash & Bank opens (`epfSuTidy_`); the red list with Preview and reason is gone. Only when both
+    were recorded there is one button, "Take out the second recording" (`COPIES_OUT`).
+  - **Duplicate receipt/payment review** (Financial Statements): the status VOIDED was not recognised (only VOID), so pairs left over from the PNB reset were listed. A case with a cancelled record
+    is no case (`epfFinancePendingDuplicates_`, also for the count on Home). No reason is asked, no choice box: three buttons.
+  - Red errors: "? What to do" shows only an answer written for that message or one that fits well (`forError`); before, it showed the answer of another error.
+  - **Never ask for a reason with `window.prompt`**: on some devices that window does not open inside the app. **Never make the owner review copies one by one.**
+  Dry runs `epfDryRunRemoveFile` (17 checks), `epfDryRunCashBankRepeatUpload` (7). No record was changed; not yet tested in Apps Script.
+- 26-12-2026 (owner: "there is asking to enter reason but where is option?"): **every question stands in a box on the page** (both apps, `AskBoxUI.html`). The browser's own small windows
+  (`prompt`, `confirm`) most likely do not open on the owner's device when the portal runs inside the app (inferred: the answer came back empty at once). All 98 places now use
+  `await epfAsk_(text, ready)` (text, or null when cancelled) and `await epfConfirm_(text)`, in `async` functions; `window.alert` shows in the same box. The questions and rules are unchanged. **Never use
+  `window.prompt` or `window.confirm` in new code; read `event.currentTarget` before the first `await`.** Tried in Chromium with made-up data in all looks; not on the owner's device.
+- 27-12-2026 (owner: "all options should only be opened if click on logo button", "Not required for processing options", "after seeding mobile number and
+  clicking on continue it takes time"; no theme or colour change): **the Society logo on everything that opens an option** (both apps, `LogoPressUI.html`, version 2.27.0).
+  - The list `ADD` there draws the logo on share / loan tiles, group headings, My profile and nominee, Smart Loan, Society QR, buttons that open another option inside a page,
+    pending work, search results, Help "Open …", the health card's Open buttons; only a press on it opens (keyboard and screen reader as before). **A new button that opens an
+    option needs only `data-lp`** (a menu option has it already). Never on Continue, Save, Submit, Back, tabs, bottom bar, Log out, Help, radio lists, payment QR.
+  - Its layout rule sets `display`: a button that is hidden by a style and not by `hidden` must be left out of it (as `.intake-entry` is).
+  - **Continue goes on at once**: the number is asked about while it is typed (`epfAhead_`, Scripts.html) and the next step opens without waiting; a number that cannot log in
+    still gets its own page when the answer comes, and a code is sent only after it. Office sign-ins wait for the answer, with "Checking…" on the button.
+  - Fonts of the options were compared: none had to be changed.
+  Pressed by mouse and touch on and beside every logo in both apps with made-up data. Not yet tested in Apps Script.
+- 27-12-2026 (owner: "the audit can edit any transactions any time even its own approval can also be changed"; "show existing after change side by side with a table"): **the Audit Cell corrects anything, in
+  three levels** (both apps, `AuditLevels.js`, `AuditReviewUI.html`, version 2.28.0).
+  - **Causes.** Login: each office sign-in has its own password in each app's own storage, and until 2.18.0 the Audit Cell's mobile number opened ADMIN-1's row, so an earlier password was saved for ADMIN-1 (which of the two
+    reasons applies cannot be seen from here). "(ledger)": Record all lines puts unclear lines into Suspense or a fee without a member, although the narration names the payer.
+  - A record without a member shows the person the bank names, "Put on this member…", and the form is filled in. Name, Member ID or mobile number can be typed. **What does not fit is never a dead end**: the reason is shown, a second
+    press records it (rest to Suspense with the person's name).
+  - **Now | After the change** table while typing, after Show the effect (with shares and loan balances), and Before | Now when done. **A new correction must return `compare` (`epfAlCompare_`) and draw it with `arSide_`.**
+  - Decisions: Level 1 VERIFIED, Level 2 DISPUTED or NEW_FROM_REALLOCATION, Level 3 FINAL (six-digit code emailed to the member at once, six hours, void when the record changes). Any later correction opens a
+    final record again (`epfAlReopen_`). EDITED = narration only. `EPF_AL_ASIDE_` lists decisions that are not a level.
+  - Password not set: the login page says so, sends the code by itself, offers the typed password as the new one and signs in.
+  - **Do not use `data-go` on a button that is not an option**: the logo rule then swallows the press.
+  Dry run `epfDryRunAuditLevels` (43 checks; all 2,184 pass in both apps); screens and login pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 27-12-2026 (owner: "background watermark be stayed on screen even if the page moves", then "Fix all the issues"): **background held still** (both apps).
+  The logo was `position:fixed` already, but the solid boxes covered it (on a computer the accounts@ app's frame hid it wholly). It now lies over the
+  page content (`z-index:1`, same size, place and faintness), under menu bars and windows; clicks pass through; not on paper. Crystal look: the golden
+  shine moved with the page on every device; it now stands on a still layer (`html::before`; the sign-in page lets it show through). Dark and Crystal
+  still have no logo watermark (owner, 21-12-2026). Blocks `#stillBackground` (ModernTheme), `#stillWatermark` (SocietyExtras). Checked in Chromium and
+  Linux WebKit, not on a real iPhone. Not yet in Apps Script.
+- 27-12-2026 (owner: "members made payment including without share fees but loan emi and shares contribution … show the category with different colours"; approved after previews:
+  "change its name as Show Money Move and add with the app"): **Show Money Move** (both apps, `MoneyMove.js`, `MoneyMoveUI.html`). **Look only**: nothing is posted, Tally is not touched.
+  - **Window**: opens on September 2026 (the last Tally month); months from 01-04-2026. Shares, share fee, regular EMI, part payment, interest, processing fee, membership fee, other. Colour only on
+    the FIGURES and only in this window (owner took back the idea of colouring the whole app). Administrators and Audit Cell: anybody, with search; a member: own payments (`epfGetMyMoneyMove`, in
+    `EPF_VIEW_AS_ALLOWED_`).
+  - **Share fee not paid** = ₹5 a share, less every fee of the member in these months: a fee of another day covers it, ₹105 a share in Tally's share account holds it, a fee for several members on one receipt is
+    only said. Fees recorded without a member are named to the office. Payments not yet in the books are shown as provisional and never as missing.
+  - Tally writes no interest on a receipt: interest first, then the usual EMI (the loan amount the member paid at least twice, else the loan's EMI), the rest part payment. From 01-10-2026 the books, with later
+    corrections of the head on the payment itself.
+  - **Coin** (owner's design): Society logo in the loading ring, crystal, tossed when untouched, turning backward while it reads. On every page for administrators and Audit Cell, for members where Smart Loan
+    is; on the banner, else in free space, never on an option (no free place = out of sight till the page moves); can be dragged (`epfMoneyMoveAt` on the device). It takes `PRESS` elements as options:
+    a new kind of button must be a real button or link.
+  - **Same day, after live use** (owner: "restricted to tally data and it does not have any existing status"): it opens on **01-10-2026 to today** (replaces September 2026; the
+    portal's payments were there before, but only in the month list). Beside the payments stands the position now: shares, loan, and for an opened member interest to today and EMI overdue
+    (`epfAdminMoneyMoveDues`). Every payment of the books has its status flag, **in this window also those from before 23-12-2026** (in the books = at least Admin-1), and where it was paid. A member who paid
+    nothing is found by name. "Not yet put on a member" = bank money recorded without a member (Suspense, fees). What could not be read is said at the top, not hidden at the end.
+  - **Then** (owner: "fix show money move only to show the present details and it should be shown correct data"): the list has only the present period and its months; the Tally months stand as
+    two "Earlier" entries at its end. **One payment counts once**: a member's waiting message is left out when the same money is in the books (`epfMvOnce_`: same reference, or same amount within 3 days
+    without two different UTRs), or was sent twice. Office sign-ins: shares without what is certainly counted twice (`epfScItems_`, "Recorded as …"), and **To check** for shares that do not agree and for
+    payments that do not agree with the bank statement (`epfBlNotes_`, or on no line of it). Pointed out only; nothing is corrected from this window. A member's own shares are as recorded until corrected.
+  Dry run `epfDryRunMoneyMove` (29 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
+- 27-12-2026 (owner: "some places kannada is placed after english. It would be first"; "Society health card be shown with different style which shows the complete picture on its
+  display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.30.0, both apps):
+  - **Kannada stands first, English after or under it**, everywhere: login questions, payment window, Smart Loan, new member form, feedback, Help heading, the payment link and loan notice
+    pages, the consent code email. **Any new line with both languages puts Kannada first.** Sizes, fonts and colours unchanged.
+  - ***Society Wealth Card*** (always this name, italic; ಸಂಘದ ಅಭಿವೃದ್ಧಿ ದಿಶಾ above it): the five turning tiles are now **one card with every figure on it** (replaces the tile
+    descriptions above). Bank and cash = total in the Society's books, with PNB, KCC and cash; under it the PNB statement as per bank / as per Society / difference. Interest received,
+    earned, left in loans, still to receive. Shares with what was added in each month (last twelve). "Working" unfolds what stood on the back of a tile; Open (on the logo) goes to
+    the full page. 358 px at the left from 1280 px, above the options on smaller screens. File, function and `sh-` names are kept. Figures and server code unchanged; administrators only.
+  Dry runs: all 2,184 pass in both apps; screens looked at in a browser with made-up data in all looks. Not yet tested in Apps Script.
+- 27-12-2026 (owner, after seeing that card: "show shares vs Loans, Interest receivable vs received Cash in hand, PNB and kcc … medium size line … connected with a dot and the existing cash, bank related icon and tile style
+  should be stayed"; "Laxmi image was missing"; "Cash in hand be on top after lines and the lines are like flowing light"; "dots … relative to the fund balance"; version 2.31.0, both apps): ***Society Wealth Card* = the five
+  turning tiles again, with lines** (replaces the one-card description just above; name and Kannada line stay).
+  - Order: Shares and loans, Interest earned (receivable) and received, **Cash in Hand with Goddess Lakshmi**, PNB, KCC. Each has a line per figure in its own colour (`--l-…`, those of Show Money Move), a dot at each month
+    end from 31-03-2026 to today, light flowing along it (still with reduced motion). Every line is measured from zero (dot height = balance); dot size compares the three funds. Press a month = its figures.
+  - The logo turns a tile over: working, table of the month ends, Open, Check the months, as in the first version.
+  - Server: each part also returns its month ends (`months`, for shares `lines`); the last is the figure of the tile. Loans = loan + festival total of Member Portfolio. Read only.
+  - The Society app reads its Lakshmi picture from the server once (`loadLoanFundVisualAssets_`).
+- 27-12-2026 (owner: "I did not ask to put dots on the line … it should be a straight line different colour which should indicate the status"; chose from previews; "show in single line but the names are to be above below";
+  "liquid style"; "with the existing features and looks these are like additional"; version 2.34.0, both apps): **one straight line of liquid on the front of each tile** (`liquid`, `pool` in `SocietyHealthUI.html`).
+  - Shares and loans share one line, interest received and earned another; the one with the higher per cent since the month end three months before stands above the line with its progress, the other below. Dark = before,
+    bright = progress, empty glass = went down, violet end = interest still to receive. Cash, PNB and KCC keep their own tiles, each with its own line. Drawn on a canvas; ripples when touched; runs only while it is on the screen.
+  - The dotted lines of 2.31.0 with "press a month" are now on the back of the tile, above the table. No figure, rule or server code changed.
+- 27-12-2026 (owner: "whose accounts are in both like member, admin, audit … swich directly without login … register … only for first time"; chose "Build it, direct everywhere" on a decision card): **Switch
+  account** (both apps, `SwitchAccount.js`, `SwitchAccountUI.html`, version 2.35.0). Button "ಖಾತೆ ಬದಲಿಸಿ · Switch account" in the line "Signed in as"; members get that line only when they have another account.
+  - **Connected once** with the code to the OTHER account's email, or its own password (the login routines check both). The device keeps a random key (localStorage `epfSwitchKeys`, so each app and each phone
+    has its own connection); sheet **Linked Sign-ins** keeps only its hash. After that the Society logo of an account opens it at once, the Audit Cell too.
+  - One member, one administrator, one Audit Cell. **Never two administrators** (one approves the work of the other). Audit Cell and administrator with the same email are refused. A changed email, role or closed
+    sign-in ends the connection. Not for the Loan Follow-up Officer, App Preview, View Member Portal or the test page.
+  - Signed in with the **first password** (Member ID): the code or password of the office account is asked each time (cache `MEMBER_SESSION_FIRST_<token>`). The first password itself is unchanged.
+  - No right changes by switching. Every switch is in the Audit Log; a second approval given after a switch gets a line "Decided … after switching from …" (`epfSwDecided_`): **use it in any new second approval that does not go through `epfAdminDecideCleanup`**.
+  - The switch script puts a thin guard round `google.script.run`: answers still on their way for the account left behind are dropped.
+  Dry run `epfDryRunSwitchAccount` (37 checks; all pass in both apps); pressed through in a browser with made-up data, phone and computer. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

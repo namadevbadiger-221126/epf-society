@@ -100,6 +100,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/AskBoxUI.html` | Questions and messages in a box on the page (`epfAsk_`, `epfConfirm_`, `window.alert`) in place of the browser's own small windows (both apps, same file). |
 | `SOCIETY-APP/StatementFiles.js` | **Uploaded statement files**: "Remove this file" takes away one upload and everything recorded from it; one copy of a bank line kept by itself (both apps, same file). |
 | `SOCIETY-APP/StatementFirst.js` | Reconciliation from the bank statement alone: every open line recorded in one press; statement money cannot be taken out; purpose changed by Admin-2 only (both apps, same file). |
+| `SOCIETY-APP/MemberLinks.js`, `MemberLinksUI.html`, `MemberLinkPage.html` | **Private Links to Members** in bulk by email and WhatsApp; **WhatsApp to be sent**; the member's page `?todo=` (both apps, same files). |
 | `SOCIETY-APP/EmailOutbox.js`, `EmailOutboxUI.html` | **Emails to be sent**: every email waits here until an administrator presses Send (both apps, same files). |
 | `SOCIETY-APP/PaymentNumbers.js`, `PaymentNumbersUI.html` | One payment number, one payment: list of numbers on two payments, checked with bank and books; own number for each (both apps, same files). |
 | `SOCIETY-APP/BankProof.js`, `BankProofUI.html` | A payment is confirmed only against the uploaded bank statement; one payment for several purposes told apart from a duplicate; refused payments checked; member details on pressing a Member ID or ledger name (both apps, same files). |
@@ -2722,6 +2723,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - One block for every page: `epfPay.ways(place, { amount, note, paid })` in `MemberPayUI.html`; the window uses the same `payHtml`. **A new payment page uses it, and calls `pick` in `paid`.**
   - QR and link unchanged; `APPS_SOON = false` there brings the app buttons back. JPG, PNG and PDF were read back: same request as the QR. A UPI app reads only a picture, not a PDF.
   Pressed through in a test browser (iPhone, Android, computer; made-up data). Not yet tested in Apps Script or on a real phone.
+- 27-12-2026 (owner: "sending private links which profile updation pending, payment pending etc... through email and whatsapp message with whatsapp business account in bulk"; version 2.41.0, both apps):
+  **private links in bulk** (`MemberLinks.js`). Member Records → **Private Links to Members**: everybody with something pending (profile or email, nominee, EMI, processing or share fee, rest of a
+  share payment, payment to correct, loan papers), tick, Email and / or WhatsApp. One link for each member with everything pending on it (`?todo=<64 hex>`, 30 days, ends when the email or mobile on record changes);
+  what is done goes from the page by itself. Sheet **Member Private Links** keeps only the key's hash.
+  - **Nothing goes by itself**: emails wait in Emails to be sent, WhatsApp messages in **WhatsApp to be sent** (sheet WhatsApp To Be Sent; the key is blanked after sending).
+  - The page is not a login: no name, Member ID, account or loan balance; only what is pending and its amount. Details open the existing private details page, payments the usual window (`epfPay.open({ link, … })`, member
+    known from the link). QR and link unchanged. **Nothing returned to that page may contain a name or balance.**
+  - WhatsApp two ways: one by one (opens the chat with the words ready, free, needs nothing), or all at once through Meta's Cloud API: Phone number ID, WhatsApp Business Account ID and permanent token entered on the screen
+    (Script Properties of that app, never in the sheet or returned to a page), wording approved by Meta (template name for each app, because the app's address is in it). `epfWaFetch_` is the only door to Meta; refused on
+    the test page. No answer from Meta = "may have reached", never sent again by itself. Delivery and reading are not shown. The token box is no `<form>`, so drafts never offer to keep it.
+  - **A new kind of pending work for members needs its line in `EPF_ML_KINDS_`.** WhatsApp login codes are not built (only offered to the owner).
+  Dry run `epfDryRunMemberLinks` (36 checks); pressed through in a browser with made-up data. Not yet tested in Apps Script or with Meta.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

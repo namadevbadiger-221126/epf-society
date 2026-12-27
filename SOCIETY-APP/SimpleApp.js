@@ -16,6 +16,7 @@ function epfRenderSimpleApp_() {
   const page = HtmlService.createTemplateFromFile('SimpleAppUI');
   page.setupJson = JSON.stringify({
     society: APP_CONFIG.SOCIETY_NAME, logo: String(APP_CONFIG.SOCIETY_LOGO_URL || APP_CONFIG.APP_ICON_URL || ''),
+    look: APP_CONFIG.APP_INSTALL_PAGE_URL ? 'society' : 'crystal',   // each app opens in its own look
     portal: epfSafeCall_(function () { return ScriptApp.getService().getUrl(); }, '') || ''
   }).replace(/</g, '\\u003c');
   return page.evaluate().setTitle(EPF_SIMPLE_NAME_)

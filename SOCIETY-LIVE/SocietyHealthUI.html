@@ -1,12 +1,15 @@
 <!-- Society Wealth Card (owner, 23-12-2026; 27-12-2026): five 3D tiles on the
      left of Administrator Home (above the options on a phone or tablet).
-     First the lines: shares and loans, interest receivable and received, one
-     colour for each line, a dot at every month end and light flowing along it;
-     then Cash in Hand (with Goddess Lakshmi), Punjab National Bank and KCC Bank,
-     each with its own line. Every line is measured from zero, so the place of a
-     dot is the balance of that day; its size compares the funds with each other
-     (owner: the dot is relative to the fund balance). A press on a month shows
-     its figures.
+     First shares and loans, then interest receivable and received; then Cash in
+     Hand (with Goddess Lakshmi), Punjab National Bank and KCC Bank.
+     Front (owner, 27-12-2026): one straight line of liquid. Two figures share
+     the line, each in its colour; the name of the one growing faster stands
+     above it with its progress, the other below. Dark part = three months ago,
+     bright part = the progress since; an empty end of the glass = what went
+     down. It ripples when touched.
+     Back: the same figures at every month end, as lines with dots (measured
+     from zero; the size of a dot compares the funds) and as a table. A press on
+     a month shows its figures.
      The Society logo at the bottom centre of a tile is its button: it turns the
      tile over to show how the figure was worked out.
      Administrators only. Read only (server: SocietyHealth.js).
@@ -14,10 +17,10 @@
      looks in the personal portal, the values after the comma in the Society
      app); the line colours are those of Show Money Move. -->
 <style id="societyHealthStyles">
-#shCard{--sh-card:var(--cx-card,linear-gradient(145deg,#fffdf6,#f5e7d3));--sh-ink:var(--cx-ink,#303741);--sh-dim:var(--cx-dim,#5c626c);--sh-head:var(--cx-head,#3d3b43);--sh-line:var(--cx-ball,#d7b96e);--sh-edge:#977022;--sh-ring:#FFFAF0;--l-share:#257de0;--l-loan:#f47230;--l-due:#6a4ce2;--l-got:#00b894;--l-cash:#f2a600;--l-pnb:#ec4647;--l-kcc:#008a17;margin:0 0 22px;color:var(--sh-ink);text-align:center}
+#shCard{--sh-card:var(--cx-card,linear-gradient(145deg,#fffdf6,#f5e7d3));--sh-ink:var(--cx-ink,#303741);--sh-dim:var(--cx-dim,#5c626c);--sh-head:var(--cx-head,#3d3b43);--sh-line:var(--cx-ball,#d7b96e);--sh-edge:#977022;--sh-ring:#FFFAF0;--l-share:#257de0;--l-loan:#f47230;--l-due:#6a4ce2;--l-got:#00b894;--l-cash:#f2a600;--l-pnb:#ec4647;--l-kcc:#008a17;--sh-up:#0b7a3f;--sh-down:#b92525;margin:0 0 22px;color:var(--sh-ink);text-align:center}
 #shCard[hidden]{display:none!important}
 html[data-look=light] #shCard{--sh-ring:#FFF}
-html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-share:#338ced;--l-loan:#e76624;--l-due:#9887ef;--l-got:#00a888;--l-cash:#d28e05;--l-pnb:#eb6263;--l-kcc:#0aac23}
+html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-share:#338ced;--l-loan:#e76624;--l-due:#9887ef;--l-got:#00a888;--l-cash:#d28e05;--l-pnb:#eb6263;--l-kcc:#0aac23;--sh-up:#5fd996;--sh-down:#ff9a92}
 #shCard .sh-title{margin:0;font-size:22px;line-height:1.3;text-align:center}
 #shCard .sh-title em{font-style:italic}
 #shCard .sh-kn{display:block}
@@ -74,6 +77,15 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
 #shCard .sh-keys dt i{position:relative;display:inline-block;width:24px;height:3.4px;margin-right:6px;border-radius:9px;background:var(--l);vertical-align:middle}
 #shCard .sh-keys dt i::after{content:"";position:absolute;left:8px;top:-2.4px;width:8px;height:8px;border-radius:50%;background:var(--l)}
 #shCard .sh-keys dd{margin:0;font-size:20px;font-weight:800;line-height:1.25;color:var(--sh-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+#shCard .sh-liquid{display:block;width:100%;height:52px;margin:-2px 0;touch-action:pan-y;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#shCard .sh-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 10px;width:100%;margin:0;text-align:left}
+#shCard .sh-row span{font-size:14px;font-weight:700;line-height:1.3;color:var(--sh-ink)}
+#shCard .sh-row span i{display:inline-block;width:12px;height:12px;margin-right:7px;border-radius:50%;background:var(--l);vertical-align:-1px}
+#shCard .sh-row strong{font-size:20px;font-weight:800;line-height:1.25;color:var(--sh-ink);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#shCard .sh-row .sh-move{grid-column:1/-1;text-align:right}
+#shCard .sh-move{font-size:13.5px;font-style:normal;font-weight:700;line-height:1.35;color:var(--sh-dim);font-variant-numeric:tabular-nums}
+html body #shCard#shCard#shCard#shCard .sh-move.is-up{color:var(--sh-up)!important}
+html body #shCard#shCard#shCard#shCard .sh-move.is-down{color:var(--sh-down)!important}
 #shCard .sh-day{display:block;min-height:1.4em;font-size:12.5px;line-height:1.4;color:var(--sh-dim);font-variant-numeric:tabular-nums}
 #shCard .sh-monthly{width:100%;margin:6px 0 2px;border-collapse:collapse;font-size:12.5px;line-height:1.35;color:var(--sh-ink)}
 #shCard .sh-monthly :is(th,td){padding:4px 0 4px 6px;border:0;border-bottom:1px solid rgba(128,128,128,.35)!important;background:none!important;color:inherit;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -208,7 +220,7 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
     box.querySelectorAll('circle').forEach(function (o) { o.classList.toggle('is-at', i != null && +o.dataset.i === at); });
     face.querySelectorAll('[data-v]').forEach(function (o) { o.textContent = money(p[o.dataset.v]); });
     const day = face.querySelector('.sh-day');
-    if (day) day.textContent = i == null ? (id === 'SHARES' ? 'Press a month to read it' : '') : c.names.length > 1 ? 'On ' + p.label : p.label + ': ' + money(p[c.names[0][0]]);
+    if (day) day.textContent = i == null ? 'Press a month to read it' : c.names.length > 1 ? 'On ' + p.label : p.label + ': ' + money(p[c.names[0][0]]);
   }
   function wireLines() {
     card.querySelectorAll('[data-lines]').forEach(function (box) {
@@ -227,6 +239,189 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
       pickMonth(id, null, box);
     });
   }
+  /* One straight line of liquid. names: [[field, name, colour]], one or two.
+     The progress is measured from the month end three months before. */
+  let pools = [], beat = 0, lastBeat = 0;
+  const calm = window.matchMedia('(prefers-reduced-motion:reduce)');
+  function since(list) { return list[Math.max(0, list.length - 4)]; }
+  function movement(list, field) {
+    const was = Number(since(list)[field]) || 0, now = Number(list[list.length - 1][field]) || 0, by = now - was;
+    return { was: was, now: now, by: by, rate: Math.abs(was) > 0.005 ? by * 100 / Math.abs(was) : by > 0.005 ? Infinity : 0 };
+  }
+  function moveText(m, tag) {
+    const flat = Math.abs(m.by) < 0.5, pc = Math.abs(m.rate);
+    return '<' + tag + ' class="sh-move ' + (flat ? '' : m.by > 0 ? 'is-up' : 'is-down') + '">' + (flat ? 'No change' : (m.by > 0 ? '▲ ' : '▼ ') + esc(money(Math.abs(m.by))) + (isFinite(pc) ? ' · ' + (pc < 0.05 ? 'under 0.1' : pc.toFixed(1)) + '\u00a0%' : '')) + '</' + tag + '>';
+  }
+  function liquid(id, list, names) {
+    if (!list || list.length < 2) return '';
+    const from = since(list), m = {};
+    names.forEach(function (n) { m[n[0]] = movement(list, n[0]); });
+    // The one growing faster stands above the line.
+    const order = names.slice().sort(function (a, b) { const x = m[a[0]].rate, y = m[b[0]].rate; return x === y ? 0 : y > x ? 1 : -1; });
+    const up = function (n) { return Math.max(0, m[n[0]].now); }, old = function (n) { const v = m[n[0]]; return v.now > 0 && v.was < v.now ? Math.max(0, v.was) / v.now : 1; };
+    let fill = 1, parts;
+    if (id === 'INTEREST') {
+      // Received is a part of what was earned; the rest of the line is still to receive.
+      const got = names[1], share = m.earned.now > 0 ? Math.max(0, Math.min(1, m.received.now / m.earned.now)) : 0;
+      parts = [{ c: got[2], w: share, old: old(got) }, { c: names[0][2], w: 1 - share, old: 0 }];
+      if (m.earned.now <= 0) fill = 0;
+    } else if (names.length > 1) {
+      const all = order.reduce(function (t, n) { return t + up(n); }, 0);
+      parts = order.map(function (n) { return { c: n[2], w: all ? up(n) / all : 0, old: old(n) }; });
+      if (!all) fill = 0;
+    } else {
+      const v = m[names[0][0]], top = Math.max(v.now, v.was);
+      fill = top > 0 ? up(names[0]) / top : 0;
+      parts = [{ c: names[0][2], w: 1, old: old(names[0]) }];
+    }
+    const said = order.map(function (n) { const v = m[n[0]]; return n[1] + ' ' + money(v.now) + ', ' + (Math.abs(v.by) < 0.5 ? 'no change' : (v.by > 0 ? 'up ' : 'down ') + money(Math.abs(v.by))) + ' since ' + from.label; }).join('; ');
+    const line = '<canvas class="sh-liquid" role="img" aria-label="' + esc(said) + '" data-fill="' + fill + '" data-parts="' + esc(JSON.stringify(parts)) + '"></canvas>';
+    const row = function (n) { return '<div class="sh-row" style="--l:var(--l-' + n[2] + ')"><span><i aria-hidden="true"></i>' + esc(n[1]) + '</span><strong>' + esc(money(m[n[0]].now)) + '</strong>' + moveText(m[n[0]], 'div') + '</div>'; };
+    const when = '<span class="sh-small">Bright part: progress since ' + esc(from.label) + '</span>';
+    return names.length > 1 ? row(order[0]) + line + row(order[1]) + when
+      : line + moveText(m[names[0][0]], 'span') + '<span class="sh-small">in the Society’s books since ' + esc(from.label) + '</span>';
+  }
+  function shade(hex, to, by) {
+    return 'rgb(' + [1, 3, 5].map(function (i) { const v = parseInt(hex.substr(i, 2), 16); return Math.round(v + (to - v) * by); }).join(',') + ')';
+  }
+  function pool(el) {
+    const GAP = 3, R = 9, H = 52, Y = 31, X = 9, o = { el: el, seen: false, drops: [], h: [], v: [], own: Math.random() * 9 }, c = el.getContext('2d');
+    const fill = Number(el.dataset.fill), parts = JSON.parse(el.dataset.parts).filter(function (p) { return p.w > 0; });
+    let W = 0, end = X, n = 0, h = o.h, v = o.v;
+    o.fit = function () {
+      const w = el.clientWidth, d = Math.min(2, window.devicePixelRatio || 1);
+      if (!w) return;
+      const css = getComputedStyle(card);
+      parts.forEach(function (p) { p.hex = css.getPropertyValue('--l-' + p.c).trim(); });
+      W = w; el.width = Math.round(w * d); el.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
+      end = fill > 0 ? Math.max(X + 2 * R, X + (W - 2 * X) * fill) : X;
+      n = Math.max(4, Math.round((end - X) / GAP)); h = o.h = new Float32Array(n + 1); v = o.v = new Float32Array(n + 1); o.drops = [];
+      o.paint(2);
+    };
+    o.hit = function (x, force) {
+      if (!parts.length || fill <= 0 || x < X - 12 || x > end + 12) return;
+      const at = (x - X) / GAP;
+      for (let i = 0; i <= n; i++) v[i] += Math.exp(-(i - at) * (i - at) / 26) * force;
+      for (let i = 0; i < (force > 2 ? 6 : 1) && o.drops.length < 26; i++) o.drops.push({ x: Math.max(X, Math.min(end, x)) + (Math.random() - .5) * 14, y: -R, vx: (Math.random() - .5) * 1.7, vy: -1.6 - Math.random() * 2.1, s: 1.4 + Math.random() * 2.6 });
+      wake();
+    };
+    o.moving = function () { return o.drops.length > 0 || h.some(function (a) { return Math.abs(a) > .06; }) || v.some(function (a) { return Math.abs(a) > .06; }); };
+    o.step = function () {
+      for (let q = 0; q < 2; q++) {
+        for (let i = 0; i <= n; i++) { v[i] += (h[Math.max(0, i - 1)] + h[Math.min(n, i + 1)] - 2 * h[i]) * .2 - h[i] * .012; v[i] *= .978; }
+        for (let i = 0; i <= n; i++) h[i] = Math.max(-R * .75, Math.min(R * 1.6, h[i] + v[i]));
+      }
+      o.drops = o.drops.filter(function (d) {
+        d.vy += .17; d.x += d.vx; d.y += d.vy;
+        if (d.vy <= 0 || d.y <= 2 - R) return true;
+        const i = Math.round((d.x - X) / GAP);
+        if (i >= 0 && i <= n) v[i] -= d.s * .28;
+        return false;
+      });
+    };
+    const colourAt = function (x) { let to = X; for (let i = 0; i < parts.length; i++) { to += (end - X) * parts[i].w; if (x <= to) return parts[i].hex; } return parts[parts.length - 1].hex; };
+    const outline = function () {
+      const xs = [], thick = function (x) {
+        const e = Math.max(0, Math.min(x - X, end - x, R)), f = (x - X) / (end - X) * n, i = Math.max(0, Math.min(n - 1, Math.floor(f)));
+        return [Math.sqrt(Math.max(0, R * R - (R - e) * (R - e))) / R, h[i] + (h[i + 1] - h[i]) * (f - i)];
+      };
+      for (let q = 0; q < R; q += .6) xs.push(X + q * q / R);
+      for (let x = X + R; x < end - R; x += 3) xs.push(x);
+      for (let q = R; q >= 0; q -= .6) xs.push(end - q * q / R);
+      xs.push(end); c.beginPath();
+      xs.forEach(function (x) { const k = thick(x); c.lineTo(x, Y - k[0] * (R + k[1])); });
+      xs.reverse().forEach(function (x) { const k = thick(x); c.lineTo(x, Y + k[0] * (R + k[1] * .55)); });
+      c.closePath();
+    };
+    o.paint = function (t) {
+      const own = o.own;
+      if (!W) return;
+      c.clearRect(0, 0, W, H);
+      if (fill < 1) {
+        const g = R + 3;
+        c.beginPath(); c.arc(X + R, Y, g, Math.PI / 2, Math.PI * 1.5); c.arc(W - X - R, Y, g, -Math.PI / 2, Math.PI / 2); c.closePath();
+        c.fillStyle = 'rgba(165,130,60,.18)'; c.fill(); c.strokeStyle = 'rgba(165,130,60,.75)'; c.lineWidth = 1; c.stroke();
+      }
+      if (!parts.length || fill <= 0) return;
+      c.save(); outline(); c.shadowColor = parts[0].hex; c.shadowBlur = 6; c.fillStyle = parts[0].hex; c.fill(); c.shadowBlur = 0; c.clip();
+      const from = function (x, paint) {
+        c.fillStyle = paint; c.beginPath(); c.moveTo(x, Y - 40);
+        for (let q = -40; q <= 40; q += 4) c.lineTo(x + (x > X ? Math.sin(q * .28 + t * 2.2) * 2.6 : -9), Y + q);
+        c.lineTo(end + 9, Y + 40); c.lineTo(end + 9, Y - 40); c.fill();
+      };
+      let x = X;
+      parts.forEach(function (p) {
+        const next = x + (end - X) * p.w, mid = x + (end - X) * p.w * p.old, g = c.createLinearGradient(0, Y - R - 6, 0, Y + R + 4);
+        g.addColorStop(0, shade(p.hex, 255, .35)); g.addColorStop(.45, p.hex); g.addColorStop(1, shade(p.hex, 0, .32));
+        from(x, g);
+        if (p.old > 0 && p.old < 1) { c.save(); c.beginPath(); c.rect(x - 9, Y - 40, mid - x + 9, 80); c.clip(); from(x, 'rgba(0,0,0,.27)'); c.restore(); from(mid, 'rgba(255,255,255,.3)'); }
+        x = next;
+      });
+      // Light flashing through the liquid
+      c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 3; k++) {
+        c.beginPath();
+        for (let a = X; a <= end; a += 6) c.lineTo(a, Y + (k - 1) * R * .5 + Math.sin(a * .045 + t * (1.1 + k * .5) + k * 2 + own) * R * .34 + Math.sin(a * .017 - t * .9 + k) * R * .3);
+        c.lineWidth = 5 - k; c.strokeStyle = 'rgba(255,255,255,.1)'; c.stroke();
+      }
+      const run_ = end - X + 190;
+      for (let k = 0; k < 2; k++) {
+        const f = .62 + .38 * Math.sin(t * 5 + k * 2 + own), g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, 'rgba(255,255,255,' + .85 * f + ')'); g.addColorStop(.4, 'rgba(255,255,255,' + .36 * f + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.save(); c.translate(X - 95 + (t * 92 + k * run_ * .55 + own * 40) % run_, Y + Math.sin(t * 2 + k) * R * .3); c.transform(1, 0, -.5, 1, 0, 0); c.scale(k ? 34 : 62, R * 1.5);
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore();
+      }
+      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = .8;
+      for (let k = 0; k < Math.min(9, (end - X) / 26); k++) { c.beginPath(); c.arc(X + (t * (9 + k % 4 * 5) + k * 71 + own * 23) % (end - X + 10), Y + R * .75 - (t * 3.4 + k * 5.3) % (R * 1.5), 1 + k % 3 * .7, 0, 7); c.stroke(); }
+      c.restore();
+      c.beginPath();
+      for (let i = 3; i <= n - 3; i++) c.lineTo(X + (end - X) * i / n, Y - R * .55 - h[i] * .85);
+      c.strokeStyle = 'rgba(255,255,255,.62)'; c.lineCap = 'round'; c.lineWidth = 2.2; c.stroke();
+      o.drops.forEach(function (d) {
+        c.beginPath(); c.arc(d.x, Y + d.y, d.s, 0, 7); c.fillStyle = colourAt(d.x); c.fill();
+        c.beginPath(); c.arc(d.x - d.s * .3, Y + d.y - d.s * .3, d.s * .35, 0, 7); c.fillStyle = 'rgba(255,255,255,.8)'; c.fill();
+      });
+    };
+    let last = null;
+    el.addEventListener('pointerdown', function (event) { last = event.offsetX; o.hit(last, 3.1); });
+    el.addEventListener('pointermove', function (event) {
+      const x = event.offsetX;
+      if (last == null) { last = x; return; }
+      if (Math.abs(x - last) > 7) { o.hit(x, Math.min(1.7, Math.abs(x - last) * .09)); last = x; }
+    });
+    ['pointerleave', 'pointerup', 'pointercancel'].forEach(function (name) { el.addEventListener(name, function () { last = null; }); });
+    return o;
+  }
+  const watchSeen = window.IntersectionObserver ? new IntersectionObserver(function (list) {
+    list.forEach(function (e) { pools.forEach(function (o) { if (o.el === e.target) o.seen = e.isIntersecting; }); });
+    wake();
+  }) : null;
+  const watchSize = window.ResizeObserver ? new ResizeObserver(function (list) { list.forEach(function (e) { pools.forEach(function (o) { if (o.el === e.target) o.fit(); }); }); }) : null;
+  // Runs only while a line is on the screen; about 30 pictures a second, more while it is touched.
+  function wake() { if (!beat) { lastBeat = 0; beat = requestAnimationFrame(tick); } }
+  function tick(ms) {
+    beat = 0;
+    const live = pools.filter(function (o) { return o.seen && !o.el.closest('.is-turned'); }), touched = live.some(function (o) { return o.moving(); });
+    if (!live.length || (calm.matches && !touched)) return;
+    const gone = lastBeat ? ms - lastBeat : 34;
+    if (touched || gone > 30) {
+      const steps = Math.max(1, Math.min(4, Math.round(gone / 16.7)));
+      live.forEach(function (o) { if (o.moving()) for (let i = 0; i < steps; i++) o.step(); o.paint(calm.matches ? 2 : ms / 1000); });
+      lastBeat = ms;
+    }
+    beat = requestAnimationFrame(tick);
+  }
+  function wireLiquid() {
+    if (watchSeen) watchSeen.disconnect();
+    if (watchSize) watchSize.disconnect();
+    pools = Array.prototype.map.call(card.querySelectorAll('.sh-liquid'), pool);
+    pools.forEach(function (o) { o.fit(); if (watchSize) watchSize.observe(o.el); if (watchSeen) watchSeen.observe(o.el); else o.seen = true; });
+    wake();
+  }
+  // The month ends of a tile: the lines with dots, for the back.
+  function history(id, list, names, big, top) {
+    return '<span class="sh-name">Month by month</span>' + (names.length > 1 ? keys(id, list, names) : '') + lines(id, list, names, big, top) + DAY;
+  }
   const DAY = '<span class="sh-day" aria-live="polite"></span>';
   // The same figures as the lines, in a table on the back of the tile.
   function monthly(list, names) {
@@ -240,8 +435,8 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
     const a = d.accounts[key], s = key === 'PNB' ? d.statement || {} : null;
     if (s && s.date) return pnb(d, a, s, name);
     const none = s ? (s.problem ? 'The bank statement could not be read: ' + s.problem : 'No bank statement is uploaded yet: this is the balance in the books only.') : '';
-    return { logo: picture(name), figure: money(a.closing, true), front: '<span class="sh-small">' + (a.last ? 'last entry ' + esc(a.last) : 'no entry since 01-10-2026') + '</span>' + lines(key, d.months, bankLine(key), false, most(d.months)) + DAY,
-      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + monthly(d.months, bankLine(key)) + '<span class="sh-small">As in the portal’s books.' + (s ? '' : ' No statement is uploaded for this bank.') + '</span>',
+    return { logo: picture(name), figure: money(a.closing, true), front: '<span class="sh-small">' + (a.last ? 'last entry ' + esc(a.last) : 'no entry since 01-10-2026') + '</span>' + liquid(key, d.months, bankLine(key)),
+      back: rows(accountRows(a).concat([['Both banks together', money(d.bankTotal, true)]])) + history(key, d.months, bankLine(key), true, most(d.months)) + monthly(d.months, bankLine(key)) + '<span class="sh-small">As in the portal’s books.' + (s ? '' : ' No statement is uploaded for this bank.') + '</span>',
       warn: none || (a.closing < -0.005 ? 'The balance is below zero: check the entries.' : ''),
       open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
   }
@@ -249,8 +444,8 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
   function pnb(d, a, s, name) {
     const off = Math.abs(s.difference) > 0.005, open = s.open ? s.open + (s.open > 1 ? ' bank lines' : ' bank line') + ' not yet confirmed in the books.' : '';
     return { logo: picture(name), figure: money(s.balance, true),
-      front: '<span class="sh-small">as per bank, statement up to ' + esc(s.date) + '<br>As per Society ' + esc(money(s.books, true)) + '</span>' + (off ? '' : '<span class="sh-small">✓ Bank and Society agree</span>') + lines('PNB', d.months, bankLine('PNB'), false, most(d.months)) + DAY,
-      back: rows([['On ' + s.date, null, 'is-part'], ['As per bank', money(s.balance, true)], ['As per Society', money(s.books, true)], ['Difference', money(s.difference, true), 'is-sum']].concat(accountRows(a, 'Society books to today'), [['Both banks, Society books', money(d.bankTotal, true)]])) + monthly(d.months, bankLine('PNB')) +
+      front: '<span class="sh-small">as per bank, statement up to ' + esc(s.date) + '<br>As per Society ' + esc(money(s.books, true)) + '</span>' + (off ? '' : '<span class="sh-small">✓ Bank and Society agree</span>') + liquid('PNB', d.months, bankLine('PNB')),
+      back: rows([['On ' + s.date, null, 'is-part'], ['As per bank', money(s.balance, true)], ['As per Society', money(s.books, true)], ['Difference', money(s.difference, true), 'is-sum']].concat(accountRows(a, 'Society books to today'), [['Both banks, Society books', money(d.bankTotal, true)]])) + history('PNB', d.months, bankLine('PNB'), true, most(d.months)) + monthly(d.months, bankLine('PNB')) +
         '<span class="sh-small">' + esc((s.uploadedTo && s.uploadedTo !== s.date ? 'Statement uploaded up to ' + s.uploadedTo + '; its last entry is of ' + s.date + '. ' : '') + open + (off ? ' Cash & Bank Book shows where the difference comes from.' : '')) + '</span>',
       warn: off ? 'Difference ' + money(Math.abs(s.difference), true) + (s.difference > 0 ? ': more in the bank' : ': more in the Society’s books') : a.closing < -0.005 ? 'The balance in the books is below zero: check the entries.' : '',
       open: 'Cash & Bank Book', go: function () { cbTab_ = 'BAL'; cbGuideOpened_ = true; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
@@ -289,28 +484,28 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
     KCC: function (d) { return bank(d, 'KCC', 'KCC Bank'); },
     CASH: function (d) {
       const c = d.accounts.CASH;
-      return { logo: picture('Cash in Hand'), figure: money(c.closing, true), front: '<span class="sh-small">' + (c.last ? 'last entry ' + esc(c.last) : 'no entry since 01-10-2026') + '</span>' + lines('CASH', d.months, bankLine('CASH'), true, most(d.months)) + DAY, back: rows(accountRows(c)) + monthly(d.months, bankLine('CASH')),
+      return { logo: picture('Cash in Hand'), figure: money(c.closing, true), front: '<span class="sh-small">' + (c.last ? 'last entry ' + esc(c.last) : 'no entry since 01-10-2026') + '</span>' + liquid('CASH', d.months, bankLine('CASH')), back: rows(accountRows(c)) + history('CASH', d.months, bankLine('CASH'), true, most(d.months)) + monthly(d.months, bankLine('CASH')),
         warn: c.closing < -0.005 ? 'Cash is below zero: a receipt may be missing.' : '',
         open: 'Cash & Bank Book', go: function () { cbTab_ = 'CASH'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); } };
     },
     INTEREST: function (d) {
       const pc = d.earned > 0 ? Math.max(0, Math.min(100, d.received * 100 / d.earned)) : 0;
       const shown = pc > 99.5 && pc < 100 ? 99 : Math.round(pc), list = d.months;
-      return { front: keys('INTEREST', list, TWO.INTEREST) + lines('INTEREST', list, TWO.INTEREST, true) + DAY +
+      return { front: liquid('INTEREST', list, TWO.INTEREST) +
           '<div class="sh-bar" role="img" aria-label="' + shown + ' per cent of the interest receivable was received"><i style="width:' + pc.toFixed(1) + '%"></i></div><span class="sh-small">' + shown + ' % received since 01-04-2026<br>Still to receive ' + esc(money(d.dueEnd, true)) + (Math.abs(d.inLoans) > 0.005 ? ' · left in loans ' + esc(money(d.inLoans, true)) : '') + '</span>',
         back: rows([['April to September (Tally)', null, 'is-part'], ['Earned, interest vouchers', money(d.tallyEarned, true)], ['Earned after the last voucher', money(d.dueStart, true)], ['Received', money(d.tallyReceived, true)],
           ['Since 01-10-2026 (portal)', null, 'is-part'], ['Earned', money(d.portalEarned, true)], ['Received', money(d.portalReceived, true)],
-          ['01-04-2026 to today', null, 'is-part'], ['Earned', money(d.earned, true)], ['Received', money(-d.received, true)], ['Left in loan balances', money(-d.inLoans, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) + monthly(list, TWO.INTEREST) +
+          ['01-04-2026 to today', null, 'is-part'], ['Earned', money(d.earned, true)], ['Received', money(-d.received, true)], ['Left in loan balances', money(-d.inLoans, true)], ['Still to receive', money(d.dueEnd, true), 'is-sum']]) + history('INTEREST', list, TWO.INTEREST, true) + monthly(list, TWO.INTEREST) +
           '<span class="sh-small">Receivable is all the interest earned from 01-04-2026 up to the day, received or not. Tally does not split its receipts, so there each receipt is taken as interest first. Tally interest not received by 30-09-2026 is part of the loan balance. Late penalty is not included.</span>',
         warn: d.incomplete ? 'Not complete: ' + d.incomplete + ' member' + (d.incomplete > 1 ? 's’' : '’s') + ' interest could not be worked out.' : d.toCheck ? d.toCheck + ' member' + (d.toCheck > 1 ? 's' : '') + ' with a note to check.' : '',
         open: 'Interest on Loans', go: function () { ieView_ = 'EARNED'; ieFrom_ = '2026-04-01'; showPage('admin-interest-statement', 'Interest on Loans'); } };
     },
     SHARES: function (d) {
       const last = d.months[d.months.length - 1] || { added: 0, withdrawn: 0 }, first = d.lines[0], lent = d.loans - first.loans, up = d.growth >= 0, odd = Math.abs(d.other) > 0.005;
-      return { front: keys('SHARES', d.lines, TWO.SHARES) + lines('SHARES', d.lines, TWO.SHARES, true) + DAY +
+      return { front: liquid('SHARES', d.lines, TWO.SHARES) +
           '<span class="sh-small">Since 01-04-2026<br>Shares ' + (up ? '▲ ' : '▼ ') + esc(money(Math.abs(d.growth))) + ' · Loans ' + (lent >= 0 ? '▲ ' : '▼ ') + esc(money(Math.abs(lent))) + '<br>Shares this month ' + esc(money(last.added - last.withdrawn)) + '</span>',
         back: rows([['Shares on 01-04-2026', money(d.opening)]].concat(d.months.map(function (m) { return [m.month, signed(m.added - m.withdrawn)]; }), [['Share capital now', money(d.value), 'is-sum']],
-          odd ? [['Not share value', signed(d.other)]].concat(d.months.filter(function (m) { return Math.abs(m.other) > 0.005; }).map(function (m) { return ['· in ' + m.month, signed(m.other)]; }), [['Share accounts', money(d.total), 'is-sum']]) : [])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares, ' + esc(d.borrowers) + ' have a loan.' + (Math.abs(d.festival) > 0.005 ? ' Festival loans in it: ' + esc(money(d.festival)) + '.' : '') + ' Loans are what members still owe, as in Member Portfolio; up to 30-09-2026 Tally’s interest is part of them.</span>' + monthly(d.lines, TWO.SHARES) +
+          odd ? [['Not share value', signed(d.other)]].concat(d.months.filter(function (m) { return Math.abs(m.other) > 0.005; }).map(function (m) { return ['· in ' + m.month, signed(m.other)]; }), [['Share accounts', money(d.total), 'is-sum']]) : [])) + '<span class="sh-small">' + esc(d.holders) + ' members hold shares, ' + esc(d.borrowers) + ' have a loan.' + (Math.abs(d.festival) > 0.005 ? ' Festival loans in it: ' + esc(money(d.festival)) + '.' : '') + ' Loans are what members still owe, as in Member Portfolio; up to 30-09-2026 Tally’s interest is part of them.</span>' + history('SHARES', d.lines, TWO.SHARES, true) + monthly(d.lines, TWO.SHARES) +
           '<button type="button" class="secondary-action-button sh-open" data-sh-months>Check the months</button>',
         warn: d.toCheck ? d.toCheck + (d.toCheck > 1 ? ' entries' : ' entry') + ' to check in the share accounts.' : '',
         open: 'Member Portfolio', go: function () { showPage('admin-member-portfolio', 'Member Portfolio'); } };
@@ -328,7 +523,7 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
       tile.addEventListener('click', function (event) {
         if (event.target.closest('[data-sh-months]')) { months(data.SHARES.months); return; }
         if (event.target.closest('.sh-open')) { SAY[t.id](data[t.part]).go(); return; }
-        if (event.target.closest('.sh-lines')) return;
+        if (event.target.closest('.sh-lines,.sh-liquid')) return;
         const logo = tile.querySelector(turned[t.id] ? '.sh-back .sh-press' : '.sh-front .sh-press');
         if (!logo) return;
         // As everywhere in the portal: the logo is the button, a press elsewhere points to it.
@@ -370,7 +565,7 @@ html:is([data-look=dark],[data-look=crystal]) #shCard{--sh-ring:#141A26;--l-shar
       }
       turn(t);
     });
-    wireLines();
+    wireLines(); wireLiquid();
     const b = data.BALANCES;
     card.querySelector('.sh-sum').innerHTML = b && b.success ? 'Banks and cash together <strong>' + esc(money(b.bankTotal + b.accounts.CASH.closing, true)) + '</strong>' : '';
     const at = PARTS.map(function (p) { return data[p] && data[p].at; }).filter(Boolean).pop();

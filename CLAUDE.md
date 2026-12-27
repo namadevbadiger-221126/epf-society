@@ -2631,7 +2631,11 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **Coin** (owner's design): Society logo in the loading ring, crystal, tossed when untouched, turning backward while it reads. On every page for administrators and Audit Cell, for members where Smart Loan
     is; on the banner, else in free space, never on an option (no free place = out of sight till the page moves); can be dragged (`epfMoneyMoveAt` on the device). It takes `PRESS` elements as options:
     a new kind of button must be a real button or link.
-  Dry run `epfDryRunMoneyMove` (20 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
+  - **Same day, after live use** (owner: "restricted to tally data and it does not have any existing status"): it opens on **01-10-2026 to today** (replaces September 2026; the
+    portal's payments were there before, but only in the month list). Beside the payments stands the position now: shares, loan, and for an opened member interest to today and EMI overdue
+    (`epfAdminMoneyMoveDues`). Every payment of the books has its status flag, **in this window also those from before 23-12-2026** (in the books = at least Admin-1), and where it was paid. A member who paid
+    nothing is found by name. "Not yet put on a member" = bank money recorded without a member (Suspense, fees). What could not be read is said at the top, not hidden at the end.
+  Dry run `epfDryRunMoneyMove` (27 checks). Window and coin pressed through in a browser with made-up data in both apps (216 places, never on an option). Not yet tested in Apps Script or on a phone.
 - 27-12-2026 (owner: "some places kannada is placed after english. It would be first"; "Society health card be shown with different style which shows the complete picture on its
   display only", Kannada line "Sanghada abhivriddi disha"; "use Wealth Card instead of health card", first letters capital, italic; version 2.30.0, both apps):
   - **Kannada stands first, English after or under it**, everywhere: login questions, payment window, Smart Loan, new member form, feedback, Help heading, the payment link and loan notice

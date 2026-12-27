@@ -16,6 +16,9 @@
  * fees of all these months do not cover it, so a fee paid on another day, or
  * one that Tally keeps inside the share account (₹105 a share), is not missed.
  * A member sees only the own payments; administrators and the Audit Cell all.
+ * The present position (shares, loan, dues) stands beside the payments, and
+ * every payment of the books shows how far it is accepted (owner, 27-12-2026).
+ * Money of the books on no member yet stands apart, office sign-ins only.
  * Screen: MoneyMoveUI.html. Dry run: epfDryRunMoneyMove.
  */
 const EPF_MV_HEADS_ = {
@@ -25,8 +28,14 @@ const EPF_MV_HEADS_ = {
 };
 
 function epfAdminMoneyMove(token) {
-  try { return epfAuditRun_(token, 'ANY', function () { return epfMvAnswer_(''); }); }
+  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfMvAnswer_('', admin); }); }
   catch (error) { return { success: false, message: error && error.message || 'The payments could not be read.' }; }
+}
+
+// Interest to today and EMIs due of one member, asked for when the member is opened.
+function epfAdminMoneyMoveDues(token, memberId) {
+  try { return epfAuditRun_(token, 'ANY', function () { return epfClientSafe_({ success: true, dues: epfMvDues_(memberId) }); }); }
+  catch (error) { return { success: false, message: error && error.message || 'The loan could not be read.' }; }
 }
 
 function epfGetMyMoneyMove(token) {
@@ -34,13 +43,13 @@ function epfGetMyMoneyMove(token) {
   catch (error) { return { success: false, message: error && error.message || 'Your payments could not be read.' }; }
 }
 
-function epfMvAnswer_(memberId) {
-  const out = { success: true, notes: [], today: Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM') };
+function epfMvAnswer_(memberId, admin) {
+  const out = { success: true, notes: [], failed: [], today: Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM') };
   const mine = function (id) { return !memberId || epfMemberIdMatches_(id, memberId); };
   let rows = [];
   const part = function (what, fn) {
     try { rows = rows.concat(fn()); }
-    catch (error) { out.notes.push(what + ' could not be read' + (memberId ? '. Please try again later.' : ': ' + (error && error.message || error))); }
+    catch (error) { out.failed.push(what + ' could not be read' + (memberId ? '. Please try again later.' : ': ' + (error && error.message || error))); }
   };
   const loans = epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records, emiOf = Object.create(null);
   loans.forEach(function (l) {
@@ -49,25 +58,58 @@ function epfMvAnswer_(memberId) {
     if (emi > 0 && (!emiOf[k] || epfLoanIsOpen_(l))) emiOf[k] = epfLoanEmiOf_(l);
   });
   part('The Tally receipts to 30-09-2026', function () { return epfPrWithBridgeMemo_(function () { return epfMvTally_(mine, emiOf); }); });
-  part('The receipts from 01-10-2026', function () { return epfMvBooks_(mine, emiOf, memberId ? null : out); });
+  part('The receipts from 01-10-2026', function () { return epfMvBooks_(mine, emiOf, memberId ? null : out, admin); });
   part('Payments waiting for the bank check', function () { return epfMvWaiting_(memberId, mine); });
 
   epfMvFeeGaps_(rows);
   rows.sort(function (a, b) { return b.at - a.at; });
-  const names = Object.create(null);
-  if (!memberId) epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.forEach(function (m) {
-    const id = String(epfReadCell_(m, 'Member ID') || '').trim();
-    if (id) names[epfRsMemberKey_(id)] = { id: id, name: String(epfReadCell_(m, 'Full Name') || '').trim(), mobile: epfCbDigits_(epfReadCell_(m, 'Mobile Number')).slice(-10) };
+  const members = [], at = Object.create(null), known = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.filter(function (m) { return epfReadCell_(m, 'Member ID') && mine(epfReadCell_(m, 'Member ID')); });
+  const now = epfMvNow_();
+  // Every member is there, also the one who paid nothing, so that the position can be seen.
+  known.forEach(function (m) {
+    const id = String(epfReadCell_(m, 'Member ID')).trim(), k = epfRsMemberKey_(id);
+    if (at[k] || epfIsNotSocietyMember_(m)) return;
+    at[k] = { id: memberId || id, name: memberId ? '' : String(epfReadCell_(m, 'Full Name') || '').trim(), mobile: memberId ? '' : epfCbDigits_(epfReadCell_(m, 'Mobile Number')).slice(-10), now: now(id), rows: [] };
+    members.push(at[k]);
   });
-  const members = [], at = Object.create(null);
   rows.forEach(function (r) {
-    const k = r.key, known = names[k] || {};
-    if (!at[k]) { at[k] = { id: memberId || known.id || r.memberId, name: known.name || '', mobile: known.mobile || '', rows: [] }; members.push(at[k]); }
+    const k = r.key;
+    if (!at[k]) { at[k] = { id: memberId || r.memberId || EPF_MV_NONE_, name: r.memberId ? '' : 'Not yet put on a member', mobile: '', now: null, rows: [] }; members.push(at[k]); }
     delete r.key; delete r.memberId; delete r.at;
     at[k].rows.push(r);
   });
+  if (memberId && members[0]) members[0].dues = epfMvDues_(memberId);
+  if (!memberId) out.bankTo = epfSafeCall_(function () { return epfMvBankTo_(admin); }, '') || '';
   out.members = members.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
   return epfClientSafe_(out);
+}
+
+/* ---------------- The position now ---------------- */
+
+const EPF_MV_NONE_ = 'NO-MEMBER';
+
+// Shares, loan as last recorded and share fee due, the figures Cash & Bank shows beside a bank line.
+function epfMvNow_() {
+  const book = epfCbBalanceBook_(null);
+  return function (memberId) {
+    return epfSafeCall_(function () {
+      const b = book(memberId);
+      return { shares: b.shares, feeDue: b.shareFeeDue, loans: b.loans.map(function (l) { return { account: l.account, type: l.type, principal: l.principal, asOf: l.asOf }; }) };
+    }, null);
+  };
+}
+
+function epfMvDues_(memberId) {
+  return epfGetMemberLoans_(memberId).filter(epfLoanIsOpen_).map(function (loan) {
+    const d = epfSafeCall_(function () { return epfLoanDueSnapshot_(memberId, loan); }, null);
+    return d && { account: d.loanAccountId, type: d.loanType, principal: d.principal, interest: d.interest, emi: d.emi, bulk: !!d.bulkRepayment, overdue: d.scheduledEmiArrears, missed: d.missedEmiCount };
+  }).filter(Boolean);
+}
+
+// The last day of the uploaded PNB statement.
+function epfMvBankTo_(admin) {
+  const last = epfCbStatementRows_(epfFinanceBankQueueTables_(admin.userId, false)).reduce(function (a, x) { return x.date > a ? x.date : a; }, 0);
+  return last ? epfRsDay_(last) : '';
 }
 
 function epfMvRow_(memberId, date, voucher, source) {
@@ -164,8 +206,8 @@ function epfMvTallyFees_() {
 
 /* ---------------- Portal months, from 01-10-2026 ---------------- */
 
-function epfMvBooks_(mine, emiOf, out) {
-  const records = epfAuditRecords_(null, true), entries = epfCbJournalEntries_(), byId = Object.create(null), moved = Object.create(null), loanRows = epfAnIndex_(), flags = epfSafeCall_(function () { return epfFlagIndex_(); }, null);
+function epfMvBooks_(mine, emiOf, out, admin) {
+  const records = epfAuditRecords_(admin || null, !admin), entries = epfCbJournalEntries_(), byId = Object.create(null), moved = Object.create(null), loanRows = epfAnIndex_(), flags = epfSafeCall_(function () { return epfFlagIndex_(); }, null);
   entries.forEach(function (e) { byId[e.id] = e; if (e.sourceType === 'PENALTY_TO_LOAN') { const p = String(e.sourceId).replace(/-PM\d*$/, ''); (moved[p] = moved[p] || []).push(e); } });
   // A head corrected later stands in an entry of its own; it belongs to the payment.
   [EPF_LS_SHEET_, EPF_SL_SHEET_, EPF_HM_SHEET_].forEach(function (name) {
@@ -176,15 +218,19 @@ function epfMvBooks_(mine, emiOf, out) {
     });
   });
   let nameless = 0;
+  const lines = records.some(function (g) { return g.bankLines; }); // false: the statements could not be read
   const rows = [];
   records.forEach(function (g) {
-    if (!g.memberId) { if (g.heads.some(function (h) { return epfNormalize_(h.account) === 'sharefeeincome'; })) nameless++; return; }
-    if (!mine(g.memberId)) return;
+    const none = !g.memberId;
+    if (none && g.heads.some(function (h) { return epfNormalize_(h.account) === 'sharefeeincome'; })) nameless++;
+    // Without a member only what a member may have paid: not bank interest, deposits or other income.
+    if (none ? !out || !g.heads.some(function (h) { const n = epfNormalize_(h.account); return EPF_MV_HEADS_[n] || n === 'suspenseaccount'; }) : !mine(g.memberId)) return;
     const row = epfMvRow_(g.memberId, g.date, g.key, 'PORTAL'), heads = g.heads.map(function (h) { return { account: h.account, amount: h.amount }; }), k = row.key;
     g.journalIds.forEach(function (id) { (moved[id] || []).forEach(function (e) {
       if (e.memberId && !epfMemberIdMatches_(e.memberId, g.memberId)) return;
       e.heads.forEach(function (h) { heads.push({ account: h.account, amount: h.side === 'Cr' ? h.amount : -h.amount }); });
     }); });
+    if (none) { row.noGap = true; const said = ((g.bankLines || [])[0] || {}).narration; if (said) row.notes.push('Bank statement: ' + said); }
     let loan = 0, interest = 0, used = 0;
     const other = Object.create(null);
     heads.forEach(function (h) {
@@ -214,7 +260,9 @@ function epfMvBooks_(mine, emiOf, out) {
     }
     if (used) row.notes.push('₹' + epfCbRound_(used).toLocaleString('en-IN') + ' of it came from the part payment kept earlier.');
     row.received = g.amount;
-    row.flag = flags ? epfSafeCall_(function () { return epfAuditFlagOf_(flags, g); }, '') || '' : '';
+    // What stands in the books was accepted by the office, also before the flags began (23-12-2026).
+    row.flag = flags ? epfSafeCall_(function () { return epfAuditFlagOf_(flags, g) || flags.audit.state(g.key) || 'ADMIN1'; }, '') || '' : '';
+    row.bank = g.mode === 'Cash' ? 'Paid in cash' : g.bankLines ? 'Found in the bank statement' : lines ? 'Not linked to the bank statement' : 'Paid by bank';
     rows.push(row);
   });
   if (out && nameless) out.notes.push(nameless + ' share fee receipt' + (nameless > 1 ? 's are' : ' is') + ' recorded without a member. Name the member in Audit of Accounted Records; until then the fee may show as not paid.');

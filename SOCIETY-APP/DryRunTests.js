@@ -5694,6 +5694,7 @@ function epfDryScMoneyMove_(t) {
     if (!epfFindSheet_(EPF_LS_SHEET_)) { epfGetSpreadsheet_().insertSheet(EPF_LS_SHEET_).getRange(1, 1, 1, EPF_LS_HEADERS_.length).setValues([EPF_LS_HEADERS_]); epfCacheDirty_(); }
     epfDrySeed_(EPF_LS_SHEET_, { 'Correction ID': 'LTS-DRYM', 'Payment Journal ID': 'JRN-DRYM-4', 'Journal Entry ID': 'JRN-DRYM-5', 'Member ID': B });
     books('JRN-DRYM-6', day(2026, 12, 8), '', [['Share Fee Income', 25]]);
+    books('JRN-DRYM-7', day(2026, 12, 9), '', [['Suspense Account', 700]]); books('JRN-DRYM-8', day(2026, 12, 9), '', [['Interest on Bank Deposits', 300]]);
     // Sent by the member, not yet in the books.
     epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Date': day(2026, 12, 24), 'Submitted Date': day(2026, 12, 24), 'Payment Mode': 'UPI', 'Total Amount': 525, 'Payment Category': 'Share Contribution', 'Verification Status': 'PENDING', 'UPI Transaction ID / UTR': '690000007701', 'Member Note': 'Uploaded receipt read as: made-up' });
     epfDrySeed_(S.PAYMENT_ALLOCATIONS, { 'Allocation ID': 'PI-2612-P0902-A', 'Intimation ID': 'PI-2612-P0902', 'Member ID': D, 'Payment Category': 'Share Contribution', 'Number of Shares': 5, 'Component Amount': 525 });
@@ -5717,12 +5718,20 @@ function epfDryScMoneyMove_(t) {
   t.check('a payment moved from the loan to shares shows as shares and fee', is(b4, { share: 500, fee: 25 }), say(b4));
   t.check('a payment not yet in the books is provisional and is never called missing', is(w, { share: 500, fee: 25 }) && w.flag === 'PROVISIONAL', say(w));
   t.check('each payment adds up to its total', answer.members.every(function (m) { return m.rows.every(function (r) { return Math.abs(Object.keys(r.a).reduce(function (s, k) { return s + r.a[k]; }, 0) - r.total) < 0.011 && (r.received === undefined || Math.abs(r.received - r.total) < 0.011); }); }), '');
+  const none = of(EPF_MV_NONE_), aNow = answer.members.find(function (m) { return m.id === A; }).now;
+  t.check('money of the books on no member stands apart, never called missing', none.length === 2 && none.every(function (r) { return r.gap === 0; }) && none.some(function (r) { return r.a.other === 700; }) && none.some(function (r) { return r.a.fee === 25; }), JSON.stringify(none));
+  t.check('every payment of the books has its flag and where it was paid', answer.members.every(function (m) { return m.rows.every(function (r) { return r.source !== 'PORTAL' || r.flag && r.bank; }); }) && d3.flag === 'ADMIN1', JSON.stringify(d3));
+  t.check('the position now stands beside the payments', aNow.loans.length === 1 && aNow.loans[0].principal > 0 && typeof aNow.shares === 'number', JSON.stringify(aNow));
+  const dues = t.step('Dues of one member', function () { return epfAdminMoneyMoveDues(t.token, A); }); t.ok(dues);
+  t.check('interest to today and EMI of the open loan', dues.result.dues.length === 1 && dues.result.dues[0].principal === 91000 && dues.result.dues[0].interest > 0 && dues.result.dues[0].emi === 9500, JSON.stringify(dues.result));
+  t.check('nothing could not be read', !answer.failed.length, JSON.stringify(answer.failed));
   t.check('the office is told of a share fee without a member', answer.notes.some(function (n) { return /without a member/.test(n); }), JSON.stringify(answer.notes));
   t.check('nothing in the answer is lost on the way to the screen (no dates in it)', JSON.stringify(answer) === JSON.stringify(epfClientSafe_(answer)) && !answer.members.some(function (m) { return m.rows.some(function (r) { return r.date instanceof Date; }); }), '');
   t.check('the Audit Cell sees everybody too', epfAdminMoneyMove(epfDryAuditorToken_()).members.length === answer.members.length, '');
   const own = t.step('A member', function () { return epfGetMyMoneyMove(session); }); t.ok(own);
   t.check('a member sees the own payments only, and no other name', own.result.members.length === 1 && own.result.members[0].id === D && own.result.members[0].rows.length === of(D).length && !/ALPHA|BETA|GAMMA|CS900000000[123]/.test(JSON.stringify(own.result)), JSON.stringify(own.result).slice(0, 300));
-  t.check('refused without login, and to a member for everybody', !epfGetMyMoneyMove('nobody').success && !epfAdminMoneyMove('nobody').success && !epfAdminMoneyMove(session).success, '');
+  t.check('the member sees the own position, not money without a member', own.result.members[0].now && Array.isArray(own.result.members[0].dues) && !/NO-MEMBER|bankTo/.test(JSON.stringify(own.result)), JSON.stringify(own.result.members[0].now));
+  t.check('refused without login, and to a member for everybody', !epfGetMyMoneyMove('nobody').success && !epfAdminMoneyMove('nobody').success && !epfAdminMoneyMove(session).success && !epfAdminMoneyMoveDues(session, A).success, '');
   t.check('View Member Portal shows it as the member sees it', epfAdminViewAsMemberCall(t.token, A, 'epfGetMyMoneyMove', ['']).members[0].id === A, '');
   t.check('look only: nothing was written', !(all.changes || []).length && !(own.changes || []).length, JSON.stringify(all.changes || ''));
 }

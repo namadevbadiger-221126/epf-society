@@ -131,6 +131,7 @@ function epfIsBuild_(fromValue, toValue, step) {
         row.dueEnd += end.interest;
         row.dueEndLegacy += Math.min(end.interest, end.legacy);
         row.loans.push({ loan: account, principal: r2(end.principal), rate: Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0, due: r2(end.interest), open: end.principal > 0.005 || end.interest > 0.005 });
+        if (step.eachLoan) step.eachLoan(memberId, loan, mine, loans);
         const missing = Math.max(start.missing || 0, end.missing || 0);
         if (missing > 1) row.notes.push('About ' + epfIsMoney_(missing) + ' of interest on ' + account + ' was never put on the loan (the balance after a payment or loan payout does not include it). Check this loan.');
       } catch (error) {
@@ -312,8 +313,8 @@ function epfIsTallyInterest_(from, to) {
 // interest is added to the loan and the whole receipt reduces the loan. So it
 // is worked out by the Society's own rule, interest first: each Receipt voucher
 // pays the interest charged from 01-04-2026 to its date and not yet paid.
-// Journals are not money received.
-function epfIsTallyReceived_(from, to) {
+// Journals are not money received. each(date, paid): every receipt's interest.
+function epfIsTallyReceived_(from, to, each) {
   const due = Object.create(null), out = Object.create(null);
   epfIsTallyLoanLines_().sort(function (a, b) { return a.date - b.date || (b.interest ? 1 : 0) - (a.interest ? 1 : 0); }).forEach(function (x) {
     if (x.date > to) return;
@@ -323,6 +324,7 @@ function epfIsTallyReceived_(from, to) {
     const paid = Math.min(-x.amount, Math.max(0, due[k] || 0));
     if (paid <= 0) return;
     due[k] -= paid;
+    if (x.date >= from && each) each(x.date, paid);
     if (x.date >= from) out[k] = { memberId: x.memberId, ledger: x.ledger, amount: (out[k] ? out[k].amount : 0) + paid };
   });
   return Object.keys(out).map(function (k) { return out[k]; });

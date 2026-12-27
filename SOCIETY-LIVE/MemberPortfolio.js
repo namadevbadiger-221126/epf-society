@@ -376,7 +376,7 @@ function epfAdminGetAllMemberAccounts(token, toValue) {
 }
 
 // shareEntries: an array that receives every share entry (Society Wealth Card).
-function epfAllMemberAccounts_(toValue, shareEntries) {
+function epfAllMemberAccounts_(toValue, shareEntries, loanMoves) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const fmt = function (d) { return d ? Utilities.formatDate(d, tz, 'dd-MM-yyyy') : ''; };
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -431,6 +431,7 @@ function epfAllMemberAccounts_(toValue, shareEntries) {
     if (type === 'SHARE' && shareEntries) {
       shareEntries.push({ date: date, id: r.id, name: r.name, amount: cr - dr, particulars: info.particulars, voucher: info.voucher, source: info.source, shares: info.shares || 0, feeApart: !!info.feeApart });
     }
+    if (loanMoves && (type === 'LOAN' || type === 'FESTIVAL')) loanMoves.push({ date: date, amount: dr - cr });
     if (type === 'LOAN') {
       if (info.advance) r.availed += dr;
       if (info.interest) r.interest += dr;

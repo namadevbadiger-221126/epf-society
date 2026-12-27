@@ -3232,6 +3232,17 @@ function epfDryScHealth_(t) {
   t.ok(list);
   t.check('…August: ₹21,500 is share value, ₹50 is not (the fee inside ₹525, and ₹25 alone)', near(month('Aug 2026'), 21500) && near(r.other - share0.other, 50) && near(of('DRYH2').other, 25) && near(of('DRYH3').other, 25), JSON.stringify(mine));
   t.check('…₹10,500 without a share fee in its voucher is only marked to check; with the fee apart it is not marked', !!of('DRYH4').why && of('DRYH4').other === 0 && !of('DRYH5').why, JSON.stringify(mine));
+  /* the lines: every month end, the last one the figure of the tile */
+  const end = function (list) { return (list || [])[(list || []).length - 1] || {}; }, at = function (list, key) { return (list || []).find(function (m) { return m.key === key; }) || {}; };
+  t.check('…lines, bank and cash: 31-03-2026 to today; 30-09-2026 is the Tally closing, today is the balance', ['PNB', 'KCC', 'CASH'].every(function (k) { return near(at(b.result.months, '2026-09')[k], b.result.accounts[k].opening) && near(end(b.result.months)[k], b.result.accounts[k].closing); }) && b.result.months[0].key === '2026-03' && near(at(b.result.months, '2026-10').PNB + 6000, at(b.result.months, '2026-11').PNB), JSON.stringify(b.result.months));
+  t.check('…lines, interest: nothing at 31-03-2026; today is what was earned and received', near(i.result.months[0].earned, 0) && near(i.result.months[0].received, 0) && near(end(i.result.months).earned, i.result.earned) && near(end(i.result.months).received, i.result.received), JSON.stringify(i.result.months));
+  t.check('…lines, interest: ₹600 charged in June, ₹600 of it received in July, ₹300 in September', near(at(i.result.months, '2026-06').earned - at(int0.months, '2026-06').earned, 600) && near(at(i.result.months, '2026-06').received, at(int0.months, '2026-06').received) && near(at(i.result.months, '2026-07').received - at(int0.months, '2026-07').received, 600) && near(at(i.result.months, '2026-09').received - at(int0.months, '2026-09').received, 900), JSON.stringify(i.result.months));
+  const oct = epfIsBuild_('2026-04-01', '2026-10-31', { name: '' }).totals;
+  t.check('…lines, interest: 31-10-2026 agrees with the statement made up to that day', near(at(i.result.months, '2026-10').earned, oct.tally + oct.dueStart + oct.earned) && near(at(i.result.months, '2026-10').received, oct.tallyReceived + oct.received), JSON.stringify([at(i.result.months, '2026-10'), oct]));
+  t.check('…lines, shares and loans: today agrees with Member Portfolio; 30-06-2026 agrees with the register of that day', (function () {
+    const june = epfAllMemberAccounts_('2026-06-30').totals, x = at(r.lines, '2026-06');
+    return near(end(r.lines).shares, r.value) && near(end(r.lines).loans, reg.totals.loan + reg.totals.festival) && near(x.loans, june.loan + june.festival) && near(x.shares, at(r.months, '2026-06').total);
+  })(), JSON.stringify(r.lines));
   t.check('reading the card changes nothing', [b, i, s].every(function (x) { return !x.changes.some(function (c) { return c.added.length || c.changed.length; }); }));
 
   const bad = t.step('Refused without an administrator sign-in', function () { return epfAdminSocietyHealth('not-a-session', 'BALANCES'); });

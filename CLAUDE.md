@@ -84,7 +84,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/InterestStatement.js`, `InterestStatementUI.html` | Interest on Loans (read only): interest earned statement, working of each receipt, legacy interest of each loan (both apps). |
 | `SOCIETY-APP/AdminPendingCases.js`, `AdminPendingUI.html` | Pending work on Administrator Home: folded lines, a radio button for each case (both apps, same files). |
 | `SOCIETY-APP/AdminLevel.js`, `AdminLevelUI.html` | Office sign-ins: level signed in as on every page, whose turn each waiting case is, "Before you press" above the buttons (both apps, same files). |
-| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | ***Society Wealth Card*** ("health card" until 27-12-2026) on Administrator Home: bank, cash, interest received / earned, share growth, all on one card (both apps, same files). |
+| `SOCIETY-APP/SocietyHealth.js`, `SocietyHealthUI.html` | ***Society Wealth Card*** ("health card" until 27-12-2026) on Administrator Home: turning tiles with lines: shares and loans, interest, cash, PNB, KCC (both apps, same files). |
 | `SOCIETY-APP/ReceiptSplit.js`, `ReceiptSplitUI.html` | Tally receipt divided wrongly between shares, share fee and loan: corrected on 01-10-2026 after a second administrator approves (both apps). |
 | `SOCIETY-APP/LoanToShares.js`, `LoanToSharesUI.html` | Payment from 01-10-2026 recorded on the loan although it was for shares / share fee: moved after a second administrator approves (both apps). |
 | `SOCIETY-APP/SharesToLoan.js` | The other direction: payment recorded as shares although it was for the loan. One screen for both, "Move a Payment: Shares ↔ Loan" (`LoanToSharesUI.html`) (both apps, same files). |
@@ -2641,6 +2641,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     earned, left in loans, still to receive. Shares with what was added in each month (last twelve). "Working" unfolds what stood on the back of a tile; Open (on the logo) goes to
     the full page. 358 px at the left from 1280 px, above the options on smaller screens. File, function and `sh-` names are kept. Figures and server code unchanged; administrators only.
   Dry runs: all 2,184 pass in both apps; screens looked at in a browser with made-up data in all looks. Not yet tested in Apps Script.
+- 27-12-2026 (owner, after seeing that card: "show shares vs Loans, Interest receivable vs received Cash in hand, PNB and kcc … medium size line … connected with a dot and the existing cash, bank related icon and tile style
+  should be stayed"; "Laxmi image was missing"; "Cash in hand be on top after lines and the lines are like flowing light"; "dots … relative to the fund balance"; version 2.31.0, both apps): ***Society Wealth Card* = the five
+  turning tiles again, with lines** (replaces the one-card description just above; name and Kannada line stay).
+  - Order: Shares and loans, Interest earned (receivable) and received, **Cash in Hand with Goddess Lakshmi**, PNB, KCC. Each has a line per figure in its own colour (`--l-…`, those of Show Money Move), a dot at each month
+    end from 31-03-2026 to today, light flowing along it (still with reduced motion). Every line is measured from zero (dot height = balance); dot size compares the three funds. Press a month = its figures.
+  - The logo turns a tile over: working, table of the month ends, Open, Check the months, as in the first version.
+  - Server: each part also returns its month ends (`months`, for shares `lines`); the last is the figure of the tile. Loans = loan + festival total of Member Portfolio. Read only.
+  - The Society app reads its Lakshmi picture from the server once (`loadLoanFundVisualAssets_`).
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

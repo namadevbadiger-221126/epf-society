@@ -11,7 +11,11 @@
  *   INTEREST  Interest on Loans → Interest earned, 01-04-2026 to today
  *   SHARES    Member Portfolio → all-member register, share total; money in the
  *             share accounts that is not ₹100 a share is shown on its own line,
- *             with the list of every entry, month by month
+ *             with the list of every entry, month by month; loans (festival
+ *             loans too) are the loan total of the same register
+ * Each part also gives the figures at every month end from 01-04-2026, for the
+ * lines on the card (owner, 27-12-2026); the last point is today and is the
+ * same as the figure on the tile.
  * The screen asks for the three parts separately, so the quick ones show first
  * and one that cannot be read does not hide the others.
  * Screen: SocietyHealthUI.html (administrators only; not the Audit Cell).
@@ -31,6 +35,17 @@ function epfAdminSocietyHealth(token, part) {
   }
 }
 
+// 31-03-2026, then every month end up to today: { key, label, day }.
+function epfShMonthEnds_() {
+  const today = new Date(), names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], out = [];
+  today.setHours(0, 0, 0, 0);
+  for (let y = 2026, m = 2; ; m++) {
+    const end = new Date(y, m + 1, 0), day = end < today ? end : today;
+    out.push({ key: day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2), label: ('0' + day.getDate()).slice(-2) + ' ' + names[day.getMonth()] + ' ' + day.getFullYear(), day: day });
+    if (end >= today) return out;
+  }
+}
+
 function epfShBalances_() {
   const tally = epfCbTallyClosing_();
   // Without the Tally closing the balance would look right and be wrong.
@@ -39,6 +54,11 @@ function epfShBalances_() {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const accounts = {}, bank = epfShStatement_();
   let onDay = tally.PNB;
+  // Month ends: Tally up to 30-09-2026, then the portal's entries on top of it.
+  const ends = epfShMonthEnds_(), months = ends.map(function (e) {
+    const at = e.day < EPF_CB_BOOK_START_ ? epfCbTallyClosing_(e.day) : tally;
+    return { key: e.key, label: e.label, PNB: at.PNB, KCC: at.KCC, CASH: at.CASH };
+  });
   EPF_CB_ACCOUNTS_.forEach(function (a) { accounts[a.key] = { name: a.name, opening: tally[a.key], received: 0, paid: 0, closing: tally[a.key], last: null }; });
   epfCbJournalEntries_().forEach(function (e) {
     if (e.date < EPF_CB_BOOK_START_ || e.date > today) return;
@@ -48,6 +68,7 @@ function epfShBalances_() {
       if (!m) return;
       if (m > 0) a.received += m; else a.paid -= m;
       if (!a.last || e.date > a.last) a.last = e.date;
+      ends.forEach(function (x, i) { if (e.date <= x.day) months[i][k] += m; });
     });
   });
   Object.keys(accounts).forEach(function (k) {
@@ -56,11 +77,12 @@ function epfShBalances_() {
     a.closing = epfCbRound_(a.opening + a.received - a.paid);
     a.last = a.last ? Utilities.formatDate(a.last, tz, 'dd-MM-yyyy') : '';
   });
+  months.forEach(function (m) { Object.keys(accounts).forEach(function (k) { m[k] = epfCbRound_(m[k]); }); });
   if (bank.day) {
     bank.date = Utilities.formatDate(bank.day, tz, 'dd-MM-yyyy'); delete bank.day;
     bank.books = epfCbRound_(onDay); bank.difference = epfCbRound_(bank.balance - bank.books);
   }
-  return { accounts: accounts, statement: bank, bankTotal: epfCbRound_(accounts.PNB.closing + accounts.KCC.closing) };
+  return { accounts: accounts, months: months, statement: bank, bankTotal: epfCbRound_(accounts.PNB.closing + accounts.KCC.closing) };
 }
 
 // PNB as on the last line of the uploaded statement: the same line and the same
@@ -84,8 +106,26 @@ function epfShStatement_() {
 // up to 30-09-2026; from 01-10-2026 the portal's figures. The three follow each
 // other, as in the member's interest statement, so no day is counted twice.
 function epfShInterest_() {
-  const s = epfIsBuild_(EPF_IS_TALLY_START_, '', { name: '' }), t = s.totals, r2 = epfCbRound_;
-  return { from: s.from, to: s.to, tallyEarned: t.tally, tallyReceived: t.tallyReceived, inLoans: r2(t.tally - t.tallyReceived),
+  // due: interest due on the loans at each earlier month end from 01-10-2026.
+  const ends = epfShMonthEnds_(), due = Object.create(null), failed = Object.create(null);
+  const s = epfIsBuild_(EPF_IS_TALLY_START_, '', { name: '', eachLoan: function (memberId, loan, mine, loans) {
+    ends.slice(0, -1).forEach(function (e) {
+      if (e.day < EPF_CB_BOOK_START_) return;
+      try { due[e.key] = (due[e.key] || 0) + epfIsDueAt_(memberId, loan, e.day, mine, loans).interest; } catch (error) { failed[e.key] = true; }
+    });
+  } }), t = s.totals, r2 = epfCbRound_;
+  const earned = epfIsTallyInterest_(EPF_IS_TALLY_START_, EPF_IS_TALLY_END_), paid = [];
+  epfIsTallyReceived_(EPF_IS_TALLY_START_, EPF_IS_TALLY_END_, function (date, amount) { paid.push({ date: date, amount: amount }); });
+  s.rows.forEach(function (r) { r.receipts.forEach(function (x) { paid.push({ date: epfCbDate_(x.date), amount: x.amount, portal: true }); }); });
+  const sum = function (list, day) { return list.reduce(function (n, x) { return x.date <= day ? n + x.amount : n; }, 0); };
+  // Receivable = all interest earned from 01-04-2026 to that day, received or not.
+  const months = ends.map(function (e, i) {
+    const portal = e.day >= EPF_CB_BOOK_START_, last = i === ends.length - 1, tally = sum(earned, e.day);
+    const received = sum(paid, e.day), here = sum(paid.filter(function (x) { return x.portal; }), e.day);
+    return { key: e.key, label: e.label, received: r2(received),
+      earned: r2(portal ? tally + (last ? t.dueEnd : due[e.key] || 0) + here : e.day < EPF_IS_TALLY_END_ ? tally : tally + t.dueStart) };
+  }).filter(function (m) { return !failed[m.key]; });
+  return { months: months, from: s.from, to: s.to, tallyEarned: t.tally, tallyReceived: t.tallyReceived, inLoans: r2(t.tally - t.tallyReceived),
     dueStart: t.dueStart, portalEarned: t.earned, portalReceived: t.received,
     earned: r2(t.tally + t.dueStart + t.earned), received: r2(t.tallyReceived + t.received), dueEnd: t.dueEnd,
     toCheck: s.flagged, incomplete: s.rows.filter(function (r) { return r.unknown; }).length };
@@ -107,7 +147,7 @@ function epfShNotShare_(e) {
 
 // withEntries: every share entry too, for the "Check the months" list.
 function epfShShares_(withEntries) {
-  const raw = [], reg = epfAllMemberAccounts_('', raw), entries = epfRsFoldShares_(raw), r2 = epfCbRound_, tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const raw = [], lent = [], reg = epfAllMemberAccounts_('', raw, lent), entries = epfRsFoldShares_(raw), r2 = epfCbRound_, tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const moves = Object.create(null), list = [], total = r2(reg.totals.share);
   let net = 0, other = 0, toCheck = 0;
   entries.sort(function (a, b) { return a.date - b.date; }).forEach(function (e) {
@@ -124,7 +164,12 @@ function epfShShares_(withEntries) {
     running = r2(running + m.added - m.withdrawn);
     months.push({ key: key, month: names[d.getMonth()] + ' ' + d.getFullYear(), added: r2(m.added), withdrawn: r2(m.withdrawn), other: r2(m.other), total: running });
   }
+  // Loans at each month end, worked back from the total of today.
+  const loans = r2(reg.totals.loan + reg.totals.festival), lines = epfShMonthEnds_().map(function (e) {
+    const m = months.find(function (x) { return x.key === e.key; });
+    return { key: e.key, label: e.label, shares: m ? m.total : opening, loans: r2(loans - lent.reduce(function (n, x) { return x.date > e.day ? n + x.amount : n; }, 0)) };
+  });
   // total = the share accounts, as in Member Portfolio; value = without what is not share value.
-  return { opening: opening, total: total, other: r2(other), value: r2(total - other), growth: r2(total - other - opening), toCheck: toCheck, months: months, entries: withEntries ? list : undefined,
+  return { opening: opening, lines: lines, loans: loans, festival: r2(reg.totals.festival), borrowers: reg.totals.withLoan, total: total, other: r2(other), value: r2(total - other), growth: r2(total - other - opening), toCheck: toCheck, months: months, entries: withEntries ? list : undefined,
     holders: reg.rows.filter(function (r) { return r.share > 0.5; }).length };
 }

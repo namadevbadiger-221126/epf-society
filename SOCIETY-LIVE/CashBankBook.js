@@ -51,7 +51,8 @@ function epfCbDate_(value) {
 function epfCbRound_(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
 // Tally closing balance at 30-09-2026 for each cash/bank account.
-function epfCbTallyClosing_() {
+// until: the balances at the end of an earlier day (Society Wealth Card).
+function epfCbTallyClosing_(until) {
   const out = { CASH: 0, PNB: 0, KCC: 0 };
   const which = function (ledger) {
     const key = epfNormalize_(ledger);
@@ -67,7 +68,7 @@ function epfCbTallyClosing_() {
       const k = which(row['Ledger Name']);
       if (!k) return;
       const date = epfTallyHistoryDate_(row['Date']);
-      if (date && date > EPF_CB_CUTOVER_) return;
+      if (date && date > (until || EPF_CB_CUTOVER_)) return;
       const amount = Math.abs(Number(row['Ledger Amt'] || row['Amount']) || 0);
       out[k] += /^d/i.test(String(row['DrCr'] || '')) ? amount : -amount;
     });

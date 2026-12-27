@@ -2612,6 +2612,12 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Password not set: the login page says so, sends the code by itself, offers the typed password as the new one and signs in.
   - **Do not use `data-go` on a button that is not an option**: the logo rule then swallows the press.
   Dry run `epfDryRunAuditLevels` (43 checks; all 2,184 pass in both apps); screens and login pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
+- 27-12-2026 (owner: "background watermark be stayed on screen even if the page moves", then "Fix all the issues"): **background held still** (both apps).
+  The logo was `position:fixed` already, but the solid boxes covered it (on a computer the accounts@ app's frame hid it wholly). It now lies over the
+  page content (`z-index:1`, same size, place and faintness), under menu bars and windows; clicks pass through; not on paper. Crystal look: the golden
+  shine moved with the page on every device; it now stands on a still layer (`html::before`; the sign-in page lets it show through). Dark and Crystal
+  still have no logo watermark (owner, 21-12-2026). Blocks `#stillBackground` (ModernTheme), `#stillWatermark` (SocietyExtras). Checked in Chromium and
+  Linux WebKit, not on a real iPhone. Not yet in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

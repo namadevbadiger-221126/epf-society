@@ -663,3 +663,9 @@
 })();
 </script>
 <style>.sx-draft-save{margin:0 0 10px!important;min-height:38px;padding:6px 16px}</style>
+<!-- Society logo watermark (owner, 27-12-2026: "be stayed on screen even if the page moves up and down"): it was held
+     still already, but the solid boxes covered it. It now lies faintly over the page content too, under the menu bars and
+     windows; same size, place and faintness as before; clicks pass through. will-change keeps it on a layer of its own (iPhone). -->
+<style id="stillWatermark">
+@media screen{html:root .society-watermark{z-index:1;will-change:transform}}
+</style>

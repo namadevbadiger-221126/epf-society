@@ -639,3 +639,15 @@ html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c)
 /* "Close and return" stays in view while the page scrolls: solid, so the text under it does not show through */
 html:root[data-look][data-look][data-look] body:not(#cx-a):not(#cx-b):not(#cx-c):not(#cx-d):not(#cx-e):not(#cx-f):not(#cx-g):not(#cx-h) .portal-home-return button.secondary-action-button{background:var(--cx-hd)!important}
 </style>
+<!-- Society logo watermark (owner, 27-12-2026: "be stayed on screen even if the page moves up and down"): it was held
+     still already, but the solid boxes covered it. It now lies faintly over the page content too, under the menu bars and
+     windows; same size, place and faintness as before; clicks pass through. will-change keeps it on a layer of its own (iPhone). -->
+<style id="stillBackground">
+@media screen{html:root .society-watermark{z-index:1;will-change:transform}}
+/* Crystal: only the darkest of the three background layers was "fixed" (the golden shine moved with the page), and iPhones do
+   not hold such a background still at all. The same background now stands on a layer that does not move. */
+@media screen{
+ html:root[data-look="crystal"][data-look][data-look][data-look]{background:var(--cx-bg)!important}
+ html:root[data-look="crystal"]::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--lk-page);pointer-events:none}
+}
+</style>

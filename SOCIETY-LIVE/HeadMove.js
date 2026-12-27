@@ -282,7 +282,7 @@ function epfHmPlan_(input) {
     return { kind: kind, input: x, memberId: p.memberId, amount: input.back ? r2((Number(epfReadCell_(p.was, 'Shares Amount')) || 0) + (Number(epfReadCell_(p.was, 'Share Fee')) || 0)) : p.move, loan: p.account, key: p.key, text: p.text, rows: p.rows, notes: p.notes, interest: p.interest, rate: p.rate || 0,
       onAmount: kind === 'LOAN_TO_SHARES' ? p.fromPrincipal : p.toPrincipal, from: kind === 'LOAN_TO_SHARES' ? (p.txDate ? epfRsDay_(p.txDate) : '') : epfRsDay_(e.date), asOf: p.asOf ? epfRsDay_(p.asOf) : '', charge: p.charge };
   };
-  let member = e.memberId || String(st ? st.memberId : input.member || '').trim(), a, sides, from, to, was = null;
+  let member = e.memberId || String(st ? st.memberId : (epfAlFind_(input.member)[0] || {}).id || input.member || '').trim(), a, sides, from, to, was = null;
   if (input.back) {
     if (!st) throw new Error('Nothing is moved on this entry.');
     if (st.kind !== 'HEAD_MOVE') return inner(st.kind, { target: id, share: 0, fee: 0, charge: false });

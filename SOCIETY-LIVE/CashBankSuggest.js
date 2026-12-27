@@ -62,7 +62,8 @@ function epfCbParseNarration_(narration) {
 }
 
 // Members, their mobiles and names, plus what Tally teaches about each payer.
-function epfCbDirectory_() {
+// light: only the members of the portal (quick, for a list), without the Tally history.
+function epfCbDirectory_(light) {
   const dir = { members: [], byId: Object.create(null), byMobile: Object.create(null), byVpa: Object.create(null), byNameBank: Object.create(null),
     history: Object.create(null), loanBalance: Object.create(null), portalLoans: Object.create(null), payees: Object.create(null) };
   epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true).records.forEach(function (row) {
@@ -74,6 +75,7 @@ function epfCbDirectory_() {
     dir.members.push(m); dir.byId[id.toUpperCase()] = m;
     if (m.mobile) dir.byMobile[m.mobile] = m;
   });
+  if (light) return dir;
   const count = function (map, key, id) { if (!key) return; map[key] = map[key] || Object.create(null); map[key][id] = (map[key][id] || 0) + 1; };
   try {
     epfTallyBridgeRows_('Portal Opening Import').records.forEach(function (row) {
@@ -442,7 +444,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
   let lines = (Array.isArray(rawLines) ? rawLines : []).map(function (x) {
     const type = String(x.type || (x.ledger ? 'LEDGER' : 'MEMBER')).toUpperCase();
     return { type: type, memberId: String(x.memberId || '').trim(), amount: epfCbRound_(x.amount), purpose: String(x.purpose || '').toUpperCase(),
-      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(), paidTo: x.ledger && !credit ? epfMxPaidTo_(x.paidTo) : '',
+      loanRef: String(x.loanRef || ''), applicationId: String(x.applicationId || ''), ledger: String(x.ledger || '').trim(), person: String(x.person || '').trim().slice(0, 200), paidTo: x.ledger && !credit ? epfMxPaidTo_(x.paidTo) : '',
       shares: Number(x.shares) || 0, cashDate: String(x.cashDate || '').trim(), cashReceipt: String(x.cashReceipt || '').trim(),
       holdFor: String(x.holdFor || '').trim().toUpperCase(), fullAmount: Number(x.fullAmount) || 0 };
   }).filter(function (x) { return x.memberId || x.ledger || x.amount; });
@@ -618,7 +620,7 @@ function epfCbPostLines_(token, admin, found, rawLines, noteText, preview, dirIn
       const lock = LockService.getScriptLock(); lock.waitLock(20000);
       try {
         const jl = credit
-          ? [{ accountName: place.account, debit: ledgerTotal, credit: 0, description: 'Received ' + place.where }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger }; }))
+          ? [{ accountName: place.account, debit: ledgerTotal, credit: 0, description: 'Received ' + place.where + ledgerLines.filter(function (x) { return x.person; }).map(function (x) { return ' · paid by ' + x.person; }).join('') }].concat(ledgerLines.map(function (x) { return { accountName: x.ledger, debit: 0, credit: x.amount, description: x.ledger + (x.person ? ' · paid by ' + x.person : '') }; }))
           : ledgerLines.map(function (x) { return { accountName: x.ledger, debit: x.amount, credit: 0, description: x.ledger + (x.paidTo ? ' · ' + x.paidTo : '') }; }).concat([{ accountName: place.account, debit: 0, credit: ledgerTotal, description: 'Paid from PNB' }]);
         const journalId = epfJournalPost_({ sourceType: credit ? 'CASHBANK_RECEIPT' : 'CASHBANK_PAYMENT', sourceId: 'BANKROW-' + bankRowId + (lines.length > ledgerLines.length ? '-L' : '') + idTag, date: date,
           description: ledgerLines.map(function (x) { return x.ledger; }).join(' + ') + (EPF_CB_PLACE_ ? '' : ' · PNB statement') + (note ? ' · ' + note : ''), paymentMode: place.mode, reference: ref, preparedBy: admin.userId, lines: jl }, true);

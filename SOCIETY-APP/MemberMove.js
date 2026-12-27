@@ -122,9 +122,9 @@ function epfMmPlan_(admin, input) {
 function epfAdminMemberMovePreview(token, input) {
   try { return epfAuditRun_(token, 'SECOND', function (admin) {
     const rec = epfMmRecord_(admin, (input || {}).target);
-    if (epfAnFeeOnly_(rec)) { const to = epfAnFindMember_(input.member); const text = 'This is a fee, income of the Society. Only the member named with it changes, to ' + to.name + ' (' + to.id + '), in the narration, on the receipt and on the bank line. No amount and no member account changes.'; return { success: true, rows: [], notes: [text], text: text }; }
+    if (epfAnFeeOnly_(rec)) { const to = epfAnFindMember_(input.member); const text = 'This is a fee, income of the Society. Only the member named with it changes, to ' + to.name + ' (' + to.id + '), in the narration, on the receipt and on the bank line. No amount and no member account changes.'; const old = rec.memberId ? epfGetMemberRecord_(rec.memberId) : null; return { success: true, rows: [['Member', rec.memberId ? String(old && epfReadCell_(old, 'Full Name') || '') + ' (' + rec.memberId + ')' : 'No member', to.name + ' (' + to.id + ')'], ['Recorded as', rec.recordedAs, rec.recordedAs], ['Amount received', epfAuditMoney_(rec.amount), epfAuditMoney_(rec.amount)]], notes: [text], text: text }; }
     const p = epfMmPlan_(admin, input);
-    return { success: true, rows: [['Recorded for', p.from.name + ' (' + p.from.id + ')', p.to.name + ' (' + p.to.id + ')'], ['Recorded as', p.was, epfMmText_(p.lines)]], notes: p.notes, text: p.text };
+    return { success: true, rows: [['Recorded for', p.from.name + ' (' + p.from.id + ')', p.to.name + ' (' + p.to.id + ')'], ['Recorded as', p.was, epfMmText_(p.lines)], [p.rec.out ? 'Amount paid' : 'Amount received', epfAuditMoney_(p.rec.amount), epfAuditMoney_(p.rec.amount)], ['Date', epfAuditFmt_(p.rec.date), epfAuditFmt_(p.rec.date)]], notes: p.notes, text: p.text };
   }); } catch (error) { return { success: false, message: error.message || 'The effect could not be worked out.' }; }
 }
 
@@ -216,6 +216,7 @@ function epfMmApply_(token, admin, input, reason, requestId) {
   const words = 'Moved from ' + p.from.name + ' (' + p.from.id + ') to ' + p.to.name + ' (' + p.to.id + ')';
   epfAuditWrite_(admin, p.rec, { 'Decision': 'MEMBER_MOVED', 'Remark': words, 'New Allocation': epfMmText_(lines), 'Request ID': requestId, 'Related Record': out.ids.join(', '), 'Justification': reason });
   out.ids.forEach(function (nid) { epfAuditWrite_(admin, { key: nid, date: p.rec.date, memberId: p.to.id, amount: '', recordedAs: '', journalIds: [], bankLines: p.rec.bankLines }, { 'Decision': 'NEW_FROM_REALLOCATION', 'Remark': words, 'Request ID': requestId, 'Related Record': p.rec.key, 'New Allocation': epfMmText_(lines) }); });
+  EPF_AL_MOVED_ = out.ids.slice(); // for the table of the screen (AuditLevels.js)
   epfCacheDirty_();
   const say = function (who, x, y) { const t = epfAuditLoanText_(x, y); return t ? ' ' + who + ': ' + t : ''; };
   return { success: true, message: words + ': ' + epfAuditMoney_(p.rec.amount) + ' as ' + epfMmText_(lines) + ' (' + out.ids.join(', ') + '). Bank and cash did not change.' + say(p.from.name, a, epfAuditLoanBalances_(p.from.id)) + say(p.to.name, b, epfAuditLoanBalances_(p.to.id)) + (notes.length ? ' Note: ' + notes.join(' ') : '') };

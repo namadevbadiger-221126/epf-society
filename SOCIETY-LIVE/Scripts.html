@@ -855,6 +855,8 @@
       .withSuccessHandler(async function (challenge) {
         if (!challenge || !challenge.success) {
           setLoginBusy(false, 'SIGN IN WITH ADMIN PASSWORD');
+          // No password yet: the code is sent at once and the typed password is offered as the new one.
+          if (challenge && challenge.code === 'PASSWORD_NOT_SET') { beginMemberPasswordSetup(challenge.message, password); return; }
           setLoginMessage(challenge && challenge.message || 'Administrator password sign-in could not start. Use Email OTP or set an administrator password.', true);
           return;
         }
@@ -891,7 +893,8 @@
       .getAdminPasswordChallenge(identity);
   }
 
-  function beginMemberPasswordSetup() {
+  function beginMemberPasswordSetup(why, typed) {
+    why = typeof why === 'string' ? why + ' ' : '';
     const identity = document.getElementById('loginId').value.trim();
     const button = document.getElementById('passwordSetupButton');
     const adminMode = currentPortal === 'ADMIN';
@@ -899,14 +902,16 @@
     if (!memberPasswordCryptoAvailable_()) { setLoginMessage('Secure password setup is unavailable in this browser. Use Email OTP.', true); return; }
     button.disabled = true;
     button.textContent = 'SENDING EMAIL OTP…';
-    setLoginMessage(adminMode ? 'Sending an administrator password setup/reset OTP to the registered email…' : 'Sending a password setup/reset OTP to your registered email…');
+    setLoginMessage(why + (adminMode ? 'Sending an administrator password setup/reset OTP to the registered email…' : 'Sending a password setup/reset OTP to your registered email…'));
     const runner = google.script.run
       .withSuccessHandler(function (response) {
         button.disabled = false;
         button.textContent = adminMode ? 'Resend administrator password OTP' : 'Resend password setup OTP';
-        if (!response || !response.success) { setLoginMessage(response && response.message || 'Password setup OTP could not be sent.', true); return; }
+        if (!response || !response.success) { setLoginMessage(why + (response && response.message || 'Password setup OTP could not be sent.'), true); return; }
         document.getElementById('passwordSetupPanel').hidden = false;
-        setLoginMessage(response.message || 'Check your registered email, then enter the OTP and choose a password.');
+        const ready = typeof typed === 'string' && typed.length >= 12;
+        if (ready) ['newMemberPassword', 'confirmMemberPassword'].forEach(function (id) { document.getElementById(id).value = typed; });
+        setLoginMessage(why + (response.message || 'Check your registered email, then enter the OTP and choose a password.') + (why ? (ready ? ' Enter that code below and press Save password: the password you typed becomes the password of this sign-in.' : ' Enter that code below and choose a password of at least 12 characters.') : ''));
         document.getElementById('passwordSetupOTP').focus();
       })
       .withFailureHandler(function (error) {
@@ -945,9 +950,11 @@
           button.textContent = 'Save password';
           if (!response || !response.success) { setLoginMessage(response && response.message || 'Password could not be saved.', true); return; }
           document.getElementById('passwordSetupPanel').hidden = true;
+          const saved = password;
           ['passwordSetupOTP','newMemberPassword','confirmMemberPassword','loginPassword'].forEach(function (id) { document.getElementById(id).value = ''; });
           document.getElementById('passwordSetupButton').textContent = adminMode ? 'Set or reset administrator password using email OTP' : 'Set or reset password using email OTP';
           updateMemberAuthUI_();
+          if (adminMode) { document.getElementById('loginPassword').value = saved; loginWithAdminPassword(); return; } // straight in with the new password
           setLoginMessage(adminMode ? 'Administrator password saved. You can now sign in with it or continue using administrator Email OTP.' : 'Password saved. You can now sign in with your password or continue using Email OTP.');
         })
         .withFailureHandler(function (error) {

@@ -35,7 +35,7 @@ function epfFlagAudit_() {
     if (!epfFindSheet_(EPF_AUDIT_SHEET_)) return;
     epfReadTable_(EPF_AUDIT_SHEET_, false).records.forEach(function (r) {
       const d = String(epfReadCell_(r, 'Decision') || ''), key = String(epfReadCell_(r, 'Record Key') || '').trim();
-      if (!key || ['QUERY_ANSWERED', 'RENAMED', 'MEMBER_NAMED'].indexOf(d) >= 0) return;
+      if (!key || EPF_AL_ASIDE_.indexOf(d) >= 0) return;
       last[key] = d;
       if (d === 'REVISED' || d === 'NEW_FROM_REALLOCATION') revised[key] = true;
       if (d === 'REVISED') fields[key] = (fields[key] || []).concat(String(epfReadCell_(r, 'New Allocation') || '').split('\n').map(function (l) { return epfNormalize_(l.split(':')[0]); }));
@@ -43,7 +43,7 @@ function epfFlagAudit_() {
   }, null);
   const state = function (key) {
     const d = last[String(key || '').trim()];
-    return ['VERIFIED', 'REVISED', 'NEW_FROM_REALLOCATION'].indexOf(d) < 0 ? '' : revised[String(key).trim()] ? 'REVISED' : 'ADMIN2';
+    return ['VERIFIED', 'REVISED', 'FINAL', 'NEW_FROM_REALLOCATION'].indexOf(d) < 0 ? '' : revised[String(key).trim()] ? 'REVISED' : 'ADMIN2';
   };
   return { state: state, revisedFields: function (key) { return fields[String(key || '').trim()] || []; } };
 }

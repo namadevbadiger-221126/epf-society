@@ -122,7 +122,7 @@ function epfAnApply_(admin, rec, kind, month, many) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   let r;
   try { r = epfAnWriteName_(admin, rec, kind, month, many); } finally { lock.releaseLock(); }
-  if (!r.same) epfAuditWrite_(admin, rec, r.audit);
+  if (!r.same) { epfAuditWrite_(admin, rec, r.audit); epfAlReopen_(admin, rec.key, false, 'The name of the payment was changed.'); }
   return r;
 }
 function epfAnWriteName_(admin, rec, kind, month, many) {
@@ -185,11 +185,12 @@ function epfAdminAuditRename(token, keys, kind, month) {
       try {
         if (rec.missing) throw new Error('no longer in the books; load the list again.');
         const r = epfAnApply_(admin, rec, k, one ? month : '', !one || month === 'NEXT');
-        done.push({ key: rec.key, name: r.text, same: !!r.same });
+        done.push({ key: rec.key, name: r.text, before: r.before || r.text, same: !!r.same });
       } catch (error) { left.push({ key: rec.key, name: rec.key, message: error.message || String(error) }); }
     });
     if (one && month !== 'NEXT' && left.length) throw new Error(left[0].message);
-    return { success: true, done: done, left: left, message: one && done.length ? (done[0].same ? 'It is already called ' + done[0].name + '. Nothing was changed.' : 'Done: now ' + done[0].name + '. No amount or balance changed.') : epfAnSummary_(done, left, 'named') };
+    const side = one && done.length ? { compare: [{ what: 'Name of the loan payment', now: done[0].before, after: done[0].name, same: !!done[0].same }, { what: 'Amount received', now: epfAuditMoney_(recs[0].amount), after: epfAuditMoney_(recs[0].amount), same: true }] } : {};
+    return Object.assign(side, { success: true, done: done, left: left, message: one && done.length ? (done[0].same ? 'It is already called ' + done[0].name + '. Nothing was changed.' : 'Done: now ' + done[0].name + '. No amount or balance changed.') : epfAnSummary_(done, left, 'named') });
   }); } catch (error) { return { success: false, message: error.message || 'The name could not be changed.' }; }
 }
 
@@ -212,7 +213,7 @@ function epfAdminAuditVerifyMany(token, keys, remarkValue) {
         const own = admin.role === 'AUDITOR' ? '' : epfLvOwnWork_(admin, epfAuditAcceptedBy_(rec));
         if (own) { left.push({ key: rec.key, name: name, message: own }); return; }
         if (status === 'WAITING') { left.push({ key: rec.key, name: name, message: 'a correction of it waits for approval.' }); return; }
-        if (status !== 'VERIFIED') {
+        if (status !== 'VERIFIED' && status !== 'FINAL') {
           const v = { 'Audit ID': epfNewId_('AUD'), 'Audited At': now, 'Auditor': admin.userId, 'Record Key': rec.key, 'Record Date': rec.date, 'Member ID': rec.memberId || '', 'Member Name': names[String(rec.memberId || '').toUpperCase()] || '',
             'Amount': rec.amount, 'Recorded As': rec.recordedAs, 'Journal IDs': rec.journalIds.join(', '), 'Bank Line': (rec.bankLines || []).map(function (b) { return b.id; }).join(', '),
             'Decision': 'VERIFIED', 'Checks': 'Confirmed from the list (' + total + ' ticked together)', 'Remark': remark };
@@ -247,10 +248,10 @@ function epfAnMembers_() {
 function epfAnFindMember_(typed) {
   const want = String(typed || '').trim();
   if (!want) throw new Error('Choose the member this fee is for.');
-  const same = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, false).records.filter(function (m) { return epfMemberIdMatches_(epfReadCell_(m, 'Member ID'), want) || epfNormalize_(epfReadCell_(m, 'Full Name')) === epfNormalize_(want); });
+  const same = epfAlFind_(want); // Member ID, name or mobile number
   if (!same.length) throw new Error('No member was found for “' + want + '”. Choose the name from the list.');
   if (same.length > 1) throw new Error('“' + want + '” is the name of more than one member. Choose the Member ID from the list.');
-  return { id: String(epfReadCell_(same[0], 'Member ID')).trim(), name: String(epfReadCell_(same[0], 'Full Name') || '').trim() };
+  return same[0];
 }
 
 // A processing fee also stands on a loan application: it is due again there, and paid on the one of the
@@ -332,6 +333,7 @@ function epfAdminAuditFeeMember(token, key, typed) {
     } finally { lock.releaseLock(); }
     epfCacheDirty_();
     epfAuditWrite_(admin, Object.assign({}, rec, { memberId: to.id }), { 'Decision': 'MEMBER_NAMED', 'Remark': words, 'New Allocation': rec.recordedAs + ' – ' + now });
-    return { success: true, message: 'Done: this fee of ' + epfAuditMoney_(rec.amount) + ' is now in the name of ' + now + ', before ' + from + '. No amount and no member account changed.' + apps };
+    epfAlReopen_(admin, rec.key, false, 'The member named on it was changed.');
+    return { success: true, compare: [{ what: 'Member', now: from, after: now }, { what: 'Recorded as', now: rec.recordedAs, after: rec.recordedAs, same: true }, { what: 'Amount received', now: epfAuditMoney_(rec.amount), after: epfAuditMoney_(rec.amount), same: true }], message: 'Done: this fee of ' + epfAuditMoney_(rec.amount) + ' is now in the name of ' + now + ', before ' + from + '. No amount and no member account changed.' + apps };
   }); } catch (error) { return { success: false, message: error.message || 'The member could not be changed.' }; }
 }

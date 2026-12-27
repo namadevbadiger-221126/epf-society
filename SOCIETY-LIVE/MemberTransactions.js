@@ -1131,6 +1131,8 @@ function epfMtDecide_(token, admin, requestId, decision, note) {
       result = { success: false, message: error.message || String(error) };
     } finally { EPF_SUPPRESS_EMAIL_ = false; EPF_MT_APPROVING_ = false; }
     const ok = !!(result && result.success !== false);
+    // A confirmed record whose money moved has to be confirmed again (AuditLevels.js).
+    if (ok && ['HEAD_MOVE', 'LOAN_TO_SHARES', 'SHARES_TO_LOAN'].indexOf(action) >= 0) result.message = String(result && result.message || '') + epfAlReopen_(admin, details.target, true, 'Correction ' + requestId + '.');
     const fresh = epfMtReqTable_().records.find(function (r) { return String(epfReadCell_(r, 'Request ID')) === requestId; }) || row;
     epfSetRecordFields_(epfMtReqTable_(), fresh, { 'Status': ok ? 'DONE' : 'FAILED', 'Result': String(result && result.message || (ok ? 'Done.' : 'Failed.')).slice(0, 2000) });
     return { success: ok, message: (ok ? (action === 'DEPOSIT_ADJUST' ? 'Approved and carried out. ' : 'Approved and carried out (no email to the member). ') : 'Approved, but it could not be carried out: ') + (result && result.message || '') };

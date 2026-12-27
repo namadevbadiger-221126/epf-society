@@ -2714,7 +2714,7 @@ function getAdminPasswordChallenge(identifier) {
     return { success: false, message: 'Administrator password sign-in is paused after repeated failures. Wait 15 minutes or use Email OTP.' };
   }
   const record = epfAdminPasswordRecord_(userId);
-  if (!record) return { success: false, code: 'PASSWORD_NOT_SET', message: 'No administrator password is set yet. Choose “Set or reset administrator password using email OTP”, or use administrator Email OTP.' };
+  if (!record) return { success: false, code: 'PASSWORD_NOT_SET', message: (epfIsAuditorRecord_(match.record) ? 'The Audit Cell sign-in' : 'The sign-in') + ' “' + userId + '” has no password of its own in this app yet. Each sign-in has its own password in each of the two apps, so the password of another sign-in, or of the other app, does not open it.' };
   const challengeId = Utilities.getUuid();
   const nonce = Utilities.getUuid() + Utilities.getUuid();
   cache.put('EPF_ADMIN_PASSWORD_CHALLENGE_' + challengeId, JSON.stringify({ userId: userId, nonce: nonce }), 180);

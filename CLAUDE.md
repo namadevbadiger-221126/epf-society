@@ -75,6 +75,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/ShareCheck.js`, `ShareCheckUI.html` | **Members' Shares to Check**: every member whose number of shares does not agree, with the correct figure and its correction; joining payment put back after a PNB reset (both apps, same files). |
 | `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
 | `SOCIETY-APP/AuditNames.js` | Audit list: name of a loan payment (part payment / regular EMI) changed alone; many ticked records in one press; the member named on a fee (both apps). |
+| `SOCIETY-APP/AuditLevels.js` | Audit Cell: the member the bank names, what stands now and after the change side by side, three audit levels, final approval with the member's code, narration changed (both apps, same file). |
 | `SOCIETY-APP/MemberMove.js` | Payment recorded for the wrong member: moved to the right one, bank and cash (both apps). |
 | `SOCIETY-APP/BulkRepayment.js` | Bulk repayment loans (no monthly EMI; interest to the chosen payment date), both apps. |
 | `SOCIETY-APP/MemberExpense.js` | Society expense paid to a member: loan or expense is asked; a payment recorded as a loan is changed to the expense (both apps). |
@@ -2599,6 +2600,18 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     still gets its own page when the answer comes, and a code is sent only after it. Office sign-ins wait for the answer, with "Checking…" on the button.
   - Fonts of the options were compared: none had to be changed.
   Pressed by mouse and touch on and beside every logo in both apps with made-up data. Not yet tested in Apps Script.
+- 27-12-2026 (owner: "the audit can edit any transactions any time even its own approval can also be changed"; "show existing after change side by side with a table"): **the Audit Cell corrects anything, in
+  three levels** (both apps, `AuditLevels.js`, `AuditReviewUI.html`, version 2.28.0).
+  - **Causes.** Login: each office sign-in has its own password in each app's own storage, and until 2.18.0 the Audit Cell's mobile number opened ADMIN-1's row, so an earlier password was saved for ADMIN-1 (which of the two
+    reasons applies cannot be seen from here). "(ledger)": Record all lines puts unclear lines into Suspense or a fee without a member, although the narration names the payer.
+  - A record without a member shows the person the bank names, "Put on this member…", and the form is filled in. Name, Member ID or mobile number can be typed. **What does not fit is never a dead end**: the reason is shown, a second
+    press records it (rest to Suspense with the person's name).
+  - **Now | After the change** table while typing, after Show the effect (with shares and loan balances), and Before | Now when done. **A new correction must return `compare` (`epfAlCompare_`) and draw it with `arSide_`.**
+  - Decisions: Level 1 VERIFIED, Level 2 DISPUTED or NEW_FROM_REALLOCATION, Level 3 FINAL (six-digit code emailed to the member at once, six hours, void when the record changes). Any later correction opens a
+    final record again (`epfAlReopen_`). EDITED = narration only. `EPF_AL_ASIDE_` lists decisions that are not a level.
+  - Password not set: the login page says so, sends the code by itself, offers the typed password as the new one and signs in.
+  - **Do not use `data-go` on a button that is not an option**: the logo rule then swallows the press.
+  Dry run `epfDryRunAuditLevels` (43 checks; all 2,184 pass in both apps); screens and login pressed through in a browser with made-up data. No record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

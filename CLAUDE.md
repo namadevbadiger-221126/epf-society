@@ -72,6 +72,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
+| `SOCIETY-APP/SwitchAccount.js`, `SwitchAccountUI.html` | **Switch account**: a person who is member, administrator and Audit Cell goes from one to another without a new login; connected once per device and app (both apps, same files). |
 | `SOCIETY-APP/MoneyMove.js`, `MoneyMoveUI.html` | **Show Money Move**: floating coin button and window: each payment divided by category, shares paid without the share fee pointed out; look only (both apps, same files). |
 | `SOCIETY-APP/ShareCheck.js`, `ShareCheckUI.html` | **Members' Shares to Check**: every member whose number of shares does not agree, with the correct figure and its correction; joining payment put back after a PNB reset (both apps, same files). |
 | `SOCIETY-APP/BankLineCheck.js`, `BankLineCheckUI.html` | Every recorded bank line against its entries: what is missing, too much, wrongly dated or without a member, put right in one press (both apps, same files). |
@@ -2662,6 +2663,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Shares and loans share one line, interest received and earned another; the one with the higher per cent since the month end three months before stands above the line with its progress, the other below. Dark = before,
     bright = progress, empty glass = went down, violet end = interest still to receive. Cash, PNB and KCC keep their own tiles, each with its own line. Drawn on a canvas; ripples when touched; runs only while it is on the screen.
   - The dotted lines of 2.31.0 with "press a month" are now on the back of the tile, above the table. No figure, rule or server code changed.
+- 27-12-2026 (owner: "whose accounts are in both like member, admin, audit … swich directly without login … register … only for first time"; chose "Build it, direct everywhere" on a decision card): **Switch
+  account** (both apps, `SwitchAccount.js`, `SwitchAccountUI.html`, version 2.35.0). Button "ಖಾತೆ ಬದಲಿಸಿ · Switch account" in the line "Signed in as"; members get that line only when they have another account.
+  - **Connected once** with the code to the OTHER account's email, or its own password (the login routines check both). The device keeps a random key (localStorage `epfSwitchKeys`, so each app and each phone
+    has its own connection); sheet **Linked Sign-ins** keeps only its hash. After that the Society logo of an account opens it at once, the Audit Cell too.
+  - One member, one administrator, one Audit Cell. **Never two administrators** (one approves the work of the other). Audit Cell and administrator with the same email are refused. A changed email, role or closed
+    sign-in ends the connection. Not for the Loan Follow-up Officer, App Preview, View Member Portal or the test page.
+  - Signed in with the **first password** (Member ID): the code or password of the office account is asked each time (cache `MEMBER_SESSION_FIRST_<token>`). The first password itself is unchanged.
+  - No right changes by switching. Every switch is in the Audit Log; a second approval given after a switch gets a line "Decided … after switching from …" (`epfSwDecided_`): **use it in any new second approval that does not go through `epfAdminDecideCleanup`**.
+  - The switch script puts a thin guard round `google.script.run`: answers still on their way for the account left behind are dropped.
+  Dry run `epfDryRunSwitchAccount` (37 checks; all pass in both apps); pressed through in a browser with made-up data, phone and computer. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

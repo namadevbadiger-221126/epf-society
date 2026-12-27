@@ -1054,7 +1054,7 @@ function epfMtPrepare_(token, admin, input) {
 
 // A second administrator or the Audit Cell decides (owner, 23-12-2026).
 function epfAdminDecideCleanup(token, requestId, decision, note) {
-  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfMtDecide_(token, admin, requestId, decision, note); }); }
+  try { return epfAuditRun_(token, 'ANY', function (admin) { return epfSwDecided_(token, requestId, decision, epfMtDecide_(token, admin, requestId, decision, note)); }); }
   catch (error) { return { success: false, message: error.message || 'The decision could not be saved.' }; }
 }
 

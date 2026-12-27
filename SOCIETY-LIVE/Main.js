@@ -893,6 +893,7 @@ function createMemberPasswordLoginSession(memberId, challengeId, proof) {
   cache.remove(failureKey);
   if (first) epfFirstPasswordUsed_(memberId);
   const token = Utilities.getUuid();
+  if (first) cache.put('MEMBER_SESSION_FIRST_' + token, '1', 21600); // SwitchAccount.js asks for a code first
   cache.put('MEMBER_SESSION_' + token, String(memberId).trim(), 21600);
   epfPuSessionStart_(token);
   epfRememberMemberSessionRow_(token, login.member);

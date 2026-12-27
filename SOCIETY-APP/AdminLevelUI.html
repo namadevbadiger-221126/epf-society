@@ -58,6 +58,7 @@ function epfLevelBar_() {
       ' · ' + escapeHtml([me.name, me.userId].filter(function (v, i, all) { return v && all.indexOf(v) === i; }).join(' · ')) + '<u>What do I do at this level?</u></summary><ul>' + words.map(function (w) { return '<li>' + escapeHtml(w) + '</li>'; }).join('') +
       (me.role === 'ADMIN' ? '<li>The level follows the User Role in Users &amp; Access: “Admin-2” is Admin-2, “Auditor” is the Audit Cell, every other administrator is Admin-1. When the role names no level, the Access Level and then the User ID (ADMIN-2) are used.</li>' : '') + '</ul></details>' +
       (me.note ? '<p class="lv-turn"><strong>Please note:</strong> ' + escapeHtml(me.note) + '</p>' : '');
+    if (me.role !== 'RECOVERY_OFFICER' && window.epfSwitchButton_) window.epfSwitchButton_(bar);
     epfLevelReady_();
     return;
   }
@@ -358,7 +359,7 @@ function epfLevelBox_(title, open) {
 }
 (function () {
   let timer = 0;
-  const run = function () { timer = 0; epfLevelBar_(); epfLevelNotes_(); };
+  const run = function () { timer = 0; epfLevelBar_(); if (window.epfSwitchMember_) window.epfSwitchMember_(); epfLevelNotes_(); };
   new MutationObserver(function () { if (!timer) timer = window.setTimeout(run, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-screen'] });
   run();
 })();

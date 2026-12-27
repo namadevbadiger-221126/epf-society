@@ -903,8 +903,8 @@ function epfAdminAuditDecideSpecial(token, applicationId, decision, amount, rema
       if (!x) throw new Error('This request is not waiting for a second approval. An administrator gives the first approval, or it is already decided.');
       epfAuditOtherPerson_(admin, x.firstBy);
       const d = String(decision || '').toUpperCase();
-      if (d === 'APPROVE') return epfAdminApproveSpecialLoanException(token, id, amount, remarks);
-      if (d === 'DECLINE') return epfAdminDeclineSpecialLoanException(token, id, remarks);
+      if (d === 'APPROVE') return epfSwDecided_(token, id, d, epfAdminApproveSpecialLoanException(token, id, amount, remarks));
+      if (d === 'DECLINE') return epfSwDecided_(token, id, d, epfAdminDeclineSpecialLoanException(token, id, remarks));
       throw new Error('Choose Approve or Decline.');
     });
   } catch (error) { return { success: false, message: error.message || 'The decision could not be recorded.' }; }

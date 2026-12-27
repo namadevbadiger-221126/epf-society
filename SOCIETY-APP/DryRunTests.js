@@ -22,6 +22,7 @@ const EPF_DRY_MEMBER_B_ = 'CS9000000002';
 const EPF_DRY_MEMBER_C_ = 'CS9000000003';
 
 const EPF_DRY_SCENARIOS_ = [
+  { fn: 'epfDryRunSwitchAccount', title: 'Switch account: connected once with the other account’s own code, then opened directly; what ends a connection; decisions after a switch are marked', run: function (t) { epfDryScSwitchAccount_(t); } },
   { fn: 'epfDryRunTestMembers', title: 'Test members: made and removed in one press, the Society’s own books unchanged', run: function (t) { epfDryScTestMembers_(t); } },
   { fn: 'epfDryRunSharedNumbers', title: 'Two payments with one number: nothing decided on it, each gets its own, accepted ones checked with the bank', run: function (t) { epfDryScSharedNumbers_(t); } },
   { fn: 'epfDryRunBankProof', title: 'A payment is accepted only when it is in the bank statement; parts and duplicates; refused payments; member window', run: function (t) { epfDryScBankProof_(t); } },
@@ -5741,4 +5742,88 @@ function epfDryScMoneyMove_(t) {
   t.check('refused without login, and to a member for everybody', !epfGetMyMoneyMove('nobody').success && !epfAdminMoneyMove('nobody').success && !epfAdminMoneyMove(session).success && !epfAdminMoneyMoveDues(session, A).success, '');
   t.check('View Member Portal shows it as the member sees it', epfAdminViewAsMemberCall(t.token, A, 'epfGetMyMoneyMove', ['']).members[0].id === A, '');
   t.check('look only: nothing was written', !(all.changes || []).length && !(own.changes || []).length, JSON.stringify(all.changes || ''));
+}
+
+// Switch account (SwitchAccount.js, 27-12-2026). All made up: one person as member, administrator and Audit Cell.
+function epfDryRunSwitchAccount() { return epfDryRunOne_('epfDryRunSwitchAccount'); }
+function epfDryScSwitchAccount_(t) {
+  const MOB = '9000000001', M = EPF_DRY_MEMBER_A_;
+  const user = function (id, fields) { const table = epfReadTable_(EPF_PORTAL_SHEETS.USERS, true); epfSetRecordFields_(table, table.records.find(function (r) { return r['User ID'] === id; }), fields); };
+  const aud = epfDryAuditorToken_();
+  epfDrySetup_(t, function () {
+    epfDryMember_(M, 'DRYRUN SWITCH MADEUP', { 'Mobile Number': MOB, 'Email ID': 'me@example.invalid', 'Registered Email ID': 'me@example.invalid' });
+    user('DRYRUN-ADMIN', { 'Mobile Number': MOB, 'Email ID': 'admin@example.invalid' });
+    user('DRYRUN-AUDITOR', { 'Mobile Number': MOB, 'Email ID': 'swcell@example.invalid' });
+    epfDrySeed_(EPF_PORTAL_SHEETS.USERS, { 'User ID': 'DRYRUN-ADMIN-9', 'User Name': 'Dry Run Second', 'User Role': 'Admin', 'Access Level': 'Admin', 'Mobile Number': MOB, 'Email ID': 'nine@example.invalid', 'Login Status': 'Active', 'Session Status': 'Active' });
+  });
+  const track = function (r) { if (r && r.token) EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + r.token, 'MEMBER_SESSION_' + r.token, 'MEMBER_SESSION_FROM_' + r.token, 'MEMBER_SESSION_FIRST_' + r.token); return r; };
+  const code = function () { const m = EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1] || {}; return { to: m.to, code: (String(m.body).match(/\b\d{6}\b/) || [])[0] }; };
+  const list = function (token, portal, keys) { return epfSwitchAccounts(token, portal, keys); };
+  const short = function (r) { return (r.accounts || []).map(function (a) { return a.id + (a.linked ? '+' : '-') + (a.blocked ? '!' : ''); }).join() || r.message || ''; };
+  const live = function (r, portal) { return list(r.token, portal, []).success; };
+
+  let r = list(t.token, 'ADMIN', []);
+  t.check('the administrator sees the member and Audit Cell accounts, not the other administrator', short(r) === M + '-,DRYRUN-AUDITOR-', short(r));
+  t.check('…with the emails covered', r.accounts[1].mail === 's•••@example.invalid' && !/swcell@/.test(JSON.stringify(r)), JSON.stringify(r.accounts));
+  t.refused(t.step('Refused: not connected yet', function () { return epfSwitchOpen(t.token, 'ADMIN', [], 'AUDIT', 'DRYRUN-AUDITOR'); }), /not connected/);
+  t.refused(t.step('Refused: two administrators in one connection', function () { return epfSwitchCode(t.token, 'ADMIN', 'ADMIN', 'DRYRUN-ADMIN-9'); }), /One of each kind/);
+  t.refused(t.step('Refused: a wrong code', function () { epfSwitchCode(t.token, 'ADMIN', 'AUDIT', 'DRYRUN-AUDITOR'); return epfSwitchConnect(t.token, 'ADMIN', [], 'AUDIT', 'DRYRUN-AUDITOR', { code: code().code === '111111' ? '222222' : '111111' }); }), /./);
+  t.check('the code went to the email of the other account', code().to === 'swcell@example.invalid', code().to);
+  t.refused(t.step('Refused: no code and no password', function () { return epfSwitchConnect(t.token, 'ADMIN', [], 'MEMBER', M, {}); }), /no password of its own/);
+  t.check('nothing is connected so far', !epfFindSheet_(EPF_SW_SHEET_));
+
+  const cell = track(t.step('Connect the Audit Cell with its code', function () { return epfSwitchConnect(t.token, 'ADMIN', [], 'AUDIT', 'DRYRUN-AUDITOR', { code: code().code }); }).result);
+  t.check('it opens as the Audit Cell with a key for this device', cell.success && cell.role === 'AUDITOR' && cell.portal === 'ADMIN' && /^[0-9a-f]{64}$/.test(cell.key), JSON.stringify(cell).slice(0, 200));
+  t.check('the sign-in left behind is closed', !list(t.token, 'ADMIN', []).success);
+  t.check('the sheet keeps no key', JSON.stringify(epfReadTable_(EPF_SW_SHEET_, true).records.map(function (x) { return x['Device Key Hash']; })).indexOf(cell.key) < 0);
+  let K = [cell.key];
+  t.check('another device has no connection', !/\+/.test(short(list(cell.token, 'ADMIN', [epfHash_('x')]))), short(list(cell.token, 'ADMIN', [epfHash_('x')])));
+  const sent = EPF_DRY_RUN_.emails.length;
+  const back = track(t.step('Back to the administrator, directly', function () { return epfSwitchOpen(cell.token, 'ADMIN', K, 'ADMIN', 'DRYRUN-ADMIN'); }).result);
+  t.check('no code, no email', back.success && back.role === 'ADMIN' && EPF_DRY_RUN_.emails.length === sent, JSON.stringify(back).slice(0, 160));
+  t.check('the member joins the same connection', epfSwitchCode(back.token, 'ADMIN', 'MEMBER', M).success && code().to === 'me@example.invalid', code().to);
+  const mem = track(epfSwitchConnect(back.token, 'ADMIN', K, 'MEMBER', M, { code: code().code }));
+  t.check('…and opens as the member', mem.success && mem.portal === 'MEMBER' && mem.key === cell.key && validateMemberSession(mem.token) !== null && epfRequireMember_(mem.token).memberId === M, JSON.stringify(mem).slice(0, 200));
+  t.check('the member sees both office accounts connected', short(list(mem.token, 'MEMBER', K)) === 'DRYRUN-ADMIN+,DRYRUN-AUDITOR+', short(list(mem.token, 'MEMBER', K)));
+  t.check('no dates in the answer', !epfDryDatesIn_(list(mem.token, 'MEMBER', K), '').length);
+
+  // A decision after a switch is marked, also through the member page.
+  epfDrySetup_(t, function () { epfMtReqTable_(); epfAppendRecord_('Member Cleanup Requests', { 'Request ID': 'MCR-DRYSW-1', 'Prepared At': new Date(), 'Prepared By': 'DRYRUN-ADMIN', 'Member ID': M, 'Member Name': 'DRYRUN SWITCH MADEUP', 'Action': 'PENALTY_START', 'Status': 'PENDING_APPROVAL', 'Reason': 'Made up', 'Details': '{}' }); });
+  const cell2 = track(epfSwitchOpen(mem.token, 'MEMBER', K, 'AUDIT', 'DRYRUN-AUDITOR'));
+  t.ok(t.step('The Audit Cell decides after the switches', function () { return epfAdminDecideCleanup(cell2.token, 'MCR-DRYSW-1', 'REJECT', 'Checked it (made up)'); }));
+  const log = function (re) { return epfReadTable_('Audit Log', true).records.filter(function (x) { return x['Module'] === 'Switch account' && re.test(x['Action Performed']); }).length; };
+  t.check('the Audit Log names the sign-in it came from', log(/Decided \(REJECT\) after switching from .*DRYRUN-ADMIN/) === 1);
+  t.check('…and every switch', log(/^(Opened|Connected and opened) from/) === 4, String(log(/^(Opened|Connected and opened) from/)));
+
+  // First password: known to others.
+  const weak = 'DRYRUN-' + Utilities.getUuid(); track({ token: weak });
+  epfCache_().put('MEMBER_SESSION_' + weak, M, 900); epfCache_().put('MEMBER_SESSION_FIRST_' + weak, '1', 900);
+  const w = epfSwitchOpen(weak, 'MEMBER', K, 'ADMIN', 'DRYRUN-ADMIN');
+  t.check('with the first password a code of the office account is asked', !w.success && w.code === 'CHECK' && w.account.mail === 'a•••@example.invalid', JSON.stringify(w));
+  epfSwitchCode(weak, 'MEMBER', 'ADMIN', 'DRYRUN-ADMIN');
+  const adm = track(epfSwitchConnect(weak, 'MEMBER', K, 'ADMIN', 'DRYRUN-ADMIN', { code: code().code }));
+  t.check('…with it the account opens, connected once only', adm.success && epfReadTable_(EPF_SW_SHEET_, true).records.length === 3, JSON.stringify(adm).slice(0, 160));
+
+  // Finding an account by hand.
+  t.check('an account can be looked up by its ID', short(epfSwitchFind(adm.token, 'ADMIN', 'AUDIT', 'DRYRUN-AUDITOR')) === 'DRYRUN-AUDITOR-' && short(epfSwitchFind(adm.token, 'ADMIN', 'MEMBER', MOB)) === M + '-', short(epfSwitchFind(adm.token, 'ADMIN', 'MEMBER', MOB)));
+  t.check('…an unknown one is told in words', !epfSwitchFind(adm.token, 'ADMIN', 'MEMBER', '9111111111').success && !epfSwitchFind(adm.token, 'ADMIN', 'AUDIT', 'nobody@example.invalid').success);
+
+  // What ends a connection.
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'Admin@example.invalid' }); });
+  r = list(adm.token, 'ADMIN', K);
+  t.check('a changed email ends it; the administrator’s own email is refused for the Audit Cell', short(r) === M + '+,DRYRUN-AUDITOR-!' && /email of its own/.test(r.accounts[1].blocked), short(r));
+  t.refused(t.step('Refused: the Audit Cell with the administrator’s email', function () { return epfSwitchCode(adm.token, 'ADMIN', 'AUDIT', 'DRYRUN-AUDITOR'); }), /email of its own/);
+  epfDrySetup_(t, function () { user('DRYRUN-AUDITOR', { 'Email ID': 'swcell@example.invalid' }); });
+  t.check('…and does not come back by itself', short(list(adm.token, 'ADMIN', K)) === M + '+,DRYRUN-AUDITOR-', short(list(adm.token, 'ADMIN', K)));
+  const m2 = track(epfSwitchOpen(adm.token, 'ADMIN', K, 'MEMBER', M));
+  epfDrySetup_(t, function () { user('DRYRUN-ADMIN', { 'Login Status': 'Inactive' }); });
+  t.check('an office sign-in that was closed opens no more', epfSwitchOpen(m2.token, 'MEMBER', K, 'ADMIN', 'DRYRUN-ADMIN').code === 'NOT_CONNECTED');
+  epfDrySetup_(t, function () { user('DRYRUN-ADMIN', { 'Login Status': 'Active' }); });
+  t.check('only the member is left, so nothing is connected', short(list(m2.token, 'MEMBER', K)) === 'DRYRUN-ADMIN-,DRYRUN-ADMIN-9-,DRYRUN-AUDITOR-', short(list(m2.token, 'MEMBER', K)));
+  epfCache_().remove(epfOtpGuardKey_('SEND_ADMIN_EMAIL', 'swcell@example.invalid') + '_C'); // the minute between two codes
+  epfSwitchCode(m2.token, 'MEMBER', 'AUDIT', 'DRYRUN-AUDITOR');
+  const a3 = track(epfSwitchConnect(m2.token, 'MEMBER', K, 'AUDIT', 'DRYRUN-AUDITOR', { code: code().code }));
+  t.check('the Audit Cell can be connected again', a3.success, JSON.stringify(a3).slice(0, 160));
+  t.ok(t.step('Disconnect the member', function () { return epfSwitchDisconnect(a3.token, 'ADMIN', [a3.key], 'MEMBER', M); }));
+  t.check('nothing is connected any more', short(list(a3.token, 'ADMIN', [a3.key])) === M + '-,DRYRUN-ADMIN-,DRYRUN-ADMIN-9-' && live(a3, 'ADMIN'), short(list(a3.token, 'ADMIN', [a3.key])));
 }

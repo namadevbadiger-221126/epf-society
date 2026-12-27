@@ -1,0 +1,186 @@
+<!-- Switch account (owner, 27-12-2026; server: SwitchAccount.js). Button under "Signed in as" for the office; members get
+     the line only when they have another account. The window is the one of MemberPayUI.html, so it has the portal's own
+     colours; a connected account opens on its Society logo. Same file in both apps. -->
+<style>
+.sw-go{display:flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;width:100%;max-width:420px;min-height:46px;margin:8px 0 2px;padding:6px 14px;border:1.5px solid;border-radius:12px;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.sw-go svg{flex:none}
+</style>
+<script>
+(function () {
+  const KEYS = 'epfSwitchKeys', KN = { MEMBER: 'ಸದಸ್ಯ', ADMIN: 'ಆಡಳಿತಗಾರ', AUDIT: 'ಆಡಿಟ್ ಸೆಲ್' };
+  const CSS = '<style>.r{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;width:100%;min-height:68px;margin:0 0 10px;padding:9px 12px 9px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:400 16px/1.4 var(--sans);text-align:left}.r.on{border-color:var(--on);background:var(--soft)}' +
+    '.r b{display:block;font-weight:700}.r small{display:block;color:var(--dim);font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}.r i{width:46px;height:46px;border:2px solid #D9B262;border-radius:50%;background:#FFF var(--epf-logo) center/112% no-repeat;box-shadow:0 2px 0 #8A5F16,0 4px 9px rgba(0,0,0,.28);cursor:pointer}' +
+    '.r em{color:var(--on);font:700 14.5px/1.2 var(--sans)}.r .do{min-height:44px;padding:6px 12px;border:1.5px solid var(--on);border-radius:12px;background:transparent;color:var(--on);font:700 14.5px/1.25 var(--sans);text-align:center;cursor:pointer}.r .do [lang=kn]{display:block}:is(button.r,.r .do):focus-visible{outline:3px solid var(--on);outline-offset:2px}.r:disabled,.r .do:disabled{opacity:.6}</style>';
+  const kn = function (k, en) { return '<span lang="kn">' + k + '</span><br>' + en; };
+  const office = function () { return currentPortal === 'ADMIN'; };
+  const token = function () { return window.EPF_TEST_PAGE || isPreviewMode || (typeof epfViewAs_ !== 'undefined' && epfViewAs_) ? '' : office() ? adminSessionToken : currentPortal === 'MEMBER' ? memberSessionToken : ''; };
+  function keys() { try { const k = JSON.parse(localStorage.getItem(KEYS) || '[]'); return Array.isArray(k) ? k : []; } catch (e) { return []; } }
+  function keep(key) { try { localStorage.setItem(KEYS, JSON.stringify(keys().filter(function (k) { return k !== key; }).concat(key).slice(-12))); return true; } catch (e) { return false; } }
+
+  /* A switch is quicker than a login: what was still being read for the account left behind is not shown in the next one. */
+  let turn = 0;
+  const guard = function (run) {
+    const mine = turn, drop = function (f) { return typeof f === 'function' ? function () { if (mine === turn) f.apply(this, arguments); } : f; };
+    return new Proxy({}, { get: function (none, key) {
+      if (key === 'withSuccessHandler' || key === 'withFailureHandler') return function (f) { return guard(run[key](drop(f))); };
+      if (key === 'withUserObject') return function (u) { return guard(run[key](u)); };
+      return function () { return run[key].apply(run, arguments); };
+    } });
+  };
+  if (!window.EPF_TEST_PAGE && window.google && google.script && google.script.run) epfSetRun_(guardFrom(google.script.run));
+  function guardFrom(run) { return new Proxy({}, { get: function (none, key) { return guard(run)[key]; } }); }
+
+  /* One window at a time: an answer for a window that was left is not shown. */
+  let seq = 0, body = null;
+  function page(title, k, html, acts) {
+    seq++;
+    body = window.epfPay.card(title, k, CSS + html + '<p class="err" role="alert"></p><p class="say" role="status"></p>', Object.assign({ close: window.epfPay.close, list: function () { list(); } }, acts || {}));
+    return body;
+  }
+  function wait(text) { body.querySelector('.err').textContent = ''; body.querySelector('.say').textContent = text || ''; body.querySelectorAll('button,input,select').forEach(function (b) { b.disabled = !!text; }); }
+  function bad(text) { wait(''); const e = body.querySelector('.err'); e.textContent = text || 'It did not work. Please try again.'; e.scrollIntoView({ block: 'nearest' }); }
+  // moves: the answer signs in to the other account, so it is taken also when the window was closed meanwhile.
+  function call(name, args, text, done, other, moves) {
+    const mine = seq, tk = token();
+    if (!tk) { bad('Please log in again.'); return; }
+    wait(text);
+    const run = google.script.run.withSuccessHandler(function (r) {
+      if (token() !== tk || (mine !== seq && !(moves && r && r.success))) return;
+      if (mine === seq) wait('');
+      if (r && r.success) done(r); else if (other && r && r.code) other(r); else bad(r && r.message);
+    }).withFailureHandler(function (e) { if (mine === seq) bad(e && e.message); });
+    run[name].apply(run, [tk, currentPortal].concat(args));
+  }
+
+  /* ---- the list ---- */
+  const who = function (a) { return '<span><b><span lang="kn">' + KN[a.type] + '</span> · ' + escapeHtml(a.label) + '</b><small>' + escapeHtml(a.id) + '</small></span>'; };
+  function list(note) {
+    page('Switch account', 'ಖಾತೆ ಬದಲಿಸಿ', '');
+    call('epfSwitchAccounts', [keys()], 'Reading your accounts…', function (r) { show(r, note); });
+  }
+  function show(r, note) {
+    const some = r.accounts.some(function (a) { return a.linked; }), more = r.accounts.some(function (a) { return !a.linked; });
+    const rows = [Object.assign({ here: true }, r.me)].concat(r.accounts.map(function (a, i) { return Object.assign({ at: i }, a); })).sort(function (a, b) { return Object.keys(KN).indexOf(a.type) - Object.keys(KN).indexOf(b.type); });
+    page('Switch account', 'ಖಾತೆ ಬದಲಿಸಿ', (note ? '<p class="n good">' + escapeHtml(note) + '</p>' : '') +
+      '<p class="dim">' + (some ? kn('ತೆರೆಯಲು ಲೋಗೋ ಒತ್ತಿ.', 'Press the logo to open that account. No login is needed.') + (more ? '<br>' : '') : '') +
+        (more ? kn('ಮೊದಲ ಬಾರಿ ಮಾತ್ರ ಜೋಡಿಸಿ.', 'Connect an account once on this device. After that it opens directly.') : '') +
+        (!r.accounts.length ? kn('ಬೇರೆ ಖಾತೆ ಸಿಗಲಿಲ್ಲ.', 'No other account with your mobile number or email was found.') : '') + '</p>' +
+      rows.map(function (a) {
+        if (a.here) return '<div class="r on">' + who(a) + '<em>You are here</em></div>';
+        if (a.linked) return '<button type="button" class="r" data-open="' + a.at + '" aria-label="Open ' + escapeHtml(a.label + ' ' + a.id) + '">' + who(a) + '<i aria-hidden="true"></i></button>';
+        return '<div class="r">' + who(a) + (a.blocked ? '' : '<button type="button" class="do" data-join="' + a.at + '" aria-label="Connect ' + escapeHtml(a.label + ' ' + a.id) + '"><span lang="kn">ಜೋಡಿಸಿ</span>Connect</button>') + (a.blocked ? '<small style="grid-column:1/-1">' + escapeHtml(a.blocked) + '</small>' : '') + '</div>';
+      }).join('') +
+      '<button class="b" type="button" data-act="find">My account is not shown here</button>' + (some ? '<button class="b" type="button" data-act="cut">Disconnect an account</button>' : ''),
+      { find: function () { find(r); }, cut: function () { cut(r); } });
+    body.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function (e) { if (!window.epfLogoPress_ || window.epfLogoPress_(e, b.querySelector('i'))) open(r.accounts[b.dataset.open]); }); });
+    body.querySelectorAll('[data-join]').forEach(function (b) { b.addEventListener('click', function () { join(r.accounts[b.dataset.join]); }); });
+  }
+  function open(a) {
+    call('epfSwitchOpen', [keys(), a.type, a.id], 'Opening ' + a.label + '…', enter, function (r) { if (r.code === 'CHECK') join(r.account, r.message); else bad(r.message); }, true);
+  }
+
+  /* ---- once: the account's own code or password ---- */
+  function join(a, why) {
+    if (!a.mail && !a.password) {
+      page(a.label, KN[a.type], '<p>No email is on record for ' + escapeHtml(a.id) + ', so no code can be sent. Ask the Society office to add the email first.</p><button class="b" type="button" data-act="list">Back</button>');
+      return;
+    }
+    page(why ? 'One check first' : 'Connect: ' + a.label, why ? 'ಮೊದಲು ಒಂದು ಪರಿಶೀಲನೆ' : KN[a.type] + ' ಜೋಡಿಸಿ',
+      '<p>' + (why ? escapeHtml(why) : kn('ಈ ಸಾಧನದಲ್ಲಿ ಒಮ್ಮೆ ಮಾತ್ರ.', 'Only once on this device.')) + ' Show that <b>' + escapeHtml(a.id) + '</b> is yours.</p>' +
+      (a.mail ? '<button class="b go" type="button" data-act="mail">Send a code to ' + escapeHtml(a.mail) + '</button>' : '') +
+      (a.password ? '<button class="b" type="button" data-act="pass">Use the password of ' + escapeHtml(a.id) + '</button>' : '') +
+      '<button class="b" type="button" data-act="list">Back</button>' + (why ? '<p class="dim">With your own member password, or an email code at login, this check does not come.</p>' : ''),
+      { mail: function () { call('epfSwitchCode', [a.type, a.id], 'Sending the code…', function (r) { code(a, r.mail); }); }, pass: function () { password(a); } });
+  }
+  const connect = function (a, proof, text) { call('epfSwitchConnect', [keys(), a.type, a.id, proof], text, enter, null, true); };
+  function field(a, title, k, html, go) {
+    page(title, k, html + '<button class="b go" type="button" data-act="go">Connect and open</button><button class="b" type="button" data-act="back">Back</button>', { go: go, back: function () { join(a); } });
+    const input = body.querySelector('input');
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    input.focus();
+    return input;
+  }
+  function code(a, mail) {
+    const input = field(a, 'Enter the code', 'ಕೋಡ್ ನಮೂದಿಸಿ', '<p>The code was sent to the email of <b>' + escapeHtml(a.id) + '</b>: ' + escapeHtml(mail) + '</p><label class="f"><span lang="kn">ಕೋಡ್</span> · Code<input inputmode="numeric" autocomplete="one-time-code" maxlength="9"></label>', function () {
+      const v = input.value.replace(/\D/g, '');
+      if (v.length !== 6) { bad('Enter the six digits of the code.'); return; }
+      connect(a, { code: v }, 'Checking the code…');
+    });
+  }
+  function password(a) {
+    const input = field(a, 'Password of ' + a.label, KN[a.type] + ' ಪಾಸ್‌ವರ್ಡ್', '<p>The password of <b>' + escapeHtml(a.id) + '</b> in this app.</p><label class="f"><span lang="kn">ಪಾಸ್‌ವರ್ಡ್</span> · Password<input type="password" autocomplete="off"></label>', function () {
+      const typed = input.value, member = a.type === 'MEMBER', mine = seq;
+      if (!typed) { bad('Enter the password.'); return; }
+      if (!memberPasswordCryptoAvailable_()) { bad('The password cannot be checked in this browser. Use the code.'); return; }
+      wait('Checking the password…');
+      const stop = function (e) { if (mine === seq) bad(e && e.message || 'The password could not be checked. Use the code.'); };
+      const run = google.script.run.withFailureHandler(stop).withSuccessHandler(function (c) {
+        if (mine !== seq) return;
+        if (!c || !c.success) { stop(c); return; }
+        deriveMemberPasswordVerifier_(typed, c.salt, c.iterations).then(function (v) { return createMemberPasswordProof_(v, c.nonce + ':' + c.challengeId + ':' + (member ? c.memberId : c.userId)); })
+          .then(function (p) { if (mine === seq) connect(a, { challengeId: c.challengeId, proof: p }, 'Checking the password…'); }).catch(stop);
+      });
+      run[member ? 'getMemberPasswordChallenge' : 'getAdminPasswordChallenge'](a.id);
+    });
+  }
+
+  /* ---- an account that was not found by itself; taking one away ---- */
+  function find(r) {
+    const kinds = Object.keys(KN).filter(function (t) { return t !== r.me.type && !r.accounts.some(function (a) { return a.linked && a.type === t; }); });
+    if (!kinds.length) { bad('One member, one administrator and one Audit Cell account can be connected. Disconnect one first.'); return; }
+    page('Find my account', 'ನನ್ನ ಖಾತೆ ಹುಡುಕಿ', '<fieldset><legend><span lang="kn">ಯಾವ ಖಾತೆ?</span> · Which account?</legend>' + kinds.map(function (t, i) { return '<label class="c"><input type="radio" name="t" value="' + t + '"' + (i ? '' : ' checked') + '><span><b><span lang="kn">' + KN[t] + '</span> · ' + { MEMBER: 'Member', ADMIN: 'Administrator', AUDIT: 'Audit Cell' }[t] + '</b></span></label>'; }).join('') +
+      '</fieldset><label class="f"><span lang="kn">ಮೊಬೈಲ್, ಇಮೇಲ್ ಅಥವಾ ಐಡಿ</span> · Mobile number, email or ID<input type="text" autocomplete="off"></label><button class="b go" type="button" data-act="go">Find</button><button class="b" type="button" data-act="list">Back</button>',
+      { go: function () {
+        const typed = body.querySelector('input[type=text]').value.trim();
+        if (!typed) { bad('Enter the mobile number, email or ID of that account.'); return; }
+        call('epfSwitchFind', [body.querySelector('[name=t]:checked').value, typed], 'Looking for the account…', function (x) { show({ me: r.me, accounts: r.accounts.filter(function (a) { return !x.accounts.some(function (b) { return b.type === a.type && b.id === a.id; }); }).concat(x.accounts) }); });
+      } });
+  }
+  function cut(r) {
+    const on = r.accounts.filter(function (a) { return a.linked; });
+    page('Disconnect an account', 'ಖಾತೆ ಕಡಿತಗೊಳಿಸಿ', '<p>The account itself stays as it is. To open it from here again, connect it once more.</p>' + on.map(function (a, i) { return '<div class="r">' + who(a) + '<button type="button" class="do" data-cut="' + i + '" aria-label="Disconnect ' + escapeHtml(a.label + ' ' + a.id) + '"><span lang="kn">ಕಡಿತ</span>Disconnect</button></div>'; }).join('') + '<button class="b" type="button" data-act="list">Back</button>');
+    body.querySelectorAll('[data-cut]').forEach(function (b) { b.addEventListener('click', function () { const a = on[b.dataset.cut]; call('epfSwitchDisconnect', [keys(), a.type, a.id], 'Disconnecting…', function () { list(a.id + ' is disconnected.'); }); }); });
+  }
+
+  /* ---- the other account is open: the page starts anew as after a login ---- */
+  function enter(r) {
+    const kept = keep(r.key);
+    seq++; turn++;
+    window.epfPay.close();
+    logout();
+    portalDisplayName = r.displayName || '';
+    if (r.portal === 'MEMBER') { memberSessionToken = r.token; saveMemberTabSession_(r.token); }
+    else { adminSessionToken = r.token; adminIsAuditor_ = r.role === 'AUDITOR'; }
+    loadPortalDashboard(r.portal, false);
+    if (!kept) alert('The account is open. This browser does not keep the connection, so it will ask for the code again next time.');
+  }
+
+  /* ---- the button ---- */
+  const ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h15l-4-4M20 15H5l4 4"/></svg>';
+  window.epfSwitchAccount_ = function () { if (token()) list(); };
+  window.epfSwitchButton_ = function (bar) {
+    if (!token() || bar.querySelector('.sw-go')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw-go';
+    b.innerHTML = ICON + '<span><span lang="kn">ಖಾತೆ ಬದಲಿಸಿ</span> · Switch account</span>';
+    b.addEventListener('click', window.epfSwitchAccount_);
+    bar.appendChild(b);
+  };
+  // Members: the line comes only when there is another account to go to.
+  let asked = '';
+  window.epfSwitchMember_ = function () { // called by AdminLevelUI.html whenever the page changes
+    const tk = currentPortal === 'MEMBER' && currentScreenId !== 'login-screen' ? token() : '';
+    let bar = document.getElementById('epfSwitchBar');
+    if (bar) bar.hidden = !tk || bar.dataset.t !== tk;
+    if (!tk || asked === tk) return;
+    asked = tk;
+    google.script.run.withSuccessHandler(function (r) {
+      if (token() !== tk || !r || !r.success || !r.accounts.length) return;
+      if (!bar) { bar = document.createElement('div'); bar.id = 'epfSwitchBar'; bar.className = 'lv-bar'; bar.setAttribute('role', 'note'); bar.setAttribute('aria-label', 'Signed in as'); const main = document.querySelector('main'); main.insertBefore(bar, main.firstChild); }
+      bar.dataset.t = tk; bar.hidden = false;
+      bar.innerHTML = '<div>Signed in as <strong>Member</strong> · ' + escapeHtml([r.me.name, r.me.id].filter(Boolean).join(' · ')) + '</div>';
+      window.epfSwitchButton_(bar);
+    }).withFailureHandler(function () {}).epfSwitchAccounts(tk, 'MEMBER', keys());
+  };
+})();
+</script>

@@ -2408,7 +2408,7 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   390 and 1300 px with made-up data.
 - 27-12-2026 (owner: "I asked to create new project … transfer these all new portal related to that project and retained the existing here"):
   **the Unified Vishwas Portal (simple member app, face login, its icon page) is NOT in this repository.** It has its own repository
-  `unified-vishwas-portal`, its own Apps Script project and its own link. Version 2.36.0 had put it inside the two apps by mistake (Claude's);
+  `Unified-Vishwas-Portal`, its own Apps Script project and its own link. Version 2.36.0 had put it inside the two apps by mistake (Claude's);
   2.36.1 took it out again completely, so both apps are as in 2.35.0. **Never add it here again.** It uses the same Society records and a copy of the
   rules of `SOCIETY-APP/` (`.js` files): when a rule changes here, its rules have to be taken over there too (`tools/take-rules.js` there). Payment
   numbers made by it carry the letter V or W.

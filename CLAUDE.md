@@ -2406,6 +2406,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   about five lines high with scrolling inside. The All in one list / One case at a time line stays at the top while
   scrolling (`ap-stuck`), and Previous / Next starts the case at its first line. Checked in Crystal, Light and the Society app at
   390 and 1300 px with made-up data.
+- 27-12-2026 (owner: the code email "in simple lines and otp be displayed in notification only"; chose "Yes, in all three apps" on a card, then
+  "With ring moving logo below the message"): **short code email** (both apps, `CodeEmail.js`, same file; version 2.37.0). `epfSendCodeEmail_(to, name,
+  code, kind)` (LOGIN, PASSWORD, OFFICE, RECOVERY) for the member login and password codes (`generateMemberEmailOTP`), the office code and the Loan
+  Follow-up Officer code. **The code stands first in the subject** (`123456 ಲಾಗಿನ್ ಕೋಡ್ · Login code – EPF Society`), so the phone's notification shows it.
+  Body: ನಮಸ್ಕಾರ, the code and one line in Kannada, then the same in English, the Society's name; below it the Society logo with a turning gold ring
+  (GIF about 20 KB inside the mail, `EPF_CODE_RING_GIF_`; Outlook on a computer shows it standing still). `epfMailCompose_` hands a mail with `codeMail`
+  to `epfCodeMailCompose_`: no greeting, signature, frame or portal link is added and the subject is kept. Goes at once (`now`), as before. Validity
+  unchanged (member codes till midnight, office codes 10 minutes). The Unified Vishwas Portal takes the same file. Checks in `epfDryRunEmailOutbox`.
+  Not yet tested in Apps Script or seen in a real inbox.
 - 27-12-2026 (owner: "I asked to create new project … transfer these all new portal related to that project and retained the existing here"):
   **the Unified Vishwas Portal (simple member app, face login, its icon page) is NOT in this repository.** It has its own repository
   `Unified-Vishwas-Portal`, its own Apps Script project and its own link. Version 2.36.0 had put it inside the two apps by mistake (Claude's);

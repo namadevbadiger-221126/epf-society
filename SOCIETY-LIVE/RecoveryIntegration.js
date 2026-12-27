@@ -79,7 +79,7 @@ function epfGenerateRecoveryOfficerOTP(identifier) {
     const otp = epfNewOtpCode_();
     const salt = Utilities.getUuid();
     epfCache_().put(epfRecoveryOfficerIdentifierKey_(identifier), JSON.stringify({ hash:epfHash_(otp + salt), salt:salt, attempts:0 }), 600);
-    epfSendSocietyEmail_({ now:true, to:email, subject:'EPF Society Loan Follow-up Officer sign-in OTP', includePortalLink:false, body:'Your Loan Follow-up Officer sign-in code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.' });
+    epfSendCodeEmail_(email, '', otp, 'RECOVERY');
     return { success:true, message:'OTP sent to the email registered for this Loan Follow-up Officer account.' };
   } catch (error) { return { success:false, message:error.message || 'Loan Follow-up Officer OTP could not be sent.' }; }
 }

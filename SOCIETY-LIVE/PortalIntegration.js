@@ -2561,13 +2561,7 @@ function generateAdminEmailOTP(identifier) {
     const salt = Utilities.getUuid();
     const data = { hash: epfHash_(otp + salt), salt: salt, attempts: 0 };
     epfCache_().put(epfAdminIdentifierKey_(identifier), JSON.stringify(data), 600);
-    epfSendSocietyEmail_({
-      now: true,
-      to: email,
-      subject: 'EPF Society administrator sign-in OTP',
-      includePortalLink: false,
-      body: 'Your EPF Society administrator sign-in code is ' + otp + '. It expires in 10 minutes. If you did not request it, ignore this email.'
-    });
+    epfSendCodeEmail_(email, epfReadCell_(match.record, 'Full Name') || epfReadCell_(match.record, 'Name') || '', otp, 'OFFICE');
     return { success:true, message:'If the account is active, an OTP has been sent to its registered email.' };
   } catch (error) {
     return { success: false, message: error.message || 'Administrator OTP could not be sent.' };

@@ -97,6 +97,7 @@ function epfMailSendNow_(options, portalAddress) {
 }
 
 function epfMailCompose_(options) {
+  if (options.codeMail) return epfCodeMailCompose_(options);   // short code email (CodeEmail.js)
   const includePortalLink = options.includePortalLink !== false;
   delete options.includePortalLink;
   const originalBody = String(options.body == null ? '' : options.body).trim();
@@ -502,20 +503,7 @@ function generateMemberEmailOTP(memberId, purpose) {
   epfCache_().remove(key);
 
   try {
-    epfSendSocietyEmail_({
-      now: true,
-      to: email,
-      subject: passwordSetup ? 'EPF Society – Password setup OTP' : 'EPF Society – Login OTP',
-      includePortalLink: false,
-      body:
-        'Dear ' + epfReadCell_(member, 'Full Name') + ',\n\n' +
-        (passwordSetup
-          ? 'Your EPF Society password setup/reset OTP is: ' + otp + '\n\nThis code authorizes setting or resetting your portal password. It does not sign you in.'
-          : 'Your EPF Society login OTP is: ' + otp) + '\n\n' +
-        'This OTP is valid until midnight (12:00 AM) at the end of today.\n' +
-        'It can be used only once. Do not share it with anyone.\n\n' +
-        'The EPF Employees’ Co-operative Credit Society Limited'
-    });
+    epfSendCodeEmail_(email, epfReadCell_(member, 'Full Name'), otp, passwordSetup ? 'PASSWORD' : 'LOGIN');
   } catch (error) {
     properties.deleteProperty(key);
     throw error;

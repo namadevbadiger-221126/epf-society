@@ -5492,6 +5492,13 @@ function epfDryScEmailOutbox_(t) {
     t.check('put back it waits again', epfAdminMailList(t.token).total === 2);
     t.ok(t.step('A login code', function () { return epfSendSocietyEmail_({ now: true, to: mail, subject: 'Made-up code', body: 'Code 123456' }) || { success: true }; }));
     t.check('a code somebody asked for goes at once', out() === before + 2 && epfAdminMailList(t.token).total === 2);
+    // The short code email (CodeEmail.js, owner 27-12-2026): code first in the subject, Kannada before English, the ring picture.
+    epfSendCodeEmail_(mail, 'DRYRUN ALPHA MADEUP', '482913', 'LOGIN');
+    const cm = EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1] || {};
+    t.check('the code email goes at once, with the code first in its subject', out() === before + 3 && /^482913 ಲಾಗಿನ್ ಕೋಡ್ · Login code/.test(cm.subject), cm.subject);
+    t.check('its lines are short, Kannada first', cm.body.split('\n').length <= 8 && cm.body.indexOf('ನಿಮ್ಮ') < 0 && cm.body.indexOf('ಲಾಗಿನ್ ಕೋಡ್: 482913') < cm.body.indexOf('Login code: 482913') && !/OTP/.test(cm.body + cm.subject), cm.body);
+    t.check('the office code says ten minutes', (epfSendCodeEmail_(mail, '', '111222', 'OFFICE'), /10 minutes/.test(EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1].body)));
+    t.check('the turning ring is a picture inside the mail', /^R0lGOD/.test(EPF_CODE_RING_GIF_) && EPF_CODE_RING_GIF_.length < 40000);
     t.check('administrators only', epfAdminMailList(epfDryAuditorToken_()).success === false && epfAdminMailSend('nobody', [by('third').id]).success === false);
   } finally { EPF_DRY_OUTBOX_ = false; }
 }

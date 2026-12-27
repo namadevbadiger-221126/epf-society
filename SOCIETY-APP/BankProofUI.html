@@ -14,7 +14,7 @@ let epfBpNow_ = null; // answer of the last Payment Verification page
 
 function epfBpUploadStatement_() { cbTab_ = 'BANK'; showPage('admin-cash-bank-book', 'Cash & Bank Book'); }
 
-function epfBpUploadButton_(main) { return '<button type="button" class="' + (main ? 'action-button' : 'secondary-action-button') + '" onclick="epfBpUploadStatement_()">Upload the bank statement</button>'; }
+function epfBpUploadButton_(main) { return '<button type="button" class="' + (main ? 'action-button' : 'secondary-action-button') + '" data-lp onclick="epfBpUploadStatement_()">Upload the bank statement</button>'; }
 
 const EPF_BP_WORDS_ = { FOUND: 'In the bank', CHOOSE: 'Choose the bank line', DIFFERS: 'Other amount in the bank', USED: 'Already in the books', NEED_STATEMENT: 'Bank statement needed', NOT_IN_BANK: 'Not in the bank', OLD: 'Before 01-10-2026', CASH: 'Cash' };
 
@@ -28,7 +28,7 @@ function epfBpTopHtml_(bp) {
     (bp.problem ? '<p class="inline-message is-error" role="alert">' + escapeHtml(bp.problem) + '</p>' : '<p>' + (bp.upto ? 'The bank statement is uploaded up to <strong>' + escapeHtml(bp.upto) + '</strong>.' : '<strong>No bank statement is uploaded yet.</strong>') + ' Members can always send a payment, and it shows to them at once as provisional. Only the confirmation needs the statement: it is accepted when its money is there. Cash received at the office is checked by hand.</p>') +
     '<ul>' + part('FOUND', 'in the bank: ready to accept') + part('CHOOSE', 'without a readable reference: choose the bank line, then accept') + part('NEED_STATEMENT', 'waiting for the bank statement: upload it first') +
     part('NOT_IN_BANK', 'not in the bank: ask the member to correct, or reject') + part('DIFFERS', 'with another amount in the bank: correct the amount') + part('USED', 'whose bank money is in the books already') + part('OLD', 'dated before 01-10-2026') + part('CASH', 'in cash') + '</ul>' +
-    '<div class="record-actions">' + epfBpUploadButton_(!!c.NEED_STATEMENT || !bp.upto) + '<button type="button" class="secondary-action-button" onclick="epfOpenPaymentMove_()">Correct the head of a receipt or payment</button></div></section>' +
+    '<div class="record-actions">' + epfBpUploadButton_(!!c.NEED_STATEMENT || !bp.upto) + '<button type="button" class="secondary-action-button" data-lp onclick="epfOpenPaymentMove_()">Correct the head of a receipt or payment</button></div></section>' +
     epfBpGroupsHtml_(bp.groups || []) +
     '<details class="data-record" id="bp-refused"><summary><strong>Rejected or removed payments: is the money in the bank?</strong></summary><p>Every payment that was rejected, sent back or removed is compared with the bank statement and the books. A payment that was refused although its money came can be reopened here.</p><button type="button" class="secondary-action-button" data-bp-refused>Check the refused payments</button><div data-bp-out aria-live="polite"></div></details>';
 }
@@ -107,7 +107,7 @@ function epfBpRefusedShow_(box) {
     out.innerHTML = '<p>' + r.looked + ' refused payment(s) from 01-10-2026 were checked' + (r.upto ? ' with the statement up to ' + esc(r.upto) : '') + '. ' + (r.rows.length ? '<strong>' + r.rows.length + ' need a look.</strong>' : '<strong>None has money in the bank that is missing in the books.</strong>') + (r.waiting ? ' ' + r.waiting + ' cannot be checked before the statement for their dates is uploaded.' : '') + '</p>' +
       (r.rows.length ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Payment</th><th>Member</th><th>Paid on</th><th>Amount</th><th>Bank reference</th><th>What the bank and the books say</th><th>What to do</th></tr></thead><tbody>' + r.rows.map(function (p) {
         return '<tr><td><strong>' + esc(p.id) + '</strong><br><small>' + esc(p.category) + '</small></td><td>' + (p.name ? '<strong>' + esc(p.name) + '</strong><br>' : '') + esc(p.memberId) + '</td><td>' + esc(p.date) + '</td><td>₹' + Number(p.amount).toLocaleString('en-IN') + '</td><td>' + esc(p.reference || 'not given') + (p.proof ? '<br><a href="' + esc(p.proof) + '" target="_blank" rel="noopener">Open receipt</a>' : '') + '</td><td>' + (p.code === 'MONEY' ? '<strong>The money came. </strong>' : '') + esc(p.text) + '</td><td>' +
-          (p.act === 'REOPEN' ? '<button type="button" class="action-button" onclick="reconsiderRejectedPayment(\'' + esc(p.id) + '\',\'INTIMATION\')">Reopen this payment</button>' : p.act === 'BANK' ? '<button type="button" class="secondary-action-button" onclick="epfBpUploadStatement_()">Open Cash &amp; Bank</button>' : 'Look at the receipt') + '</td></tr>';
+          (p.act === 'REOPEN' ? '<button type="button" class="action-button" onclick="reconsiderRejectedPayment(\'' + esc(p.id) + '\',\'INTIMATION\')">Reopen this payment</button>' : p.act === 'BANK' ? '<button type="button" class="secondary-action-button" data-lp onclick="epfBpUploadStatement_()">Open Cash &amp; Bank</button>' : 'Look at the receipt') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '');
     if (out.querySelector('.report-table-wrap')) epfCaseTable_(out.querySelector('.report-table-wrap'));
   }).epfAdminRefusedPayments(adminSessionToken);

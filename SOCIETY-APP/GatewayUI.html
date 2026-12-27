@@ -167,6 +167,7 @@
       ? '<a class="opt" href="' + esc(guideUrl) + '" target="_top" data-do="guide">' + inner + '</a>'
       : '<button class="opt" type="button" data-do="' + act + '">' + inner + '</button>';
   }
+  const pickOpt = function (big, small, act) { return '<button class="opt pickopt" type="button" data-do="' + act + '"><span class="nm"><b>' + big + '</b><small>' + small + '</small></span><i><b></b></i></button>'; };
   /* The longest office name does not fit on one line on a phone: Kannada above, English below. */
   const LONG_NAME = '<style>@media(max-width:520px){:host(#epfGate) .opt.opt.opt.opt[data-do=recovery] .nm.nm.nm{min-width:0;flex-direction:column!important;gap:0!important}:host(#epfGate) .opt.opt.opt.opt[data-do=recovery] .nm.nm b+small{border:0!important;padding:0!important}}</style>';
   const PAYROW = window.epfPay ? '<style>' + PAY_CSS + '</style><div class="payrow"><span class="payqr"></span><div class="paybox"><b class="kn" lang="kn">ಸೊಸೈಟಿಗೆ ಪಾವತಿಸಿ</b><span>Pay the Society</span>' + opt('Pay without login', 'pay') + '</div></div>' : '';
@@ -181,7 +182,7 @@
   const change = function () { return office ? back('office', 'Change email or mobile') : back('mobile', 'Change mobile number'); };
 
   // More than one office sign-in has the typed number: the person says which one it is.
-  const pickHtml = function () { return '<h2>Which sign-in is it?</h2><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return go_('pick' + i, esc(c.label + ' · ' + c.id + (c.mail ? ' · ' + c.mail : ''))); }).join('') + back('office', 'Change email or mobile'); };
+  const pickHtml = function () { return '<h2>Which sign-in is it?</h2><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return pickOpt(esc(c.label), esc(c.id + (c.mail ? ' · ' + c.mail : '')), 'pick' + i); }).join('') + back('office', 'Change email or mobile'); };
   const pickOne = function (c) {
     if (c.id) $('loginId').value = c.id; // the code goes to exactly this row of Users & Access
     auditCell = c.label === 'Audit Cell'; VIEW.sign = c;
@@ -226,7 +227,7 @@
     },
     notice: function () { return '<h2>' + esc(VIEW.title) + '</h2><p>' + esc(VIEW.text) + '</p>' + (VIEW.pass ? go_('pass', 'Log in with a password') : '') + go_('mobile', 'Try another number') + back('gate', 'Back to the first page'); },
     unknown: function () {
-      return '<h2>We could not find this number</h2><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number. To join, ask a present member to refer you.</p>' + go_('mobile', 'Try another number') + '<a class="alt" href="' + esc(intakeUrl) + '" target="_top">Ask the Society to check</a>' + back('gate', 'Back to the first page');
+      return '<h2>We could not find this number</h2><p>Check that <b>' + esc(num) + '</b> is correct. If you are already a member, ask the Society to check your number. To join, ask a present member to refer you.</p>' + go_('mobile', 'Try another number') + '<a class="opt" data-do="askcheck" href="' + esc(intakeUrl) + '" target="_top"><span class="nm"><b class="kn" lang="kn">ಸೊಸೈಟಿಯನ್ನು ಕೇಳಿ</b><small>Ask the Society to check</small></span><i><b></b></i></a>' + back('gate', 'Back to the first page');
     }
   };
   const ask = function () { return '<h2>Do you want to login as a member?</h2><p class="q kn" lang="kn">ಸದಸ್ಯರಾಗಿ ಲಾಗಿನ್ ಆಗಬೇಕೆ?</p>' + opt('Yes', 'yes') + opt('No', 'others'); };
@@ -251,10 +252,43 @@
   function server(name, args, done) {
     if (!window.google || !google.script || !google.script.run) { problem('Open this page from the Society portal link.'); return; }
     wheel(true);
-    const at = step, run = google.script.run
-      .withSuccessHandler(function (reply) { wheel(false); if (step === at) done(reply); })
-      .withFailureHandler(function (error) { wheel(false); if (step === at) problem(error && error.message || 'The Society server did not answer. Please try again.'); });
+    const at = step;
+    const good = function (reply) { wheel(false); if (step === at) done(reply); };
+    const bad = function (error) { wheel(false); if (step === at) problem(error && error.message || 'The Society server did not answer. Please try again.'); };
+    if (name === 'epfOfficeWho') { epfAhead_(name, args).then(function (x) { x.at = 0; if (x.error) bad(x.error); else good(x.reply); }); return; }
+    const run = google.script.run.withSuccessHandler(good).withFailureHandler(bad);
     run[name].apply(run, args);
+  }
+  /* The server is asked about the typed number while it is typed (epfAhead_ in
+     Scripts.html), so Continue goes on at once (owner, 27-12-2026). */
+  const tenOf = function (text) {
+    const d = String(text || '').replace(/[\s()+-]/g, '');
+    return d.length === 12 && d.indexOf('91') === 0 ? d.slice(2) : d.length === 11 && d.charAt(0) === '0' ? d.slice(1) : d;
+  };
+  let typed = 0, checking = null, wanted = '';
+  ui.addEventListener('input', function () {
+    clearTimeout(typed);
+    typed = setTimeout(function () {
+      if (!window.google || !google.script || !google.script.run) return;
+      const text = value(), ten = tenOf(text), full = /^\d{10}$/.test(ten);
+      if (step === 'mobile') { if (full) epfAhead_('epfGatewayCheckMobile', [ten]); }
+      else if (step === 'office' && office === 'ADMIN' && (full || /^\S+@\S+\.\S{2,}$/.test(text))) epfAhead_('epfOfficeWho', [text, auditCell ? 'AUDIT' : 'ADMIN']);
+    }, 250);
+  });
+  /* What the answer about a member's number means. True when login goes on. */
+  function memberAnswer(reply) {
+    const status = reply && reply.status;
+    if (status === 'ready') return true;
+    // A member without an email may still log in with a password.
+    if (step === 'pass' && reply && reply.password) return true;
+    resetOtpForm();
+    if (status === 'noemail') { VIEW.ask = reply.ask; VIEW.noid = false; VIEW.mail = ''; show('noemail'); }
+    else if (status === 'unknown') show('newask');
+    else if (status === 'waiting' || status === 'contact') {
+      VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society';
+      VIEW.text = reply.message; VIEW.pass = reply.password; show('notice');
+    } else { show('mobile'); problem('Enter a 10-digit mobile number.'); }
+    return false;
   }
   const value = function () { return (ui.getElementById('i') || { value: '' }).value.trim(); };
   function openDoor() {
@@ -271,6 +305,8 @@
     const first = m.querySelector('.room .opt'); if (first) first.focus({ preventScroll: true });
   }
   function useOtp(channel) {
+    // A code is sent only after the number has been answered for.
+    if (!office && checking && !checking.done) { wanted = channel; wheel(true); return; }
     setMemberAuthMethod('OTP'); setMemberOtpMethod(channel);
     show('otp'); sendLoginOTP();
   }
@@ -280,7 +316,7 @@
     lookLight: function () { epfSetLook('light'); },
     lookDark: function () { epfSetLook('dark'); },
     lookCrystal: function () { epfSetLook('crystal'); },
-    gate: function () { num = ''; office = ''; admission = null; $('loginId').value = ''; switchLoginTab('MEMBER'); show('gate'); },
+    gate: function () { checking = null; num = ''; office = ''; admission = null; $('loginId').value = ''; switchLoginTab('MEMBER'); show('gate'); },
     pay: function () { window.epfPay.open(); },
     door: openDoor,
     skipdoor: doorDone,
@@ -298,22 +334,23 @@
     admin: function () { office = 'ADMIN'; auditCell = false; $('loginId').value = ''; switchLoginTab('ADMIN'); show('office'); },
     recovery: function () { office = 'RECOVERY'; $('loginId').value = ''; switchLoginTab('RECOVERY'); show('office'); },
     office: function () { resetOtpForm(); show('office'); },
-    mobile: function () { resetOtpForm(); show('mobile'); },
+    mobile: function () { checking = null; resetOtpForm(); show('mobile'); },
     method: function () { resetOtpForm(); show('method'); },
     check: function () {
-      const digits = value().replace(/[\s()+-]/g, '');
-      num = digits.length === 12 && digits.indexOf('91') === 0 ? digits.slice(2) : digits.length === 11 && digits.charAt(0) === '0' ? digits.slice(1) : digits;
+      num = tenOf(value());
       if (!/^\d{10}$/.test(num)) { problem('Enter a 10-digit mobile number.'); return; }
       $('loginId').value = num;
-      server('epfGatewayCheckMobile', [num], function (reply) {
-        const status = reply && reply.status;
-        if (status === 'ready') show('method');
-        else if (status === 'noemail') { VIEW.ask = reply.ask; VIEW.noid = false; VIEW.mail = ''; show('noemail'); }
-        else if (status === 'unknown') show('newask');
-        else if (status === 'waiting' || status === 'contact') {
-          VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society';
-          VIEW.text = reply.message; VIEW.pass = reply.password; show('notice');
-        } else problem('Enter a 10-digit mobile number.');
+      if (!window.google || !google.script || !google.script.run) { problem('Open this page from the Society portal link.'); return; }
+      const x = checking = epfAhead_('epfGatewayCheckMobile', [num]); wanted = '';
+      if (x.done) { x.at = 0; if (memberAnswer(x.reply)) show('method'); return; }
+      show('method'); // go on at once; the answer changes the step only when the number cannot log in
+      x.then(function () {
+        if (checking !== x || (step !== 'method' && step !== 'pass')) return;
+        const channel = wanted; wanted = ''; x.at = 0; // asked again the next time
+        if (channel) wheel(false);
+        // No answer: the code or password step gives its own message.
+        if (!x.error && !memberAnswer(x.reply)) return;
+        if (step === 'method' && channel) useOtp(channel);
       });
     },
     pick0: function () { pickOne(VIEW.picks[0]); }, pick1: function () { pickOne(VIEW.picks[1]); }, pick2: function () { pickOne(VIEW.picks[2]); }, pick3: function () { pickOne(VIEW.picks[3]); },

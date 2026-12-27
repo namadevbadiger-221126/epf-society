@@ -146,7 +146,7 @@ function lsRender_(box, r, memberId, way) {
   box.innerHTML = '<h3>' + w.title + '</h3><p style="text-align:justify">' + w.intro + '</p>' +
     // On Mismatch Review this list stands alone, so it has its own search.
     (page ? '' : '<p style="text-align:justify">Admin-2 prepares it; another administrator then opens this same list and presses “Approve or reject…” on the payment, or the Audit Cell approves it. Bank and cash do not change.</p>' +
-      '<p><button type="button" class="secondary-action-button" data-page>Correct any other receipt or payment…</button></p>' +
+      '<p><button type="button" class="secondary-action-button" data-page data-lp>Correct any other receipt or payment…</button></p>' +
       '<form class="portal-form" data-find><label class="portal-field"><span>Show every loan payment of one member (Member ID)</span><input type="text" data-member value="' + escapeHtml(memberId) + '"></label><button type="submit" class="secondary-action-button">Show</button></form>') +
     (rows.length ? (memberId ? '' : '<p>' + w.some + '</p>') +
       '<div class="rs-scroll"><table class="report-table"><thead><tr><th scope="col">Member</th><th scope="col">Payment</th><th scope="col">' + w.head + '</th><th scope="col">Correct</th></tr></thead><tbody>' +

@@ -301,7 +301,7 @@
     matches = epfSearchPortal_(input.value);
     active = matches.length ? 0 : -1;
     box.innerHTML = matches.length ? matches.map(function (item, i) {
-      return '<button type="button" class="sx-search-option' + (i === 0 ? ' is-active' : '') + '" role="option" data-index="' + i + '"><span aria-hidden="true">' + esc(item.icon || '›') + '</span><span><b>' + esc(item.title) + '</b><small>' + esc(item.group) + '</small></span></button>';
+      return '<button type="button" class="sx-search-option' + (item.kind === 'help' ? ' is-help' : '') + (i === 0 ? ' is-active' : '') + '" role="option" data-index="' + i + '"><span aria-hidden="true">' + esc(item.icon || '›') + '</span><span><b>' + esc(item.title) + '</b><small>' + esc(item.group) + '</small></span></button>';
     }).join('') : '<p class="sx-search-empty">Nothing matches “' + esc(input.value.trim()) + '”. Try simpler words, or the ? Help button.</p>';
     box.hidden = false;
     // Ends above the bottom bar, so the last results can be reached.
@@ -386,7 +386,7 @@
   }
   function getApp() {
     var u = appInstallUrl();
-    return u ? '<a class="sx-getapp" href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(String(window.EPF_APP_INSTALL.page) + 'icons/favicon-48.png') + '" alt="" width="22" height="22">Get the app · phone / PC<span lang="kn"> · ಆ್ಯಪ್</span></a>' : '';
+    return u ? '<a class="sx-getapp" href="' + esc(u) + '" target="_blank" rel="noopener">Get the app · phone / PC<span lang="kn"> · ಆ್ಯಪ್</span></a>' : '';
   }
   function who() { return role() === 'MEMBER' ? 'Mobile number <b>' + esc(num) + '</b>' : roleName() + ' login · <b>' + esc(document.getElementById('loginId').value) + '</b>' + (role() === 'ADMIN' && VIEW.sign && VIEW.sign.mail ? '<br>Email code goes to ' + esc(VIEW.sign.mail) : ''); }
   function pickOne(c) {
@@ -396,7 +396,7 @@
   }
   var VIEW = {
     // More than one office sign-in has the typed number: the person says which one it is.
-    pick: function () { return dots(2) + '<h3>Which sign-in is it?</h3><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return btn('pick' + i, esc(c.label + ' · ' + c.id + (c.mail ? ' · ' + c.mail : ''))); }).join(''); },
+    pick: function () { return dots(2) + '<h3>Which sign-in is it?</h3><p>More than one office sign-in has this number.</p>' + VIEW.picks.map(function (c, i) { return choice('pick' + i, esc(c.label + ' · ' + c.id + (c.mail ? ' · ' + c.mail : ''))); }).join(''); },
     pickEnd: function () { return btn('id', 'Change email or mobile', 'sx-back'); },
     gate: function () {
       return '<p class="sx-tag">Save Time-ly, Share Time-ly</p>' +
@@ -482,27 +482,64 @@
   // Smart Loan button (EasyLoanButtonUI): from the first page straight to the member login.
   window.epfGateStart_ = function () { if (step === 'gate') DO.member(); };
   function err(text) { var e = panel.querySelector('#sxErr'); if (e) { e.textContent = text; e.hidden = !text; } else if (typeof setLoginMessage === 'function') setLoginMessage(text, true); }
+  /* The server is asked about the typed number while it is typed (epfAhead_ in
+     Scripts.html), so Continue goes on at once (owner, 27-12-2026). */
+  function ahead(value) {
+    if (step !== 'id' || !window.google || !google.script || !google.script.run) return;
+    var ten = tenDigits(value);
+    if (role() === 'MEMBER') { if (ten) epfAhead_('epfGatewayCheckMobile', [ten]); }
+    else if (role() === 'ADMIN' && (ten || /^\S+@\S+\.\S{2,}$/.test(value))) epfAhead_('epfOfficeWho', [value, auditCell ? 'AUDIT' : 'ADMIN']);
+  }
+  var typed = 0;
+  document.getElementById('loginId').addEventListener('input', function () {
+    var box = this; clearTimeout(typed);
+    typed = setTimeout(function () { ahead(box.value.trim()); }, 250);
+  });
+  /* What the answer about a member's number means. True when login goes on. */
+  function memberAnswer(reply) {
+    var status = reply && reply.status;
+    if (status === 'ready' || !status) return true;
+    // A member without an email may still log in with a password.
+    if (step === 'pass' && reply.password) return true;
+    if (typeof resetOtpForm === 'function') resetOtpForm();
+    if (status === 'invalid') { show('id'); setLoginMessage(reply.message || 'Enter your 10-digit mobile number.', true); }
+    else if (status === 'noemail') { VIEW.ask = reply.ask; VIEW.noid = false; VIEW.mail = ''; show('noemail'); }
+    else if (status === 'unknown') show('newask');
+    else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; VIEW.pass = reply && reply.password; show('notice'); }
+    return false;
+  }
+  var checking = null, wanted = '';
+  /* A code is sent only after the number has been answered for. */
+  function whenKnown(act) {
+    if (!checking || checking.done) return false;
+    wanted = act;
+    panel.querySelectorAll('.sx-choice').forEach(function (b) { b.disabled = true; });
+    setLoginMessage('One moment, please wait…');
+    return true;
+  }
   function server(name, args, done, label) {
     if (!window.google || !google.script || !google.script.run) { err('Open this page from the Society web app to log in.'); return; }
-    var at = step, busy = panel.querySelector('.sx-go');
+    var at = step, busy = panel.querySelector('.sx-go') || tail.querySelector('.sx-go');
     if (busy) { busy.disabled = true; busy.setAttribute('data-was', busy.textContent); busy.textContent = label || 'Checking… please wait'; }
-    var run = google.script.run.withSuccessHandler(function (reply) { if (step === at) done(reply); })
-      .withFailureHandler(function (e) { if (step !== at) return; if (busy) { busy.disabled = false; busy.textContent = busy.getAttribute('data-was'); } err(e && e.message || 'The Society server did not answer. Please try again.'); });
+    var good = function (reply) { if (step === at) done(reply); };
+    var bad = function (e) { if (step !== at) return; if (busy) { busy.disabled = false; busy.textContent = busy.getAttribute('data-was'); } err(e && e.message || 'The Society server did not answer. Please try again.'); };
+    if (name === 'epfOfficeWho') { epfAhead_(name, args).then(function (x) { x.at = 0; if (x.error) bad(x.error); else good(x.reply); }); return; }
+    var run = google.script.run.withSuccessHandler(good).withFailureHandler(bad);
     run[name].apply(run, args);
   }
   var DO = {
-    gate: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('gate'); },
+    gate: function () { checking = null; if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('gate'); },
     door: function () { switchLoginTab('MEMBER'); show('who'); },
     others: function () { show('others'); },
     recovery: function () { document.getElementById('loginId').value = ''; switchLoginTab('RECOVERY'); },
     pay: function () { window.epfPay.open(); },
     preview: function () { if (typeof openDeveloperPreview === 'function') openDeveloperPreview(); },
-    who: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
+    who: function () { checking = null; if (typeof resetOtpForm === 'function') resetOtpForm(); num = ''; admission = null; document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('who'); },
     member: function () { document.getElementById('loginId').value = ''; switchLoginTab('MEMBER'); show('id'); },
     /* Same sign-in as the administrator; the role in Users & Access decides what opens. */
     audit: function () { DO.admin(); auditCell = true; plateRole(); show('id'); },
     admin: function () { auditCell = false; plateRole(); document.getElementById('loginId').value = ''; switchLoginTab('ADMIN'); show('id'); },
-    id: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); show('id'); },
+    id: function () { checking = null; if (typeof resetOtpForm === 'function') resetOtpForm(); show('id'); },
     method: function () { if (typeof resetOtpForm === 'function') resetOtpForm(); setMemberAuthMethod('OTP'); show('method'); },
     pick0: function () { pickOne(VIEW.picks[0]); }, pick1: function () { pickOne(VIEW.picks[1]); }, pick2: function () { pickOne(VIEW.picks[2]); }, pick3: function () { pickOne(VIEW.picks[3]); },
     'continue': function () {
@@ -520,17 +557,20 @@
       num = tenDigits(value);
       if (!num) { setLoginMessage('Enter your 10-digit mobile number.', true); document.getElementById('loginId').focus(); return; }
       setLoginMessage('');
-      server('epfGatewayCheckMobile', [num], function (reply) {
-        var status = reply && reply.status;
-        if (status === 'ready' || !status) show('method');
-        else if (status === 'invalid') { show('id'); setLoginMessage(reply.message || 'Enter your 10-digit mobile number.', true); }
-        else if (status === 'noemail') { VIEW.ask = reply.ask; VIEW.noid = false; VIEW.mail = ''; show('noemail'); }
-        else if (status === 'unknown') show('newask');
-        else { VIEW.title = status === 'waiting' ? 'Already with the Society' : 'Please contact the Society'; VIEW.text = reply.message || 'Please contact the Society office.'; VIEW.pass = reply && reply.password; show('notice'); }
+      if (!window.google || !google.script || !google.script.run) { err('Open this page from the Society web app to log in.'); return; }
+      var x = checking = epfAhead_('epfGatewayCheckMobile', [num]); wanted = '';
+      if (x.done) { x.at = 0; if (memberAnswer(x.reply)) show('method'); return; }
+      show('method'); // go on at once; the answer changes the step only when the number cannot log in
+      x.then(function () {
+        if (checking !== x || (step !== 'method' && step !== 'pass')) return;
+        var act = wanted; wanted = ''; x.at = 0; // asked again the next time
+        // No answer: the code or password step gives its own message.
+        if (!x.error && !memberAnswer(x.reply)) return;
+        if (step === 'method' && act) { setLoginMessage(''); DO[act](); }
       });
     },
-    email: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('EMAIL'); show('code'); sendLoginOTP(); },
-    sms: function () { setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('SMS'); show('code'); sendLoginOTP(); },
+    email: function () { if (whenKnown('email')) return; setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('EMAIL'); show('code'); sendLoginOTP(); },
+    sms: function () { if (whenKnown('sms')) return; setMemberAuthMethod('OTP'); if (typeof setMemberOtpMethod === 'function') setMemberOtpMethod('SMS'); show('code'); sendLoginOTP(); },
     pass: function () { setMemberAuthMethod('PASSWORD'); show('pass'); },
     sendnoid: function () { VIEW.mail = (panel.querySelector('#sxEmail') || {}).value || ''; VIEW.noid = !VIEW.noid; show('noemail'); },
     sendemail: function () {

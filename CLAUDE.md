@@ -2589,6 +2589,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`prompt`, `confirm`) most likely do not open on the owner's device when the portal runs inside the app (inferred: the answer came back empty at once). All 98 places now use
   `await epfAsk_(text, ready)` (text, or null when cancelled) and `await epfConfirm_(text)`, in `async` functions; `window.alert` shows in the same box. The questions and rules are unchanged. **Never use
   `window.prompt` or `window.confirm` in new code; read `event.currentTarget` before the first `await`.** Tried in Chromium with made-up data in all looks; not on the owner's device.
+- 27-12-2026 (owner: "all options should only be opened if click on logo button", "Not required for processing options", "after seeding mobile number and
+  clicking on continue it takes time"; no theme or colour change): **the Society logo on everything that opens an option** (both apps, `LogoPressUI.html`, version 2.27.0).
+  - The list `ADD` there draws the logo on share / loan tiles, group headings, My profile and nominee, Smart Loan, Society QR, buttons that open another option inside a page,
+    pending work, search results, Help "Open …", the health card's Open buttons; only a press on it opens (keyboard and screen reader as before). **A new button that opens an
+    option needs only `data-lp`** (a menu option has it already). Never on Continue, Save, Submit, Back, tabs, bottom bar, Log out, Help, radio lists, payment QR.
+  - Its layout rule sets `display`: a button that is hidden by a style and not by `hidden` must be left out of it (as `.intake-entry` is).
+  - **Continue goes on at once**: the number is asked about while it is typed (`epfAhead_`, Scripts.html) and the next step opens without waiting; a number that cannot log in
+    still gets its own page when the answer comes, and a code is sent only after it. Office sign-ins wait for the answer, with "Checking…" on the button.
+  - Fonts of the options were compared: none had to be changed.
+  Pressed by mouse and touch on and beside every logo in both apps with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

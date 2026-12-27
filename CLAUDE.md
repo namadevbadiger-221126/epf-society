@@ -2697,6 +2697,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   fixed-width letters, printed letters and emails. **A new font name needs its faces there; better, use one already listed.** To go back, remove the include (and `Amita` in
   `AnnouncementLineUI.html`, `MembersIntake.html`). The version line reads "आवृत्ति (āvṛtti) 2.38.0 · Updated …"; its letters are inside `AppVersionUI.html`. Checked in a browser at 360, 390 and
   1366 px with made-up data; not yet in Apps Script or on an iPhone.
+- 27-12-2026 (owner: "1st Save the QR picture with pay with option design … as jpg, png pdf like for copy or download. 2nd Copy the UPI ID … both app option be fixed below in hiden mode coming
+  soon style … above the pay with app be I have paid and currently this option is not working properly"; version 2.39.0, both apps): **payment page, final order** (replaces 2.37.0): QR → Save the QR
+  picture (JPG / PNG / PDF / Copy) → Copy the UPI ID → I have paid → folded: internet banking (after login), then PhonePe / Google Pay / CRED "Coming soon", not pressable, on Android too.
+  - **"I have paid" now opens the phone's pictures in the same press** (`epfPay.pick`); before, it only moved the page to a receipt box, which looked like nothing happened (likely cause; the owner
+    did not say which page). Same on Pay without login, Upload a Payment, Smart Loan fee, new member, Detailed form (which had no such button).
+  - One block for every page: `epfPay.ways(place, { amount, note, paid })` in `MemberPayUI.html`; the window uses the same `payHtml`. **A new payment page uses it, and calls `pick` in `paid`.**
+  - QR and link unchanged; `APPS_SOON = false` there brings the app buttons back. JPG, PNG and PDF were read back: same request as the QR. A UPI app reads only a picture, not a PDF.
+  Pressed through in a test browser (iPhone, Android, computer; made-up data). Not yet tested in Apps Script or on a real phone.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

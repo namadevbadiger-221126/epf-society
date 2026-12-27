@@ -203,7 +203,7 @@
       const shares = form.querySelector('[name=numberOfShares]'), sum = form.querySelector('.nm-total'), qr = form.querySelector('[data-qr]');
       const set = function () { const n = total(+shares.value); sum.textContent = n ? 'To pay: ' + money(n) : 'Enter 5, 10, 15 and so on.'; if (qr) { qr.disabled = !n; qr.textContent = n ? 'Show the QR to pay ' + money(n) : 'Show the QR to pay'; } };
       shares.addEventListener('input', set); set();
-      if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: send the receipt', paid: function () { const file = form.querySelector('[data-file]'); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); } }); });
+      if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paid: function () { const file = form.querySelector('[data-file]'); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); window.epfPay.pick(file); } }); });
     },
     nominee: function () {
       const c = portalMaritalCategory_(app.marital), legal = c === 'widowed' || c === 'divorced';
@@ -279,7 +279,7 @@
       if (qr) { qr.disabled = !n; qr.textContent = n ? 'Show the QR to pay ' + money(n) : 'Show the QR to pay'; }
     };
     shares.addEventListener('input', set);
-    if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paidText: 'I have paid: upload the receipt', paid: function () { window.epfPay.close(); file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); } }); });
+    if (qr) qr.addEventListener('click', function () { window.epfPay.showQr({ amount: total(+shares.value), title: 'Pay to join the Society', note: 'New member ' + app.id, paid: function () { file.scrollIntoView({ block: 'center' }); file.focus({ preventScroll: true }); window.epfPay.pick(file); } }); });
     // The picture chosen now, shown back above what was read from it.
     let shot = '';
     const shotHtml = function () { return shot ? '<img src="' + shot + '" alt="The receipt you uploaded" style="display:block;max-width:100%;max-height:230px;margin:8px 0;border-radius:10px">' : ''; };

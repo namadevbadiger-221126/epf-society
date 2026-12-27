@@ -69,8 +69,8 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/StatusFlag.js`, `StatusFlagUI.html` | Status flag on everything a member gives (red / yellow / green / blue), and the Audit Cell's Member details list (both apps, same files). |
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
-| `SOCIETY-APP/SimpleApp.js`, `SimpleAppUI.html` | **Simple member app** (branch `simple-member-app` only): separate page `?simple=1` for members, one question at a time (both apps, same files). |
-| `SOCIETY-APP/FaceLogin.js`, `vishwas/` | Face login (the phone's own check) and the app icon page of the Unified Vishwas Portal (branch `simple-member-app` only). |
+| `SOCIETY-APP/SimpleApp.js`, `SimpleAppUI.html` | **Simple member app** = **Unified Vishwas Portal**: separate page `?simple=1` for members, one question at a time (both apps, same files). |
+| `SOCIETY-APP/FaceLogin.js`, `vishwas/` | Face login (the phone's own check) and the app icon page of the Unified Vishwas Portal. |
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
@@ -2410,17 +2410,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   390 and 1300 px with made-up data.
 - 26-12-2026 (owner: a separate, simple app, "no need to type anything only to select and go", "step by step",
   "Should not change anything in the existing"; then "Create this new as a separate branch"): **simple member app**
-  (`SimpleApp.js`, `SimpleAppUI.html`, both apps, same files). **Branch `simple-member-app`: do not merge into `main`
-  until the owner says so.** Own look (deep colours, gold graphs, waves), no portal theme in it. The page is
+  (`SimpleApp.js`, `SimpleAppUI.html`, both apps, same files). Built on the branch `simple-member-app`, merged 27-12-2026. Own look (deep colours, gold graphs, waves), no portal theme in it. The page is
   `…/exec?simple=1` inside the two existing projects, because passwords and sessions live there; the existing code
   has only one new line in `doGet`. Home: My profile, My shares, My loans, Meetings, Pay the Society, Help. **Every
   rule stays in the portal's own functions** (`epfSmartPayment…`, `epfEasyLoan…`, `epfPay`, member details, votes,
   enquiry); `epfSimpleHome` only reads. A wrong choice opens a sheet that says why and what can be done (`W(…)`);
   typing is only asked where nothing can be chosen (names, email, own reason). A graph is shown only when the ledger
   comes to today's balance. Left to the present app, with a link: several nominees, steps after a sanction, new
-  membership, withdrawal. **Name and icon not chosen**: `EPF_SIMPLE_NAME_` = hejje / jothe / kaimara / smart; the
-  phone icon page (like `society/`) is made after that. At the merge: `tools/set-version.py`, a Help topic, the
-  launcher. Dry run `epfDryRunSimpleApp` (9 checks). Pressed through in a browser with the test members in both
+  membership, withdrawal. Dry run `epfDryRunSimpleApp` (9 checks). Pressed through in a browser with the test members in both
   apps: login, payments, festival and regular loan to submission, details, nominee, vote, messages. Not covered:
   special provision, deposit loan, fee refund; reading by Google, real emails, a real phone. Not yet tested in
   Apps Script.
@@ -2442,7 +2439,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     code from the email as well); ends when the email changes. Sheet **Face Logins**.
   - **Icon page `vishwas/`** (see its HOW-TO-INSTALL.md), one for both accounts; it goes live only from `main`.
   Dry run `epfDryRunFaceLogin` (31 checks, with the worked example of RFC 6979); all 2,295 pass in both apps. From the icon page to the member's page
-  pressed through in a browser with a made-up phone key. Not covered: a real phone, Apps Script itself. **Still not on `main`: wait for the owner's word.**
+  pressed through in a browser with a made-up phone key. Not covered: a real phone, Apps Script itself. **Merged into `main` the same day on the owner's word
+  ("merge it"), version 2.36.0.** It opens with `/exec?simple=1`; the two portals have no button to it (they were not to be changed), only a Help topic.
 - 26-12-2026 (owner's six screenshots, points 1, 2 and 6): **three screens put right**.
   - **Confirm active membership** (both apps) was an empty form with a mobile number box and named nobody. It now lists
     the members whose Membership Status is empty (`epfAdminMembersWithoutStatus`, AdminPendingCases.js; screen in

@@ -24,6 +24,7 @@ const EPF_DRY_MEMBER_C_ = 'CS9000000003';
 const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunSwitchAccount', title: 'Switch account: connected once with the other account’s own code, then opened directly; what ends a connection; decisions after a switch are marked', run: function (t) { epfDryScSwitchAccount_(t); } },
   { fn: 'epfDryRunTestMembers', title: 'Test members: made and removed in one press, the Society’s own books unchanged', run: function (t) { epfDryScTestMembers_(t); } },
+  { fn: 'epfDryRunFaceLogin', title: 'Face login: a phone’s signature opens the member’s own page; a used number, another app, another key, a copied key and a changed email open nothing', run: function (t) { epfDryScFaceLogin_(t); } },
   { fn: 'epfDryRunSimpleApp', title: 'Simple member app: home page figures, graphs and meetings; own record only, nothing changed', run: function (t) { epfDryScSimpleApp_(t); } },
   { fn: 'epfDryRunSharedNumbers', title: 'Two payments with one number: nothing decided on it, each gets its own, accepted ones checked with the bank', run: function (t) { epfDryScSharedNumbers_(t); } },
   { fn: 'epfDryRunBankProof', title: 'A payment is accepted only when it is in the bank statement; parts and duplicates; refused payments; member window', run: function (t) { epfDryScBankProof_(t); } },
@@ -5016,6 +5017,72 @@ function epfDryScSimpleApp_(t) {
   const page = epfRenderSimpleApp_; let opened = 0;
   try { epfRenderSimpleApp_ = function () { opened++; return 'SIMPLE'; }; t.check('?simple=1 opens the simple app', doGet({ parameter: { simple: '1' } }) === 'SIMPLE' && opened === 1); }
   finally { epfRenderSimpleApp_ = page; }
+}
+
+// Face login of the Unified Vishwas Portal. The phone is made up here: a fixed key signs what the server gives.
+function epfDryRunFaceLogin() { return epfDryRunOne_('epfDryRunFaceLogin'); }
+function epfDryFacePhone_(secret, app) {
+  const c = epfFaceCurve_(), pub = epfFaceMulAdd_([[secret, c.g]]), id = epfFaceSha_(epfFaceChars_('key ' + secret));
+  const wide = function (v) { let h = v.toString(16); while (h.length < 64) h = '0' + h; return h.match(/../g).map(function (x) { return parseInt(x, 16); }); };
+  const der = function (v) { const b = wide(v); while (b.length > 1 && !b[0]) b.shift(); if (b[0] > 127) b.unshift(0); return [2, b.length].concat(b); };
+  const client = function (type, number, more) { return epfFaceChars_(JSON.stringify(Object.assign({ type: type, challenge: epfFaceText_(epfFaceSha_(epfFaceChars_(number + '|' + app))), origin: 'https://' + EPF_FACE_HOST_, crossOrigin: false }, more))); };
+  const head = function (flags, counter) { return epfFaceSha_(epfFaceChars_(EPF_FACE_HOST_)).concat([flags, 0, 0, 0, counter]); };
+  const zeros = function (n) { return Array.from({ length: n }, function () { return 0; }); };
+  return {
+    make: function (number, more) {
+      const cose = [0xa5, 1, 2, 3, 0x26, 0x20, 1, 0x21, 0x58, 0x20].concat(wide(pub[0]), [0x22, 0x58, 0x20], wide(pub[1]));
+      return { number: number, app: app, client: epfFaceText_(client('webauthn.create', number, more)), data: epfFaceText_(head(0x45, 0).concat(zeros(16), [0, id.length], id, cose)), device: 'Made-up phone' };
+    },
+    look: function (number, counter, flags, more) {
+      const cl = client('webauthn.get', number, more), data = head(flags || 5, counter || 0), z = epfFaceInt_(epfFaceSha_(data.concat(epfFaceSha_(cl))));
+      const k = epfFaceInt_(epfFaceSha_(epfFaceChars_('once ' + number))) % c.n, r = epfFaceMod_(epfFaceMulAdd_([[k, c.g]])[0], c.n), s = epfFaceMod_(epfFaceInverse_(k, c.n) * (z + r * secret), c.n), parts = der(r).concat(der(s));
+      return { number: number, app: app, key: epfFaceText_(id), client: epfFaceText_(cl), data: epfFaceText_(data), sign: epfFaceText_([0x30, parts.length].concat(parts)) };
+    }
+  };
+}
+function epfDryScFaceLogin_(t) {
+  const A = EPF_DRY_MEMBER_A_, token = 'DRYRUN-FACE-A', APP = 'AKfycbMadeUpAppAddress0000001', phone = epfDryFacePhone_(BigInt('0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef'), APP);
+  const track = function (r) { if (r && r.token) EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + r.token); return r; }, number = function () { return epfFaceNumber().number; };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN FACE MADEUP', { 'Mobile Number': '9000000001', 'Email ID': 'me@example.invalid', 'Registered Email ID': 'me@example.invalid' });
+    epfCache_().put('MEMBER_SESSION_' + token, A, 900); epfCache_().remove('MEMBER_SESSION_STOP_' + A); epfPuSessionStart_(token); EPF_DRY_RUN_.cacheKeys.push('MEMBER_SESSION_' + token);
+  });
+  // A worked example of the P-256 signature standard (RFC 6979, A.2.5, SHA-256, message "sample").
+  const X = BigInt('0x60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6'), Y = BigInt('0x7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299');
+  const sig = '3046022100EFD48B2AACB6A8FD1140DD9CD45E81D69D2C877B56AAF991C34D0EA84EAF3716022100F7CB1C942D657C41D436C7A1B6E29F65F3E900DBB9AFF4064DC4AB2F843ACDA8'.match(/../g).map(function (x) { return parseInt(x, 16); });
+  t.check('the signature check agrees with the worked example of the standard, and with nothing else', epfFaceSigned_(epfFaceChars_('sample'), sig, X, Y) && !epfFaceSigned_(epfFaceChars_('sampel'), sig, X, Y) && !epfFaceSigned_(epfFaceChars_('sample'), sig, X, Y + BigInt(1)));
+
+  t.refused(t.step('Refused: face login before it was turned on', function () { return epfFaceLogin(phone.look(number())); }), /not on for this phone/);
+  t.refused(t.step('Refused: turned on without a sign-in', function () { return epfFaceStart('wrong', ''); }), /./);
+  epfCache_().put('MEMBER_SESSION_FIRST_' + token, '1', 900);
+  t.refused(t.step('Refused: signed in with the first password, no code from the email', function () { return epfFaceStart(token, ''); }), /code from your email/);
+  epfCache_().remove('MEMBER_SESSION_FIRST_' + token);
+  t.refused(t.step('Refused: a login number used to turn it on', function () { return epfFaceSave(token, phone.make(number())); }), /too long/);
+  t.refused(t.step('Refused: the answer of another web page', function () { return epfFaceSave(token, phone.make(epfFaceStart(token, '').number, { origin: 'https://example.invalid' })); }), /app icon/);
+  const on = t.step('Turn on face login', function () { return epfFaceSave(token, phone.make(epfFaceStart(token, '').number)); });
+  const state = epfFaceState(token);
+  t.check('it is on for one phone; the browser can read the answer', on.result.success && state.success && state.devices.length === 1 && state.devices[0].device === 'Made-up phone' && !epfDryDatesIn_(state, '').length, JSON.stringify([on.result, state]));
+  t.check('the sheet holds only the open half of the key', epfReadTable_(EPF_FACE_SHEET_, true).records.length === 1 && JSON.stringify(epfReadTable_(EPF_FACE_SHEET_, true).records[0]).indexOf('1234567890abcdef') < 0);
+
+  const used = number(), first = track(t.step('Log in with the face', function () { return epfFaceLogin(phone.look(used)); }).result);
+  t.check('it opens the member’s own page as an ordinary member sign-in', first.success && first.memberId === A && epfRequireMember_(first.token).memberId === A, JSON.stringify(first));
+  t.refused(t.step('Refused: the same answer a second time', function () { return epfFaceLogin(phone.look(used)); }), /too long/);
+  t.refused(t.step('Refused: the phone did not check a face or finger', function () { return epfFaceLogin(phone.look(number(), 0, 1)); }), /did not check/);
+  t.refused(t.step('Refused: the signature of another key', function () { const other = epfDryFacePhone_(BigInt(987654321), APP), n = number(); return epfFaceLogin(Object.assign(other.look(n), { key: phone.look(n).key })); }), /not confirmed/);
+  t.refused(t.step('Refused: an answer made for another app', function () { return epfFaceLogin(Object.assign(epfDryFacePhone_(BigInt(5), 'AKfycbAnotherAppAddress000001').look(number()), { app: APP })); }), /another app/);
+  t.refused(t.step('Refused: a key turned on in another app', function () { return epfFaceLogin(epfDryFacePhone_(BigInt('0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef'), 'AKfycbAnotherAppAddress000001').look(number())); }), /not on for this phone/);
+  t.check('a phone that counts: 3, then 4', track(epfFaceLogin(phone.look(number(), 3))).success && track(epfFaceLogin(phone.look(number(), 4))).success);
+  t.check('…and 4 again is a copy: it ends', epfFaceLogin(phone.look(number(), 4)).code === 'GONE' && !epfFaceState(token).devices.length);
+
+  const second = epfDryFacePhone_(BigInt(24681357), APP);
+  t.check('another phone', epfFaceSave(token, second.make(epfFaceStart(token, '').number)).success && track(epfFaceLogin(second.look(number()))).success);
+  t.check('turned off by the member: nothing opens', epfFaceOff(token, '').success && epfFaceLogin(second.look(number())).code === 'GONE');
+  const third = epfDryFacePhone_(BigInt(13572468), APP);
+  t.check('turned on again', epfFaceSave(token, third.make(epfFaceStart(token, '').number)).success);
+  const members = epfReadTable_(EPF_PORTAL_SHEETS.MEMBERS, true);
+  epfSetRecordFields_(members, members.records.find(function (r) { return epfReadCell_(r, 'Member ID') === A; }), { 'Email ID': 'new@example.invalid', 'Registered Email ID': 'new@example.invalid' }); epfCacheDirty_();
+  t.check('the email changed: it ends', epfFaceLogin(third.look(number())).code === 'GONE' && epfReadTable_(EPF_FACE_SHEET_, true).records.every(function (r) { return r['Status'] === 'ENDED'; }));
+  t.check('no email was sent by it', !EPF_DRY_RUN_.emails.length, JSON.stringify(EPF_DRY_RUN_.emails).slice(0, 200));
 }
 
 // Office sign-ins (26-12-2026): the Audit Cell shares the mobile number of an administrator. All made up.

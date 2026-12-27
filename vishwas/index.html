@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- App icon of the Unified Vishwas Portal (the simple member app, ?simple=1), for both accounts.
+       The app opens this page with ?app=<its own /exec address>; the address is kept on the device, so the icon opens the
+       app of that account. Opened from the icon, the app fills the screen inside this page (as in society/index.html).
+       This page also asks the phone for face login (passkey), because Apps Script pages may not. It sees no picture of a
+       face and no name or figure of the member beyond the name shown in the phone's own window. See HOW-TO-INSTALL.md. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Unified Vishwas Portal</title>
+  <meta name="description" content="Member app of The EPF Employees' Co-operative Credit Society Limited (R), Navanagar, Hubballi.">
+  <meta name="theme-color" content="#101319">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Vishwas">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    @font-face{font-family:Nudi;src:local("NudiUni06e"),url("../fonts/nudi-uni-06e-kannada.woff2") format("woff2");unicode-range:U+0C80-0CFF;font-display:swap}
+    html,body{margin:0;min-height:100%}
+    body{font:16px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:#F3EEE6;background:#101319;display:flex;justify-content:center;box-sizing:border-box;min-height:100dvh;padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom))}
+    main{width:100%;max-width:420px;text-align:center}
+    main>img{width:104px;height:104px;border-radius:26px}
+    h1{margin:16px 0 2px;font-size:24px;line-height:1.3}
+    .kn{display:block;font-family:Nudi,sans-serif;font-weight:400;color:#F6D98E}
+    p{margin:0 0 14px}.dim{color:#B9BDC6;font-size:15px}
+    .btn{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:14px 20px;min-height:52px;border:1px solid #E9BE68;border-radius:26px;background:linear-gradient(180deg,#FBE3A6,#E9BE68 48%,#C9973B);color:#1A1408;font-family:inherit;font-weight:700;font-size:17px;line-height:1.3;text-decoration:none;cursor:pointer}
+    .btn.two{background:none;color:#F6D98E}
+    .btn:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    [hidden]{display:none!important}
+    section{margin:22px 0 0;padding:16px 18px;border:1px solid #E9BE6855;border-radius:24px;text-align:left;font-size:15px}
+    section h2{margin:0 0 8px;font-size:17px;text-align:center}
+    ol{margin:0;padding-left:20px}li{margin:4px 0}
+    input{width:100%;box-sizing:border-box;padding:13px 14px;border-radius:14px;border:1px solid #C9973B;font-family:inherit;font-size:16px;margin:8px 0 12px}
+    a{color:#F6D98E}
+    html.is-app,html.is-app body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:pan-x pan-y}
+    html.is-app body{display:block;padding:0;min-height:0}
+    html.is-app main{display:none}
+    #appFrame{position:fixed;left:0;top:env(safe-area-inset-top,0);width:100%;height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border:0;background:#101319}
+    @supports (-webkit-touch-callout:none){html.is-app,html.is-app body{height:100vh}#appFrame{height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+    #appSplash,#ask{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;background:#101319;z-index:2;transition:opacity .3s;text-align:center;padding:24px}
+    #appSplash{z-index:1}#appSplash img{width:112px;height:112px;border-radius:28px}
+    #appSplash.off{opacity:0;pointer-events:none}
+    #ask>div{width:min(100vw - 48px,340px)}#ask h2{font-size:22px;margin:0 0 8px}
+    @media(prefers-reduced-motion:reduce){#appSplash{transition:none}}
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icons/icon-192.png" alt="" width="104" height="104">
+    <h1><span class="kn" lang="kn">ಏಕೀಕೃತ ವಿಶ್ವಾಸ್ ಪೋರ್ಟಲ್</span>Unified Vishwas Portal</h1>
+    <p class="dim">The EPF Employees’ Co-operative Credit Society Limited (R), Hubballi</p>
+    <p id="offline" hidden>You are offline. Connect to the internet, then open the app.</p>
+    <div id="nolink" hidden>
+      <p>Open the app in your browser, then press <b>Settings</b> and <b>App icon</b>. This page then knows which app to open.</p>
+      <label for="linkBox">Or paste the link of the app here. It ends in /exec.</label>
+      <input id="linkBox" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+      <button class="btn" id="linkSave" type="button">Save the link</button>
+      <p id="linkMsg" role="alert"></p>
+    </div>
+    <div id="change" hidden>
+      <p>This link belongs to another app than the one your icon opens now. Use it only if the Society gave you the link.</p>
+      <button class="btn" id="changeNo" type="button">Keep the app I have</button>
+      <button class="btn two" id="changeYes" type="button">Use the new link</button>
+    </div>
+    <div id="ready" hidden>
+      <button class="btn" id="install" type="button" hidden>Put the icon on this device</button>
+      <a class="btn two" id="openApp" href="#">Open the app here</a>
+    </div>
+    <section id="steps" aria-labelledby="stepsTitle">
+      <h2 id="stepsTitle"></h2>
+      <ol id="stepList"></ol>
+    </section>
+    <p id="changeWrap" hidden style="margin-top:18px"><a href="#" id="changeLink">Forget the app link kept on this device</a></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

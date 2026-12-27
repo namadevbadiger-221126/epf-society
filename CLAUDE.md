@@ -70,6 +70,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/MemberIdChange.js` | Member ID corrected by the Audit Cell in every record; Tally read with the present ID (both apps). |
 | `SOCIETY-APP/AppVersionUI.html`, `tools/set-version.py` | Version, date and time (IST) at the bottom of every page (both apps). |
 | `SOCIETY-APP/SimpleApp.js`, `SimpleAppUI.html` | **Simple member app** (branch `simple-member-app` only): separate page `?simple=1` for members, one question at a time (both apps, same files). |
+| `SOCIETY-APP/FaceLogin.js`, `vishwas/` | Face login (the phone's own check) and the app icon page of the Unified Vishwas Portal (branch `simple-member-app` only). |
 | `SOCIETY-LIVE/AnnouncementLineUI.html` | Letters and movement of the Society app's announcement line (Society app only). |
 | `SOCIETY-APP/PaymentReviewRound.js` | Payment Verification in two rounds: ask the member to edit once, then Accept or Reject (both apps). |
 | `SOCIETY-APP/AuditReview.js` | Audit of Accounted Records; Audit Cell sign-in (User Role "Auditor"), its reallocation final (both apps). |
@@ -2429,6 +2430,19 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   (`named`, `ON`). No dividend is recorded anywhere, so that option says so and leads to the meeting or to a message. Letters
   (`SimpleFontsUI.html`, inside the app, both apps): English Book Antiqua where the device has it, else TeX Gyre Pagella (same
   design); Sanskrit and ₹ Tiro Devanagari Sanskrit; Kannada Nudi 06, as in the present apps.
+  27-12-2026 (owner): the name is **Unified Vishwas Portal** in both accounts (this replaces the name choices and Book Antiqua above).
+  - **Language** asked first: Kannada and English, or Sanskrit and English (Settings changes it); the Indian language stands first
+    (`SimpleWordsUI.html`). Few options on a page, the rest under "More choices".
+  - **Looks: only the four existing themes** (Light, Dark, Crystal, Society); each app opens in its own. Claude's own colours and cut /
+    folded facets were refused ("folded paper", "not professional"): never bring them back. Names in the script's own hand; reading text and
+    figures in plain letters.
+  - **Home page = Circle** (chosen by the owner from three): the Society logo in turning rings, the four parts round it.
+  - **Face login** (`FaceLogin.js`): the phone's own face / finger / screen lock check (passkey), asked by the icon page because Apps Script pages
+    may not; the server checks the signature. No picture of a face anywhere. Members only; turned on after a sign-in (with the first password a
+    code from the email as well); ends when the email changes. Sheet **Face Logins**.
+  - **Icon page `vishwas/`** (see its HOW-TO-INSTALL.md), one for both accounts; it goes live only from `main`.
+  Dry run `epfDryRunFaceLogin` (31 checks, with the worked example of RFC 6979); all 2,295 pass in both apps. From the icon page to the member's page
+  pressed through in a browser with a made-up phone key. Not covered: a real phone, Apps Script itself. **Still not on `main`: wait for the owner's word.**
 - 26-12-2026 (owner's six screenshots, points 1, 2 and 6): **three screens put right**.
   - **Confirm active membership** (both apps) was an empty form with a mobile number box and named nobody. It now lists
     the members whose Membership Status is empty (`epfAdminMembersWithoutStatus`, AdminPendingCases.js; screen in

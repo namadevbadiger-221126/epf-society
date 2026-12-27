@@ -25,4 +25,32 @@ function hubCleanCopyOf_(dataUrl) {
     img.src = dataUrl;
   });
 }
+// A chosen receipt made ready to be sent: a PDF as it is, a picture as a JPEG of a sensible size.
+function hubReadFile_(file) {
+  return new Promise(function (resolve, reject) {
+    if (!file) { reject(new Error('Choose a file.')); return; }
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      if (file.size > 5 * 1024 * 1024) { reject(new Error('This PDF is larger than 5 MB. Take a screenshot of the receipt instead.')); return; }
+      const reader = new FileReader();
+      reader.onload = function () { resolve({ name: file.name, mimeType: 'application/pdf', dataUrl: String(reader.result).replace(/^data:[^;]*;/, 'data:application/pdf;'), preview: '' }); };
+      reader.onerror = function () { reject(new Error('The PDF could not be read.')); };
+      reader.readAsDataURL(file);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      const max = 1800, scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      resolve({ name: String(file.name || 'payment').replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', dataUrl: dataUrl, preview: dataUrl, clean: hubCleanCopy_(img) });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This picture type cannot be opened here. Take a screenshot of the receipt, or save it as a PDF, and try again.')); };
+    img.src = url;
+  });
+}
 </script>

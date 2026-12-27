@@ -11,7 +11,7 @@ function loadEmailOutbox_(message) {
       '<p style="margin:6px 0;overflow-wrap:anywhere">' + escapeHtml(x.subject) + '</p><p style="margin:6px 0;overflow-wrap:anywhere">' + (x.about ? 'Record: ' + escapeHtml(x.about) + ' · ' : '') + 'To: ' + escapeHtml(x.to) + ' · ' + escapeHtml(x.at) + (x.files.length ? ' · Attached: ' + escapeHtml(x.files.join(', ')) : '') + '</p>' +
       (open ? '' : '<p style="margin:6px 0">' + (x.status === 'SENT' ? 'Sent on ' + escapeHtml(x.sentAt) : 'Not sent') + (x.by ? ' by ' + escapeHtml(x.by) : '') + '</p>') +
       (x.error ? '<p class="inline-message is-error">' + escapeHtml(x.error) + '</p>' : '') +
-      '<details data-read><summary>Read the email</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere" data-text>Loading…</p></details>' +
+      '<details data-read><summary>Read the email</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere" data-text></p></details>' +
       (open || x.status === 'SENT' ? '' : '<p><button class="action-button" type="button" data-back>Put back to be sent</button></p>') + '</section>';
   };
   google.script.run.withSuccessHandler(function (r) {
@@ -40,7 +40,7 @@ function loadEmailOutbox_(message) {
       d.addEventListener('toggle', function () {
         const text = d.querySelector('[data-text]');
         if (!d.open || d.getAttribute('data-loaded')) return;
-        d.setAttribute('data-loaded', '1');
+        d.setAttribute('data-loaded', '1'); text.textContent = 'Loading…';
         const bad = function (m) { d.removeAttribute('data-loaded'); text.textContent = m || 'The email could not be opened.'; };
         google.script.run.withSuccessHandler(function (x) { if (x && x.success) text.textContent = x.body; else bad(x && x.message); }).withFailureHandler(function (e) { bad(e && e.message); }).epfAdminMailRead(adminSessionToken, idOf(d));
       });

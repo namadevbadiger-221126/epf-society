@@ -20,6 +20,9 @@ function doGet(e) {
   // Private link of one payment, from the emails about it (PaymentLink.js).
   const paymentKey = e && e.parameter ? String(e.parameter.payment || '') : '';
   if (paymentKey) return epfRenderPaymentLinkPage_(paymentKey);
+  // Private link of one member: what is waiting for him or her (MemberLinks.js).
+  const todoKey = e && e.parameter ? String(e.parameter.todo || '') : '';
+  if (todoKey) return epfRenderMemberLinkPage_(todoKey);
   // Notices and agreements of a loan recovery case (RecoveryDigital.js).
   const recoverySignToken = e && e.parameter ? String(e.parameter.recoverySign || '') : '';
   if (recoverySignToken) return epfRenderRecoverySignPage_(recoverySignToken);

@@ -474,16 +474,23 @@ function epfPayBalanceLines_(memberId, details) {
 
 /* --------------------------------- No login --------------------------------- */
 
-function epfPayRateLimit_(digits, forDues) {
+function epfPayRateLimit_(digits, forDues, ownOnly) {
   const cache = epfCache_(), key = forDues ? 'PAY_DUES_' : 'PAY_NOLOGIN_';
-  [[key + digits, forDues ? EPF_PAY_DUES_PER_HOUR_ : EPF_PAY_NO_LOGIN_PER_HOUR_], [key + 'ALL', forDues ? EPF_PAY_DUES_ALL_PER_HOUR_ : EPF_PAY_NO_LOGIN_ALL_PER_HOUR_]].forEach(function (x) {
+  [[key + digits, forDues ? EPF_PAY_DUES_PER_HOUR_ : EPF_PAY_NO_LOGIN_PER_HOUR_], [key + 'ALL', forDues ? EPF_PAY_DUES_ALL_PER_HOUR_ : EPF_PAY_NO_LOGIN_ALL_PER_HOUR_]].slice(0, ownOnly ? 1 : 2).forEach(function (x) {
     const n = Number(cache.get(x[0])) || 0;
     if (n >= x[1]) throw new Error(forDues ? 'The dues were asked for too many times in the last hour. Please try again later, or log in to see them.' : 'Too many receipts were sent in the last hour. Please try again later, or log in to upload the receipt.');
     cache.put(x[0], String(n + 1), 3600);
   });
 }
 
-function epfPayNoLoginMember_(mobile, forDues) {
+// link = key of the member's private link (MemberLinks.js): then no number is
+// asked, and a bulk sending does not use up the limit for everybody.
+function epfPayNoLoginMember_(mobile, forDues, link) {
+  if (link) {
+    const own = epfMlOpen_(link);
+    epfPayRateLimit_(own.mobile || own.memberId, forDues, true);
+    return { memberId: own.memberId, digits: own.mobile };
+  }
   const digits = intakeDigits_(mobile);
   if (!digits) throw new Error('Enter a 10-digit mobile number.');
   epfPayRateLimit_(digits, forDues);
@@ -497,24 +504,28 @@ function epfPayNoLoginMember_(mobile, forDues) {
 // name, balance, sanctioned amount or account number.
 function epfPublicPaymentDues(input) {
   try {
-    const who = epfPayNoLoginMember_(input && input.mobile, true);
-    const o = epfPayOptions_(who.memberId, new Date());
-    const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
-    const list = [];
-    o.loans.filter(function (l) { return l.payoff > 0; }).forEach(function (l) {
-      if (l.festival) { list.push({ purpose: 'FESTIVAL', due: r2(l.payoff), text: 'Balance to pay' }); return; }
-      if (l.bulk) { list.push({ purpose: 'LOAN', due: 0, text: 'No monthly EMI. Pay any amount.' }); return; }
-      const months = (l.months || []).filter(function (m) { return m.isDue && m.amount > 0; });
-      const next = (l.months || []).find(function (m) { return !m.isDue && m.amount > 0; });
-      if (l.dueNow > 0.5) list.push({ purpose: 'LOAN', due: r2(l.dueNow), text: 'EMI for ' + months.map(function (m) { return m.month; }).join(', ') });
-      else list.push({ purpose: 'LOAN', due: 0, suggest: next ? r2(next.amount) : 0, text: next ? 'No EMI due now. Next EMI ' + epfPayRupees_(next.amount) + ' for ' + next.month : 'No EMI due now' });
-    });
-    if (o.shares.feeDue > 0.005) list.push({ purpose: 'SHAREFEE', due: r2(o.shares.feeDue), text: 'For shares paid without the share fee' });
-    o.fees.forEach(function (f) { list.push(f.alreadySubmitted ? { purpose: 'FEE', due: 0, text: 'Your payment is being checked. Do not pay it again.' } : { purpose: 'FEE', due: r2(f.amount), text: f.deadline ? 'Pay by ' + epfPayDay_(f.deadline) : 'For your loan application' }); });
-    if (!o.fees.length && o.feesReceived.length) list.push({ purpose: 'FEE', due: 0, text: 'Already received on ' + o.feesReceived[0].date + '. Do not pay it again.' });
-    if (o.shares.rest) list.push({ purpose: 'SHARES', due: r2(o.shares.rest.still), text: 'Rest for ' + o.shares.rest.shares + ' shares: ' + epfShareRestText_(o.shares.rest) });
-    return { success: true, asOf: o.asOf, dues: list, total: r2(list.reduce(function (s, x) { return s + x.due; }, 0)) };
+    const who = epfPayNoLoginMember_(input && input.mobile, true, input && input.link), r = epfPayDuesFor_(who.memberId);
+    // The note in the QR carries the number, as when it is typed: the bank line is found by it.
+    return Object.assign({ success: true }, r, input && input.link ? { note: who.digits } : {});
   } catch (error) { return { success: false, message: error && error.message || 'The dues could not be loaded.' }; }
+}
+function epfPayDuesFor_(memberId) {
+  const o = epfPayOptions_(memberId, new Date());
+  const r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+  const list = [];
+  o.loans.filter(function (l) { return l.payoff > 0; }).forEach(function (l) {
+    if (l.festival) { list.push({ purpose: 'FESTIVAL', due: r2(l.payoff), text: 'Balance to pay' }); return; }
+    if (l.bulk) { list.push({ purpose: 'LOAN', due: 0, text: 'No monthly EMI. Pay any amount.' }); return; }
+    const months = (l.months || []).filter(function (m) { return m.isDue && m.amount > 0; });
+    const next = (l.months || []).find(function (m) { return !m.isDue && m.amount > 0; });
+    if (l.dueNow > 0.5) list.push({ purpose: 'LOAN', due: r2(l.dueNow), text: 'EMI for ' + months.map(function (m) { return m.month; }).join(', ') });
+    else list.push({ purpose: 'LOAN', due: 0, suggest: next ? r2(next.amount) : 0, text: next ? 'No EMI due now. Next EMI ' + epfPayRupees_(next.amount) + ' for ' + next.month : 'No EMI due now' });
+  });
+  if (o.shares.feeDue > 0.005) list.push({ purpose: 'SHAREFEE', due: r2(o.shares.feeDue), text: 'For shares paid without the share fee' });
+  o.fees.forEach(function (f) { list.push(f.alreadySubmitted ? { purpose: 'FEE', due: 0, text: 'Your payment is being checked. Do not pay it again.' } : { purpose: 'FEE', due: r2(f.amount), text: f.deadline ? 'Pay by ' + epfPayDay_(f.deadline) : 'For your loan application' }); });
+  if (!o.fees.length && o.feesReceived.length) list.push({ purpose: 'FEE', due: 0, text: 'Already received on ' + o.feesReceived[0].date + '. Do not pay it again.' });
+  if (o.shares.rest) list.push({ purpose: 'SHARES', due: r2(o.shares.rest.still), text: 'Rest for ' + o.shares.rest.shares + ' shares: ' + epfShareRestText_(o.shares.rest) });
+  return { asOf: o.asOf, dues: list, total: r2(list.reduce(function (s, x) { return s + x.due; }, 0)) };
 }
 
 // Receipt from the first page. Reply: a key for this upload, what was read from
@@ -524,7 +535,7 @@ function epfPublicPaymentUpload(input) {
     const data = input || {};
     const purpose = String(data.purpose || '').toUpperCase();
     if (purpose && !EPF_PAY_PURPOSES_[purpose]) throw new Error('Choose what the payment is for.');
-    const context = epfPayNoLoginMember_(data.mobile, false);
+    const context = epfPayNoLoginMember_(data.mobile, false, data.link);
     // Every payment has its amount first; the receipt is checked against it (owner, 23-12-2026).
     const expected = Math.round(Number(data.expected) * 100) / 100;
     if (!(expected > 0)) throw new Error('Enter the amount you paid first. The screenshot is checked against it.');

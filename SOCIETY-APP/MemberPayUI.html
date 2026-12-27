@@ -345,6 +345,7 @@
   // The dues are asked for by themselves when the number is complete (owner,
   // 23-12-2026: no button to press). The button shows only to try again.
   function start() {
+    if (form.link) { startLink(); return; }
     page(heading[0], heading[1],
       '<label class="f">Member’s mobile number<input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" value="' + esc(form.mobile) + '"></label>' +
       '<p class="dim">The amount to be paid is shown by itself when the 10 digits are entered.</p>' + FOOT + btn('dues', 'Show what is to be paid', true) + btn('plain', 'Go on without the dues'), {
@@ -357,7 +358,7 @@
       clearTimeout(wait);
       if (busy || !readMobile()) return;
       again.hidden = false;
-      server('epfPublicPaymentDues', [{ mobile: form.digits }], function (r) {
+      server('epfPublicPaymentDues', [who()], function (r) {
         if (r.success) { dues = r; choose(); return; }
         plain.hidden = /members list|10-digit/.test(r.message || '');
         fail(r.message || 'The dues could not be loaded.', 'mobile');
@@ -369,6 +370,21 @@
     });
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ask(); } });
     input.focus();
+  }
+  // From the member's private link (MemberLinkPage.html): the link stands for
+  // the number, and the purpose pressed there is already chosen.
+  const who = function (more) { return Object.assign(form.link ? { link: form.link } : { mobile: form.digits }, more || {}); };
+  const whoRow = function () { return ['Mobile number', form.link ? '' : form.digits]; };
+  function startLink() {
+    page(heading[0], heading[1], FOOT + btn('again', 'Try again', true), { again: startLink });
+    body.querySelector('[data-act=again]').hidden = true;
+    server('epfPublicPaymentDues', [who()], function (r) {
+      if (!r.success) { body.querySelector('[data-act=again]').hidden = false; fail(r.message || 'The dues could not be loaded.'); return; }
+      dues = r; form.digits = r.note || '';
+      const d = form.purpose ? dueOf(form.purpose) : null;
+      if (d && !d.stop && !form.amount) form.amount = String(d.fill || '');
+      choose();
+    }, 'Working out what is to be paid…');
   }
   // What is due for one purpose: amount, words, and the amount to fill in.
   function dueOf(key) {
@@ -387,10 +403,10 @@
   }
   // Choosing a due makes its QR at once; typing another amount makes a new one.
   function choose() {
-    page(heading[0], heading[1], rows([['Mobile number', form.digits], ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
+    page(heading[0], heading[1], rows([whoRow(), ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
       purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' +
-      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid') + btn('back', 'Another mobile number') + '<div data-others></div>' +
+      '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid') + (form.link ? '' : btn('back', 'Another mobile number')) + '<div data-others></div>' +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
         upload: function () { keep(); if (chosen()) { upload(); pick(body.querySelector('input[type=file]')); } }, back: start
       });
@@ -431,7 +447,7 @@
   const shotHtml = function () { return shot.src ? '<button class="shot" type="button" data-act="shot" aria-label="Your receipt. Press to see it larger"><img src="' + shot.src + '" alt="The receipt you uploaded"></button>' : shot.name ? '<p class="dim">Your file: <b>' + esc(shot.name) + '</b></p>' : ''; };
   const larger = function (b) { b.classList.toggle('full'); };
   function upload() {
-    page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([['Mobile number', form.digits], ['For', purposeName()], ['Amount', money(amountOf())]]) +
+    page('Upload the receipt', 'ಪಾವತಿ ರಸೀದಿ', rows([whoRow(), ['For', purposeName()], ['Amount', money(amountOf())]]) +
       '<p>Choose the screenshot, photo or PDF of the payment. The amount, date and bank reference are read from it and shown to you before it is sent. If it shows another amount than ' + money(amountOf()) + ', it is not accepted.</p>' +
       '<label class="b drop">Choose the receipt<small>JPG, PNG or PDF, up to 5 MB</small><input type="file" accept="image/*,application/pdf" aria-label="Choose the receipt"></label>' + FOOT +
       '<p class="dim">The Society stores this receipt to check the payment. By choosing it you agree to this.</p>' + btn('back', 'Back'), { back: choose });
@@ -443,7 +459,7 @@
       say('Preparing the receipt…');
       hubReadFile_(file).then(function (f) {
         shot = { src: f.preview || '', name: file.name };
-        server('epfPublicPaymentUpload', [{ mobile: form.digits, purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean || '' } }], function (r) {
+        server('epfPublicPaymentUpload', [who({ purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean || '' } })], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
           if (r.refused && r.reason !== 'UNCLEAR') refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
@@ -592,6 +608,7 @@
     const colours = opts && opts.colours || {};
     Object.keys(colours).forEach(function (k) { host.style.setProperty(k, colours[k]); lent.push(k); });
     heading = opts && opts.heading || HEADING;
+    if (opts && opts.link) { form = { mobile: '', link: opts.link, purpose: opts.purpose || '', amount: opts.amount ? String(opts.amount) : '' }; dues = null; }
     start();
   }
   // The same window for something else (AppFeedbackUI.html); gives back its body.
@@ -600,6 +617,7 @@
     page(title, kn, html, acts); next(null);
     return body;
   }
-  window.epfPay = { open: open, card: card, showQr: showQr, firstPageQr: firstPageQr, ways: ways, pick: pick, giveShared: giveShared, close: function () { box.close(); } };
+  // closed(f): f runs each time the window is closed.
+  window.epfPay = { open: open, closed: function (f) { box.addEventListener('close', f); }, card: card, showQr: showQr, firstPageQr: firstPageQr, ways: ways, pick: pick, giveShared: giveShared, close: function () { box.close(); } };
 })();
 </script>

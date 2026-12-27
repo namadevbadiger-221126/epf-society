@@ -88,6 +88,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunLegacyRevisionDates', title: 'Historical loan revisions with a date that may be one day early: list to look at (read only)', run: function (t) { epfDryScLegacyRevisionDates_(t); } },
   { fn: 'epfDryRunMemberEnquiry', title: 'Enquiry / Grievance: a member writes and reads the reply; the office answers and decides a nominee withdrawal', run: function (t) { epfDryScMemberEnquiry_(t); } },
   { fn: 'epfDryRunStatementFirst', title: 'All open bank lines recorded in one press; the statement decides, member messages are only hints; purpose changed by Admin-2 only', run: function (t) { epfDryScStatementFirst_(t); } },
+  { fn: 'epfDryRunMemberLinks', title: 'Private links to many members: one link each for everything pending, waiting by email and WhatsApp; sent one by one or through WhatsApp Business; the member’s page and payment', run: function (t) { epfDryScMemberLinks_(t); } },
   { fn: 'epfDryRunEmailOutbox', title: 'Emails wait in Emails to be sent; sent, left unsent or put back only by an administrator; codes go at once', run: function (t) { epfDryScEmailOutbox_(t); } },
   { fn: 'epfDryRunAppFeedback', title: 'Feedback after Log out: not compulsory, by pressing only; the administrator sees the counts and marks it reviewed', run: function (t) { epfDryScAppFeedback_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, Wealth Card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
@@ -5384,6 +5385,7 @@ function epfDryScWaitingShares_(t) {
 }
 
 function epfDryRunStatementFirst() { return epfDryRunOne_('epfDryRunStatementFirst'); }
+function epfDryRunMemberLinks() { return epfDryRunOne_('epfDryRunMemberLinks'); }
 function epfDryRunEmailOutbox() { return epfDryRunOne_('epfDryRunEmailOutbox'); }
 
 // The owner's sixteen lines in one press (StatementFirst.js); names, numbers and amounts are made up.
@@ -5460,6 +5462,99 @@ function epfDryScStatementFirst_(t) {
   t.refused(t.step('Refused: Admin-1 changes what it was for', function () { return epfAdminPrepareCleanup(one, { action: 'HEAD_MOVE', target: entry.id, memberId: A, reason: 'Made-up reason for the change' }); }), /changed by Admin-2/);
   const own = epfAdminPrepareCleanup(two, { action: 'HEAD_MOVE', target: entry.id, memberId: A, reason: 'Made-up reason for the change' });
   t.check('Admin-2 is not refused for that reason', !/changed by Admin-2/.test(String(own && own.message || '')), JSON.stringify(own));
+}
+
+// Private links in bulk, by email and WhatsApp (MemberLinks.js). Everything made up; Meta is a stand-in.
+function epfDryScMemberLinks_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = 'CS9000000042', C = 'CS9000000043', S = EPF_PORTAL_SHEETS, out = function () { return EPF_DRY_RUN_.emails.length; };
+  const full = { 'Date of Birth': epfDryDate_(1980, 1, 1), 'Gender': 'Female', 'Marital Status': 'Married', 'Designation': 'SSA', 'Office / Regional Office': 'Hubballi', 'Date of Joining EPFO': epfDryDate_(2005, 1, 1), 'Residential Address': 'Made-up lane 5' };
+  const change = function (id, v) { const m = epfReadTable_(S.MEMBERS, true); epfSetRecordFields_(m, m.records.find(function (r) { return epfReadCell_(r, 'Member ID') === id; }), v); epfCacheDirty_(); };
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryPortalLoan_(A);
+    epfDryMember_(B, 'DRYRUN BHIMA MADEUP', { 'Email ID': '' });
+    epfDryMember_(C, 'DRYRUN CHAYA MADEUP', full);
+    epfDrySeed_(S.NOMINEES, { 'Nominee ID': 'NOM-DRYRUN-C', 'Member ID': C, 'Nominee Name': 'DRYRUN NOMINEE MADEUP', 'Relationship': 'Son', 'Date of Birth': epfDryDate_(2010, 1, 1), 'Mobile Number': '9000000044', 'Email ID': 'n@example.invalid', 'Nominee Status': 'Active' });
+    epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-ML1', 'Member ID': C, 'Total Amount': 525, 'Payment Date': epfDryDate_(2026, 12, 20), 'Verification Status': 'REJECTED', 'Verification Remarks': 'Made-up reason' });
+    epfDryJournal_('JRN-DRYRUN-ML1', { date: epfDryDate_(2026, 12, 1), sourceType: 'SHARE_FEE_DUE', sourceId: 'SFD-DRYRUN-ML1', memberId: C, lines: [['Share Fee Receivable', 25, 0], ['Share Fee Income', 0, 25]] });
+  });
+  const links = []; let answer = null, calls = [];
+  EPF_DRY_OUTBOX_ = true;
+  EPF_DRY_WHATSAPP_ = function (method, path, payload) { calls.push({ method: method, path: path, payload: payload }); return answer(method, path, payload); };
+  try {
+    const list = t.step('Who has something pending', function () { return epfAdminMemberLinks(t.token); }); t.ok(list);
+    const of = function (id) { return list.result.members.find(function (m) { return m.id === id; }) || { items: [] }; }, groups = function (id) { return of(id).items.map(function (i) { return i.group; }).join(' '); };
+    t.check('details, nominee and EMI of the first member', /PROFILE/.test(groups(A)) && /NOMINEE/.test(groups(A)) && /EMI/.test(groups(A)), groups(A));
+    t.check('the member without email is asked for it; share fee and refused payment are listed', /PROFILE/.test(groups(B)) && !of(B).email && /FEE/.test(groups(C)) && /CORRECT/.test(groups(C)) && !/PROFILE|NOMINEE/.test(groups(C)), groups(B) + ' / ' + groups(C));
+    const before = out();
+    const made = t.step('Make the messages by email and WhatsApp for all three', function () { return epfAdminMemberLinksMake(t.token, [A, B, C], 'BOTH'); }); t.ok(made);
+    t.check('two emails and three WhatsApp messages wait, nothing is sent, the missing email is named', out() === before && made.result.emails === 2 && made.result.whatsapp === 3 && made.result.left.length === 1 && /no email/.test(made.result.left[0].why), JSON.stringify(made.result));
+    t.check('one link for each member; the sheet of links holds no key', t.added(made, EPF_ML_SHEET_).length === 3 && !/todo=/.test(JSON.stringify(t.added(made, EPF_ML_SHEET_))));
+    const again = t.step('Press it again', function () { return epfAdminMemberLinksMake(t.token, [A, B, C], 'BOTH'); });
+    t.check('no second message while the first one waits', again.result.emails === 0 && again.result.whatsapp === 0 && again.result.left.length === 3, JSON.stringify(again.result));
+    const mail = epfAdminMailList(t.token).waiting.find(function (x) { return x.memberId === A; }), text = epfAdminMailRead(t.token, mail.id).body;
+    t.check('the email says what is pending, Kannada first, without amounts', /ಸಾಲದ ಕಂತು/.test(text) && text.indexOf('ಸಾಲದ ಕಂತು') < text.indexOf('pay the loan EMI') && !/₹/.test(text), text);
+
+    const wa = epfAdminWhatsappList(t.token), msg = function (id) { return wa.waiting.find(function (x) { return x.memberId === id; }); };
+    t.check('WhatsApp to be sent: three wait, no account connected', wa.success && wa.total === 3 && !wa.account.connected && !/todo=/.test(JSON.stringify(wa)), JSON.stringify(wa).slice(0, 300));
+    [A, B, C].forEach(function (id) { links[id] = (epfAdminWhatsappRead(t.token, msg(id).id).text.match(/todo=([a-f0-9]{64})$/) || [])[1]; });
+    const read = epfAdminWhatsappRead(t.token, msg(A).id);
+    t.check('the message opens in WhatsApp for the member’s number with its own link', read.url.indexOf('https://wa.me/919000000001?text=') === 0 && !!links[A] && links[A] !== links[B] && !/\{\{/.test(read.text), read.text);
+    t.check('without the account nothing goes at once', epfAdminWhatsappSend(t.token, [msg(A).id]).success === false && !calls.length);
+
+    /* the member's page */
+    const page = t.step('The member opens the link', function () { return epfMemberLinkInfo(links[A]); }); t.ok(page);
+    const kinds = function (r) { return (r.items || []).map(function (i) { return i.kind; }).join(' '); }, emi = page.result.items.find(function (i) { return i.kind === 'EMI'; }) || {};
+    const dues = epfPublicPaymentDues({ link: links[A] });
+    t.check('details, nominee and EMI, with the amount of the payment window', /MEMBER_DETAILS/.test(kinds(page.result)) && /NOMINEE_DETAILS/.test(kinds(page.result)) && emi.amount > 0 && dues.success && (dues.dues.find(function (d) { return d.purpose === 'LOAN'; }) || {}).due === emi.amount, JSON.stringify(page.result));
+    t.check('no name, account number, Member ID or balance on it', !/ALPHA|PLAN-|SPAN-|CS9|100000|1,00,000/.test(JSON.stringify(page.result) + JSON.stringify(dues)), JSON.stringify(page.result));
+    const go = t.step('Fill in the details', function () { return epfMemberLinkGo(links[A], 'MEMBER_DETAILS'); }); t.ok(go);
+    t.check('it opens the existing private details page', /\?intake=1#lookup-/.test(go.result.url) && !!intakeLoadPrefill(go.result.url.split('#lookup-')[1]).mobile, go.result.url);
+    t.check('without an email on record it opens the email step', /\?intake=1&mobile=9000000042$/.test(epfMemberLinkGo(links[B], 'EMAIL_REGISTRATION').url));
+    t.check('a refused payment opens only that payment, and only the own one', /\?payment=[a-f0-9]{64}$/.test(epfMemberLinkGo(links[C], 'PAYMENT_CORRECTION', 'PI-DRYRUN-ML1').url) && !epfMemberLinkGo(links[A], 'PAYMENT_CORRECTION', 'PI-DRYRUN-ML1').success);
+    t.check('what is not pending cannot be opened', epfMemberLinkGo(links[C], 'MEMBER_DETAILS').done === true);
+    t.check('a wrong or shortened key opens nothing', !epfMemberLinkInfo('a'.repeat(64)).success && !epfMemberLinkInfo(links[A].slice(1)).success && !epfPublicPaymentDues({ link: 'a'.repeat(64) }).success);
+    epfDrySetup_(t, function () { change(A, full); });
+    t.check('what is done goes from the page by itself', !/MEMBER_DETAILS/.test(kinds(epfMemberLinkInfo(links[A]))) && /EMI/.test(kinds(epfMemberLinkInfo(links[A]))));
+    epfDrySetup_(t, function () { change(A, { 'Email ID': 'other@example.invalid' }); });
+    t.check('the link ends when the email on record changes', /has ended/.test(epfMemberLinkInfo(links[A]).message) && !epfPublicPaymentDues({ link: links[A] }).success);
+    epfDrySetup_(t, function () { change(A, { 'Email ID': 'cs9000000001@example.invalid' }); });
+
+    /* one by one */
+    t.ok(t.step('Sent by hand in WhatsApp', function () { return epfAdminWhatsappMark(t.token, [msg(B).id], 'SENT'); }));
+    t.check('it is recorded and its link is no longer kept', epfAdminWhatsappList(t.token).total === 2 && !/todo=/.test(epfAdminWhatsappRead(t.token, msg(B).id).text) && epfMemberLinkInfo(links[B]).success);
+    epfAdminWhatsappMark(t.token, [msg(C).id], 'LEAVE');
+    t.check('left unsent, and put back', epfAdminWhatsappList(t.token).total === 1 && epfAdminWhatsappMark(t.token, [msg(C).id], 'BACK').count === 1 && epfAdminWhatsappList(t.token).total === 2);
+
+    /* through the WhatsApp Business account */
+    const secret = 'MADEUP' + new Array(60).join('x'), entry = { phone: '100000000000001', account: '100000000000002', token: secret };
+    answer = function () { return { code: 401, body: { error: { code: 190, message: 'Invalid token' } } }; };
+    const refused = epfAdminWhatsappConnect(t.token, entry);
+    t.check('a wrong token is refused in words and not kept', !refused.success && /no longer valid/.test(refused.message) && !epfWaAccount_().connected, refused.message);
+    let status = '';
+    answer = function (method, path, payload) {
+      if (/phone_numbers/.test(path)) return { code: 200, body: { data: [{ id: entry.phone, display_phone_number: '+91 90000 00099', verified_name: 'Made-up Society' }] } };
+      if (/message_templates$/.test(path)) { status = 'PENDING'; return { code: 200, body: { id: '1', status: status } }; }
+      if (/message_templates\?/.test(path)) return { code: 200, body: { data: status ? [{ name: epfWaTemplateName_('kn'), status: status, category: 'UTILITY', language: 'kn', rejected_reason: 'NONE' }] : [] } };
+      if (/\/messages$/.test(path)) return payload.to === '919000000043' ? { code: 400, body: { error: { code: 131026, message: 'Message undeliverable' } } } : { code: 200, body: { messages: [{ id: 'wamid.MADEUP' }] } };
+      return { code: 404, body: {} };
+    };
+    const connected = t.step('Connect the account', function () { return epfAdminWhatsappConnect(t.token, entry); }); t.ok(connected);
+    t.check('the token never comes back to the page', connected.result.account.connected && JSON.stringify(connected.result).indexOf('MADEUPxxx') < 0);
+    const asked = epfAdminWhatsappWording(t.token, 'ASK', 'kn'), sentBody = (calls.find(function (c) { return /message_templates$/.test(c.path); }) || {}).payload || { components: [{ text: '' }, { buttons: [{}] }] };
+    t.check('the wording is given to Meta: utility, at most 1,024 letters, the link last in the address', asked.account.wording === 'PENDING' && sentBody.category === 'UTILITY' && sentBody.components[0].text.length <= 1024 && /\?todo=\{\{1\}\}$/.test(sentBody.components[1].buttons[0].url) && sentBody.components[0].example.body_text[0].length === 4 && sentBody.components[1].buttons[0].text.length <= 25, JSON.stringify(asked));
+    t.check('nothing goes while Meta is checking', !epfAdminWhatsappSend(t.token, [msg(A).id]).success);
+    status = 'APPROVED'; epfAdminWhatsappWording(t.token, 'LOOK', '');
+    const sent = t.step('Send both at once', function () { return epfAdminWhatsappSend(t.token, [msg(A).id, msg(C).id]); }); t.ok(sent);
+    const go1 = (calls.find(function (c) { return /\/messages$/.test(c.path); }) || {}).payload;
+    t.check('one goes, with name, what is pending and the member’s own link; the other says why not', sent.result.sent.length === 1 && sent.result.failed.length === 1 && /may not use WhatsApp/.test(sent.result.failed[0].message) && go1.to === '919000000001' && go1.template.components[1].parameters[0].text === links[A] && go1.template.components[0].parameters.length === 4, JSON.stringify(sent.result));
+    const n = calls.length; epfAdminWhatsappSend(t.token, [msg(A).id]);
+    t.check('it is not sent twice; the other one waits again', calls.length === n && epfAdminWhatsappList(t.token).total === 1);
+    answer = function () { throw new Error('Address unavailable'); };
+    epfAdminWhatsappSend(t.token, [msg(C).id]);
+    t.check('no answer from Meta: it is said that it may have gone', /may have reached/.test(epfAdminWhatsappList(t.token).waiting[0].error) && !epfAdminWhatsappSend(t.token, [msg(C).id]).sent.length);
+    t.check('disconnected again', epfAdminWhatsappConnect(t.token, { remove: true }).success && !epfWaAccount_().connected && !epfProps_().getProperty('WHATSAPP_ACCESS_TOKEN'));
+    t.check('administrators only', !epfAdminMemberLinks(epfDryAuditorToken_()).success && !epfAdminMemberLinksMake('nobody', [A], 'BOTH').success && !epfAdminWhatsappSend('nobody', []).success);
+  } finally { EPF_DRY_OUTBOX_ = false; EPF_DRY_WHATSAPP_ = null; }
 }
 
 // Every email waits until an administrator presses Send (EmailOutbox.js).

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" <? if (look !== 'society') { ?>data-look="<?= look ?>"<? } ?>><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>EPF Society</title>
+<style>
+/* What is waiting for one member (MemberLinks.js). Colours: as PaymentLinkPage.html, each app its own. */
+:root{--page:#f6efe2;--card:#fffdf8;--ink:#2c2a33;--dim:#5b5561;--line:#e4d8c0;--head:#4a2c45;--soft:#faf4e8;--btn:linear-gradient(120deg,#e3b65a,#b5632f);--btnInk:#231507;--edge:#c9a24b}
+[data-look=light]{--page:#e6e7ea;--card:#fff;--ink:#17202c;--dim:#4c5868;--line:#cfd6de;--head:#0b3d6b;--soft:#f1f5f9;--btn:linear-gradient(180deg,#1c3f7c,#122c5c);--btnInk:#fff;--edge:#cfd6de}
+*{box-sizing:border-box}
+body{font-family:"DM Sans","Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.5;background:var(--page);color:var(--ink);margin:0;padding:14px}
+main{max-width:620px;margin:10px auto;background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:20px}
+.org{margin:0;color:var(--dim);font-size:14px}
+h1{font-size:22px;line-height:1.35;color:var(--head);margin:4px 0 12px}h1:focus{outline:none}
+h1 span,h2 span{display:block}h1 .en{font-size:18px}
+h2{font-size:18px;line-height:1.35;color:var(--head);margin:0 0 4px}h2 .en{font-size:16px;color:var(--ink);font-weight:600}h2 .en::first-letter{text-transform:uppercase}
+p{margin:0 0 10px}.dim{color:var(--dim);font-size:14.5px;overflow-wrap:anywhere}
+section{border:1px solid var(--line);border-radius:14px;background:var(--soft);padding:14px;margin-bottom:12px}
+button,a.go{display:block;width:100%;font:inherit;font-weight:700;text-align:center;text-decoration:none;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;border:1px solid transparent;background:var(--btn);color:var(--btnInk);margin-top:8px}
+button:disabled{opacity:.6;cursor:progress}
+:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
+.err{color:#8d1f1f;background:#fdf1f0;border:1px solid #a12626;border-radius:12px;padding:10px 12px;margin:10px 0 0}
+.foot{font-size:14px;color:var(--dim);margin:18px 0 0}.foot a{color:inherit}
+[hidden]{display:none!important}
+</style><?!= include('AmitaFontUI') ?></head>
+<body><main>
+<p class="org">The Employees’ Provident Fund Staff Co-operative Credit Society Limited, Navanagar, Hubballi</p>
+<h1 id="title" tabindex="-1"><span lang="kn">ಲೋಡ್ ಆಗುತ್ತಿದೆ…</span><span class="en">Loading…</span></h1>
+<p id="lead" role="status" aria-live="polite"></p>
+<div id="list"></div>
+<p class="foot">This page shows only what is waiting. For your balance and payments, <a id="portal">log in to the Society portal</a>.<span id="until"></span></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>document.documentElement.style.setProperty('--epf-logo', 'url("' + <?!= JSON.stringify(logo) ?> + '")');</script>
+<?!= include('ReceiptCopyUI') ?>
+<?!= include('MemberPayUI') ?>
+<script>
+(function () {
+  const key = <?!= keyJson ?>, portal = <?!= portalJson ?>, $ = function (id) { return document.getElementById(id); };
+  if (portal) $('portal').href = portal;
+  const make = function (tag, text, cls, kn) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; if (kn) e.lang = 'kn'; return e; };
+  const title = function (kn, en) { const t = $('title'); t.textContent = ''; t.appendChild(make('span', kn, '', true)); t.appendChild(make('span', en, 'en')); };
+  const money = function (n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN'); };
+  const call = function (name, args, ok) {
+    const bad = function (m) { ok({ success: false, message: m || 'The Society server did not answer. Please try again.' }); };
+    const run = google.script.run.withSuccessHandler(function (r) { if (r) ok(r); else bad(); }).withFailureHandler(function (e) { bad(e && e.message); });
+    run[name].apply(run, args);
+  };
+  const words = function (i) { return i.pay ? 'ಪಾವತಿಸಿ · Pay' + (i.amount ? ' ' + money(i.amount) : '') : i.kind === 'PAYMENT_CORRECTION' ? 'ನೋಡಿ · Look at it' : i.login ? 'ಲಾಗಿನ್ ಮಾಡಿ · Log in' : i.kind === 'EMAIL_REGISTRATION' ? 'ಇಮೇಲ್ ನೀಡಿ · Give the email' : 'ವಿವರ ತುಂಬಿ · Fill in the details'; };
+  function item(i) {
+    const box = document.createElement('section'), head = document.createElement('h2');
+    head.appendChild(make('span', i.kn, '', true)); head.appendChild(make('span', i.en, 'en')); box.appendChild(head);
+    if (i.note) box.appendChild(make('p', i.note, 'dim'));
+    const press = make('button', words(i)), err = make('p', '', 'err'); press.type = 'button'; err.hidden = true; err.setAttribute('role', 'alert');
+    box.appendChild(press); box.appendChild(err);
+    press.onclick = function () {
+      err.hidden = true;
+      if (i.pay) {
+        if (window.epfPay) epfPay.open({ link: key, purpose: i.pay, amount: i.amount });
+        else { err.textContent = 'This browser cannot show the payment window. Open the link in Chrome or Safari.'; err.hidden = false; }
+        return;
+      }
+      const before = press.textContent; press.disabled = true; press.textContent = 'ತೆರೆಯುತ್ತಿದೆ… · Opening…';
+      call('epfMemberLinkGo', [key, i.kind, i.ref || ''], function (r) {
+        press.disabled = false; press.textContent = before;
+        if (r.done) { load(); return; }
+        if (!r.success) { err.textContent = r.message; err.hidden = false; return; }
+        // The browser may keep a page from opening by itself after a wait: then this button opens it.
+        const go = make('a', 'ಇಲ್ಲಿ ಒತ್ತಿ ತೆರೆಯಿರಿ · Press here to open', 'go'); go.href = r.url; go.target = '_top';
+        press.replaceWith(go); go.focus(); go.click();
+      });
+    };
+    return box;
+  }
+  function load() {
+    call('epfMemberLinkInfo', [key], function (r) {
+      const list = $('list'); list.textContent = '';
+      if (!r.success) { title('ಈ ಲಿಂಕ್ ತೆರೆಯುವುದಿಲ್ಲ', 'This link cannot be opened'); $('lead').textContent = r.message; return; }
+      if (!r.items.length) { title('ಏನೂ ಬಾಕಿ ಇಲ್ಲ. ಧನ್ಯವಾದಗಳು', 'Nothing is pending. Thank you'); $('lead').textContent = ''; }
+      else { title('ನಿಮ್ಮಿಂದ ಬಾಕಿ ಇರುವುದು', 'Waiting for you'); $('lead').textContent = ''; r.items.forEach(function (i) { list.appendChild(item(i)); }); }
+      $('until').textContent = ' The link works until ' + r.until + '. Do not send it to anyone.';
+      $('title').focus({ preventScroll: true });
+    });
+  }
+  if (window.epfPay) epfPay.closed(load);   // a payment just sent is no longer asked for
+  load();
+})();
+</script></body></html>

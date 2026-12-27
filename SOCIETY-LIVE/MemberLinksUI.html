@@ -1,0 +1,191 @@
+<script>
+/* Administrator: Private Links to Members, and WhatsApp to be sent (MemberLinks.js; owner, 27-12-2026). Same file in both apps. */
+const epfMlTick_ = 'style="width:20px;height:20px;flex:none;margin:2px 0 0"';
+function epfMlCall_(name, args, ok, bad) {
+  const run = google.script.run.withSuccessHandler(function (r) { if (r && r.success) ok(r); else bad(r && r.message || 'It did not work. Please try again.'); }).withFailureHandler(function (e) { bad(e && e.message || 'The connection was lost. Please try again.'); });
+  run[name].apply(run, [adminSessionToken].concat(args));
+}
+
+function loadMemberLinks_(message) {
+  const content = document.getElementById('app-content'), title = 'Private Links to Members';
+  content.innerHTML = '<h2>' + title + '</h2><p class="inline-message" role="status">Loading the members with something pending…</p>';
+  const page = content.firstChild, esc = escapeHtml;
+  epfMlCall_('epfAdminMemberLinks', [], function (r) {
+    if (!page.isConnected) return;
+    const count = function (g) { return r.members.filter(function (m) { return !g || m.items.some(function (i) { return i.group === g; }); }).length; };
+    const chip = function (g, kn, en) { const n = count(g); return n || !g ? '<label style="display:inline-flex;gap:8px;align-items:center;margin:0 16px 8px 0"><input type="radio" name="ml-group" value="' + g + '"' + (g ? '' : ' checked') + ' style="width:20px;height:20px;margin:0">' + esc(kn + ' · ' + en) + ' (' + n + ')</label>' : ''; };
+    const card = function (m) {
+      return '<section class="hub-card" data-ml="' + esc(m.id) + '" data-groups="' + esc(m.items.map(function (i) { return i.group; }).join(' ')) + '" data-words="' + esc((m.name + ' ' + m.id + ' ' + m.mobile + ' ' + m.email).toLowerCase()) + '"' + (m.mailWaits || m.waWaits ? ' data-waits' : '') + '>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-tick ' + epfMlTick_ + '><strong>' + esc(m.name) + ' (' + esc(m.id) + ')</strong></label>' +
+        '<ul style="margin:6px 0;padding-left:20px">' + m.items.map(function (i) { return '<li style="overflow-wrap:anywhere"><span lang="kn">' + esc(i.kn) + '</span> · ' + esc(i.en) + (i.amount ? ': ₹' + Number(i.amount).toLocaleString('en-IN') : '') + (i.more ? '. Missing: ' + esc(i.more) : '') + '</li>'; }).join('') + '</ul>' +
+        '<p style="margin:6px 0;overflow-wrap:anywhere">' + (m.email ? 'Email: ' + esc(m.email) : 'No email on record') + ' · ' + (m.mobile ? 'WhatsApp: ' + esc(m.mobile) : 'No mobile number on record') + '</p>' +
+        (m.mailWaits || m.waWaits ? '<p style="margin:6px 0"><strong>Already waiting to be sent: ' + [m.mailWaits ? 'email' : '', m.waWaits ? 'WhatsApp' : ''].filter(Boolean).join(' and ') + '</strong></p>' : '') +
+        (m.last ? '<p style="margin:6px 0">Last link made on ' + esc(m.last) + (m.opened ? ', opened by the member on ' + esc(m.opened) : ', not opened yet') + '</p>' : '') + '</section>';
+    };
+    content.innerHTML = '<h2>' + title + '</h2><div class="hub"><p>Each member gets one private link for everything that is waiting: profile, nominee, EMI, fee. On it the member fills in the details or pays without login. It works for ' + r.days + ' days, and what is done goes from it by itself.</p>' +
+      '<p>Nothing is sent from here. The messages wait in “Emails to be sent” and “WhatsApp to be sent” until you press Send there.</p>' +
+      '<p class="inline-message" data-note role="status">' + esc(message || '') + '</p>' +
+      '<p><button class="secondary-action-button" type="button" data-lp data-to="admin-email-outbox">Emails to be sent</button> <button class="secondary-action-button" type="button" data-lp data-to="admin-whatsapp-outbox">WhatsApp to be sent (' + r.waWaiting + ')</button></p>' +
+      (r.members.length ? '<fieldset style="border:0;margin:0;padding:0"><legend><strong>Show who has pending</strong></legend>' + chip('', 'ಎಲ್ಲ', 'Everything') + r.groups.map(function (g) { return chip(g[0], g[1], g[2]); }).join('') + '</fieldset>' +
+        '<label class="portal-field"><span>Search by name, Member ID, mobile or email</span><input type="search" data-search></label>' +
+        '<p><label style="display:inline-flex;gap:10px;align-items:center"><input type="checkbox" data-all style="width:20px;height:20px;margin:0"> All shown</label></p>' +
+        '<p><strong>Send by:</strong> <label style="display:inline-flex;gap:8px;align-items:center;margin:0 16px 0 8px"><input type="checkbox" data-way="EMAIL" checked style="width:20px;height:20px;margin:0"> Email</label><label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" data-way="WHATSAPP" checked style="width:20px;height:20px;margin:0"> WhatsApp</label></p>' +
+        '<p><button class="action-button" type="button" data-ml-make disabled>Make the messages</button></p>' : '') +
+      '<h3>Members (<span data-n>' + r.members.length + '</span>)</h3>' + (r.members.map(card).join('') || '<p>Nothing is pending with any member.</p>') + '</div>';
+    const one = function (s) { return content.querySelector(s); }, list = function (s) { return Array.prototype.slice.call(content.querySelectorAll(s)); };
+    list('[data-to]').forEach(function (b) { b.onclick = function () { b.dataset.to === 'admin-email-outbox' ? showPage('admin-email-outbox', 'Emails to be sent') : showPage('admin-whatsapp-outbox', 'WhatsApp to be sent'); }; });
+    const make = one('[data-ml-make]'); if (!make) return;
+    const note = one('[data-note]'), all = one('[data-all]'), search = one('[data-search]');
+    const say = function (text, bad) { note.className = 'inline-message' + (bad ? ' is-error' : ''); note.textContent = text; note.scrollIntoView({ block: 'center' }); };
+    const ticked = function () { return list('[data-tick]').filter(function (t) { return t.checked; }).map(function (t) { return t.closest('[data-ml]').getAttribute('data-ml'); }); };
+    const way = function () { const w = list('[data-way]').filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.way; }); return w.length === 2 ? 'BOTH' : w[0] || ''; };
+    const counted = function () { const n = ticked().length; make.disabled = !n || !way(); make.textContent = n ? 'Make the messages for ' + n + (n === 1 ? ' member' : ' members') : 'Make the messages'; };
+    const show = function () {
+      const g = one('[name=ml-group]:checked').value, w = search.value.trim().toLowerCase(); let n = 0;
+      // Only what is seen can be ticked.
+      list('[data-ml]').forEach(function (c) {
+        const yes = (!g || c.getAttribute('data-groups').split(' ').indexOf(g) >= 0) && (!w || c.getAttribute('data-words').indexOf(w) >= 0);
+        c.hidden = !yes; c.style.display = yes ? '' : 'none'; if (yes) n++; else c.querySelector('[data-tick]').checked = false;
+      });
+      one('[data-n]').textContent = n; all.checked = false; counted();
+    };
+    list('[name=ml-group]').forEach(function (x) { x.onchange = show; });
+    search.oninput = show;
+    list('[data-tick],[data-way]').forEach(function (t) { t.onchange = counted; });
+    all.onchange = function () { list('[data-tick]').forEach(function (t) { const c = t.closest('[data-ml]'); t.checked = all.checked && !c.hidden && !c.hasAttribute('data-waits'); }); counted(); };
+    make.onclick = function () {
+      const ids = ticked(), total = ids.length, how = way(), left = []; let emails = 0, wa = 0;
+      list('input,button').forEach(function (x) { x.disabled = true; });
+      const words = function (n, a, b) { return n + ' ' + (n === 1 ? a : b); };
+      const end = function (bad) {
+        if (!note.isConnected) return;
+        loadMemberLinks_((bad ? bad + ' ' : '') + 'Waiting to be sent: ' + words(emails, 'email', 'emails') + ' and ' + words(wa, 'WhatsApp message', 'WhatsApp messages') + '. Open the folder and press Send there.' +
+          (left.length ? ' Not made: ' + left.slice(0, 8).map(function (x) { return x.name + ' (' + x.why + ')'; }).join(', ') + (left.length > 8 ? ' and ' + (left.length - 8) + ' more' : '') + '.' : ''));
+      };
+      const next = function () {
+        const part = ids.splice(0, 20);
+        if (!part.length) { end(''); return; }
+        say('Making the messages… ' + (total - ids.length) + ' of ' + total + '. Please wait.');
+        epfMlCall_('epfAdminMemberLinksMake', [part, how], function (x) { emails += x.emails; wa += x.whatsapp; Array.prototype.push.apply(left, x.left); next(); }, end);
+      };
+      next();
+    };
+  }, function (text) { if (page.isConnected) showDataError(content, title, text); });
+}
+
+/* ---------- WhatsApp to be sent ---------- */
+function loadWhatsappOutbox_(message, bad, openAccount) {
+  const content = document.getElementById('app-content'), title = 'WhatsApp to be sent', esc = escapeHtml;
+  content.innerHTML = '<h2>' + title + '</h2><p class="inline-message" role="status">Loading the messages…</p>';
+  const page = content.firstChild;
+  epfMlCall_('epfAdminWhatsappList', [], function (r) {
+    if (!page.isConnected) return;
+    const a = r.account, ready = a.connected && a.wording === 'APPROVED';
+    const card = function (x, open) {
+      return '<section class="hub-card" data-wa="' + esc(x.id) + '" data-words="' + esc((x.name + ' ' + x.memberId + ' ' + x.mobile + ' ' + x.about).toLowerCase()) + '">' +
+        (open ? '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-tick ' + epfMlTick_ + '><strong>' + esc(x.name) + ' (' + esc(x.memberId) + ')</strong></label>' : '<strong>' + esc(x.name) + ' (' + esc(x.memberId) + ')</strong>') +
+        '<p style="margin:6px 0;overflow-wrap:anywhere">' + esc(x.about) + '</p><p style="margin:6px 0">To: ' + esc(x.mobile) + ' · made ' + esc(x.at) + ' · link until ' + esc(x.until) + '</p>' +
+        (open ? '' : '<p style="margin:6px 0">' + (x.status === 'SENT' ? 'Sent on ' + esc(x.sentAt) + ' through the ' + esc(x.through) : 'Not sent') + (x.by ? ' by ' + esc(x.by) : '') + '</p>') +
+        (x.error ? '<p class="inline-message is-error">' + esc(x.error) + '</p>' : '') +
+        '<details data-read><summary>Read the message</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere" data-text></p></details>' +
+        (open || x.status === 'SENT' ? '' : '<p><button class="action-button" type="button" data-wa-back>Put back to be sent</button></p>') + '</section>';
+    };
+    const stateText = !a.connected ? 'Not connected yet' : ready ? 'Ready' : a.wording === 'REJECTED' ? 'Connected. Meta refused the wording' : a.wording ? 'Connected. Meta is checking the wording (' + a.wording.toLowerCase().replace(/_/g, ' ') + ')' : 'Connected. The wording is not yet given to Meta';
+    const field = function (name, label, type) { return '<label class="portal-field"><span>' + label + '</span><input name="' + name + '" type="' + (type || 'text') + '" autocomplete="off" ' + (type ? '' : 'inputmode="numeric" ') + '></label>'; };
+    const account = '<details class="hub-card" data-account' + (openAccount ? ' open' : '') + '><summary><strong>Send all at once: WhatsApp Business account</strong> · ' + esc(stateText) + '</summary>' +
+      (a.connected ? '<p>Number: ' + esc(a.number) + '</p>' + (a.reason ? '<p class="inline-message is-error">Meta’s reason: ' + esc(a.reason) + '</p>' : '') + (a.category && a.category !== 'UTILITY' ? '<p class="inline-message is-error">Meta put this wording under “' + esc(a.category.toLowerCase()) + '”. Such messages cost more than reminders (utility).</p>' : '') +
+        '<details><summary>Read the wording that Meta approves</summary><p style="white-space:pre-wrap">' + esc(a.words[a.lang]) + '</p><p>The numbers in brackets are filled in for each member: name, what is pending, last day of the link.</p></details>' +
+        '<p>' + (ready ? '' : '<button class="action-button" type="button" data-wa-ask="kn">Give Meta the wording in Kannada and English</button> <button class="secondary-action-button" type="button" data-wa-ask="en">Give Meta the wording in English only</button> ') + '<button class="secondary-action-button" type="button" data-wa-look>Ask Meta for the present state</button> <button class="secondary-action-button" type="button" data-wa-off>Disconnect</button></p>'
+      : '<p>Until this is set up, send the messages one by one: that is free and needs nothing.</p><ol><li>In Meta Business Settings the Society’s account is verified, a phone number is added in WhatsApp Manager and a payment card is entered.</li><li>In WhatsApp Manager → API setup, copy the Phone number ID and the WhatsApp Business Account ID.</li><li>In Business Settings → System users, make a permanent access token with whatsapp_business_messaging and whatsapp_business_management.</li><li>Enter the three here. Never send the token to anyone.</li></ol>' +
+        '<div data-wa-form>' + field('phone', 'Phone number ID') + field('account', 'WhatsApp Business Account ID') + field('token', 'Access token', 'password') + '<p><button class="action-button" type="button" data-wa-connect>Check and connect</button></p></div>') +
+      '<p class="inline-message" data-anote role="status"></p></details>';
+    content.innerHTML = '<h2>' + title + '</h2><div class="hub"><p>No WhatsApp message goes by itself. The messages made in “Private Links to Members” wait here. Send the ones you want.</p>' +
+      '<p class="inline-message' + (bad ? ' is-error' : '') + '" data-note role="status">' + esc(message || '') + '</p>' + account +
+      (r.waiting.length ? '<label class="portal-field"><span>Search by name, Member ID, mobile or purpose</span><input type="search" data-search></label><p><label style="display:inline-flex;gap:10px;align-items:center"><input type="checkbox" data-all style="width:20px;height:20px;margin:0"> All shown</label></p>' +
+        '<p>' + (ready ? '<button class="action-button" type="button" data-wa-send disabled>Send all at once</button> ' : '') + '<button class="' + (ready ? 'secondary-action-button' : 'action-button') + '" type="button" data-wa-hand disabled>Send one by one in WhatsApp</button> <button class="secondary-action-button" type="button" data-wa-leave disabled>Leave unsent</button></p>' : '') +
+      '<div data-hand hidden class="hub-card"></div><h3>Waiting (' + r.total + ')</h3>' + (r.total > r.waiting.length ? '<p>The latest ' + r.waiting.length + ' are shown.</p>' : '') + (r.waiting.map(function (x) { return card(x, true); }).join('') || '<p>No WhatsApp message is waiting. Make them in Private Links to Members.</p><p><button class="secondary-action-button" type="button" data-lp data-links>Private Links to Members</button></p>') +
+      (r.done.length ? '<details><summary>Sent and left unsent (latest ' + r.done.length + ')</summary>' + r.done.map(function (x) { return card(x, false); }).join('') + '</details>' : '') + '</div>';
+    const one = function (s) { return content.querySelector(s); }, list = function (s) { return Array.prototype.slice.call(content.querySelectorAll(s)); };
+    const note = one('[data-note]'), say = function (text, wrong) { note.className = 'inline-message' + (wrong ? ' is-error' : ''); note.textContent = text; };
+    const again = function (text, wrong) { if (note.isConnected) loadWhatsappOutbox_(text, wrong); };
+    const idOf = function (el) { return el.closest('[data-wa]').getAttribute('data-wa'); };
+    if (one('[data-links]')) one('[data-links]').onclick = function () { showPage('admin-member-links', 'Private Links to Members'); };
+
+    /* the account */
+    const anote = one('[data-anote]');
+    const ask = function (name, args, wait, text) {
+      const all = Array.prototype.slice.call(one('[data-account]').querySelectorAll('button,input')); all.forEach(function (x) { x.disabled = true; });
+      anote.className = 'inline-message'; anote.textContent = wait;
+      epfMlCall_(name, args, function (x) { if (note.isConnected) loadWhatsappOutbox_(x.message || text(x.account), false, true); }, function (m) { all.forEach(function (x) { x.disabled = false; }); anote.className = 'inline-message is-error'; anote.textContent = m; });
+    };
+    const told = function (x) { return x.wording === 'APPROVED' ? 'Meta has approved the wording. All ticked messages can go at once.' : x.wording === 'REJECTED' ? 'Meta refused the wording. Try the wording in English only.' : x.wording ? 'Meta has the wording and is checking it. Ask for the present state later.' : 'Meta does not have the wording yet.'; };
+    const form = one('[data-wa-form]');
+    // Not a <form> on purpose: the drafts must never offer to keep the access token.
+    if (form) one('[data-wa-connect]').onclick = function () { const v = function (n) { return form.querySelector('[name="' + n + '"]').value; }; ask('epfAdminWhatsappConnect', [{ phone: v('phone'), account: v('account'), token: v('token') }], 'Asking Meta… please wait', told); };
+    list('[data-wa-ask]').forEach(function (b) { b.onclick = function () { ask('epfAdminWhatsappWording', ['ASK', b.dataset.waAsk], 'Giving the wording to Meta… please wait', told); }; });
+    if (one('[data-wa-look]')) one('[data-wa-look]').onclick = function () { ask('epfAdminWhatsappWording', ['LOOK', ''], 'Asking Meta… please wait', told); };
+    if (one('[data-wa-off]')) one('[data-wa-off]').onclick = async function () { if (await epfConfirm_('Disconnect the WhatsApp Business account? The access token is removed from the portal. Messages can still be sent one by one.')) ask('epfAdminWhatsappConnect', [{ remove: true }], 'Disconnecting…', told); };
+
+    /* the messages */
+    list('[data-read]').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        const text = d.querySelector('[data-text]');
+        if (!d.open || d.getAttribute('data-loaded')) return;
+        d.setAttribute('data-loaded', '1'); text.textContent = 'Loading…';
+        epfMlCall_('epfAdminWhatsappRead', [idOf(d)], function (x) { text.textContent = x.text; }, function (m) { d.removeAttribute('data-loaded'); text.textContent = m; });
+      });
+    });
+    list('[data-wa-back]').forEach(function (b) { b.onclick = function () { b.disabled = true; epfMlCall_('epfAdminWhatsappMark', [[idOf(b)], 'BACK'], function () { again('The message waits again.'); }, function (m) { b.disabled = false; say(m, true); }); }; });
+    const hand = one('[data-wa-hand]'); if (!hand) return;
+    const send = one('[data-wa-send]'), leave = one('[data-wa-leave]'), all = one('[data-all]'), search = one('[data-search]');
+    const ticked = function () { return list('[data-tick]').filter(function (t) { return t.checked; }).map(idOf); };
+    const count = function () { const n = ticked().length; hand.disabled = leave.disabled = !n; if (send) { send.disabled = !n; send.textContent = n ? 'Send ' + n + (n === 1 ? ' message' : ' messages') + ' at once' : 'Send all at once'; } };
+    const lock = function () { list('[data-tick],[data-all],[data-search],[data-wa-send],[data-wa-hand],[data-wa-leave]').forEach(function (x) { x.disabled = true; }); };
+    list('[data-tick]').forEach(function (t) { t.onchange = count; });
+    all.onchange = function () { list('[data-tick]').forEach(function (t) { t.checked = all.checked && !t.closest('[data-wa]').hidden; }); count(); };
+    search.oninput = function () {
+      const w = search.value.trim().toLowerCase();
+      list('[data-tick]').forEach(function (t) { const c = t.closest('[data-wa]'); c.hidden = !!w && c.getAttribute('data-words').indexOf(w) < 0; c.style.display = c.hidden ? 'none' : ''; if (c.hidden) t.checked = false; });
+      all.checked = false; count();
+    };
+    leave.onclick = function () { const ids = ticked(); lock(); say('Recording…'); epfMlCall_('epfAdminWhatsappMark', [ids, 'LEAVE'], function (x) { again(x.count + (x.count === 1 ? ' message is' : ' messages are') + ' left unsent.'); }, function (m) { again(m, true); }); };
+    if (send) send.onclick = function () {
+      const ids = ticked(), total = ids.length, failed = []; let sent = 0; lock();
+      const end = function (m) { again(sent + (sent === 1 ? ' message was' : ' messages were') + ' given to WhatsApp.' + (m ? ' Stopped: ' + m : failed.length ? ' Not sent: ' + failed.length + '. ' + failed[0].message : ''), !!(m || failed.length)); };
+      const next = function () {
+        const part = ids.splice(0, 10);
+        if (!part.length) { end(''); return; }
+        say('Sending… ' + sent + ' of ' + total + ' sent. Please wait.');
+        epfMlCall_('epfAdminWhatsappSend', [part], function (x) { sent += x.sent.length; Array.prototype.push.apply(failed, x.failed); if (x.stop) end(x.stop); else next(); }, end);
+      };
+      next();
+    };
+    // One after another in the WhatsApp app: open, press Send there, come back, next.
+    hand.onclick = function () {
+      const ids = ticked(), box = one('[data-hand]'), ready2 = {}; let at = 0, sent = 0; lock();
+      const names = {}; r.waiting.forEach(function (x) { names[x.id] = x; });
+      const fetch2 = function (id) { return ready2[id] = ready2[id] || new Promise(function (ok) { epfMlCall_('epfAdminWhatsappRead', [id], ok, function (m) { ok({ error: m }); }); }); };
+      const finish = function () { again(sent + (sent === 1 ? ' message is' : ' messages are') + ' recorded as sent.'); };
+      const step = function () {
+        if (at >= ids.length) { finish(); return; }
+        const id = ids[at], x = names[id]; box.hidden = false;
+        box.innerHTML = '<h3 tabindex="-1">' + (at + 1) + ' of ' + ids.length + ': ' + esc(x.name) + ', ' + esc(x.mobile) + '</h3><p data-t style="white-space:pre-wrap;overflow-wrap:anywhere">Loading the message…</p><p data-go></p><p><button class="action-button" type="button" data-wa-done disabled>I pressed Send in WhatsApp: next</button> <button class="secondary-action-button" type="button" data-skip>Not now: next</button> <button class="secondary-action-button" type="button" data-end>Stop here</button></p>';
+        const done = box.querySelector('[data-wa-done]');
+        fetch2(id).then(function (m) {
+          if (names[ids[at]] !== x || !box.isConnected) return;
+          box.querySelector('[data-t]').textContent = m.error || m.text;
+          if (!m.url) { box.querySelector('[data-go]').textContent = m.error ? '' : 'It cannot be opened in WhatsApp from here.'; return; }
+          box.querySelector('[data-go]').innerHTML = '<a class="action-button" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none" href="' + esc(m.url) + '">ವಾಟ್ಸ್ಆ್ಯಪ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ · Open in WhatsApp</a>';
+          box.querySelector('[data-go] a').onclick = function () { done.disabled = false; };
+          if (ids[at + 1]) fetch2(ids[at + 1]);
+        });
+        done.onclick = function () { done.disabled = true; epfMlCall_('epfAdminWhatsappMark', [[id], 'SENT'], function () { sent++; at++; step(); }, function (m) { done.disabled = false; say(m, true); }); };
+        box.querySelector('[data-skip]').onclick = function () { at++; step(); };
+        box.querySelector('[data-end]').onclick = finish;
+        box.scrollIntoView({ block: 'start' }); box.querySelector('h3').focus({ preventScroll: true });
+      };
+      step();
+    };
+  }, function (text) { if (page.isConnected) showDataError(content, title, text); });
+}
+</script>

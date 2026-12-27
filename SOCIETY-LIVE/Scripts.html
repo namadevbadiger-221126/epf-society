@@ -424,7 +424,9 @@
         { icon: '📊', title: 'Member Portfolio', action: 'admin-member-portfolio' },
         { icon: '👁', title: 'View Member Portal', action: 'admin-view-member' },
         { icon: '🧪', title: 'Test Members', action: 'admin-test-members' },
+        { icon: '🔗', title: 'Private Links to Members', action: 'admin-member-links' },
         { icon: '📧', title: 'Emails to be sent', action: 'admin-email-outbox' },
+        { icon: '📱', title: 'WhatsApp to be sent', action: 'admin-whatsapp-outbox' },
         { icon: '💬', title: 'App Feedback', action: 'admin-app-feedback' },
         { icon: '🪪', title: 'Member Accounts (SPAN, PLAN, FIXD, FLAN)', action: 'admin-account-numbers' },
         { icon: '📅', title: 'Revise Monthly EMI', action: 'admin-emi-revision' },
@@ -1512,6 +1514,8 @@
     else if (action === 'admin-test-members') loadAdminTestMembers_();
     else if (action === 'admin-app-feedback') loadAdminAppFeedback_();
     else if (action === 'admin-email-outbox') loadEmailOutbox_();
+    else if (action === 'admin-member-links') loadMemberLinks_();
+    else if (action === 'admin-whatsapp-outbox') loadWhatsappOutbox_();
     else if (action === 'admin-tally-history') showTallyHistory_('ADMIN');
     else if (action === 'admin-meetings') loadSocietyMeetings('ADMIN');
     else if (action === 'admin-governance-finance') loadGovernanceFinance();

@@ -65,7 +65,7 @@ textarea{box-sizing:border-box;width:100%;min-height:80px;padding:12px;border:1p
     $('title').textContent = surety ? 'Confirmation of the surety' : 'Information for the nominee';
     if (!surety) { $('head').textContent = 'What you should know'; $('yes').textContent = 'I have read this'; $('tick').hidden = $('no').hidden = true; }
     $('law').textContent = r.note || '';
-    $('hello').textContent = 'Dear ' + r.name + ', ' + (surety ? 'please read this loan request to The EPF Employees’ Co-operative Credit Society Limited and give your answer as surety.' : 'you are the nominee of a member who asks The EPF Employees’ Co-operative Credit Society Limited for this loan.');
+    $('hello').textContent = 'Dear ' + r.name + ', ' + (surety ? 'please read this loan request to The Employees’ Provident Fund Staff Co-operative Credit Society Limited and give your answer as surety.' : 'you are the nominee of a member who asks The Employees’ Provident Fund Staff Co-operative Credit Society Limited for this loan.');
     r.rows.forEach(function (x) { $('rows').appendChild(row(x[0], x[1])); });
     r.duties.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; $('duties').appendChild(li); });
     $('ask').hidden = false;

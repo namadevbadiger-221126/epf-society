@@ -74,7 +74,7 @@ function epfRdPdf_(title, text, signLines, fileName) {
   }
   const doc = epfDocumentCreate_(fileName), body = doc.getBody();
   body.clear(); body.setMarginTop(48).setMarginBottom(48).setMarginLeft(54).setMarginRight(54);
-  const head = body.appendParagraph('THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)'); head.setAlignment(DocumentApp.HorizontalAlignment.CENTER); head.editAsText().setBold(true).setFontSize(13);
+  const head = body.appendParagraph('THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED (R)'); head.setAlignment(DocumentApp.HorizontalAlignment.CENTER); head.editAsText().setBold(true).setFontSize(13);
   const place = body.appendParagraph(APP_CONFIG.SOCIETY_LOCATION || 'Navanagar, Hubballi – 580025'); place.setAlignment(DocumentApp.HorizontalAlignment.CENTER); place.editAsText().setBold(false).setFontSize(10);
   const h = body.appendParagraph(title); h.setAlignment(DocumentApp.HorizontalAlignment.CENTER); h.editAsText().setBold(true).setFontSize(12);
   String(text).split('\n').forEach(function (line) { const p = body.appendParagraph(line); p.setAlignment(DocumentApp.HorizontalAlignment.LEFT); p.editAsText().setBold(/^(Subject:|A\. )/.test(line)).setFontSize(11); });
@@ -143,7 +143,7 @@ function epfRdNoticeText_(row, today) {
     (n++) + '. If we receive no payment or reply, the matter will be placed before the Board. The Board may take the steps allowed by your loan agreement, the Society’s bye-laws and the Karnataka Co-operative Societies Act, 1959. These may include referring the matter to the Registrar of Co-operative Societies as a dispute.',
     (n++) + '. Interest continues at the agreed rate until payment.'];
   if (extra) lines.push((n++) + '. ' + extra);
-  lines.push('', 'Reply and proof: open the secure link in the email that brought this notice.', '', 'For The EPF Employees’ Co-operative Credit Society Limited');
+  lines.push('', 'Reply and proof: open the secure link in the email that brought this notice.', '', 'For The Employees’ Provident Fund Staff Co-operative Credit Society Limited');
   return lines.join('\n');
 }
 
@@ -156,7 +156,7 @@ function epfRdSuretyText_(row, surety, today) {
     '2. We have sent the member a notice. Please ask the member to pay by ' + epfRdDate_(get('Legal Notice Response Deadline')) + '.',
     '3. If the amount stays unpaid, the Society may ask you to pay, only as far as your surety consent and the law allow.',
     '4. If you are not a surety for this loan, or believe the amount is wrong, reply by the same date.', '',
-    'Reply: open the secure link in the email that brought this letter.', '', 'For The EPF Employees’ Co-operative Credit Society Limited'].join('\n');
+    'Reply: open the secure link in the email that brought this letter.', '', 'For The Employees’ Provident Fund Staff Co-operative Credit Society Limited'].join('\n');
 }
 
 function epfRdSigned_(who, at, ref, docHash) {

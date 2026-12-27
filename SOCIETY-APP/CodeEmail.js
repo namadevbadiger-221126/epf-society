@@ -26,7 +26,7 @@ function epfSendCodeEmail_(to, name, code, kind) {
     '',
     k.en + ': ' + code,
     k.till[1] + ' Do not share it.',
-    '— EPF Employees’ Co-operative Credit Society, Hubballi'
+    '— Employees’ Provident Fund Staff Co-operative Credit Society, Hubballi'
   ];
   const e = function (t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   const big = function (label) { return '<p style="margin:0 0 4px">' + e(label) + ':</p><p style="margin:0 0 10px;font-size:28px;font-weight:700;letter-spacing:4px">' + e(code) + '</p>'; };

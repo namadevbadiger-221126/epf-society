@@ -113,7 +113,7 @@ function epfAdminDecideDocumentPenaltyWaiver(token, applicationId, amountToPay, 
     try {
       const record = epfGetMemberRecord_(String(epfReadCell_(found.row, 'Member ID') || '').trim());
       const email = String(record && (epfReadCell_(record, 'Email ID') || epfReadCell_(record, 'Email')) || '').trim();
-      if (email) epfSendSocietyEmail_({ to: email, subject: 'Late loan documents: decision on your waiver request', body: 'Dear ' + (epfReadCell_(record, 'Full Name') || 'Member') + ',\n\nLoan application: ' + applicationId + '\nCharge for late documents: ₹' + charge.toLocaleString('en-IN') + '\n\n' + text + '\n\nThe EPF Employees’ Co-operative Credit Society Limited' });
+      if (email) epfSendSocietyEmail_({ to: email, subject: 'Late loan documents: decision on your waiver request', body: 'Dear ' + (epfReadCell_(record, 'Full Name') || 'Member') + ',\n\nLoan application: ' + applicationId + '\nCharge for late documents: ₹' + charge.toLocaleString('en-IN') + '\n\n' + text + '\n\nThe Employees’ Provident Fund Staff Co-operative Credit Society Limited' });
     } catch (mailError) { note = ' The email to the member could not be sent.'; }
     return { success: true, message: (pay > 0 ? 'Decision recorded: the member is to pay ₹' + pay.toLocaleString('en-IN') + ' separately.' : 'Decision recorded: the charge is waived in full.') + note };
   } catch (error) { return { success: false, message: error.message || 'The decision could not be recorded.' }; }

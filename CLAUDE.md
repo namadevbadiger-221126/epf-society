@@ -1,7 +1,14 @@
 # EPF Society portal: project brief
 
-The Society: **THE EPF EMPLOYEES' CO-OPERATIVE CREDIT SOCIETY LIMITED (R)**,
-Navanagar, Hubballi – 580025.
+The Society: **THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY
+LIMITED (R)**, Navanagar, Hubballi – 580025. **This is the registered name**
+(owner, 27-12-2026, on a decision card: the name on the letterhead); it
+replaces "The EPF Employees’ Co-operative Credit Society Limited" chosen on
+20-12-2026. Every letter, PDF, email, link page and email sender name uses it
+(`APP_CONFIG.SOCIETY_NAME`). Kept on purpose: `APP_CONFIG.SOCIETY_PAYEE_NAME`
+(name in UPI requests when Settings has no payee name; a working QR is never
+changed), and the name drawn on the login page and in the header of both apps,
+the launchers and the app name, until the owner asks for them.
 
 The owner works on this project from more than one device, only in Claude Code
 cloud sessions. This file is how each new session knows the project without
@@ -890,7 +897,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   and 48 typed copies in letters, sanction letters, meeting notices,
   reminders, recovery notices, signatures and the logo alt text. The
   signature clean-up pattern in Main.js accepts both the old and new name.
-  Do not reintroduce "EPF Staff …".
+  Do not reintroduce "EPF Staff …". **Replaced 27-12-2026**: see the registered
+  name at the top of this file.
   Same day the owner set it up: accounts@epfcoopsocietyhubli.com is a Google
   Workspace account; it was added to the deploying Gmail as "Send mail as"
   through smtp.gmail.com:587 (TLS) with an App password of accounts@ (2-Step

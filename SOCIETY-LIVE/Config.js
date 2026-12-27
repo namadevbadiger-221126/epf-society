@@ -1,6 +1,8 @@
 const APP_CONFIG = {
   APP_NAME: 'EPF Society - Unified Member App',
-  SOCIETY_NAME: 'The EPF Employees’ Co-operative Credit Society Limited',
+  SOCIETY_NAME: 'The Employees’ Provident Fund Staff Co-operative Credit Society Limited',
+  // Name used in UPI payment requests when no payee name is set: kept as it was, a working QR is never changed.
+  SOCIETY_PAYEE_NAME: 'The EPF Employees’ Co-operative Credit Society Limited',
   // Merchant code in the bank's UPI QR (Settings row PAYMENT_UPI_MERCHANT_CODE overrides it).
   SOCIETY_UPI_MERCHANT_CODE: '5021',
   SOCIETY_LOCATION: 'Navanagar, Hubballi – 580025',

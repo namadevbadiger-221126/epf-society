@@ -5563,6 +5563,13 @@ function epfDryScEmailOutbox_(t) {
   epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); });
   EPF_DRY_OUTBOX_ = true;
   try {
+    // The registered name (letterhead) signs every letter once; the UPI payment name stays as it was.
+    const full = 'The Employees’ Provident Fund Staff Co-operative Credit Society Limited';
+    ['The EPF Employees’ Co-operative Credit Society Limited', full].forEach(function (name) {
+      const letter = epfApplySocietyAdminSignature_('Dear Alpha,\n\nMade-up letter.\n\nYours faithfully,\nFor ' + name + '\nAuthorised Signatory');
+      t.check('a letter closing with "' + name.slice(0, 22) + '…" gets one signature, with the registered name', letter.split('Society Limited').length === 2 && letter.indexOf(full + ' (R)') > 0 && letter.indexOf('Yours faithfully') < 0, letter);
+    });
+    t.check('the name in UPI requests is not changed by it', APP_CONFIG.SOCIETY_PAYEE_NAME === 'The EPF Employees’ Co-operative Credit Society Limited', APP_CONFIG.SOCIETY_PAYEE_NAME);
     const before = out();
     const put = t.step('Three emails are made by saving records', function () {
       epfSendSocietyEmail_({ to: mail, subject: 'EPF Society payment receipt – RCP-MADEUP-1', body: 'Dear Alpha,\n\nMade-up receipt.', actionLink: { url: 'https://example.invalid/?payment=1', label: 'Open' } });

@@ -293,7 +293,7 @@ function iePrint_() {
   const w = window.open('', '_blank');
   if (!w) { ieSay_('The browser blocked the print page. Allow pop-ups for the portal and press Print again.', true); return; }
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dues, receipts and interest</title><style>@page{size:A4 landscape;margin:10mm}body{font:14px/1.45 Arial,"Nirmala UI",sans-serif;color:#000;background:#fff;margin:24px}h1{font-size:18px;text-align:center;margin:0}h2{font-size:15px;text-align:center;margin:4px 0 14px}h3{font-size:15px}h4{margin:0 0 4px}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #777;padding:4px 7px;text-align:left}.ie-num{text-align:right;white-space:nowrap}.ie-card{border:1px solid #999;padding:8px 10px;margin:10px 0;break-inside:avoid}.ie-dues{font-size:12px}.ie-day{white-space:nowrap}.ie-dues th{background:#eee}.ie-dues tr{break-inside:avoid}.ie-dues .ie-total td,.ie-dues .ie-total th,.ie-dues .ie-sub td{font-weight:bold}.ie-how{margin-top:16px;font-size:15px}</style></head><body>' +
-    '<h1>THE EPF EMPLOYEES’ CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Loan dues, receipts and interest, as on ' + escapeHtml(ieWork_.today) + '</h2>' + ieWorkHtml_(false) + '</body></html>');
+    '<h1>THE EMPLOYEES’ PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY LIMITED (R)</h1><h2>Loan dues, receipts and interest, as on ' + escapeHtml(ieWork_.today) + '</h2>' + ieWorkHtml_(false) + '</body></html>');
   w.document.close(); w.focus();
   setTimeout(function () { w.print(); }, 300);
 }

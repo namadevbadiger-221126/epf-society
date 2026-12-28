@@ -2747,6 +2747,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Reminders wait on day 15, 25 and 30. The ₹100 a day follows DocumentPenalty.js when the last payout paper has come; papers asked later carry no charge.
   - **First EMI** (owner): payout after the 25th → 5th of the month after next (`epfNextEmiDate_`, `EPF_FIRST_EMI_AFTER_DAY_`). Loans already paid keep their date.
   - **Letterhead names** are in the sheet Society Letterhead (Loan Papers → Letterhead), **never in this repository**.
+  - **Rule of the letterhead** (owner, 28-12-2026, version 2.42.1): names of office bearers and directors only on the first page of a letter of the Society (`epfPaperLetter_`); its later pages and
+    enclosures carry heading and foot only (`epfPaperForm_`); **every paper the member gives is on plain paper** (`epfPaperPlain_`), addressed to the Society. Any new letter or form follows it.
   - A list of cards with the same buttons gets `data-one-note`, so "Before you press" stands once above it.
   - Papers 4, 5 and 6 still have to be read by the legal adviser; Bye-laws and EPFO staff regulations were not read. The bank's utility code for NACH is not known.
   Dry run `epfDryRunLoanPapers` (46 checks); screens and papers looked at in a browser with made-up data. Google's own PDF (Kannada letters) not yet seen: press "Preview the papers" first. Not yet tested in Apps Script.

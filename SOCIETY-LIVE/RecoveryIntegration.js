@@ -124,8 +124,8 @@ function epfRequireRecoveryOfficer_(token) {
   return { userId:session.userId, email:String(epfReadCell_(record, 'Email ID') || '').trim(), name:String(epfReadCell_(record, 'Full Name') || epfReadCell_(record, 'User Name') || session.userId), role:'RECOVERY_OFFICER' };
 }
 
-function epfRecoveryNextDue_(firstDue, index) {
-  return new Date(firstDue.getFullYear(), firstDue.getMonth() + index, 5);
+function epfRecoveryNextDue_(firstDue, index, day) {
+  return new Date(firstDue.getFullYear(), firstDue.getMonth() + index, day);
 }
 
 function epfRecoverySchedule_(loan) {
@@ -148,7 +148,7 @@ function epfRecoverySchedule_(loan) {
     const principalComponent = Math.min(balance, Math.max(0, emi - interest));
     const finalAmount = i === months - 1 || principalComponent >= balance ? interest + balance : emi;
     const actualPrincipal = Math.min(balance, Math.max(0, finalAmount - interest));
-    installments.push({ date:epfRecoveryNextDue_(firstDue, i), amount:Math.round(finalAmount * 100) / 100, principal:Math.round(actualPrincipal * 100) / 100, interest:interest, paid:0 });
+    installments.push({ date:epfRecoveryNextDue_(firstDue, i, epfEmiDay_(loan)), amount:Math.round(finalAmount * 100) / 100, principal:Math.round(actualPrincipal * 100) / 100, interest:interest, paid:0 });
     balance = Math.max(0, Math.round((balance - actualPrincipal) * 100) / 100);
   }
   return { eligible:true, installments:installments, principal:principal, rate:rate, emi:emi };

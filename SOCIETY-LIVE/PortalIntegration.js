@@ -5284,7 +5284,10 @@ function epfSendPaymentConfirmationEmailUntimed_(memberId, receiptNumber, detail
     if (breakdown.loanClosed) lines.push('Foreclosure completed. Loan account ' + details.loanAccountId + ' was marked CLOSED on ' + (breakdown.loanClosureDate || details.paymentDate) + '.');
     if (breakdown.loanType === 'Festival Advance') {
       lines.push('Festival Advance repayment is a one-time amount of ₹24,000 due on day 45 after disbursement, with payment accepted through day 48. Any additional late charge is subject to the sanctioned terms and the Society’s registered Bye-laws.');
-    } else lines.push('Monthly payment is due by the 5th.');
+    } else {
+      const own = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.LOANS, false).records.find(function (row) { return epfLoanAccountIdMatches_(epfReadCell_(row, 'Loan Account ID'), details.loanAccountId); }); }, null);
+      lines.push('Monthly payment is due by the ' + epfEmiDayWords_(epfEmiDay_(own)) + '.');
+    }
   }
   if (!previewOnly) epfSafeCall_(function () { return epfPayBalanceLines_(memberId, details); }, []).forEach(function (line) { lines.push(line); });
   const link = previewOnly ? null : epfPaymentLinkFor_(pi, memberId, email);
@@ -5567,10 +5570,11 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
   const asOfDate = localDate(asOf);
   const baselineDate = baselineDateInput ? localDate(epfParseLoanDate_(baselineDateInput)) : null;
   const installments = [];
+  const dayChosen = epfEmiDayChosen_(loan); // late from the chosen date itself, also the 1st
   let due = localDate(firstEmi), guard = 0;
   while (due.getFullYear() < asOfDate.getFullYear() || (due.getFullYear() === asOfDate.getFullYear() && due.getMonth() <= asOfDate.getMonth())) {
     if (!baselineDate || due.getTime() > baselineDate.getTime()) {
-      const penaltyStart = due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
+      const penaltyStart = dayChosen || due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
       installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, emi:emiOf(monthKey(due)), paid:0, paidDate:null, assessed:0});
     }
     if (guard++ >= 600) break;
@@ -5583,7 +5587,7 @@ function epfLoanEmiPenaltySchedule_(loan, verifiedEvents, asOfInput, baselineDat
   const nextMonthStart = new Date(asOfDate.getFullYear(), nextMonthIndex, 1);
   if (due.getTime() >= nextMonthStart.getTime() && due.getTime() < new Date(nextMonthStart.getFullYear(), nextMonthStart.getMonth() + 1, 1).getTime() &&
       (!baselineDate || due.getTime() > baselineDate.getTime())) {
-    const penaltyStart = due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
+    const penaltyStart = dayChosen || due.getDate() > 5 ? due : new Date(due.getFullYear(), due.getMonth(), 5);
     installments.push({monthKey:monthKey(due), month:monthLabel(due), dueDate:due, penaltyStart:penaltyStart, emi:emiOf(monthKey(due)), paid:0, paidDate:null, assessed:0});
   }
   if (!installments.length) return {rows:[], totalUnassessed:0};
@@ -5972,7 +5976,7 @@ function epfLoanDueSnapshot_(memberId, loan, asOfInput) {
     noteParts.push('No verified portal disbursement voucher was found; this is the saved loan-register balance. Confirm later Tally receipts before treating it as a final payoff figure.');
   }
   if (futureDays || snapshotCanBeUsed) noteParts.push('Interest is an estimate using the saved annual rate and daily simple-interest calculation; the Society verifies the final allocation.');
-  if (futurePenalty && !isFestivalAdvance) noteParts.push('Regular-loan penalty is estimated separately for each unpaid EMI month at the existing ₹100 per late day after the 5th (or the scheduled EMI date if later). Recorded penalty assessments are deducted from the estimate to avoid charging the same month twice.');
+  if (futurePenalty && !isFestivalAdvance) noteParts.push('Regular-loan penalty is estimated separately for each unpaid EMI month at the existing ₹100 per late day after its due date. Recorded penalty assessments are deducted from the estimate to avoid charging the same month twice.');
   else if (futurePenalty && isFestivalAdvance) noteParts.push('Festival Advance penalty follows its existing grace-period rule; regular-loan monthly EMI penalty rules do not apply.');
   if (approvedEstimatedWaiver) noteParts.push('An administrator-approved estimated penalty waiver of ₹' + Math.min(approvedEstimatedWaiver, grossProjectedPenalty).toLocaleString('en-IN', {maximumFractionDigits:2}) + ' is reserved against the selected cycle and will be applied only if that penalty is assessed.');
   if (asOf.getTime() < today.getTime()) noteParts.push('Historical-date view may not represent the actual past balance unless all later verified movements are available.');
@@ -6378,7 +6382,7 @@ function epfLoanPaymentAllocation_(memberId, details) {
         penaltyAdded = Math.max(0, Number(duePreview.projectedPenaltyBeforeWaiver) || 0);
       }
     } else if (!isFestivalAdvance) {
-      const dueDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), 5);
+      const dueDate = new Date(paymentDate.getFullYear(), paymentDate.getMonth(), epfEmiDay_(loan));
       if (firstEmi && firstEmi.getTime() <= dueDate.getTime() && paymentDate.getTime() > dueDate.getTime()) {
         if (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(dueDate)) penaltyAdded = Math.round((paymentDate.getTime() - dueDate.getTime()) / 86400000) * 100;
       }
@@ -7106,10 +7110,27 @@ function epfSettingRecord_(settingNames) {
   return record ? { table: table, record: record, value: epfReadCell_(record, 'Setting Value') } : null;
 }
 
-// The 5th of the next month. Paid after the 25th: the 5th of the month after that (owner, 27-12-2026).
+// The member chooses the day of the month on which the EMI is due (owner,
+// 28-12-2026). Kept in `EMI Due Day` of the application and of the loan; a
+// row without it is due on the 5th, as before.
+const EPF_EMI_DAYS_ = [1, 5, 10, 15, 20];
+const EPF_EMI_DAY_USUAL_ = 5;
 const EPF_FIRST_EMI_AFTER_DAY_ = 25;
-function epfNextEmiDate_(disbursementDate) {
-  return new Date(disbursementDate.getFullYear(), disbursementDate.getMonth() + (disbursementDate.getDate() > EPF_FIRST_EMI_AFTER_DAY_ ? 2 : 1), 5);
+function epfEmiDayChosen_(row) {
+  const day = Number(row && epfReadCell_(row, 'EMI Due Day')) || 0;
+  return EPF_EMI_DAYS_.indexOf(day) >= 0 ? day : 0;
+}
+function epfEmiDay_(row) { return epfEmiDayChosen_(row) || EPF_EMI_DAY_USUAL_; }
+// A choice sent by a form: blank = the usual day.
+function epfEmiDayGiven_(value) {
+  if (value == null || String(value).trim() === '') return EPF_EMI_DAY_USUAL_;
+  if (EPF_EMI_DAYS_.indexOf(Number(value)) < 0) throw new Error('Choose the EMI date from the list: ' + EPF_EMI_DAYS_.map(epfEmiDayWords_).join(', ') + ' of the month.');
+  return Number(value);
+}
+function epfEmiDayWords_(day) { return day + (day === 1 ? 'st' : 'th'); }
+// That day of the next month. Paid after the 25th: of the month after that (owner, 27-12-2026).
+function epfNextEmiDate_(disbursementDate, day) {
+  return new Date(disbursementDate.getFullYear(), disbursementDate.getMonth() + (disbursementDate.getDate() > EPF_FIRST_EMI_AFTER_DAY_ ? 2 : 1), day || EPF_EMI_DAY_USUAL_);
 }
 
 function epfRoundedLoanEmi_(amount, annualRate, months) {
@@ -7149,6 +7170,7 @@ function epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType) 
   const rows = [['Instalment', 'Due date', 'Opening balance (₹)', 'Interest (₹)', 'Principal (₹)', 'EMI (₹)', 'Closing balance (₹)']];
   let balance = Number(amount);
   let due = new Date(firstEmiDate.getFullYear(), firstEmiDate.getMonth(), firstEmiDate.getDate());
+  const dueDay = EPF_EMI_DAYS_.indexOf(due.getDate()) >= 0 ? due.getDate() : EPF_EMI_DAY_USUAL_;
   if (festivalAdvance) {
     rows.push(['One-time', Utilities.formatDate(due, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'), balance.toFixed(2), '544.00 fixed charge', balance.toFixed(2), Number(emi).toFixed(2), '0.00']);
   }
@@ -7164,7 +7186,7 @@ function epfEmiScheduleRows_(amount, rate, months, emi, firstEmiDate, loanType) 
     const closing = Math.max(0, balance - actualPrincipal);
     rows.push([String(i), Utilities.formatDate(due, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd-MM-yyyy'), balance.toFixed(2), interest.toFixed(2), actualPrincipal.toFixed(2), instalment.toFixed(2), closing.toFixed(2)]);
     balance = closing;
-    due = new Date(due.getFullYear(), due.getMonth() + 1, 5);
+    due = new Date(due.getFullYear(), due.getMonth() + 1, dueDay);
   }
   return rows;
 }
@@ -7968,7 +7990,7 @@ function epfSaveLoanPostDisbursementConsent(token, applicationId, consentData) {
     if (!disbursementDate) throw new Error('The saved disbursement date is missing. Ask the Society to correct the loan record.');
     const firstEmiDate = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || (epfIsFestivalLoan_(application)
       ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45)
-      : epfNextEmiDate_(disbursementDate));
+      : epfNextEmiDate_(disbursementDate, epfEmiDay_(epfEmiDayChosen_(loan) ? loan : application)));
     if (!(amount > 0) || !(emi > 0) || !firstEmiDate) throw new Error('The saved loan schedule is incomplete. Ask the Society to regenerate the loan documents.');
     const memberRecord = epfGetMemberRecord_(member.memberId);
     if (!memberRecord) throw new Error('The member record could not be verified.');
@@ -8142,7 +8164,7 @@ function epfReissueLoanDisbursementDocuments(token, applicationId) {
     const emi = Number(epfReadCell_(loan, 'EMI Amount')) || 0;
     const disbursementDate = epfParseLoanDate_(epfReadCell_(application, 'Last Disbursement Date')) || epfParseLoanDate_(epfReadCell_(application, 'Disbursement Date'));
     if (!disbursementDate) throw new Error('The saved disbursement date is missing. No new accounting entry was made.');
-    const firstEmiDate = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || (epfIsFestivalLoan_(application) ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfNextEmiDate_(disbursementDate));
+    const firstEmiDate = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || (epfIsFestivalLoan_(application) ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfNextEmiDate_(disbursementDate, epfEmiDay_(epfEmiDayChosen_(loan) ? loan : application)));
     if (!(amount > 0) || !(emi > 0) || !firstEmiDate) throw new Error('Saved loan amount or EMI is incomplete. No new accounting entry was made.');
     const loanType = String(epfReadCell_(application, 'Loan Type') || 'Loan');
     const documents = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {
@@ -8317,7 +8339,7 @@ function epfGetLoanDisbursementBankDetails(token, applicationId, disbursementDat
       penalty:Number(epfReadCell_(state.loan, 'Outstanding Penalty')) || 0
     } : null;
     if (currentAccountBalance) currentAccountBalance.total = currentAccountBalance.principal + currentAccountBalance.interest + currentAccountBalance.penalty;
-    return { success:true, documentPenaltyFrom:epfDateInputValue_(epfDocPenaltyFrom_()), applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
+    return { success:true, documentPenaltyFrom:epfDateInputValue_(epfDocPenaltyFrom_()), emiDays:EPF_EMI_DAYS_, emiDueDay:epfEmiDay_(state.loan || application), emiDueDayChosen:!!epfEmiDayChosen_(application), firstEmiAfterDay:EPF_FIRST_EMI_AFTER_DAY_, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
   } catch (error) { return { success:false, message:error.message || 'Registered bank details could not be loaded.' }; }
 }
 
@@ -8475,7 +8497,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
     const fundAccount = epfRequired_(details.fundAccount, 'Disbursement fund account');
     if (!epfLoanDisbursementAccounts_().some(function (account) { return epfNormalize_(account) === epfNormalize_(fundAccount); })) throw new Error('Choose a listed bank, transfer, or Cash in Hand fund account as the disbursement source.');
     const cashDisbursement = epfNormalize_(fundAccount) === 'cashinhand';
-    epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Disbursement Status', 'Loan Account ID', 'Disbursement Date', 'First Disbursement Date', 'Last Disbursement Date', 'Cheque / Transfer Reference', 'Disbursed By', 'EMI Amount', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date'].concat(epfLoanPostDisbursementColumns_()));
+    epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Disbursement Status', 'EMI Due Day', 'Loan Account ID', 'Disbursement Date', 'First Disbursement Date', 'Last Disbursement Date', 'Cheque / Transfer Reference', 'Disbursed By', 'EMI Amount', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date'].concat(epfLoanPostDisbursementColumns_()));
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     let appTable, application, festivalAdvance = false, existingLoan = null, currentLoanTable = null, secondSpell = false, disbursementSpell = 1;
@@ -8570,9 +8592,12 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           if (inPlan || !epfLoanIsOpen_(planRow)) { loanAccountId = planNumber; planTopUp = true; }
         }
       }
-      const firstEmiDate = festivalAdvance ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfIsDepositLoan_(application) ? epfEzLastDay_(disbursementDate, epfEzdMonths_(months)) : epfNextEmiDate_(disbursementDate);
+      // The day the member chose; the payout page may change it on the member's word. A second part keeps the loan's own day.
+      const monthlyEmi = !festivalAdvance && !epfIsDepositLoan_(application);
+      const emiDay = secondSpell ? epfEmiDay_(existingLoan) : epfEmiDayGiven_(details.emiDueDay || epfEmiDayChosen_(application) || '');
+      const firstEmiDate = festivalAdvance ? new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() + 45) : epfIsDepositLoan_(application) ? epfEzLastDay_(disbursementDate, epfEzdMonths_(months)) : epfNextEmiDate_(disbursementDate, emiDay);
       const depositTerms = epfIsDepositLoan_(application) ? { 'Repay By Date': firstEmiDate, 'Repay From': String(epfReadCell_(application, 'Deposit Loan Repaid From') || 'OWN') } : {};
-      epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Repay By Date', 'Repay From', 'Loan Account ID', 'Application ID', 'Member ID', 'Loan Type', 'Loan Amount Sanctioned', 'Loan Amount Disbursed', 'Disbursement Spell', 'First Disbursement Date', 'Last Disbursement Date', 'Second Spell Eligible Date', 'Annual Interest Rate', 'Repayment Period (Months)', 'EMI Amount', 'Loan Status', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Refreshed Terms Notice Required', 'Sanction Date', 'Disbursement Date', 'First EMI Date', 'Bank Name', 'Bank Account Number', 'IFSC Code', 'Cheque / Transfer Reference', 'Disbursement Fund Account', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date']);
+      epfEnsureColumns_(EPF_PORTAL_SHEETS.LOANS, ['Repay By Date', 'Repay From', 'EMI Due Day', 'Loan Account ID', 'Application ID', 'Member ID', 'Loan Type', 'Loan Amount Sanctioned', 'Loan Amount Disbursed', 'Disbursement Spell', 'First Disbursement Date', 'Last Disbursement Date', 'Second Spell Eligible Date', 'Annual Interest Rate', 'Repayment Period (Months)', 'EMI Amount', 'Loan Status', 'Outstanding Principal', 'Outstanding Interest', 'Outstanding Penalty', 'Outstanding As Of Date', 'Refreshed Terms Notice Required', 'Sanction Date', 'Disbursement Date', 'First EMI Date', 'Bank Name', 'Bank Account Number', 'IFSC Code', 'Cheque / Transfer Reference', 'Disbursement Fund Account', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date']);
       epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, ['Transaction ID', 'Loan Account ID', 'Member ID', 'Transaction Date', 'Transaction Type', 'Principal Amount', 'Interest Amount', 'Penalty Amount', 'Penalty Due', 'Total Amount', 'Receipt Number', 'Payment Mode', 'Bank/UPI Reference', 'Verification Status', 'Verified By', 'Remarks', 'Accounting Status', 'Accounting Reference', 'Disbursement Fund Account']);
       epfEnsureLoanAccountLedger_();
       const generatedLoanRecord = planTopUp ? null : epfReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records.find(function (row) { return String(epfReadCell_(row, 'Loan Account ID')).trim() === loanAccountId; });
@@ -8693,7 +8718,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
           'Consolidated Balance As Of Date': disbursementDate,
           'Sanction Date': epfReadCell_(application, 'Sanction Date'), 'Disbursement Date': disbursementDate,
-          'First EMI Date': firstEmiDate, 'Bank Name': bankName, 'Bank Account Number': bankAccount,
+          'First EMI Date': firstEmiDate, 'EMI Due Day': monthlyEmi ? emiDay : '', 'Bank Name': bankName, 'Bank Account Number': bankAccount,
           'IFSC Code': ifsc, 'Cheque / Transfer Reference': transferReference, 'Sanction Number': epfReadCell_(application, 'Sanction Number'), 'Disbursement Fund Account': fundAccount
         });
       } else {
@@ -8715,7 +8740,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
           'Consolidated Balance As Of Date': disbursementDate,
           'Sanction Date': epfReadCell_(application, 'Sanction Date'), 'Disbursement Date': disbursementDate,
-          'First EMI Date': firstEmiDate, 'Bank Name': bankName, 'Bank Account Number': bankAccount,
+          'First EMI Date': firstEmiDate, 'EMI Due Day': monthlyEmi ? emiDay : '', 'Bank Name': bankName, 'Bank Account Number': bankAccount,
           'IFSC Code': ifsc, 'Cheque / Transfer Reference': transferReference, 'Sanction Number': epfReadCell_(application, 'Sanction Number'), 'Disbursement Fund Account': fundAccount
         });
         // Every loan joins the member's one permanent PLAN account.
@@ -8838,7 +8863,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         ? ['One-time repayment amount: ₹24,000', 'Repayment due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Payment grace period ends: ' + Utilities.formatDate(new Date(firstEmiDate.getFullYear(), firstEmiDate.getMonth(), firstEmiDate.getDate() + 3), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Late charge after the grace period: ₹100 per day, subject to the registered Bye-laws and executed loan terms.']
         : depositTerms['Repay By Date'] ? ['Repayment: one payment of about ₹' + emi.toLocaleString('en-IN') + ' by ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'),
           depositTerms['Repay From'] === 'DEPOSIT' ? 'As you chose, it is taken from your fixed deposit on that day.' : 'If it is not repaid by then, the loan and its interest are adjusted with your fixed deposit.']
-        : ['Monthly instalment (EMI): ₹' + emi.toLocaleString('en-IN'), 'First EMI due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Subsequent instalments: Due by the 5th of each month, as shown in the attached schedule.'];
+        : ['Monthly instalment (EMI): ₹' + emi.toLocaleString('en-IN'), 'First EMI due date: ' + Utilities.formatDate(firstEmiDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy'), 'Subsequent instalments: Due by the ' + epfEmiDayWords_(emiDay) + ' of each month, as shown in the attached schedule.'];
       const emailConsolidationLines = festivalAdvance ? [] : [
         '',
         'Existing balance consolidated at first disbursement: ₹' + balanceTransferredAtFirstDisbursement.toLocaleString('en-IN'),
@@ -9329,7 +9354,7 @@ function epfSubmitPortalAction(token, role, action, payload) {
       if (typeof createLoanApplicationForConsent !== 'function') throw new Error('The loan application function is missing from Main.gs.');
       const application = {
         loanType: data.loanType, loanRequestType: data.loanRequestType, loanPurpose: data.loanPurpose, loanAmount: data.loanAmount,
-        loanPeriod: data.loanPeriod, repaymentChoice:data.repaymentChoice, requestedEmiAmount:data.requestedEmiAmount, basicSalary: data.basicSalary, payMatrixLevel:data.payMatrixLevel, payMatrixCell:data.payMatrixCell, suretyMemberId: data.suretyMemberId,
+        loanPeriod: data.loanPeriod, repaymentChoice:data.repaymentChoice, requestedEmiAmount:data.requestedEmiAmount, emiDueDay:data.emiDueDay, basicSalary: data.basicSalary, payMatrixLevel:data.payMatrixLevel, payMatrixCell:data.payMatrixCell, suretyMemberId: data.suretyMemberId,
         salarySlip: data.salarySlip, salaryMonth:data.salaryMonth, caseOrMisappropriation: data.caseOrMisappropriation, caseOrMisappropriationDetails: data.caseOrMisappropriationDetails,
         otherBankLoans: data.otherBankLoans, otherBankLoanDetails: data.otherBankLoanDetails,
         loanDeclaration: data.loanDeclaration, nomineeChoice: data.nomineeChoice, nomineeConfirmation: data.nomineeConfirmation,

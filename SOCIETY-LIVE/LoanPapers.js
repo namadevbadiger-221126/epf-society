@@ -110,7 +110,8 @@ function epfPaperData_(member, application, loanAccountId, amount, rate, months,
     fee: kind === 'FESTIVAL' ? 0 : fee, feeDate: epfPaperText_(application, ['Processing Fee Received Date']), surety: surety, suretyId: suretyId, nominee: String(nom['Nominee Name'] || ''), relation: String(nom.Relationship || ''),
     amount: Number(amount) || 0, rate: Number(rate) || 0, months: rows.length || Number(months) || 0, emi: Number(emi) || 0, paid: epfPaperDay_(paidOn), last: epfPaperDay_(epfPaperPlus_(paidOn, EPF_PAPER_DAYS_)),
     first: epfPaperDay_(firstEmi), end: rows.length ? String(rows[rows.length - 1][1]) : epfPaperDay_(firstEmi), grace: epfPaperDay_(epfPaperPlus_(firstEmi, 3)), rows: rows, interest: sum(3), total: sum(5), after: after,
-    longFirst: rows.length > 0 && epfNextEmiDate_(paidOn).getTime() === firstEmi.getTime() && paidOn.getDate() > EPF_FIRST_EMI_AFTER_DAY_,
+    day: epfEmiDayWords_(EPF_EMI_DAYS_.indexOf(firstEmi.getDate()) >= 0 ? firstEmi.getDate() : EPF_EMI_DAY_USUAL_),
+    longFirst: rows.length > 0 && epfNextEmiDate_(paidOn, firstEmi.getDate()).getTime() === firstEmi.getTime() && paidOn.getDate() > EPF_FIRST_EMI_AFTER_DAY_,
     oldPrincipal: oldPrincipal, oldInterest: oldInterest, second: second ? { date: first, amount: Math.max(0, epfCbRound_((num(application, 'Total Disbursed Amount') || num(loan, 'Loan Amount Disbursed')) - amount)) } : null,
     cash: cash, bank: String(t.bankName || epfPaperText_(member, ['Bank Name']) || ''), account: account ? account.slice(-4) : '', from: String(t.fundAccount || 'Not recorded'), reference: String(t.transferReference || 'Not recorded'),
     today: epfPaperDay_(new Date()), head: epfPaperHeadParse_(epfPaperHeadText_()) };
@@ -162,7 +163,7 @@ function epfPaperWho_(d) { const e = epfPaperEsc_; return [['Member', [e(d.name)
 function epfPaperRepay_(d) {
   return d.kind === 'FESTIVAL' ? 'One payment of ₹24,000 (₹23,456 advance and ₹544 fixed charge) by ' + d.first + '; accepted without late charge up to ' + d.grace
     : d.kind === 'DEPOSIT' ? 'One payment of the loan and its interest at ' + d.rate + '% a year, about ' + epfPaperRs_(d.emi) + ', by ' + d.first
-    : 'EMI ' + epfPaperRs_(d.emi) + ' by the 5th of each month, ' + d.first + ' to ' + d.end + ', at ' + d.rate + '% a year';
+    : 'EMI ' + epfPaperRs_(d.emi) + ' by the ' + d.day + ' of each month, ' + d.first + ' to ' + d.end + ', at ' + d.rate + '% a year';
 }
 const EPF_PAPER_DRAW_ = {
   LETTER: function (d) {
@@ -177,7 +178,7 @@ const EPF_PAPER_DRAW_ = {
         regular ? ['Old balance on this account', d.oldPrincipal > 0 ? rs(d.oldPrincipal) + ' principal' + (d.oldInterest > 0 ? ' + ' + rs(d.oldInterest) + ' interest up to the payout date' : '') : 'Nil'] : null, regular ? ['Loan balance after this payment', '<b>' + rs(d.after) + '</b>' + (d.oldInterest > 0 ? ' and the interest above' : '')] : null]) +
       (running ? '<p>Your earlier loan and this payment are now one loan in the same account. The EMI and the schedule enclosed replace the earlier ones.</p>' : '') +
       '<p>Please check the credit in your bank account, and tell us at once if anything above is not right.</p><p class="sm r">Repayment and enclosures: next page</p>');
-    const repay = regular ? [['Interest', d.rate + '% a year on the reducing balance'], ['Monthly instalment (EMI)', '<b>' + rs(d.emi) + '</b>, by the 5th of each month'], ['Interest over the whole term', 'About ' + rs(d.interest, true) + ', if every EMI is paid on its date'], ['First and last EMI', d.first + ' and ' + d.end + ' (' + d.months + ' months)']]
+    const repay = regular ? [['Interest', d.rate + '% a year on the reducing balance'], ['Monthly instalment (EMI)', '<b>' + rs(d.emi) + '</b>, by the ' + d.day + ' of each month'], ['Interest over the whole term', 'About ' + rs(d.interest, true) + ', if every EMI is paid on its date'], ['First and last EMI', d.first + ' and ' + d.end + ' (' + d.months + ' months)']]
       : d.kind === 'FESTIVAL' ? [['Repayment', 'One payment of <b>₹24,000</b>: ₹23,456 advance and ₹544 fixed charge'], ['Due', '<b>' + d.first + '</b>; accepted without late charge up to ' + d.grace]]
       : [['Interest', d.rate + '% a year, only up to the day you repay'], ['Repayment', 'One payment of the loan and its interest, about <b>' + rs(d.emi) + '</b>, by <b>' + d.first + '</b>']];
     const two = epfPaperForm_(d, 'Disbursement letter · page 2 of 2', '', '', '<p>' + e(d.name) + ' · ' + e(d.loan) + ' · ' + d.paid + '</p><h4>3. Repayment</h4>' + epfPaperTable_(repay) +
@@ -284,7 +285,7 @@ const EPF_PAPER_DRAW_ = {
     const title = function (page, body) { return epfPaperPlain_(d, 'Paper 5 · members working outside Hubballi · page ' + page + ' of 2', EPF_PAPER_KINDS_.BOND.kn, 'UNDERTAKING BOND (MOU)', body); };
     return [title(1, '<div class="of" style="text-align:center">Space for e-stamp paper</div><p>This bond is made at Hubballi on ' + l(16) + ' between:</p><ol style="list-style-type:lower-alpha"><li><b>' + EPF_PAPER_SOCIETY_ + '</b>, Regn. No. AR\\5\\DI\\ARD\\10804\\83-84, Navanagar, Hubballi – 580025 (“the Society”);</li>' +
       '<li><b>' + e(d.name) + '</b>, Member ID ' + e(d.id) + (d.emp ? ', Employee ID ' + e(d.emp) : '') + ', working at ' + e(d.office || l(30)) + ', living at ' + e(d.address || l(40)) + ' (“the Member”); and</li><li>' + surety + ' (“the Surety”).</li></ol>' +
-      '<p>The Member works outside Hubballi and has taken the loan below. This bond keeps the loan under the same conditions as for a member at Hubballi.</p>' + epfPaperTable_([['Loan', epfPaperRs_(d.amount) + ', paid on ' + d.paid + ', account ' + e(d.loan)], ['Repayment', 'EMI ' + epfPaperRs_(d.emi) + ' by the 5th of each month, ' + d.months + ' months, ' + d.rate + '% a year']]) +
+      '<p>The Member works outside Hubballi and has taken the loan below. This bond keeps the loan under the same conditions as for a member at Hubballi.</p>' + epfPaperTable_([['Loan', epfPaperRs_(d.amount) + ', paid on ' + d.paid + ', account ' + e(d.loan)], ['Repayment', 'EMI ' + epfPaperRs_(d.emi) + ' by the ' + d.day + ' of each month, ' + d.months + ' months, ' + d.rate + '% a year']]) +
       '<p><b>The Member agrees:</b></p><ol><li><b>Repayment.</b> To repay the loan and its interest as in the sanction letter, wherever the Member is posted.</li><li><b>Papers.</b> To give the papers asked with the loan by ' + d.last + '.</li>' +
       '<li><b>Salary.</b> To ask the present office, and every new office after a transfer, for written concurrence to deduct the EMI from salary, and then to sign the agreement (Karnataka Co-operative Societies Act, 1959, section 34).</li>' +
       '<li><b>Shares and deposits.</b> The Society has a charge on the Member’s shares, deposits and dividend for the loan and may set the loan off against them (section 35).</li><li><b>Changes.</b> To tell the Society within 15 days of any transfer, or change of address, mobile number, email or bank account.</li>' +
@@ -686,7 +687,7 @@ function epfAdminAskLoanPapers(token, applicationId, codes) {
       const paidOn = epfParseLoanDate_(epfReadCell_(app, 'Last Disbursement Date')) || epfParseLoanDate_(epfReadCell_(app, 'Disbursement Date')), type = epfPaperText_(app, ['Loan Type']) || 'Loan';
       if (!paidOn) throw new Error('the payout date is missing');
       const d = epfPaperData_(member, app, loanId, Number(epfReadCell_(app, 'Disbursement Amount This Spell')) || Number(epfReadCell_(loan, 'Loan Amount Disbursed')) || 0, Number(epfReadCell_(loan, 'Annual Interest Rate')) || 0, Number(epfReadCell_(loan, 'Repayment Period (Months)')) || 1, Number(epfReadCell_(loan, 'EMI Amount')) || 0,
-        paidOn, epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || epfNextEmiDate_(paidOn), type, { bankName: epfPaperText_(loan, ['Bank Name']), fundAccount: epfPaperText_(loan, ['Disbursement Fund Account']) });
+        paidOn, epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date')) || epfNextEmiDate_(paidOn, epfEmiDay_(loan)), type, { bankName: epfPaperText_(loan, ['Bank Name']), fundAccount: epfPaperText_(loan, ['Disbursement Fund Account']) });
       d.last = epfPaperDay_(last); d.papers = active.concat(ask);
       ask.forEach(function (c) { const f = epfPaperPdf_([c], d, epfPaperTitleOf_(c)); files.push(f); if (c === 'OFFICE') docs.departmentPdf = f; else docs.more[c] = f; });
     } catch (error) { failed = ' The forms could not be made: ' + (error.message || 'document service error') + '. Press “Make the PDFs again” on the loan later.'; }

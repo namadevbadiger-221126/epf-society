@@ -42,6 +42,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunPortalLoanEmi', title: 'Portal loan: EMI from a bank line, money short of an EMI as part payment in the same payment, older line refused (date order)', run: function (t) { epfDryScPortalLoanEmi_(t); } },
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunDocumentPenalty', title: 'Late loan documents: ₹100 a day, waiver request first, then a separate payment', run: function (t) { epfDryScDocumentPenalty_(t); } },
+  { fn: 'epfDryRunEmiDay', title: 'EMI date chosen by the member (1st, 5th, 10th, 15th, 20th): first EMI, schedule, overdue, late charge, reminder, recovery', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScEmiDay_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
   { fn: 'epfDryRunLoanPapers', title: 'Papers after a loan is paid: made at the payout, given by the member, checked by the Loan Follow-up Officer, confirmed in one press; first EMI after the 25th', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScLoanPapers_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
   { fn: 'epfDryRunPaymentVouchers', title: 'Payment vouchers: prepared before the payout, bank challan and PPS form, approved by Admin-2, joined with the books by themselves', run: function (t) { epfDryScVouchers_(t); } },
   { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
@@ -133,6 +134,7 @@ function epfDryRunPortalLoanEmi() { return epfDryRunOne_('epfDryRunPortalLoanEmi
 function epfDryRunTallyDownload() { return epfDryRunOne_('epfDryRunTallyDownload'); }
 function epfDryRunPaymentAfterTopUp() { return epfDryRunOne_('epfDryRunPaymentAfterTopUp'); }
 function epfDryRunDocumentPenalty() { return epfDryRunOne_('epfDryRunDocumentPenalty'); }
+function epfDryRunEmiDay() { return epfDryRunOne_('epfDryRunEmiDay'); }
 function epfDryRunLoanPapers() { return epfDryRunOne_('epfDryRunLoanPapers'); }
 function epfDryRunLoanOnRunningLoan() { return epfDryRunOne_('epfDryRunLoanOnRunningLoan'); }
 function epfDryRunPlanTopUp() { return epfDryRunOne_('epfDryRunPlanTopUp'); }
@@ -1002,6 +1004,58 @@ function epfDryLoanApplication_(id, memberId, amount) {
 
 // Owner, 23-12-2026: the payout was refused ("Verify the separate principal…")
 // with nothing on the page to tick, and a duplicate application was in the way.
+function epfDryScEmiDay_(t) {
+  const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, LN = EPF_PORTAL_SHEETS.LOANS, day = function (v) { return epfDryIso_(epfParseLoanDate_(v)); };
+  const first = function (y, m, d, on) { return epfDryIso_(epfNextEmiDate_(epfDryDate_(y, m, d), on)); };
+  t.check('first EMI on the chosen day; paid after the 25th = one month later', [first(2026, 12, 20, 15), first(2026, 12, 25, 1), first(2026, 12, 28, 15), first(2026, 11, 26, 20), first(2026, 12, 28)].join() === '2027-01-15,2027-01-01,2027-02-15,2027-01-20,2027-02-05');
+  t.check('no choice = the 5th; another day is refused', epfEmiDayGiven_('') === 5 && epfEmiDayGiven_('20') === 20 && (function () { try { epfEmiDayGiven_('28'); return false; } catch (e) { return /1st, 5th, 10th, 15th, 20th/.test(e.message); } })());
+  epfDrySetup_(t, function () {
+    [A, B].forEach(function (m, i) {
+      const id = 'LA-DRYRUN-DAY-' + (i + 1);
+      epfDryMember_(m, 'DRYRUN DAY MADEUP ' + (i + 1));
+      epfDrySeed_(APPS, Object.assign({ 'Application ID': id, 'Member ID': m, 'Loan Type': 'Regular Loan', 'Loan Purpose': 'Education purpose', 'Application Status': 'PROCESSING_FEE_RECEIVED', 'Application Date': epfDryDate_(2026, 12, 2), 'Requested Loan Amount': 100000, 'Sanctioned Amount': 100000,
+        'Approved New Money': 100000, 'Consolidated Loan Amount': 100000, 'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 48, 'Sanctioned EMI Amount': 2500, 'Disbursement Status': '', 'Basic Salary at Application': 40000 }, { 'EMI Due Day': i ? '' : 15 }));
+      epfDrySeed_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-DAY-' + (i + 1), 'Member ID': m, 'Loan Application ID': id, 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
+    });
+    epfDrySeed_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
+  });
+  const loan = function (m) { return epfReadTable_(LN, false).records.find(function (r) { return epfReadCell_(r, 'Member ID') === m; }); };
+  const page = epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-DAY-1', '2026-12-20'), other = epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-DAY-2', '2026-12-28');
+  t.check('payout page: the 15th stands as chosen by the member, the other loan at the usual 5th', page.emiDueDay === 15 && page.emiDueDayChosen === true && other.emiDueDay === 5 && other.emiDueDayChosen === false, JSON.stringify([page.message, page.emiDueDay, other.emiDueDay]));
+  const pay = function (n, date, on) { return epfDisburseLoan(t.token, 'LA-DRYRUN-DAY-' + n, { fundAccount: 'Punjab National Bank', transferReference: 'DRYRUN-DAY-UTR-' + n, disbursementDate: date, emiDueDay: on }); };
+  t.refused(t.step('Refused: a day that is not in the list', function () { return pay(1, '2026-12-20', '28'); }), /Choose the EMI date from the list/);
+  t.ok(t.step('Pay out on 20-12-2026, day chosen in the application (15th)', function () { return pay(1, '2026-12-20'); }));
+  t.check('first EMI 15-01-2027, the day is kept on the loan', day(epfReadCell_(loan(A), 'First EMI Date')) === '2027-01-15' && Number(epfReadCell_(loan(A), 'EMI Due Day')) === 15, JSON.stringify([epfReadCell_(loan(A), 'First EMI Date'), epfReadCell_(loan(A), 'EMI Due Day')]));
+  t.ok(t.step('Pay out on 28-12-2026, the office sets the 1st on the member’s word', function () { return pay(2, '2026-12-28', '1'); }));
+  t.check('paid after the 25th: first EMI 01-02-2027', day(epfReadCell_(loan(B), 'First EMI Date')) === '2027-02-01' && Number(epfReadCell_(loan(B), 'EMI Due Day')) === 1);
+  t.check('the payout emails name the chosen day', epfReadTable_(EPF_MAIL_SHEET_, false).records.some(function (m) { return /Due by the 15th of each month/.test(JSON.stringify(m)); }) && epfReadTable_(EPF_MAIL_SHEET_, false).records.some(function (m) { return /Due by the 1st of each month/.test(JSON.stringify(m)); }));
+
+  const row = loan(A), app = epfReadTable_(APPS, false).records.find(function (r) { return epfReadCell_(r, 'Application ID') === 'LA-DRYRUN-DAY-1'; });
+  const d = epfPaperData_(epfGetMemberRecord_(A), app, epfReadCell_(row, 'Loan Account ID'), 100000, 8, 48, 2500, epfDryDate_(2026, 12, 20), epfDryDate_(2027, 1, 15), 'Regular Loan', {});
+  t.check('schedule: every month on the 15th', d.rows.length > 40 && d.rows.every(function (r) { return /^15-/.test(r[1]); }), d.rows.length + ' ' + d.end);
+  const pages = ['LETTER', 'SCHEDULE', 'UNDERTAKING', 'ECS', 'BOND'].map(function (c) { return [].concat(EPF_PAPER_DRAW_[c](d)).join(''); }).join('');
+  t.check('letter, schedule, undertaking, mandate and bond say the 15th, nowhere the 5th', pages.split('by the 15th of each month').length >= 4 && !/the 5th/.test(pages) && /15-01-2027/.test(EPF_PAPER_DRAW_.ECS(d).toString()));
+
+  const due = function (r, y, m, x) { return epfLoanEmiPenaltySchedule_(r, [], epfDryDate_(y, m, x), null); };
+  const over = function (r, y, m, x) { return (due(r, y, m, x).overdueRows || []).filter(function (o) { return epfParseLoanDate_(o.dueDate) && epfParseLoanDate_(o.dueDate) < epfDryDate_(y, m, x); }).length; };
+  t.check('overdue only after the 15th', over(loan(A), 2027, 1, 14) === 0 && over(loan(A), 2027, 1, 15) === 0 && over(loan(A), 2027, 1, 16) === 1, [over(loan(A), 2027, 1, 14), over(loan(A), 2027, 1, 16)].join());
+  EPF_LATE_PENALTY_START_CACHE_ = epfDryDate_(2026, 10, 1);
+  try {
+    const old = Object.assign({}, loan(B), { 'EMI Due Day': '' });
+    t.check('if the late charge is ever switched on: from the chosen date itself; older loans as before', [due(loan(A), 2027, 1, 18), due(loan(B), 2027, 2, 4), due(old, 2027, 2, 4), due(old, 2027, 2, 7)].map(function (x) { return x.totalUnassessed; }).join() === '300,300,0,200', [due(loan(A), 2027, 1, 18), due(loan(B), 2027, 2, 4), due(old, 2027, 2, 4), due(old, 2027, 2, 7)].map(function (x) { return x.totalUnassessed; }).join());
+  } finally { EPF_LATE_PENALTY_START_CACHE_ = undefined; }
+  t.check('recovery follows the same dates', epfRecoverySchedule_(loan(A)).installments === undefined || epfRecoverySchedule_(loan(A)).installments.every(function (x) { return epfParseLoanDate_(x.date).getDate() === 15; }), JSON.stringify(Object.keys(epfRecoverySchedule_(loan(A)))));
+
+  // The daily reminder begins on the loan's own day.
+  epfDrySetup_(t, function () {
+    epfGetSpreadsheet_().insertSheet(EPF_LOAN_REMINDER_LOG).appendRow(['Reminder Key']); epfEnsureLoanReminderLog_();
+    [[A, 15], [B, 20]].forEach(function (x) { const table = epfReadTable_(LN, true), r = table.records.find(function (y) { return epfReadCell_(y, 'Member ID') === x[0]; }); epfSetRecordFields_(table, r, { 'EMI Due Day': x[1], 'First EMI Date': epfDryDate_(2027, 1, x[1]) }); });
+  });
+  const realToday = epfReminderToday_, sent = [];
+  try { [14, 15, 19, 20].forEach(function (x) { epfReminderToday_ = function () { return epfDryDate_(2027, 1, x); }; epfCacheDirty_(); sent.push(epfSendDueLoanReminders_()); }); } finally { epfReminderToday_ = realToday; }
+  t.check('EMI reminder: nothing on the 14th, the first loan on the 15th, the other on the 20th', sent.join() === '0,1,0,1', sent.join());
+}
+
 function epfDryScLoanPapers_(t) {
   const A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, APPS = EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, LN = EPF_PORTAL_SHEETS.LOANS, id = 'LA-DRYRUN-PAPER', older = 'LA-DRYRUN-OLDER';
   const officer = 'DRYRUN-OFFICER-' + Utilities.getUuid(), member = 'DRYRUN-MEMBER-' + Utilities.getUuid(), second = 'DRYRUN-SECOND-' + Utilities.getUuid();
@@ -4733,6 +4787,7 @@ function epfDryScEasyLoan_(t) {
 
     // 4. Surety and nominee.
     t.check('the member cannot be their own surety', save(A, { surety: A }).success === false);
+    t.check('EMI date: the 5th unless another is chosen; a day outside the list is refused', /"EMI due on","The 5th/.test(JSON.stringify(v.preview || save(A, {}).preview)) && save(A, { emiDay: 28 }).success === false && /"EMI due on","The 15th/.test(JSON.stringify(save(A, { emiDay: '15' }).preview)));
     v = save(A, { surety: B });
     let mark = EPF_DRY_RUN_.emails.length;
     const ask = t.step('Emails to the surety and the nominee', function () { return epfEasyLoanSendConsents(tok[A], false); });

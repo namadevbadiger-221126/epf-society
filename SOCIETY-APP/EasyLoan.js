@@ -347,10 +347,12 @@ function epfEzParties_(memberId, d) {
 }
 
 // What both agreed to. When any of it changes, they are asked again.
+// A loan with a monthly EMI only; the other kinds are repaid in one payment.
+function epfEzEmiDay_(d) { return d.kind === 'REGULAR' && EPF_EMI_DAYS_.indexOf(Number(d.emiDay)) >= 0 ? Number(d.emiDay) : EPF_EMI_DAY_USUAL_; }
 function epfEzPrint_(d, parties) {
   const p = parties || {};
   return epfHash_(JSON.stringify([d.kind, Number(d.amount) || 0, d.mode || '', Number(d.months) || 0, Number(d.emi) || 0, d.repayFrom || '', d.purpose || '', d.purposeText || '', d.special || '',
-    p.surety ? p.surety.memberId : '', p.nominee ? p.nominee.name + '|' + p.nominee.email.toLowerCase() : '']));
+    p.surety ? p.surety.memberId : '', p.nominee ? p.nominee.name + '|' + p.nominee.email.toLowerCase() : ''].concat(epfEzEmiDay_(d) === EPF_EMI_DAY_USUAL_ ? [] : ['EMI day ' + d.emiDay])));
 }
 
 function epfEzConsents_(applicationId, print) {
@@ -390,7 +392,7 @@ function epfEzSummary_(memberId, d, f) {
     if (f.owed > 0) rows.push(['Running loan of the member', epfPayRupees_(f.owed)], ['Loan to be repaid in all', epfPayRupees_(f.consolidated)]);
     if (d.kind === 'DEPOSIT') rows.push(['Repayment', 'In one payment within ' + epfEzMonthWords_(f.months) + ' from the day the loan is paid out: about ' + epfPayRupees_(f.emi) + ' on the last day (interest ' + EPF_EZ_RATE_ + ' % a year, only for the days used)'],
       ['Paid from', d.repayFrom === 'DEPOSIT' ? 'The member’s fixed deposit, on the last day' : 'The member’s own money, by the last day'], ['If not repaid by the last day', 'The loan and its interest are adjusted with the member’s fixed deposit'], ['Security', 'The member’s own fixed deposit with the Society']);
-    else rows.push(['Repayment', epfPayRupees_(f.emi) + ' a month for ' + f.months + ' months (interest ' + EPF_EZ_RATE_ + ' % a year)']);
+    else rows.push(['Repayment', epfPayRupees_(f.emi) + ' a month for ' + f.months + ' months (interest ' + EPF_EZ_RATE_ + ' % a year)'], ['EMI due on', 'The ' + epfEmiDayWords_(epfEzEmiDay_(d)) + ' of every month']);
     rows.push(['Purpose', epfEzPurpose_(d)]);
     if (d.special === 'Yes') rows.push(['Special provision', 'The amount is above the ordinary limit; the Society decides']);
   }
@@ -554,7 +556,7 @@ function epfEzView_(memberId) {
     accounts: { span: numbers.span, shares: e.shareCount || 0, shareValue: e.shareCredit || 0, fixd: numbers.fixd, deposit: deposit, loans: loans },
     service: { epfo: e.epfoServiceMonths, society: e.societyServiceMonths, prior: epfEzPrior_(d) }, limits: { share: e.shareLimit, salary: e.salaryLimit, retirement: e.retirementLimit },
     basicOnRecord: e.registeredBasicSalary || 0, types: types, slipMonth: epfPreviousMonthKey_(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM')),
-    lists: { purposes: EPF_EZ_PURPOSES_, cases: EPF_EZ_CASE_STATES_, banks: EPF_EZ_BANKS_, bankPurposes: EPF_EZ_BANK_PURPOSES_, bankEmi: EPF_EZ_BANK_EMI_, special: EPF_EZ_REASONS_.special, relax: EPF_EZ_REASONS_.relax, relaxNames: EPF_EZ_RELAX_ },
+    lists: { emiDays: EPF_EMI_DAYS_.map(function (n) { return [n, epfEmiDayWords_(n)]; }), purposes: EPF_EZ_PURPOSES_, cases: EPF_EZ_CASE_STATES_, banks: EPF_EZ_BANKS_, bankPurposes: EPF_EZ_BANK_PURPOSES_, bankEmi: EPF_EZ_BANK_EMI_, special: EPF_EZ_REASONS_.special, relax: EPF_EZ_REASONS_.relax, relaxNames: EPF_EZ_RELAX_ },
     nominee: parties.nominee ? { name: parties.nominee.name, relationship: parties.nominee.relationship, email: epfEzMask_(parties.nominee.email) } : null, applications: epfEzPast_(memberId), missing: [] };
   out.slipMonthLabel = epfMonthKeyLabel_(out.slipMonth);
   if (!d.kind) return epfClientSafe_(out);
@@ -638,6 +640,7 @@ function epfEzClean_(d, given) {
   if (has('repayFrom')) d.repayFrom = epfEzOne_(g.repayFrom, ['OWN', 'DEPOSIT'], 'how to repay');
   if (has('mode')) d.mode = epfEzOne_(g.mode, ['TERM', 'EMI'], 'how to repay');
   if (has('months')) d.months = Math.max(0, Math.min(84, Math.round(Number(g.months) || 0)));
+  if (has('emiDay')) d.emiDay = epfEmiDayGiven_(g.emiDay);
   if (has('emi')) d.emi = Math.max(0, Math.round(Number(g.emi) || 0));
   if (has('surety')) d.surety = epfEzText_(g.surety, 30, 'Surety Member ID').toUpperCase();
   if (d.kind === 'DEPOSIT') { d.mode = 'TERM'; if (d.months > EPF_EZ_DEPOSIT_MONTHS_) d.months = 0; }
@@ -781,6 +784,7 @@ function epfEasyLoanSubmit(token, code) {
       'Loan Purpose': festival ? 'Not applicable – Festival Advance' : epfEzPurpose_(d), 'Requested Loan Amount': festival ? EPF_EZ_FESTIVAL_.principal : f.requested, 'New Money Asked': festival ? EPF_EZ_FESTIVAL_.principal : f.newMoney,
       'Repayment Period (Months)': festival ? 1 : f.months, 'Repayment Calculation Mode': festival ? 'One-time, day 45 to 48' : d.mode === 'EMI' && d.kind !== 'DEPOSIT' ? 'Monthly EMI amount' : 'Term (months)', 'Requested EMI Amount': !festival && d.mode === 'EMI' ? f.emi : '', 'Calculated Monthly EMI': festival ? '' : f.emi,
       'Repayment Product Terms': festival ? 'Fixed ₹23,456 principal; one-time repayment of ₹24,000 between day 45 and day 48 after disbursement.' : d.kind === 'DEPOSIT' ? 'Loan against the member’s fixed deposit, up to 90 %. One payment within ' + epfEzMonthWords_(f.months) + ' from the disbursement, ' + (d.repayFrom === 'DEPOSIT' ? 'taken from the deposit on the last day' : 'paid by the member') + '; if not repaid by then, adjusted with the deposit.' : '',
+      'EMI Due Day': d.kind === 'REGULAR' ? epfEzEmiDay_(d) : '',
       'Deposit Loan Repaid From': d.kind === 'DEPOSIT' ? d.repayFrom : '',
       'Salary Month at Application': slip.month ? "'" + slip.month : '', 'Salary Slip URL': slip.url || '', 'Basic Salary at Application': slip.basic || '', '7th CPC Pay Level at Application': slip.level || '', '7th CPC Pay Cell at Application': slip.cell || '',
       'Basic Salary Selection Source': slip.basic ? 'Pay level read from the uploaded salary slip' + (slip.changes && (slip.changes.level || slip.changes.cell) ? ', corrected by the member' : '') : none,

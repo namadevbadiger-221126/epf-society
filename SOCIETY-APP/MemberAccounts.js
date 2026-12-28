@@ -213,8 +213,8 @@ function epfMemberNameById_(memberId) {
 }
 
 // Repayment record from verified portal payments that name EMI months. An
-// EMI counts as on time when it was paid by the 5th of its month (or by its
-// scheduled date if that is later).
+// EMI counts as on time when it was paid by the loan's due day of its month
+// (the 5th, or the day the member chose).
 function epfMemberRepaymentRecord_(memberId, loans, dueByLoan) {
   const allocations = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records; }, []);
   const intimations = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records; }, []);
@@ -225,6 +225,8 @@ function epfMemberRepaymentRecord_(memberId, loans, dueByLoan) {
     verified[String(epfReadCell_(row, 'Intimation ID') || '').trim()] = epfParseLoanDate_(epfReadCell_(row, 'Payment Date'));
   });
   const since = new Date(); since.setFullYear(since.getFullYear() - 1);
+  const dayOf = {};
+  (loans || []).forEach(function (loan) { dayOf[String(epfReadCell_(loan, 'Loan Account ID') || '').trim()] = epfEmiDay_(loan); });
   let onTime = 0, late = 0;
   allocations.forEach(function (row) {
     const paidOn = verified[String(epfReadCell_(row, 'Intimation ID') || '').trim()];
@@ -241,7 +243,7 @@ function epfMemberRepaymentRecord_(memberId, loans, dueByLoan) {
     (Array.isArray(months) ? months : []).forEach(function (key) {
       const match = String(key).match(/^(\d{4})-(\d{2})$/);
       if (!match) return;
-      const limit = new Date(Number(match[1]), Number(match[2]) - 1, 5);
+      const limit = new Date(Number(match[1]), Number(match[2]) - 1, dayOf[String(epfReadCell_(row, 'Loan Account ID') || '').trim()] || EPF_EMI_DAY_USUAL_);
       if (paidOn.getTime() <= limit.getTime()) onTime++; else late++;
     });
   });
@@ -303,7 +305,7 @@ function epfMemberSocietyContribution_(memberId, member) {
 function epfMemberAppreciation_(record, contribution, loans) {
   const notes = [];
   if (record.rating === 'excellent') notes.push({ tone: 'praise', title: 'Thank you for repaying on time', text: 'Every EMI recorded in the last 12 months was paid by its due date. Regular repayment keeps loans available for all members.' });
-  if (record.rating === 'good') notes.push({ tone: 'praise', title: 'Good repayment record', text: 'Most EMIs were paid on time. Paying by the 5th of each month avoids the ₹100-a-day late charge.' });
+  if (record.rating === 'good') notes.push({ tone: 'praise', title: 'Good repayment record', text: 'Most EMIs were paid on time. Paying by the due date avoids the ₹100-a-day late charge.' });
   if (contribution.years != null && contribution.years >= 5) notes.push({ tone: 'praise', title: contribution.years + ' years with the Society', text: 'Thank you for being a long-standing member since ' + contribution.admittedOn + '.' });
   if (contribution.suretyCount > 0) notes.push({ tone: 'praise', title: 'You support fellow members', text: 'You stand surety for ' + contribution.suretyCount + (contribution.suretyCount === 1 ? ' member.' : ' members.') + ' Your trust helps colleagues get loans.' });
   if (contribution.referralsJoined > 0) notes.push({ tone: 'praise', title: 'You helped the Society grow', text: contribution.referralsJoined + (contribution.referralsJoined === 1 ? ' colleague you referred has' : ' colleagues you referred have') + ' joined the Society.' });

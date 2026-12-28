@@ -2304,6 +2304,7 @@ function createLoanApplicationForConsent(token, form) {
   if (!requestedAmount) missing.push(isFestivalAdvance ? 'Festival Advance amount is fixed at ₹23,456.' : 'Select the total loan requirement.');
   if (!isFestivalAdvance && requestedAmount && (requestedAmount > (specialLoanRequested ? 1500000 : 1000000) || requestedAmount % 1000 !== 0)) return { success:false, message:specialLoanRequested ? 'Enter a Special Loan request in multiples of ₹1,000, up to ₹15,00,000.' : 'Enter a standard loan amount in multiples of ₹1,000, up to ₹10,00,000 and within your verified eligibility.' };
   const repaymentChoice = isFestivalAdvance ? '' : String(form.repaymentChoice || '').trim();
+  const emiDueDay = isFestivalAdvance ? '' : epfEmiDayGiven_(form.emiDueDay);
   const requestedEmiAmount = isFestivalAdvance ? '' : (Number(form.requestedEmiAmount) || '');
   const eligibilityRelaxationRequested = !isFestivalAdvance && String(form.eligibilityRelaxationRequested || '').toLowerCase() === 'true';
   const relaxationFlags = {
@@ -2465,7 +2466,7 @@ function createLoanApplicationForConsent(token, form) {
   lock.waitLock(10000);
   try {
     const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, [
-      'Application ID','Member ID','Loan Type','Loan Request Type','Loan Purpose','Application Date','Requested Loan Amount','Repayment Period (Months)','Repayment Calculation Mode','Requested EMI Amount',
+      'Application ID','Member ID','Loan Type','Loan Request Type','Loan Purpose','Application Date','Requested Loan Amount','Repayment Period (Months)','Repayment Calculation Mode','Requested EMI Amount','EMI Due Day',
       'Application Status','Verification Remarks','Review Notes','Salary Slip URL','Pending Department Cases','Combined Case or Misappropriation Declaration',
       'Other Bank Loans and Purpose','Eligibility Amount','Gross Eligibility at Application','Net Eligibility at Application','Existing Loan Outstanding at Application','Latest Loan Availed at Application','Additional Loan Window Status','Basic Salary at Application','Share Credit at Application','Existing Open Loans','7th CPC Pay Level at Application','7th CPC Pay Cell at Application','Basic Salary Selection Source',
       'Surety Member ID','Surety Name','Nominee Updated During Application','Repayment Product Terms','Incomplete Details','Application PDF URL','Salary Month at Application',
@@ -2484,7 +2485,7 @@ function createLoanApplicationForConsent(token, form) {
       'Purpose':isFestivalAdvance ? 'Not required for Festival Advance' : loanPurpose,
       'Requested amount':requestedAmount ? '₹' + requestedAmount.toLocaleString('en-IN') : '',
       'Repayment term':isFestivalAdvance ? 'One-time, day 45 to 48' : (repaymentMonths ? repaymentMonths + ' months' : ''),
-      'Repayment preference':isFestivalAdvance ? 'One-time, day 45 to 48' : repaymentChoice,
+      'Repayment preference':isFestivalAdvance ? 'One-time, day 45 to 48' : repaymentChoice + ', EMI due on the ' + epfEmiDayWords_(emiDueDay) + ' of every month',
       'Requested monthly EMI':requestedEmiAmount ? '₹' + Number(requestedEmiAmount).toLocaleString('en-IN') : '',
       'Basic salary per month':declaredBasicSalary ? '₹' + declaredBasicSalary.toLocaleString('en-IN') : '',
       'Salary month shown on the uploaded salary slip':salaryMonth || 'Not received',
@@ -2523,7 +2524,7 @@ function createLoanApplicationForConsent(token, form) {
       'Special Approvals Needed':specialLoanRequested ? 2 : '', 'Special First Approved By':'', 'Special First Approved At':'', 'Special First Approved Amount':'', 'Special First Approval Remarks':'',
       'Loan Purpose':loanPurpose, 'Application Date':new Date(), 'Requested Loan Amount':requestedAmount,
       'Repayment Period (Months)':repaymentMonths, 'Application Status':missing.length ? 'INCOMPLETE_DETAILS' : 'PENDING_CONSENT',
-      'Repayment Calculation Mode':repaymentChoice, 'Requested EMI Amount':requestedEmiAmount,
+      'Repayment Calculation Mode':repaymentChoice, 'Requested EMI Amount':requestedEmiAmount, 'EMI Due Day':emiDueDay,
       'Salary Slip URL':salarySlipUrl, 'Pending Department Cases':form.caseOrMisappropriation === 'Yes' ? (form.caseOrMisappropriationDetails || '') : 'No',
       'Combined Case or Misappropriation Declaration':form.caseOrMisappropriation || '',
       'Financial Misappropriation Declaration':form.caseOrMisappropriation === 'Yes' ? form.caseOrMisappropriationDetails : 'No',

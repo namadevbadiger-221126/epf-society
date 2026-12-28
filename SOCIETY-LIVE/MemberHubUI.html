@@ -1123,7 +1123,7 @@ function setupLoanApplicationWizard_(content) {
   if (!form || form.dataset.loanWizard) return;
   form.dataset.loanWizard = '1';
   const steps = [
-    { title: 'Loan and repayment', names: ['loanType', 'loanRequestTypeLabel', 'loanPurpose', 'loan-amount-guide', 'loanAmount', 'loan-request-share-guidance', 'specialLoanRequest', 'specialLoanJustification', 'loanProductNotice', 'loanRequestRule', 'repaymentChoice', 'loanPeriod', 'requestedEmiAmount', 'emiPreview'] },
+    { title: 'Loan and repayment', names: ['loanType', 'loanRequestTypeLabel', 'loanPurpose', 'loan-amount-guide', 'loanAmount', 'loan-request-share-guidance', 'specialLoanRequest', 'specialLoanJustification', 'loanProductNotice', 'loanRequestRule', 'repaymentChoice', 'loanPeriod', 'requestedEmiAmount', 'emiDueDay', 'emiPreview'] },
     { title: 'Salary', names: ['basicSalary', 'payMatrixLevel', 'payMatrixCell', 'selectedBasicSalaryPreview', 'salaryEligibilityHint', 'salaryMonth', 'salarySlipPortal', 'salarySlip'] },
     { title: 'Surety, nominee and consent', names: ['caseOrMisappropriation', 'caseOrMisappropriationDetails', 'otherBankLoans', 'otherBankLoanDetails', 'suretyMemberId', 'suretyNamePreview', 'nomineeCurrentDetails', 'loanDeclaration', 'loan-form-review', 'portal-form-message'] }
   ];

@@ -128,7 +128,7 @@ function epfErPlan_(input) {
   p.fields[EPF_ER_HISTORY_] = history.length ? JSON.stringify(history) : '';
   p.fields['Repayment Period (Months)'] = months.length + left;
   const lastEmi = epfReadCell_(loan, 'Last EMI Date');
-  if (lastEmi !== '' && lastEmi != null) p.fields['Last EMI Date'] = new Date(today.getFullYear(), today.getMonth() + left, 5);
+  if (lastEmi !== '' && lastEmi != null) p.fields['Last EMI Date'] = new Date(today.getFullYear(), today.getMonth() + left, epfEmiDay_(loan));
   const same = p.emi === before.emi && String(epfReadCell_(loan, EPF_ER_HISTORY_) || '') === p.fields[EPF_ER_HISTORY_] && !p.first;
   if (same && before.months === months.length + left) throw new Error('This is what the loan already has. Nothing to change.');
 

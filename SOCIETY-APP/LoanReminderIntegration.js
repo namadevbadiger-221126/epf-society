@@ -166,7 +166,6 @@ function epfSendDueLoanReminders_() {
   const today = epfReminderToday_();
   epfSafeCall_(epfEzDepositReminders_, 0); // loans against deposit: before and after their last day
   epfSafeCall_(epfPaperReminders_, 0); // loan papers: day 15, 25 and 30
-  if (today.getDate() < 5) return 0;
   const monthKey = epfReminderMonthKey_(today);
   const loans = epfReminderReadTable_(EPF_PORTAL_SHEETS.LOANS, true).records;
   let sent = 0;
@@ -175,8 +174,8 @@ function epfSendDueLoanReminders_() {
     if (epfNormalize_(epfReadCell_(loan, 'Loan Status')) !== 'active' || epfIsFestivalLoan_(loan)) return;
     if (typeof epfLoanIsBulk_ === 'function' && epfLoanIsBulk_(loan)) return; // bulk repayment: no monthly EMI
     const firstDue = epfParseLoanDate_(epfReadCell_(loan, 'First EMI Date'));
-    const dueDate = new Date(today.getFullYear(), today.getMonth(), 5);
-    if (!firstDue || firstDue.getTime() > dueDate.getTime()) return;
+    const dueDate = new Date(today.getFullYear(), today.getMonth(), epfEmiDay_(loan)); // the day the member chose
+    if (!firstDue || today.getTime() < dueDate.getTime() || firstDue.getTime() > dueDate.getTime()) return;
     if (epfMemberLoanPaymentIntimationExists_(loan, monthKey)) return;
     const memberId = String(epfReadCell_(loan, 'Member ID') || '').trim();
     const member = epfReminderMember_(memberId);
@@ -192,7 +191,7 @@ function epfSendDueLoanReminders_() {
     const emiPrincipal = Math.min(principal, Math.max(0, emi - emiInterest));
     const lateDays = Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / 86400000));
     // The loan's contracted annual rate is applied to outstanding principal
-    // from the day after the 5th. The user has specified a ₹100/day EMI late
+    // from the day after the due date. The user has specified a ₹100/day EMI late
     // fee; this is distinct from the post-disbursement document delay charge.
     const lateFeePerDay = 100;
     const lateFee = (typeof epfLatePenaltyApplies_ !== 'function' || epfLatePenaltyApplies_(dueDate)) ? lateDays * lateFeePerDay : 0;

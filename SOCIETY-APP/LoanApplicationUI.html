@@ -207,7 +207,7 @@ function epfLoanApplicationFormInit_(content) {
     const set = function (name, v) { const n = field(name); if (n && v != null && v !== '') { n.value = String(v); n.dispatchEvent(new Event('change', { bubbles:true })); } };
     set('loanType', editApp['Loan Type']); set('loanPurpose', editApp['Loan Purpose']);
     set('repaymentChoice', editApp['Repayment Calculation Mode']); set('loanPeriod', editApp['Repayment Period (Months)']);
-    set('requestedEmiAmount', Number(editApp['Requested EMI Amount']) || ''); set('loanAmount', Number(editApp['Requested Loan Amount']) || '');
+    set('requestedEmiAmount', Number(editApp['Requested EMI Amount']) || ''); set('emiDueDay', Number(editApp['EMI Due Day']) || ''); set('loanAmount', Number(editApp['Requested Loan Amount']) || '');
     set('salaryMonth', monthKey_(editApp['Salary Month at Application'])); set('suretyMemberId', editApp['Surety Member ID']);
     ['caseOrMisappropriation','otherBankLoans'].forEach(function (name) {
       const v = String(editApp[name === 'otherBankLoans' ? 'Other Bank Loans and Purpose' : 'Combined Case or Misappropriation Declaration'] || '').trim();
@@ -322,8 +322,9 @@ function epfLoanApplicationFormInit_(content) {
     if (requestRule && field('specialLoanRequest').checked) requestRule.textContent = 'Fresh, Additional, or Rebond is determined automatically. The Special Loan route is a request for an exception to financial eligibility rules; it is not approval. The administrator must separately record approval and reasons. Festival Advance remains separate.';
     else if (requestRule) requestRule.textContent = 'Fresh loan: the amount entered is the new loan requirement. Rebond / Refinance: the requested amount is the new total and includes the existing regular-loan outstanding. Additional loan: the amount entered is new money. The existing regular-loan principal (PLAN loan, any loan type) is carried into the PLAN account for the revised EMI schedule. Additional treatment is available only when the latest relevant loan was availed within the previous six months. A request type never overrides verified eligibility, Society limits, or approval requirements.';
     if (f) amount.value = '23456'; else if (amount.value === '23456') amount.value = '';
-    ['loanPurpose','repaymentChoice','salaryMonth'].forEach(function (name) { const n = field(name); if (n) { n.disabled = f; n.required = false; n.closest('label').hidden = f; } });
+    ['loanPurpose','repaymentChoice','emiDueDay','salaryMonth'].forEach(function (name) { const n = field(name); if (n) { n.disabled = f; n.required = false; n.closest('label').hidden = f; } });
     if (!f && !value('repaymentChoice')) field('repaymentChoice').value = 'Term (months)';
+    if (!f && !value('emiDueDay')) field('emiDueDay').value = '5';
     ['loanPeriod','requestedEmiAmount'].forEach(function (name) { const n = field(name), visible = !f && value('repaymentChoice') === (name === 'loanPeriod' ? 'Term (months)' : 'Monthly EMI amount'); n.disabled = !visible; n.required = false; n.closest('label').hidden = !visible; });
     // A saved salary is sufficient for the initial preview; a new selection is optional.
     ['payMatrixLevel','payMatrixCell'].forEach(function (name) { field(name).required = false; });

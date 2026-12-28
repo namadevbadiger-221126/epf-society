@@ -3827,6 +3827,7 @@
       select('repaymentChoice', 'Repayment preference', ['Term (months)', 'Monthly EMI amount'], false),
       select('loanPeriod', 'Repayment period (months)', Array.from({ length:84 }, function (_, index) { return String(index + 1); }), true, 'repaymentChoice=Term (months)'),
       text('requestedEmiAmount', 'Preferred monthly EMI amount (₹)', true, 'number', 'repaymentChoice=Monthly EMI amount'),
+      { name: 'emiDueDay', label: 'EMI date: the day of every month on which the EMI is due', type: 'select', options: [1, 5, 10, 15, 20].map(function (day) { return { value: day, label: day + (day === 1 ? 'st' : 'th') + ' of every month' + (day === 5 ? ' (usual)' : '') }; }) },
       { name: 'emiPreview', label: 'Indicative monthly EMI', type: 'info', initial: 'Choose an amount and repayment term to see the EMI estimate.' },
       { name: 'eligibilityRelaxationGuidance', label: 'Eligibility relaxation', type: 'info', initial: 'If an eligible rule prevents the application, select the request below, choose the specific rule and give your reason. Society membership tenure and EPFO service tenure are separate choices; only one of those two may be requested for this application. Retirement / repayment-end and the regular-loan account-count limit may also be requested if each one restricts this application. Share contribution and share-based eligibility cannot be relaxed. The Society administrator decides each request.' },
       checkbox('eligibilityRelaxationRequested', 'I request Society consideration to relax an eligibility condition that prevents this application.', false),
@@ -6021,7 +6022,7 @@
             '<p id="loan-cash-payout-note" class="inline-message" hidden>Cash selected: enter the signed cash voucher or member acknowledgment number before confirming.</p>' +
             '<label class="portal-field"><span>Disbursement date</span><input name="disbursementDate" type="date" value="' + defaultDate + '" required></label>' +
             (bankResult.secondSpell ? '' : '<p id="loan-documents-due" class="inline-message"></p>') +
-            (festivalAdvance ? '' : '<p>The first EMI is due on the 5th of the next month. When the money is paid after the 25th, it is due on the 5th of the month after that.</p><fieldset class="portal-field"><legend>Ask also for (the other papers are made by themselves)</legend>' +
+            (festivalAdvance ? '' : (bankResult.secondSpell ? '' : '<label class="portal-field"><span>EMI date: due on this day of every month</span><select name="emiDueDay">' + (bankResult.emiDays || [5]).map(function (day) { return '<option value="' + day + '"' + (day === bankResult.emiDueDay ? ' selected' : '') + '>' + day + (day === 1 ? 'st' : 'th') + '</option>'; }).join('') + '</select><small>' + (bankResult.emiDueDayChosen ? 'Chosen by the member in the application.' : 'The member has not chosen a date in this application. Ask the member, or leave the 5th.') + '</small></label><p id="loan-first-emi" class="inline-message"></p>') + '<fieldset class="portal-field"><legend>Ask also for (the other papers are made by themselves)</legend>' +
               [['CHEQUE', 'Security cheque without a date'], ['BOND', 'Bond of a member who works outside Hubballi'], ['SALARY', 'Agreement for deduction from salary']].map(function (x) { return '<label class="declaration-checkbox"><input type="checkbox" data-paper-code="' + x[0] + '"><span>' + x[1] + '</span></label>'; }).join('') + '</fieldset>') +
             (bankResult.consolidation && bankResult.consolidation.sources.length ? '<label class="declaration-checkbox"><input name="confirmConsolidationBalances" type="checkbox" required><span>I checked the principal, interest and penalty of the running loan shown above. Add this payout to it.</span></label>' : '') +
             '<label class="declaration-checkbox"><input name="confirmDetails" type="checkbox" required><span id="loan-disbursement-confirm-copy">I checked the fund account, member bank details, amount and payment reference. Proceed to record this disbursement.</span></label>' +
@@ -6058,6 +6059,15 @@
           node.textContent = due ? 'The member’s checklist documents are due by ' + String(due.getDate()).padStart(2, '0') + '-' + String(due.getMonth() + 1).padStart(2, '0') + '-' + due.getFullYear() + ' (30 days).' + (form.elements.disbursementDate.value >= String(bankResult.documentPenaltyFrom || '') ? ' From the next day the charge is ₹100 a day.' : '') : '';
         };
         form.elements.disbursementDate.addEventListener('change', updateDocumentsDue);
+        // As epfNextEmiDate_ on the server.
+        const updateFirstEmi = function () {
+          const node = document.getElementById('loan-first-emi'), parts = String(form.elements.disbursementDate.value || '').split('-').map(Number);
+          if (!node) return;
+          const first = parts.length === 3 && parts[0] > 2000 ? new Date(parts[0], parts[1] - 1 + (parts[2] > Number(bankResult.firstEmiAfterDay || 25) ? 2 : 1), Number(form.elements.emiDueDay.value)) : null;
+          node.textContent = first ? 'First EMI: ' + String(first.getDate()).padStart(2, '0') + '-' + String(first.getMonth() + 1).padStart(2, '0') + '-' + first.getFullYear() + (parts[2] > Number(bankResult.firstEmiAfterDay || 25) ? ' (paid after the 25th, so one month later).' : '.') : '';
+        };
+        if (form.elements.emiDueDay) [form.elements.disbursementDate, form.elements.emiDueDay].forEach(function (input) { input.addEventListener('change', updateFirstEmi); });
+        updateFirstEmi();
         updateDocumentsDue();
         // The running loan's balance is worked out to the payout date, so a new
         // date needs new figures and a new tick.
@@ -6099,6 +6109,7 @@
             ifsc: form.elements.ifsc.value,
             transferReference: form.elements.transferReference.value,
             disbursementDate: form.elements.disbursementDate.value,
+            emiDueDay: form.elements.emiDueDay ? form.elements.emiDueDay.value : '',
             confirmConsolidationBalances: !!(form.elements.confirmConsolidationBalances && form.elements.confirmConsolidationBalances.checked),
             consolidationSignature: bankResult.consolidation && bankResult.consolidation.signature || ''
           };

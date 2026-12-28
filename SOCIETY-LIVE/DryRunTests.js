@@ -1072,7 +1072,10 @@ function epfDryScLoanPapers_(t) {
   t.check('one reminder waits, not two', remind.result && remind.result.message === '1 then 0' && epfPaperMails_().length === before + 1, remind.result && remind.result.message);
   t.refused(t.step('Refused: a line the letterhead does not know', function () { return epfAdminLoanPaperHead(t.token, 'Office | President | MADE-UP NAME | 9000000093\nSomething else'); }), /not understood/);
   t.ok(t.step('Letterhead details saved', function () { return epfAdminLoanPaperHead(t.token, 'Office | President | MADE-UP NAME | 9000000093\nDirector | MADE-UP DIRECTOR\nEmail | office@example.invalid'); }));
-  t.check('the names stand on the papers', /MADE-UP DIRECTOR/.test(epfAdminLoanPapersPreview(t.token).html));
+  const sheets = epfAdminLoanPapersPreview(t.token).html.split('<div class="pg').slice(1), full = sheets.filter(function (p) { return p.indexOf('MADE-UP DIRECTOR') >= 0; }), headed = sheets.filter(function (p) { return p.indexOf('Regn. No. AR') >= 0 && p.indexOf('<img') >= 0; });
+  t.check('office bearers and directors stand only on the first page of the Society’s two letters', full.length === 2 && full[0] === sheets[0] && full.every(function (p) { return p.indexOf('MADE-UP NAME') >= 0 && p.indexOf('Dear Sir / Madam') >= 0; }), full.length);
+  t.check('the Society’s other pages have heading and foot only', headed.length === 6 && headed.every(function (p) { return p.indexOf('office@example.invalid') >= 0; }), headed.length);
+  t.check('papers the member gives are on plain paper', ['MEMBER’S UNDERTAKING AND', '<b>UTILISATION CERTIFICATE', '<b>ECS / NACH DEBIT', '<b>INTIMATION OF LOAN TAKEN', '<b>LETTER WITH THE SECURITY', '<b>UNDERTAKING BOND', '<b>SALARY DEDUCTION: OFFICE'].every(function (x) { const own = sheets.filter(function (p) { return p.indexOf(x) >= 0; }); return own.length && own.every(function (p) { return p.indexOf('<img') < 0 && p.indexOf('office@example.invalid') < 0; }); }));
 }
 
 function epfDryScLoanOnRunningLoan_(t) {

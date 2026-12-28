@@ -2748,6 +2748,8 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - Reminders wait on day 15, 25 and 30. The ₹100 a day follows DocumentPenalty.js when the last payout paper has come; papers asked later carry no charge.
   - **First EMI** (owner): payout after the 25th → 5th of the month after next (`epfNextEmiDate_`, `EPF_FIRST_EMI_AFTER_DAY_`). Loans already paid keep their date.
   - **Letterhead names** are in the sheet Society Letterhead (Loan Papers → Letterhead), **never in this repository**.
+  - **ECS mandate through PNB** (owner, 28-12-2026): Paper 2 follows PNB's own mandate form (read as text only): sponsor bank PNB, the Society collects, the member's account with any bank (SBI, HDFC, ICICI …), period
+    ends with the last EMI. PNB's codes and utility code are for the owner to get and enter under Letterhead; **never print the utility code of PNB's own loan form**. PNB wants cheque size; ask the branch for its form.
   - **Rule of the letterhead** (owner, 28-12-2026, version 2.42.1): names of office bearers and directors only on the first page of a letter of the Society (`epfPaperLetter_`); its later pages and
     enclosures carry heading and foot only (`epfPaperForm_`); **every paper the member gives is on plain paper** (`epfPaperPlain_`), addressed to the Society. Any new letter or form follows it.
   - A list of cards with the same buttons gets `data-one-note`, so "Before you press" stands once above it.

@@ -23,7 +23,8 @@ Each difference is one of:
 
 It also checks the size of each project: Apps Script refuses to save one of
 about 10 MB ("The project is too large to save"). Seen 23-12-2026: 9.9 MB was
-accepted, 10.4 MB was refused.
+accepted, 10.4 MB was refused. What counts is the size after tools/pack-app.js,
+which both update scripts run just before clasp push.
 
 Usage (from the repository root):
   python3 tools/check-app-copies.py            # summary; exit 1 on new drift
@@ -36,6 +37,7 @@ import difflib
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,17 +67,30 @@ def read_text(path):
 def check_sizes():
     """Print the size of what clasp sends for each app; True when one is too large."""
     too_large = False
+    packer = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pack-app.js')
     for folder in (APP, LIVE):
         files = [(os.path.getsize(os.path.join(folder, n)), n)
                  for n in os.listdir(folder) if n.endswith(CODE_EXT)]
-        size = sum(s for s, _ in files) / 1048576.0
+        full = size = sum(s for s, _ in files) / 1048576.0
+        name = os.path.basename(folder)
+        try:
+            run = subprocess.run(['node', packer, folder, '--size'], capture_output=True, text=True)
+        except OSError:
+            print('Size of %-13s node is not here, so the size after packing is not known' % name)
+        else:
+            found = re.search(r'-> ([0-9.]+) MB', run.stdout)
+            if run.returncode or not found:
+                print('Size of %-13s CANNOT BE PACKED, fix it: %s' % (name, run.stderr.strip()))
+                too_large = True
+            else:
+                size = float(found.group(1))
         note = 'ok'
         if size > SIZE_WARN_MB:
             note = 'TOO LARGE' if size > SIZE_MAX_MB else 'getting large, make room'
             note += '; largest: ' + ', '.join(
                 '%s %.2f MB' % (n, s / 1048576.0) for s, n in sorted(files, reverse=True)[:5])
         too_large = too_large or size > SIZE_MAX_MB
-        print('Size of %-13s %.2f MB of about 10 MB - %s' % (os.path.basename(folder), size, note))
+        print('Size of %-13s %.2f MB as sent (%.2f MB in GitHub) of about 10 MB - %s' % (name, size, full, note))
     return too_large
 
 

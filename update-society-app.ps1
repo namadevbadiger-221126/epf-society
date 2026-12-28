@@ -53,11 +53,16 @@ if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 Expand-Archive $zip -DestinationPath $HOME -Force
 Remove-Item -Force $zip
 Copy-Item -Force $linkFile (Join-Path $app '.clasp.json')
-# Apps Script refuses a project of about 10 MB, so check before sending.
+# Apps Script refuses a project of about 10 MB, so the code is packed (comments and
+# spaces out, nothing else) and its size checked before sending. If packing does not
+# work here, nothing is changed by it and the full code is sent as before.
+$packed = $false
+try { node (Join-Path $folder 'tools\pack-app.js') $app; $packed = ($LASTEXITCODE -eq 0) } catch { Write-Host ('  ' + $_) }
+if (-not $packed) { Write-Host '  The code could not be packed, so the full code is used. Please tell Claude.' -ForegroundColor Yellow }
 $sizeMB = [math]::Round(((Get-ChildItem $app -File | Where-Object { '.js', '.html', '.json' -contains $_.Extension -and $_.Name -ne '.clasp.json' } | Measure-Object Length -Sum).Sum / 1MB), 2)
 Write-Host ('  Size of the code: ' + $sizeMB + ' MB (Apps Script takes about 10 MB).')
 if ($sizeMB -gt 9.95) { Set-Location $HOME; throw 'The code is too large for Apps Script, so nothing was sent and the app is unchanged. Paste this message to Claude.' }
-if ($sizeMB -gt 8) { Write-Host '  It is getting large. Please tell Claude to make room.' -ForegroundColor Yellow }
+if ($packed -and $sizeMB -gt 8) { Write-Host '  It is getting large. Please tell Claude to make room.' -ForegroundColor Yellow }
 Set-Location $app
 clasp push --force
 if ($LASTEXITCODE -ne 0) { Set-Location $HOME; throw ('clasp push failed. The backup is in ' + $backup + '. Copy the messages above and paste them to Claude.') }

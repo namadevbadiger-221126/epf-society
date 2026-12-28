@@ -40,8 +40,18 @@ finished, update the relevant section in the same commit.
   sets the version, date and time (IST) in both apps and `EPF_CODE_STAMP_`.
 - **Project size:** Apps Script refuses a project of about **10 MB** ("The
   project is too large to save"; 23-12-2026: 9.9 MB accepted, 10.4 MB refused
-  for the Society app). The same check prints both sizes, warns above 8 MB and
-  fails above 9.5 MB; both update scripts check before `clasp push`. The cause
+  for the Society app). Since 28-12-2026 both update
+  scripts **pack the code on the owner's PC just before `clasp push`**
+  (`tools/pack-app.js`: comments, spaces and names used only inside a function;
+  nothing the app does): 8.27 MB → 6.80 MB, Society app 8.33 → 6.87. GitHub keeps
+  the readable code; the Apps Script editor shows the packed one, one function on
+  a line, so an error is found by its function name, not by the line number.
+  Never pack in place in the repository. Packing fails → the full code is sent.
+  The same check prints both sizes as sent, warns above 8 MB and fails above
+  9.5 MB, also when a file cannot be packed. Test the packed code with
+  `node tools/pack-app.js SOCIETY-APP --to=/tmp/pk/SOCIETY-APP`, then the dry-run
+  runner with `--app=/tmp/pk/SOCIETY-APP`. Next places to make room, if needed:
+  the dry-run tests (0.7 MB), the banner picture in `Styles.html` (0.4 MB). The cause
   was the two loan fund pictures (4.8 MB), now 290 px (shown at 58 px, look
   unchanged): both apps are about 6 MB. Never put large pictures in the code.
 - **One session at a time**, so two sessions do not edit the same files.
@@ -125,6 +135,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/TEST-PLAN.md` | Owner's step-by-step test list: dry run, look-only portal checks, Tally test-company import. |
 | `tests/dryrun-local/` | Node runner for the dry-run scenarios with made-up workbooks (cloud sessions; not sent to Apps Script). |
 | `SOCIETY-LIVE/` | **Society edition**: the Society app (Apps Script project of accounts@) with every feature of `SOCIETY-APP/`, in the Society app's own look. Sent by `update-society-app.ps1`. |
+| `tools/pack-app.js`, `tools/vendor/` | Packs the code before it is sent to Apps Script (run by both update scripts); acorn and terser, unchanged copies with their licences. |
 | `tools/check-app-copies.py` | Lists code that differs between `SOCIETY-APP/` and `SOCIETY-LIVE/`; allowed differences in `tools/app-copies-allowed.json`. |
 
 Live portal (Apps Script deployment "Renewed"), opened by the launcher:

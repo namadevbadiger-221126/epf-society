@@ -43,6 +43,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunTallyDownload', title: 'Tally Download: vouchers and CSV for the dates, mark as sent, second download leaves them out', run: function (t) { epfDryScTallyDownload_(t); } },
   { fn: 'epfDryRunDocumentPenalty', title: 'Late loan documents: ₹100 a day, waiver request first, then a separate payment', run: function (t) { epfDryScDocumentPenalty_(t); } },
   { fn: 'epfDryRunLoanPapers', title: 'Papers after a loan is paid: made at the payout, given by the member, checked by the Loan Follow-up Officer, confirmed in one press; first EMI after the 25th', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScLoanPapers_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
+  { fn: 'epfDryRunPaymentVouchers', title: 'Payment vouchers: prepared before the payout, bank challan and PPS form, approved by Admin-2, joined with the books by themselves', run: function (t) { epfDryScVouchers_(t); } },
   { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
   { fn: 'epfDryRunPenaltyMove', title: 'Late penalty taken from a payment → moved to the loan EMI', run: function (t) { epfDryScPenaltyMove_(t); } },
@@ -104,6 +105,7 @@ const EPF_DRY_SCENARIOS_ = [
 ];
 
 /* ---------- editor entry points ---------- */
+function epfDryRunPaymentVouchers() { return epfDryRunOne_('epfDryRunPaymentVouchers'); }
 function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
@@ -6010,4 +6012,97 @@ function epfDryScSwitchAccount_(t) {
   t.check('the Audit Cell can be connected again', a3.success, JSON.stringify(a3).slice(0, 160));
   t.ok(t.step('Disconnect the member', function () { return epfSwitchDisconnect(a3.token, 'ADMIN', [a3.key], 'MEMBER', M); }));
   t.check('nothing is connected any more', short(list(a3.token, 'ADMIN', [a3.key])) === M + '-,DRYRUN-ADMIN-,DRYRUN-ADMIN-9-' && live(a3, 'ADMIN'), short(list(a3.token, 'ADMIN', [a3.key])));
+}
+
+/* Payment vouchers: prepared before the payout, joined with the books, approved by the second person; bank challan and PPS form. */
+function epfDryScVouchers_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, id = 'LA-DRYRUN-VCH', direct = 'LA-DRYRUN-VCH2', second = 'DRYRUN-SECOND-' + Utilities.getUuid();
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP', { 'Bank Name': 'MADEUP BANK, HUBBALLI', 'Bank Account Number': '900000000011', 'IFSC Code': 'MADE0000001' }); epfDryMember_(B, 'DRYRUN BETA MADEUP', { 'Bank Name': 'MADEUP BANK', 'Bank Account Number': '900000000022', 'IFSC Code': 'MADE0000002' });
+    [[id, A, 600000], [direct, B, 100000]].forEach(function (x) {
+      epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': x[0], 'Member ID': x[1], 'Loan Type': 'Regular Loan', 'Loan Purpose': 'House repair', 'Application Status': 'PROCESSING_FEE_RECEIVED', 'Application Date': epfDryDate_(2026, 12, 2), 'Requested Loan Amount': x[2], 'Sanctioned Amount': x[2],
+        'Approved New Money': x[2], 'Consolidated Loan Amount': x[2], 'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 60, 'Sanctioned EMI Amount': 12500, 'Disbursement Status': '', 'Basic Salary at Application': 90000 });
+      epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-' + x[0], 'Member ID': x[1], 'Loan Application ID': x[0], 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
+    });
+    epfDrySeed_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-V', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 1500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
+    epfDrySeed_(S.USERS, { 'User ID': 'DRYRUN-ADMIN-2', 'Full Name': 'DRYRUN SECOND MADEUP', 'User Role': 'Admin-2', 'Access Level': 'ADMIN', 'Login Status': 'Active', 'Registered Email': 'second@example.invalid', 'Mobile Number': '9000000092' });
+    epfCache_().put('EPF_ADMIN_SESSION_' + second, JSON.stringify({ userId: 'DRYRUN-ADMIN-2' }), 900); EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + second);
+    epfDryJournal_('JRN-VCH-OLD', { date: epfDryDate_(2026, 11, 5), sourceType: 'CASHBANK_EXPENSE', sourceId: 'VCH-OLD', lines: [['Printing and Stationery', 450, 0], ['Cash in Hand', 0, 450]] });
+    epfDryJournal_('JRN-VCH-CONTRA', { date: epfDryDate_(2026, 11, 6), sourceType: 'CASHBANK_CASH_DEPOSIT', sourceId: 'VCH-CON', lines: [['Bank', 1000, 0], ['Cash in Hand', 0, 1000]] });
+    epfDryBankLine_({ id: 'RCN-VCH1', date: epfPaperToday_(), amount: 2360, dir: 'DEBIT', ref: '', narration: 'TO CHQ 001234 MADEUP PRINTERS' });
+  });
+  const dated = function (v) { return v instanceof Date || (v && typeof v === 'object' && Object.keys(v).some(function (k) { return dated(v[k]); })); };
+  const list = function (token) { return epfAdminVouchers(token || t.token); }, of = function (n) { return list().vouchers.find(function (v) { return v.number === n; }); }, save = function (d) { return epfAdminVoucherSave(t.token, d); }, html = function (n, what) { const r = epfAdminVoucherPapers(t.token, n, what); return r.success ? r.html : r.message; };
+  const start = t.step('Admin-1 opens Payment Vouchers', list);
+  t.ok(start);
+  t.check('both loans wait, no voucher yet; the old cash expense is offered, cash put into the bank is not', start.result.waiting.length === 2 && start.result.vouchers.length === 0 && start.result.earlier === 1, JSON.stringify([start.result.waiting.length, start.result.vouchers.length, start.result.earlier]));
+  t.check('no date inside the answer', !dated(start.result));
+  const bank = t.step('The Society’s bank account for the forms', function () { return epfAdminVoucherBank(t.token, 'PNB', { account: '0123456789012345', ifsc: 'PUNB0000000', branch: 'MADEUP BRANCH', sol: '012345', holder: 'MADEUP SOCIETY' }); });
+  t.ok(bank);
+  t.check('kept with the leading zero; the members’ payment settings are not touched', epfVchBank_('PNB').account === '0123456789012345' && epfVchBank_('PNB').sol === '012345' && !epfSettingRecord_(['PAYMENT_BANK_ACCOUNT_NUMBER']));
+
+  const need = epfAdminVoucherForLoan(t.token, id);
+  t.check('payout page: payee, bank and amount come from the records', need.success && !need.voucher && !dated(need) && need.need.amount === Math.min(600000, epfLoanDisbursementState_(id).spellCap) && need.need.account === '900000000011', JSON.stringify(need).slice(0, 300));
+  const made = t.step('Voucher for the loan of ₹' + need.need.amount + ', our cheque to the bank for RTGS', function () { return save({ key: need.need.key, fund: 'Punjab National Bank', mode: 'BRANCH', cheque: '4321', alpha: 'abc', amount: 5 }); });
+  t.ok(made);
+  const L = made.result.number, v = of(L);
+  t.check('number of the financial year, amount from the sanction, six digits', new RegExp('^PV/\\d\\d-\\d\\d/' + epfPnLetter_() + '0001$').test(L) && v.amount === need.need.amount && v.cheque === '004321' && v.alpha === 'ABC' && v.nameOnCheque === 'Yourself for RTGS', JSON.stringify(v));
+  t.check('nothing was posted to the books', t.added(made, S.JOURNAL).length === 0);
+  t.check('PPS form only for a cheque of ₹5 lakh or more', v.pps === (v.amount >= 500000 ? 'MUST' : 'MAY'));
+  const paper = html(L, 'ALL');
+  t.check('papers: voucher, challan with two copies, PPS form in PNB’s words', /PAYMENT VOUCHER/.test(paper) && /BANK’S COPY/.test(paper) && /SOCIETY’S COPY/.test(paper) && /IN POSITIVE PAY SYSTEM/.test(paper) && /0123456789012345/.test(paper) && /Not yet approved/.test(paper) && /by <b>RTGS/.test(paper) && !/undefined|NaN|\[object/.test(paper), paper.slice(-600));
+  epfAdminLoanPaperHead(t.token, 'Office | President | MADE-UP NAME | 9000000093\nDirector | MADE-UP DIRECTOR\nEmail | office@example.invalid');
+  const sheets = html(L, 'ALL').split('<div class="pg').slice(1), named = sheets.map(function (p) { return /MADE-UP NAME/.test(p) && /MADE-UP DIRECTOR/.test(p); });
+  t.check('names on the first page of each paper, not on the second page of the challan; footer on every page', named.join() === 'true,true,false,true' && sheets.every(function (p) { return /office@example\.invalid/.test(p); }), named.join());
+  t.check('preparing it again changes the same voucher', save({ key: need.need.key, fund: 'Punjab National Bank', mode: 'BRANCH', cheque: '004322', alpha: 'ABC' }).number === L && list().vouchers.length === 1);
+  t.check('Home: Admin-1 has the PPS form, Admin-2 the approval', epfVchCases_(epfLvMe_('DRYRUN-ADMIN', 'ADMIN'), 'PPS').length === 1 && epfVchCases_(epfLvMe_('DRYRUN-ADMIN-2', 'ADMIN'), 'APPROVE')[0].turn.mine === true && epfVchCases_(epfLvMe_('DRYRUN-ADMIN', 'ADMIN'), 'APPROVE')[0].turn.mine === false);
+  t.ok(t.step('PPS details given to the bank', function () { return epfAdminVoucherAct(t.token, L, 'PPS', {}); }));
+  t.check('…then nothing is left on Home', epfVchCases_(epfLvMe_('DRYRUN-ADMIN', 'ADMIN'), 'PPS').length === 0);
+  t.refused(t.step('Refused: the person who prepared it approves', function () { return epfAdminVouchersApprove(t.token, [L]); }), /Admin-2 or the Audit Cell approves/);
+  t.ok(t.step('Admin-2 approves', function () { return epfAdminVouchersApprove(second, [L]); }));
+  t.check('the approval is on the voucher', of(L).approvedBy === 'DRYRUN-ADMIN-2' && of(L).flag === 'ADMIN2' && /DRYRUN-ADMIN-2/.test(html(L, 'VOUCHER')));
+  t.check('a new cheque number: approval and PPS date go, both are asked again', save({ number: L, fund: 'Punjab National Bank', mode: 'BRANCH', cheque: '004323', alpha: 'ABC' }).success && !of(L).approvedBy && !of(L).ppsGiven);
+  epfAdminVouchersApprove(second, [L]);
+
+  const today = epfDateInputValue_(new Date());
+  const pay = t.step('Payout recorded', function () { return epfDisburseLoan(t.token, id, { fundAccount: 'Punjab National Bank', transferReference: 'DRYRUN-UTR-9', disbursementDate: today, papers: [] }); });
+  t.ok(pay);
+  t.check('its voucher is paid, still approved, with reference and Journal entry', pay.result.voucherNumber === L && of(L).status === 'PAID' && of(L).reference === 'DRYRUN-UTR-9' && !!of(L).journal && of(L).approvedBy === 'DRYRUN-ADMIN-2', JSON.stringify(of(L)));
+  const pay2 = t.step('Payout without a voucher prepared before', function () { return epfDisburseLoan(t.token, direct, { fundAccount: 'Punjab National Bank', transferReference: '778899', disbursementDate: today, papers: [] }); });
+  t.ok(pay2);
+  t.check('a voucher is made; the cheque number is taken from the reference', of(pay2.result.voucherNumber).cheque === '778899' && of(pay2.result.voucherNumber).payee === 'DRYRUN BETA MADEUP' && list().vouchers.length === 2, JSON.stringify(list().vouchers.map(function (x) { return x.number + x.status; })));
+
+  // Other payments.
+  t.refused(t.step('Refused: no payee', function () { return save({ kind: 'EXPENSE', head: 'Printing and Stationery', amount: 2360, fund: 'Punjab National Bank', mode: 'CHEQUE' }); }), /to whom/);
+  const P = save({ kind: 'EXPENSE', head: 'Printing and Stationery', payee: 'MADEUP PRINTERS', amount: 2360, fund: 'Punjab National Bank', mode: 'CHEQUE', cheque: '1234' }).number;
+  t.check('small cheque: no PPS form, blank lines where nothing is known', of(P).pps === '' && /no PPS form/.test(html(P, 'PPS')) && /____/.test(html(P, 'CHALLAN')));
+  t.refused(t.step('Refused: a PNB payment is not recorded by hand', function () { return epfAdminVoucherAct(t.token, P, 'RECORD', {}); }), /from the bank statement/);
+  const hint = epfVchSuggest_({ amount: 2360, reference: '', narration: 'TO CHQ 001234 MADEUP PRINTERS' });
+  t.check('Cash & Bank proposes the head of the voucher', hint && hint.expenseHead === 'Printing and Stationery' && hint.confidence === 'high', JSON.stringify(hint));
+  t.check('…not for another amount or cheque', !epfVchSuggest_({ amount: 2361, reference: '', narration: 'TO CHQ 001234' }) && !epfVchSuggest_({ amount: 2360, reference: '', narration: 'TO CHQ 009999 SOMEBODY' }));
+  const auto = t.step('All bank lines recorded in one press', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_AUTO', skip: [] }); });
+  t.ok(auto);
+  t.check('the voucher becomes paid by itself, no second one', of(P).status === 'PAID' && list().vouchers.length === 3, JSON.stringify(list().vouchers.map(function (x) { return [x.number, x.status, x.head, x.amount]; })));
+  const C = save({ kind: 'EXPENSE', head: 'Refreshment Expenses', payee: 'MADEUP HOTEL', amount: 640.5, fund: 'Cash in Hand' }).number;
+  t.check('cash: no challan, paise in words', /no challan/.test(html(C, 'CHALLAN')) && /and fifty paise only/.test(html(C, 'VOUCHER')), html(C, 'VOUCHER').slice(0, 0));
+  const rec = t.step('Cash paid: record it', function () { return epfAdminVoucherAct(t.token, C, 'RECORD', { date: today }); });
+  t.ok(rec);
+  t.check('two Journal lines, voucher paid, no second voucher', t.added(rec, S.JOURNAL).length === 2 && of(C).status === 'PAID' && list().vouchers.length === 4);
+  t.refused(t.step('Refused: record it twice', function () { return epfAdminVoucherAct(t.token, C, 'RECORD', { date: today }); }), /already in the books/);
+  const cash = epfAdminCashBankAction(t.token, { action: 'CASH_REMOVE', journalId: of(C).journal, reason: 'Made-up test of a removal' });
+  t.check('taken out of the books: the voucher waits again', cash.success && of(C).status === 'PREPARED' && /taken out of the books/.test(of(C).remarks), JSON.stringify([cash, of(C)]).slice(0, 400));
+  t.ok(t.step('Cancel it', function () { return epfAdminVoucherAct(t.token, C, 'CANCEL', { note: 'made up' }); }));
+  t.refused(t.step('Refused: papers of a cancelled voucher', function () { return epfAdminVoucherPapers(t.token, C, 'ALL'); }), /cancelled/);
+  const old = t.step('Vouchers of earlier payments', function () { return epfAdminVouchers(t.token, true); });
+  t.ok(old);
+  const o = old.result.vouchers.find(function (x) { return x.journal === 'JRN-VCH-OLD'; });
+  t.check('made from the books with the date of the payment', o && o.date === '05-11-2026' && o.amount === 450 && o.mode === 'CASH' && old.result.earlier === 0 && t.added(old, S.JOURNAL).length === 0, JSON.stringify(o));
+  t.check('payee written in afterwards', save({ number: o.number, kind: 'EXPENSE', head: 'Printing and Stationery', payee: 'MADEUP STORES', amount: 9 }).success && of(o.number).payee === 'MADEUP STORES' && of(o.number).amount === 450);
+  const all = t.step('Admin-2 approves all in one press', function () { return epfAdminVouchersApprove(second, list(second).vouchers.filter(function (x) { return x.toApprove; }).map(function (x) { return x.number; })); });
+  t.ok(all);
+  t.check('nothing left to approve; numbers run on without a gap', list(second).vouchers.every(function (x) { return !x.toApprove; }) && list().vouchers.map(function (x) { return Number(x.number.slice(-4)); }).sort().join() === '1,2,3,4,5', list().vouchers.map(function (x) { return x.number; }).join());
+  const aud = 'DRYRUN-AUD-' + Utilities.getUuid();
+  epfDrySetup_(t, function () { epfDrySeed_(S.USERS, { 'User ID': 'DRYRUN-CELL', 'Full Name': 'DRYRUN CELL MADEUP', 'User Role': 'Auditor', 'Login Status': 'Active', 'Email ID': 'cell@example.invalid', 'Mobile Number': '9000000093' }); epfCache_().put('EPF_ADMIN_SESSION_' + aud, JSON.stringify({ userId: 'DRYRUN-CELL' }), 900); EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + aud); });
+  const N = save({ kind: 'EXPENSE', head: 'Office Expenses', payee: 'MADEUP SHOP', amount: 50, fund: 'Cash in Hand' }).number;
+  t.check('the Audit Cell sees and approves, but prepares nothing', list(aud).success && list(aud).waiting.length === 0 && epfAdminVouchersApprove(aud, [N]).success && /Audit Cell/.test(of(N).approvedBy) && !epfAdminVoucherSave(aud, { kind: 'EXPENSE', head: 'Office Expenses', payee: 'X', amount: 5, fund: 'Cash in Hand' }).success);
 }

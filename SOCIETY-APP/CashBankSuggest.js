@@ -195,7 +195,7 @@ function epfCbSuggest_(dir, s) {
   if (!credit && p.channel === 'CHARGES') return { kind: 'EXPENSE', expenseHead: 'Bank Charges', text: 'Bank charges', confidence: 'high', reason: 'bank charge in the narration' };
   if (!credit && p.channel === 'OWN_ACCOUNT') return { kind: 'OWN_ACCOUNT', account: 'PNB FD Account', text: 'Transfer to another Society account (check: FD?)', confidence: 'low', reason: 'transfer to account ' + (s.narration.match(/\d{8,}/) || [''])[0] };
   // A Society expense paid to a member is not a loan (MemberExpense.js).
-  const expense = credit ? null : epfMxSuggest_(dir, s);
+  const expense = credit ? null : epfVchSuggest_(s) || epfMxSuggest_(dir, s); // a voucher written for this payment comes first
   const who = epfCbIdentify_(dir, p);
   if (credit && s.amount <= EPF_CB_TEST_MAX_) return Object.assign(who ? { memberId: who.member.id, memberName: who.member.name, how: who.how } : {}, { kind: 'TEST_PAYMENT', confidence: 'medium',
     text: 'Test payment of ₹' + s.amount.toLocaleString('en-IN') + ': set aside in Suspense, not on any loan or shares', reason: 'too small for an EMI, shares or a fee; if it was a real payment, record it by hand' });

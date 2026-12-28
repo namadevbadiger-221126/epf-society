@@ -107,6 +107,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
 | `SOCIETY-APP/LoanProvisionalShares.js` | Loan eligibility with share payments not yet confirmed from the bank; payout waits for them (both apps, same file). |
 | `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
+| `SOCIETY-APP/PaymentVoucher.js`, `PaymentVoucherUI.html` | **Payment Vouchers** for loans paid out and every other payment; bank challan (two copies); PPS form for a cheque of ₹5 lakh or more (both apps, same files). |
 | `SOCIETY-APP/LoanPapers.js`, `LoanPapersUI.html` | **Loan papers** after a payout: letter, schedule and forms on the letterhead as PDFs; member returns them, Loan Follow-up Officer checks; letterhead names; reminders (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
 | `SOCIETY-APP/LatePenalty.js` | Late penalty: waiver request first, then paid only as a separate penalty payment; follows the total overdue (both apps). |
@@ -2750,6 +2751,17 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - A list of cards with the same buttons gets `data-one-note`, so "Before you press" stands once above it.
   - Papers 4, 5 and 6 still have to be read by the legal adviser; Bye-laws and EPFO staff regulations were not read. The bank's utility code for NACH is not known.
   Dry run `epfDryRunLoanPapers` (46 checks); screens and papers looked at in a browser with made-up data. Google's own PDF (Kannada letters) not yet seen: press "Preview the papers" first. Not yet tested in Apps Script.
+- 28-12-2026 (owner: "While disbursing the loan amount and any other payments, prepare payment voucher. For Bank Payment prepare payment voucher challan, if the amount is 5 lakh and above prepare PPS form"; version 2.43.0, both apps): **Payment Vouchers**
+  (`PaymentVoucher.js`; sheet Payment Vouchers; numbers PV/26-27/P0001, letter A in the accounts@ app). Finance and Registers, Admin-2's and the Audit Cell's page, a box on the loan payout page, pending work on Home.
+  - Admin-1 prepares (payee's bank details come from the member's record), prints, signs, pays. Admin-2 / Audit Cell approves, all in one press, never what the same person prepared. **Approval never holds up a payment** (Claude's choice).
+  - The challan (bank's copy, Society's copy) is for a payment through a bank. **PPS only when a cheque is used**: from ₹5 lakh by itself, from ₹50,000 on request (PNB: optional from ₹50,000, compulsory in clearing from ₹5 lakh, at least one working day before;
+    `ppay.pnb.bank.in/PPS_Content_Website.pdf`). Details of a cheque not yet given to the bank are pending work of Admin-1.
+  - **A PNB voucher posts nothing**: it becomes paid when the statement line or the loan payout is recorded, and gives that line its purpose. Cash and KCC: "Paid: record it" posts Journal `CASHBANK_VOUCHER`. Payments in the books from 28-12-2026
+    without a voucher get one by themselves; earlier ones from 01-10-2026 in one press.
+  - The Society's account number, branch and SOL ID are typed once on the screen (Settings `VOUCHER_BANK_PNB` / `_KCC`), **never in the repository**.
+  - **Letterhead rule of the owner, for every paper of the portal**: the first page has the full letterhead with the names of office bearers and directors; later pages have the header and footer only; papers a member submits are plain (`epfVchSheet_`).
+  - Column names there avoid "paid", "fee" and "amount" for dates and text, because `epfReadCell_` turns such columns into numbers.
+  Dry run `epfDryRunPaymentVouchers` (49 checks); screens and papers looked at in a browser with made-up data. PNB's own printed RTGS form was not seen. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

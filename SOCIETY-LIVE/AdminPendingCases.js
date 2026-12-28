@@ -24,7 +24,8 @@ function epfAdminPendingQueues_(admin) {
     { label: 'Changes waiting for the second approval', cases: second.map(named), action: 'admin-audit-approvals', title: 'Waiting for Approval' },
     { label: 'Accepted payments to confirm', cases: confirm.payments.map(named), action: 'admin-audit-payments', title: 'Confirm Payments' },
     { label: 'Accepted member details to confirm', cases: confirm.details.map(named), action: 'admin-audit-details', title: 'Confirm Member Details' },
-    { label: 'Accepted loan papers to confirm', cases: epfPaperCases_(me, true).map(named), action: 'admin-loan-papers', title: 'Loan Papers' }
+    { label: 'Accepted loan papers to confirm', cases: epfPaperCases_(me, true).map(named), action: 'admin-loan-papers', title: 'Loan Papers' },
+    { label: 'Payment vouchers to approve', cases: epfVchCases_(me, 'APPROVE').map(named), action: 'admin-payment-vouchers', title: 'Payment Vouchers' }
   ];
   // The Audit Cell gets its own steps only: it cannot open the queues of the office.
   if (auditor) return secondSteps.concat([
@@ -87,6 +88,7 @@ function epfAdminPendingQueues_(admin) {
     { label: 'Loan sanction, processing and disbursement', cases: loanProcess, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan consent follow-up', cases: loanConsent, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan papers left unchecked', cases: epfPaperCases_(me, false).map(named), action: 'admin-loan-papers', title: 'Loan Papers' },
+    { label: 'Positive Pay (PPS): cheque details to give to PNB', cases: epfVchCases_(me, 'PPS').map(named), action: 'admin-payment-vouchers', title: 'Payment Vouchers' },
     { label: 'Smart Loan: processing fee to give back', cases: easyRefunds, action: 'admin-easy-refunds', title: 'Smart Loan: Fee Refunds' },
     { label: 'Loan against deposit: last day over', cases: depositLoans, action: 'admin-deposit-loans', title: 'Smart Loan: Deposit Loans' },
     { label: 'Payment intimations', cases: payments, action: 'admin-payment-verification', title: 'Payment Verification' },

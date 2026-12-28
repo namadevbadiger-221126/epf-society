@@ -1,0 +1,198 @@
+<script>
+/* Payment vouchers (PaymentVoucher.js; owner, 28-12-2026). Same file in both apps.
+   loadPaymentVouchers_: the screen of Admin-1, Admin-2 and the Audit Cell. epfLoanVoucher_: the box on the payout page of a loan.
+   epfVoucherButtons_: buttons that open the papers, for any page. */
+(function () {
+  const esc = function (v) { return escapeHtml(v == null ? '' : v); };
+  const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+  const failed = function (e) { return e && e.message || 'No answer came. Please try again.'; };
+  const row = 'display:flex;flex-wrap:wrap;gap:8px';
+  const say = function (line, text, bad) { line.className = 'hub-status' + (bad ? ' is-error' : ''); line.textContent = text || ''; };
+  const call = function (line, button, busy, send, done) {
+    button.disabled = true; say(line, busy);
+    const bad = function (e) { button.disabled = false; say(line, failed(e), true); };
+    send(google.script.run.withSuccessHandler(function (a) { if (a && a.success) done(a); else bad(a); }).withFailureHandler(bad));
+  };
+  const iso = function (d) { const p = /^(\d\d)-(\d\d)-(\d{4})$/.exec(d || ''); return p ? p[3] + '-' + p[2] + '-' + p[1] : ''; };
+
+  /* ---- the papers ---- */
+  window.epfVoucherButtons_ = function (number, v) {
+    if (!number) return '';
+    const button = function (part, text, main) { return '<button class="hub-btn' + (main ? ' is-primary' : '') + '" type="button" data-vch-paper="' + part + '" data-number="' + esc(number) + '">' + text + '</button>'; };
+    return '<div class="hub"><p style="' + row + '">' + (v ? button('VOUCHER', 'Voucher', true) + (v.bankPaper ? button('CHALLAN', 'Bank challan') : '') + (v.pps ? button('PPS', 'PPS form') : '') : button('ALL', 'Open the payment voucher', true)) + '</p><p class="hub-status" role="status"></p></div>';
+  };
+  document.addEventListener('click', function (event) {
+    const b = event.target.closest && event.target.closest('[data-vch-paper]');
+    if (!b) return;
+    const line = b.closest('.hub').querySelector('.hub-status');
+    call(line, b, 'Making the paper…', function (g) { g.epfAdminVoucherPapers(adminSessionToken, b.dataset.number, b.dataset.vchPaper); }, function (a) {
+      b.disabled = false;
+      const pdf = !!a.pdf, bytes = pdf ? Uint8Array.from(atob(a.pdf), function (x) { return x.charCodeAt(0); }) : a.html, url = URL.createObjectURL(new Blob([bytes], { type: pdf ? 'application/pdf' : 'text/html;charset=utf-8' }));
+      line.className = 'hub-status';
+      line.innerHTML = (a.message ? esc(a.message) + ' ' : '') + 'Ready: <a href="' + url + '" target="_blank" rel="noopener"' + (pdf ? ' download="' + esc(a.fileName) + '"' : '') + '>' + (pdf ? 'open ' + esc(a.fileName) : 'open it to print') + '</a>';
+      if (pdf) line.querySelector('a').click();
+    });
+  });
+
+  /* ---- the form: of = what is known (a waiting loan or refund, a voucher to correct, or nothing) ---- */
+  const formHtml = function (of, r) {
+    const fixed = !!of.key, paid = of.status === 'PAID', kinds = { ADVANCE: 'Advance payment', SHARE_BACK: 'Share contribution given back, membership withdrawn' };
+    const opt = function (list, on) { return list.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (x[0] === on ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join(''); };
+    const field = function (name, text, html, group) { return '<label class="hub-field"' + (group ? ' data-of="' + group + '"' : '') + '><span>' + text + '</span>' + html + '</label>'; };
+    const input = function (name, value, more) { return '<input name="' + name + '" value="' + esc(value) + '" ' + (more || '') + '>'; };
+    const purpose = of.kind === 'ADVANCE' || of.kind === 'SHARE_BACK' ? of.kind : of.kind === 'EXPENSE' ? 'E:' + of.head : '';
+    const funds = r.funds.indexOf(of.fund) < 0 && of.fund ? r.funds.concat([of.fund]) : r.funds;
+    return '<form data-vch-form autocomplete="off">' + (fixed || of.head && !purpose ? hubRows_([['Paid to', of.payee + (of.member ? ' · ' + of.member : '')], ['For', of.particulars], ['Amount', money(of.amount)]]) :
+        field('what', 'ಏಕೆ · What is the payment for?', '<select name="what" required><option value="">Choose…</option>' + opt(r.heads.map(function (h) { return ['E:' + h, h]; }).concat(Object.keys(kinds).map(function (k) { return [k, kinds[k]]; })), purpose) + '</select>') +
+        field('payee', 'ಯಾರಿಗೆ · Paid to (choose a member or write a name)', input('payee', of.payee ? of.payee + (of.member ? ' · ' + of.member : '') : '', 'list="vch-members" maxlength="160" required')) + '<datalist id="vch-members">' + r.members.map(function (m) { return '<option value="' + esc(m.name + ' · ' + m.id) + '">'; }).join('') + '</datalist>' +
+        field('amount', 'ಮೊತ್ತ · Amount ₹', input('amount', of.amount || '', 'type="number" min="0.01" step="0.01" inputmode="decimal" required' + (paid ? ' readonly' : '')))) +
+      '<div class="hub-fields">' + field('fund', 'Paid from', '<select name="fund"' + (paid ? ' disabled' : '') + '>' + opt(funds.map(function (f) { return [f, f]; }), of.fund) + '</select>') +
+      field('mode', 'How is it paid?', '<select name="mode">' + (paid && of.mode === 'BANK' ? '<option value="">As in the bank statement</option>' : '') + opt([['BRANCH', 'Our cheque to the bank for RTGS / NEFT'], ['CHEQUE', 'Cheque given to the payee'], ['ONLINE', 'Internet banking']], of.mode) + '</select>', 'bank') +
+      field('date', 'Date of the voucher', input('date', iso(of.date) || r.today, 'type="date" required' + (paid ? ' readonly' : ''))) + '</div>' +
+      '<div class="hub-fields" data-of="bank">' + field('account', 'Account number of the payee', input('account', of.account, 'inputmode="numeric" maxlength="30"')) + field('ifsc', 'IFSC of the payee', input('ifsc', of.ifsc, 'maxlength="14"')) + field('bank', 'Bank and branch of the payee', input('bank', of.bank, 'maxlength="120"')) + '</div>' +
+      '<div class="hub-fields" data-of="cheque">' + field('cheque', 'Cheque number', input('cheque', of.cheque, 'inputmode="numeric" maxlength="6"')) + field('alpha', 'Letters before the number, if any', input('alpha', of.alpha, 'maxlength="3"')) + field('chequeDate', 'Cheque date', input('chequeDate', iso(of.chequeDate), 'type="date"')) + field('nameOnCheque', 'Name on the cheque', input('nameOnCheque', of.nameOnCheque, 'maxlength="160" placeholder="As usual"')) + '</div>' +
+      (fixed ? '' : field('particulars', 'Particulars (bill number, meeting, reason)', input('particulars', of.particulars === of.head ? '' : of.particulars, 'maxlength="480"'))) +
+      '<p data-need></p><p>What you leave empty is printed as a line to fill by hand.</p><button class="hub-btn is-primary" type="submit">' + (of.number ? 'Save the correction' : 'Prepare the voucher') + '</button> <p class="hub-status" role="status"></p></form>';
+  };
+  // done(answer) after saving.
+  const wireForm = function (box, of, r, done) {
+    const form = box.querySelector('[data-vch-form]'), f = form.elements, line = form.querySelector('.hub-status'), v = function (n) { return f[n] ? String(f[n].value || '').trim() : ''; };
+    const member = function () { const id = (v('payee').match(/· ([^·]+)$/) || [])[1]; return id && r.members.find(function (m) { return m.id === id.trim(); }) || null; };
+    const look = function () {
+      const cash = v('fund') === 'Cash in Hand', bank = !cash && v('fund') !== 'Transfer of Loan Account', cheque = bank && ['BRANCH', 'CHEQUE'].indexOf(v('mode')) >= 0, amount = of.key ? of.amount : Number(v('amount')) || 0;
+      form.querySelectorAll('[data-of]').forEach(function (x) { x.hidden = x.dataset.of === 'bank' ? !bank : !cheque; x.style.display = x.hidden ? 'none' : ''; });
+      form.querySelector('[data-need]').innerHTML = 'Papers: <strong>voucher' + (bank ? ', bank challan' : '') + (cheque && amount >= 500000 ? ', PPS form' : '') + '</strong>.' + (cheque && amount >= 500000 ? ' PNB pays a cheque of ₹5 lakh or more only when it got the details at least one working day before.' : bank && amount >= 500000 && v('mode') === 'ONLINE' ? ' There is no PPS form without a cheque.' : '');
+    };
+    form.addEventListener('change', function (e) {
+      const m = e.target.name === 'payee' && member();
+      if (m) { f.account.value = m.account; f.ifsc.value = m.ifsc; f.bank.value = m.bank; }
+      look();
+    });
+    form.addEventListener('input', look);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const what = v('what'), m = member(), data = { number: of.number || '', key: of.number ? '' : of.key || '', kind: what.indexOf('E:') === 0 ? 'EXPENSE' : what, head: what.slice(2), payee: m ? m.name : f.payee ? v('payee') : of.payee, member: m ? m.id : f.payee ? '' : of.member };
+      ['amount', 'fund', 'mode', 'date', 'account', 'ifsc', 'bank', 'cheque', 'alpha', 'chequeDate', 'nameOnCheque', 'particulars'].forEach(function (n) { data[n] = v(n); });
+      if (!f.particulars) data.particulars = of.particulars;
+      call(line, form.querySelector('[type="submit"]'), 'Saving the voucher…', function (g) { g.epfAdminVoucherSave(adminSessionToken, data); }, done);
+    });
+    look();
+  };
+  const facts = function (v) {
+    return hubRows_([['For', v.head + (v.particulars && v.particulars !== v.head ? ' · ' + v.particulars : '')], ['Paid from', v.fund + ' · ' + (v.route || v.modeText) + (v.cheque ? ' · cheque ' + (v.alpha ? v.alpha + ' ' : '') + v.cheque + (v.chequeDate ? ' of ' + v.chequeDate : '') : '')], ['Bank of the payee', v.bankPaper ? [v.bank, v.account, v.ifsc].filter(Boolean).join(' · ') : ''], ['Prepared', [v.by, v.at].filter(Boolean).join(', ')],
+      ['Approved', v.approvedBy ? v.approvedBy + (v.approvedAt ? ', ' + v.approvedAt : '') : ''], ['Paid', v.paid ? v.paid + (v.reference ? ' · ' + v.reference : '') : ''], ['PPS details given to the bank', v.ppsGiven], ['Remark', v.remarks]]);
+  };
+
+  /* ---- the payout page of a loan ---- */
+  window.epfLoanVoucher_ = function (box, applicationId, payout) {
+    if (!box) return;
+    const r = { funds: ['Punjab National Bank', 'KCC Bank Account', 'Cash in Hand', 'Transfer of Loan Account'], heads: [], members: [], today: '' }, name = '<h3>ಪಾವತಿ ಚೀಟಿ · Payment voucher</h3>';
+    const show = function (message) {
+      box.innerHTML = '<section class="hub hub-card">' + name + '<p class="hub-status" role="status">Loading…</p></section>';
+      const bad = function (e) { if (box.isConnected) box.innerHTML = '<section class="hub hub-card">' + name + '<p class="hub-status is-error">' + esc(failed(e)) + ' The payout can be recorded without it; the voucher is made then.</p></section>'; };
+      google.script.run.withSuccessHandler(function (a) {
+        if (!box.isConnected) return;
+        if (!a || !a.success) { bad(a); return; }
+        r.today = a.today;
+        const v = a.voucher, form = function (of) { box.querySelector('[data-place]').innerHTML = formHtml(of, r); wireForm(box, of, r, function (x) { show(x.message); }); };
+        box.innerHTML = '<section class="hub hub-card">' + name + (message ? '<p class="success-note" role="status">' + esc(message) + '</p>' : '') +
+          (v ? '<p><strong>' + esc(v.number) + '</strong> ' + epfFlagHtml(v.flag, { compact: true }) + '</p>' + facts(v) + epfVoucherButtons_(v.number, v) + '<p>Print, sign and pay. Then record the payout below; the voucher becomes “paid” by itself.</p><button class="hub-btn" type="button" data-edit>Correct the voucher</button>'
+            : '<p>Prepare it before the money goes: voucher and bank challan, and the PPS form for a cheque of ₹5 lakh or more. Without it the voucher is made when you record the payout.</p><button class="hub-btn is-primary" type="button" data-edit>Prepare the voucher</button>') + '<div data-place></div></section>';
+        box.querySelector('[data-edit]').onclick = function () { this.hidden = true; form(v ? Object.assign({}, a.need, v) : Object.assign({ mode: 'BRANCH' }, a.need, { fund: payout.elements.fundAccount.value || a.need.fund })); };
+        if (!v) return;
+        // The payout form follows the voucher.
+        const source = payout.elements.fundAccount, wanted = Array.prototype.find.call(source.options, function (o) { return !o.disabled && o.value === v.fund; });
+        if (wanted && !source.value) { source.value = v.fund; source.dispatchEvent(new Event('change')); }
+        if (!payout.elements.transferReference.value) payout.elements.transferReference.value = v.mode === 'CASH' ? v.number : v.cheque || '';
+      }).withFailureHandler(bad).epfAdminVoucherForLoan(adminSessionToken, applicationId);
+    };
+    show();
+  };
+
+  /* ---- the screen ---- */
+  let seen = 'OPEN', words = '';
+  const tests = {
+    OPEN: ['Not yet paid', function (v) { return v.status === 'PREPARED'; }], APPROVE: ['To approve', function (v) { return v.status !== 'CANCELLED' && !v.approvedBy; }], PPS: ['PPS form to give to the bank', function (v) { return v.status === 'PREPARED' && v.pps === 'MUST' && !v.ppsGiven; }],
+    PAID: ['Paid', function (v) { return v.status === 'PAID'; }], ALL: ['All', function () { return true; }]
+  };
+  window.loadPaymentVouchers_ = function (message, bad, earlier) {
+    const c = document.getElementById('app-content'), name = 'ಪಾವತಿ ಚೀಟಿಗಳು · Payment Vouchers';
+    c.innerHTML = '<h2>' + name + '</h2><p class="inline-message" role="status">' + (earlier ? 'Making the vouchers of earlier payments…' : 'Loading the vouchers…') + '</p>';
+    const start = c.firstChild, wrong = function (e) { if (start.isConnected) showDataError(c, name, failed(e)); };
+    google.script.run.withSuccessHandler(function (r) {
+      if (!start.isConnected) return;
+      if (!r || !r.success) { wrong(r); return; }
+      if (earlier && r.earlier) { loadPaymentVouchers_(message, bad, true); return; } // sixty at a time
+      const count = function (k) { return r.vouchers.filter(tests[k][1]).length; }, mine = r.vouchers.filter(function (v) { return v.toApprove; });
+      if (r.second && mine.length && seen === 'OPEN') seen = 'APPROVE';
+      const button = function (act, text, main) { return '<button class="hub-btn' + (main ? ' is-primary' : '') + '" type="button" data-vch-act="' + act + '">' + text + '</button>'; };
+      const card = function (v) {
+        const state = v.status === 'PAID' ? '<span class="hub-chip is-good">Paid</span>' : v.status === 'CANCELLED' ? '<span class="hub-chip is-dim">Cancelled</span>' : '<span class="hub-chip is-warn">Not yet paid</span>';
+        const next = v.status !== 'PREPARED' ? '' : v.kind === 'LOAN' ? 'Paid? Record it on the payout page of the loan.' : v.kind === 'REFUND' ? 'Paid? Record it in Smart Loan: Fee Refunds.' : v.canRecord ? '' : 'It becomes “paid” by itself when the bank statement is recorded.';
+        let act = '';
+        if (v.toApprove) act += button('APPROVE', 'Approve', true);
+        if (r.office && v.canRecord) act += button('RECORD', 'Paid: record it', !v.toApprove);
+        if (r.office && v.status === 'PREPARED' && v.pps === 'MUST' && !v.ppsGiven) act += button('PPS', 'PPS details given to the bank');
+        if (r.office && v.kind === 'LOAN' && v.status === 'PREPARED') act += button('PAY', 'Open the payout page');
+        if (r.office && v.status !== 'CANCELLED') act += button('EDIT', 'Correct');
+        if (r.office && v.status === 'PREPARED') act += button('CANCEL', 'Cancel');
+        return '<section class="hub-card" data-vch="' + esc(v.number) + '"><div class="hub-loan-head"><strong>' + esc(v.number) + ' · ' + esc(v.payee || 'Payee not written') + '<br>' + money(v.amount) + '</strong><span>' + state + (v.flag ? ' ' + epfFlagHtml(v.flag, { compact: true }) : '') + '</span></div>' + hubRows_([['Date', v.date]]) + facts(v) +
+          (v.pps === 'MUST' && v.status === 'PREPARED' && !v.ppsGiven ? '<p><strong>Cheque of ₹5 lakh or more: give the PPS form to the bank at least one working day before the cheque is presented.</strong></p>' : '') + (next ? '<p>' + next + '</p>' : '') + (r.second && v.blocked ? '<p>' + esc(v.blocked) + '</p>' : '') +
+          (v.status === 'CANCELLED' ? '' : epfVoucherButtons_(v.number, v)) + '<p style="' + row + '">' + act + '</p><div data-more></div><p class="hub-status" role="status" data-line></p></section>';
+      };
+      const w = r.waiting, banks = r.banks, bankForm = function (k, title) {
+        const b = banks[k], put = function (n, text) { return '<label class="hub-field"><span>' + text + '</span><input name="' + n + '" value="' + esc(b[n]) + '" maxlength="160"></label>'; };
+        return '<form data-bank="' + k + '" autocomplete="off"><h3>' + title + '</h3><div class="hub-fields">' + put('account', 'Account number') + put('ifsc', 'IFSC') + put('branch', 'Branch') + put('sol', 'SOL ID of the branch') + put('holder', 'Name of the account, as in the passbook') + '</div><button class="hub-btn is-primary" type="submit">Save</button><p class="hub-status" role="status"></p></form>';
+      };
+      c.innerHTML = '<h2>' + name + '</h2><div class="hub"><p class="inline-message' + (bad ? ' is-error' : '') + '" role="status">' + esc(message || '') + '</p>' +
+        '<p>' + (r.office ? 'Prepare the voucher, print it, sign it and pay. ' : '') + 'Admin-2 or the Audit Cell approves; no payment waits for that.</p>' +
+        (mine.length ? '<section class="hub-card"><p><strong>' + mine.length + (mine.length === 1 ? ' voucher' : ' vouchers') + ' to approve, together ' + money(mine.reduce(function (s, v) { return s + v.amount; }, 0)) + '.</strong></p><button class="hub-btn is-primary" type="button" data-vch-all>Approve all ' + mine.length + '</button><p class="hub-status" role="status"></p></section>' : '') +
+        (w.length ? '<section class="hub-card"><h3>ಪಾವತಿಗೆ ಬಾಕಿ · Waiting to be paid, no voucher yet</h3>' + w.map(function (x, i) { return '<div data-wait="' + i + '"><p><strong>' + esc(x.payee || x.member) + ' · ' + money(x.amount) + '</strong><br>' + esc(x.particulars) + '</p><button class="hub-btn is-primary" type="button">Prepare the voucher</button><div data-more></div></div>'; }).join('') + '</section>' : '') +
+        (r.office ? '<details class="hub-card" data-new><summary><strong>ಹೊಸ ಚೀಟಿ · New voucher for another payment</strong></summary><div data-place></div></details>' : '') +
+        (r.office && r.earlier ? '<section class="hub-card"><p><strong>' + r.earlier + (r.earlier === 1 ? ' earlier payment has' : ' earlier payments have') + ' no voucher</strong> (01-10-2026 to 27-12-2026). They are made from the books; no account changes.</p><button class="hub-btn" type="button" data-vch-earlier>Make their vouchers</button></section>' : '') +
+        '<div class="hub-fields"><label class="hub-field"><span>Show</span><select data-show>' + Object.keys(tests).map(function (k) { return '<option value="' + k + '"' + (k === seen ? ' selected' : '') + '>' + tests[k][0] + ' (' + count(k) + ')</option>'; }).join('') + '</select></label><label class="hub-field"><span>Find by name, number or amount</span><input type="search" data-find value="' + esc(words) + '"></label></div><div data-list data-one-note></div>' +
+        (r.more ? '<p>' + r.more + ' older vouchers are in the sheet Payment Vouchers.</p>' : '') +
+        (r.office ? '<details class="hub-card" data-banks' + (banks.PNB.account && banks.PNB.branch ? '' : ' open') + '><summary><strong>The Society’s bank account on the challan and PPS form' + (banks.PNB.account && banks.PNB.branch ? '' : ' (please enter it once)') + '</strong></summary>' + bankForm('PNB', 'Punjab National Bank') + bankForm('KCC', 'KCC Bank') + '</details>' : '') + '</div>';
+      const one = function (s) { return c.querySelector(s); }, list = one('[data-list]'), again = function (text, isBad) { if (list.isConnected) loadPaymentVouchers_(text, isBad); };
+      const saved = function (a) { again(a.message); };
+      const today = r.today;
+      const act = function (b) {
+        const box = b.closest('[data-vch]'), number = box.dataset.vch, v = r.vouchers.find(function (x) { return x.number === number; }), more = box.querySelector('[data-more]'), line = box.querySelector('[data-line]'), what = b.dataset.vchAct;
+        const send = function (from, data) { call(line, from, 'Saving…', function (g) { g.epfAdminVoucherAct(adminSessionToken, number, what, data); }, saved); };
+        if (what === 'APPROVE') { call(line, b, 'Approving…', function (g) { g.epfAdminVouchersApprove(adminSessionToken, [number]); }, saved); return; }
+        if (what === 'PAY') { disburseLoanFromApplication(v.app, ''); return; }
+        if (what === 'EDIT') { more.innerHTML = formHtml(v, r); wireForm(more, v, r, saved); return; }
+        more.innerHTML = what === 'CANCEL' ? '<label class="hub-field"><span>Why? (if you wish)</span><input name="note" maxlength="300"></label><button class="hub-btn is-primary" type="button">Yes, cancel this voucher</button>'
+          : '<div class="hub-fields"><label class="hub-field"><span>' + (what === 'PPS' ? 'Given to the bank on' : 'Paid on') + '</span><input name="date" type="date" value="' + today + '" max="' + today + '"></label>' + (what === 'RECORD' ? '<label class="hub-field"><span>Reference, if any</span><input name="reference" maxlength="120" value="' + esc(v.cheque) + '"></label>' : '') + '</div><button class="hub-btn is-primary" type="button">' + (what === 'PPS' ? 'Save the date' : 'Put ' + money(v.amount) + ' in the books') + '</button>';
+        const save = more.querySelector('button');
+        save.onclick = function () { const data = {}; more.querySelectorAll('input').forEach(function (x) { data[x.name] = x.value; }); send(save, data); };
+        more.querySelector('input').focus();
+      };
+      const draw = function () {
+        const parts = words.toLowerCase().split(/\s+/).filter(Boolean), shown = r.vouchers.filter(tests[seen][1]).filter(function (v) { const t = [v.number, v.payee, v.member, v.amount, v.head, v.particulars, v.cheque, v.reference, v.app, v.loan].join(' ').toLowerCase(); return parts.every(function (p) { return t.indexOf(p) >= 0; }); });
+        list.innerHTML = shown.slice(0, 100).map(card).join('') + (shown.length > 100 ? '<p>The first 100 of ' + shown.length + '. Write a name or number above to find another.</p>' : '') || '<p>Nothing here.</p>';
+        list.querySelectorAll('[data-vch-act]').forEach(function (b) { b.onclick = function () { act(b); }; });
+      };
+      one('[data-show]').onchange = function () { seen = this.value; draw(); };
+      one('[data-find]').oninput = function () { words = this.value; draw(); };
+      draw();
+      const all = one('[data-vch-all]'), old = one('[data-vch-earlier]'), fresh = one('[data-new]');
+      if (all) all.onclick = function () { call(all.parentNode.querySelector('.hub-status'), all, 'Approving…', function (g) { g.epfAdminVouchersApprove(adminSessionToken, mine.map(function (v) { return v.number; })); }, saved); };
+      if (old) old.onclick = function () { seen = 'PAID'; loadPaymentVouchers_('The vouchers of the earlier payments are made.', false, true); };
+      if (fresh) { const place = fresh.querySelector('[data-place]'); fresh.ontoggle = function () { if (fresh.open && !place.firstChild) { place.innerHTML = formHtml({ fund: 'Punjab National Bank', mode: 'CHEQUE' }, r); wireForm(place, {}, r, function (a) { seen = 'OPEN'; saved(a); }); } }; }
+      c.querySelectorAll('[data-wait]').forEach(function (box) {
+        const x = w[Number(box.dataset.wait)], b = box.querySelector('button'), more = box.querySelector('[data-more]');
+        b.onclick = function () { b.hidden = true; more.innerHTML = formHtml(Object.assign({ mode: 'BRANCH' }, x), r); wireForm(more, x, r, function (a) { seen = 'OPEN'; saved(a); }); };
+      });
+      c.querySelectorAll('[data-bank]').forEach(function (form) {
+        form.onsubmit = function (e) {
+          e.preventDefault();
+          const data = {}, b = form.querySelector('button'), line = form.querySelector('.hub-status');
+          form.querySelectorAll('input').forEach(function (x) { data[x.name] = x.value; });
+          call(line, b, 'Saving…', function (g) { g.epfAdminVoucherBank(adminSessionToken, form.dataset.bank, data); }, function (a) { b.disabled = false; say(line, a.message); });
+        };
+      });
+    }).withFailureHandler(wrong).epfAdminVouchers(adminSessionToken, !!earlier);
+  };
+})();
+</script>

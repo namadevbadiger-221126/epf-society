@@ -257,6 +257,7 @@
     },
     {
       icon: '🧾', title: 'Receipts and Payments', children: [
+        { icon: '🧾', title: 'Payment Vouchers (challan, PPS form)', action: 'admin-payment-vouchers' },
         { icon: '📈', title: 'Share Receipts', action: 'admin-share-receipts' },
         { icon: '🧾', title: 'Share Fees Receipts', action: 'admin-share-fees' },
         { icon: '💰', title: 'Loan Principal Receipts', action: 'admin-principal-receipts' },
@@ -1826,6 +1827,7 @@
     else if (action === 'admin-easy-refunds') loadEasyLoanRefunds_();
     else if (action === 'admin-deposit-loans') loadDepositLoans_();
     else if (action === 'admin-loan-papers') loadLoanPapers_();
+    else if (action === 'admin-payment-vouchers') loadPaymentVouchers_();
     else if (action === 'member-enquiry') loadMemberEnquiry_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
@@ -6009,7 +6011,7 @@
           '<div id="loan-payout-summary">' + loanPayoutSummaryHtml_(bankResult, amount, festivalAdvance) + '</div>' + balanceSummary + message +
           ((noEligibleFunds && !blockedSecondSpell) ? '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Open fund balance entry</button>' : '') +
             (blockedSecondSpell ? '' :
-            '<form id="loan-disbursement-form" class="portal-form">' +
+            '<div id="loan-payment-voucher"></div><form id="loan-disbursement-form" class="portal-form">' +
             '<label class="portal-field"><span>Disbursement payout source</span><select name="fundAccount" required>' + options + '</select><small>' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund.' : 'Cash in Hand appears as Cash box. A source must have enough recorded balance for this spell.') + '</small></label>' +
             '<div id="loan-disbursement-bank-fields" class="loan-disbursement-bank-fields" hidden>' +
             '<label class="portal-field"><span>Member bank name</span><input name="bankName" maxlength="120" value="' + escapeHtml(bankResult.bankName || '') + '"></label>' +
@@ -6047,6 +6049,7 @@
         }
         sourceSelect.addEventListener('change', updateFundSourceUi);
         updateFundSourceUi();
+        epfLoanVoucher_(document.getElementById('loan-payment-voucher'), applicationId, form);
         // Checklist documents: 30 days from the payout, as epfPostDisbursementDeadline_.
         const updateDocumentsDue = function () {
           const node = document.getElementById('loan-documents-due'), parts = String(form.elements.disbursementDate.value || '').split('-').map(Number);
@@ -6113,7 +6116,7 @@
                 .filter(function (item) { return item[1]; }).map(function (item) { return '<p><a href="' + escapeHtml(item[1]) + '" target="_blank" rel="noopener">' + escapeHtml(item[0]) + '</a></p>'; }).join('');
               const followUpIssue = /could not be sent|needs reconciliation|reconciliation required/i.test(String(response.message || ''));
               content.innerHTML = '<h2>Loan disbursement recorded</h2><p class="' + (followUpIssue ? 'inline-message is-error' : 'success-note') + '" role="' + (followUpIssue ? 'alert' : 'status') + '">' + escapeHtml(response.message || 'Disbursement recorded.') + '</p>' +
-                '<div class="profile-details">' + profileRow('Loan account', response.loanAccountId || 'Recorded') + profileRow(festivalAdvance ? 'One-time repayment' : 'Monthly EMI', festivalAdvance ? '₹24,000' : '₹' + Number(response.emiAmount || 0).toLocaleString('en-IN')) + '</div>' + scheduleLinks +
+                '<div class="profile-details">' + profileRow('Loan account', response.loanAccountId || 'Recorded') + profileRow(festivalAdvance ? 'One-time repayment' : 'Monthly EMI', festivalAdvance ? '₹24,000' : '₹' + Number(response.emiAmount || 0).toLocaleString('en-IN')) + (response.voucherNumber ? profileRow('Payment voucher', response.voucherNumber) : '') + '</div>' + scheduleLinks + epfVoucherButtons_(response.voucherNumber) +
                 '<button class="action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
             }).withFailureHandler(function (error) {
               showResult('No answer came from the server (' + (error && error.message || 'connection lost') + '). The payout may already be recorded: open Process Loan Applications again and look at this application before you press again.', true);

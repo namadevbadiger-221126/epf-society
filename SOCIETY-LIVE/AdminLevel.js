@@ -96,7 +96,7 @@ function epfLvLoan_(me, r) {
     return !festival && ['received', 'notapplicable'].indexOf(fee) < 0 ? epfLvTurn_(me, 'M', 'The member has to pay the processing fee.') : epfLvTurn_(me, '2', pay, done);
   }
   if (s === 'PROCESSING_FEE_RECEIVED') return epfLvTurn_(me, '2', pay, done);
-  if (s === 'DISBURSEMENT_IN_PROGRESS') return epfLvTurn_(me, '2', 'The payout was started and not finished. Check it before anything is paid again.');
+  if (s === 'DISBURSEMENT_IN_PROGRESS') return epfLvTurn_(me, '2', 'The payout stopped part-way. Finish it under Loans Paid, Not Yet on the Account.');
   if (s === 'DISBURSED' && Number(epfReadCell_(r, 'Remaining Sanctioned Amount')) > 0) return epfLvTurn_(me, '2', 'The second part is still to be paid out.', done);
   return null;
 }

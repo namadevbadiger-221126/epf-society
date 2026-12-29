@@ -141,7 +141,8 @@ function epfLpAsOfIs_(tx, loanRow) {
 
 // Loan payouts from 01-10-2026 recorded Tally-style (Journal only) for a
 // member who has an open portal loan, not yet on that loan. Read only.
-function epfLpMissingPayouts_() {
+// all: also those of a member without an open portal loan (LoanPayoutOpen.js opens it).
+function epfLpMissingPayouts_(all) {
   const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
   const onLoan = Object.create(null);
   if (epfFindSheet_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS)) epfReadTable_(EPF_PORTAL_SHEETS.LOAN_TRANSACTIONS, false).records.forEach(function (r) {
@@ -155,7 +156,11 @@ function epfLpMissingPayouts_() {
     if (!e.heads.some(function (h) { return /loans? ?receivable|loans and advances/i.test(h.account) && h.side === 'Dr'; })) return;
     const amount = epfLpRound_(-e.move.PNB);
     const plan = epfLpPlan_(e.memberId, amount, e.date);
-    if (!plan.loan && !plan.problem) return;
+    if (!plan.loan && !plan.problem) {
+      if (!all) return;
+      plan.problem = epfLoCannotOpen_(e.memberId);
+      plan.text = 'The member has no open loan in the portal. The loan account is opened with this payout.';
+    }
     out.push({ journalId: e.id, memberId: e.memberId, date: Utilities.formatDate(e.date, tz, 'dd-MM-yyyy'), amount: amount, reference: e.reference,
       loan: plan.loan || '', problem: plan.problem || '', text: plan.text, addInterest: plan.addInterest || 0, principalBefore: plan.principalBefore || 0, principalAfter: plan.principalAfter || 0 });
   });
@@ -189,15 +194,15 @@ function epfAdminLoanPayoutCheck(token) {
 // Cash & Bank action PAYOUT_TO_LOAN: put one listed payout on the loan.
 function epfLpPutOnLoan_(admin, req) {
   const journalId = epfRequired_(req.journalId, 'Journal entry');
-  const item = epfLpMissingPayouts_().find(function (x) { return x.journalId === journalId; });
+  const item = epfLpMissingPayouts_(true).find(function (x) { return x.journalId === journalId; });
   if (!item) throw new Error('This payout is not in the list any more (already on the loan, or removed). Reload.');
   if (item.problem) throw new Error(item.problem);
   const date = epfParseLoanDate_(item.date.split('-').reverse().join('-'));
-  const plan = epfLpPlan_(item.memberId, item.amount, date);
-  if (req.preview) return { success: true, preview: true, message: item.memberId + ': ' + plan.text };
+  if (req.preview) return { success: true, preview: true, message: item.memberId + ': ' + item.text };
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const text = epfLpApply_(admin, item.memberId, plan, journalId, item.reference, 'Put right from Cash & Bank by ' + admin.userId);
+    const opened = epfLoOpenPlan_(admin, item.memberId, date), plan = epfLpPlan_(item.memberId, item.amount, date);
+    const text = epfLpApply_(admin, item.memberId, plan, journalId, item.reference, 'Put right by ' + admin.userId) + opened;
     epfCbWriteLog_(admin.userId, { 'Action': 'PAYOUT_TO_LOAN', 'Journal Entry ID': journalId, 'Account': 'Punjab National Bank', 'Amount': -item.amount, 'Received From / Paid To': item.memberId, 'Note': text });
     return { success: true, message: item.memberId + ': ' + text };
   } finally { lock.releaseLock(); }

@@ -116,7 +116,7 @@ function epfAttachFormDraft_(action, title, mode) {
 
   epfWithDraftOwner_(token, function (owner) {
     if (state.closed || !form.isConnected || token !== epfDraftToken_()) return;
-    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + action;
+    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + action + (currentPortal === 'ADMIN' ? ':' + epfDraftCase_(form) : '');
     const draft = epfReadDraft_(state.key);
     if (draft) {
       state.kept = Object.assign({}, draft.fields);
@@ -194,7 +194,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden 
 const EPF_DRAFT_DONE_ = /successfully|submitted|payment recorded|receipt created|changes saved|has been (accepted|recorded|sent|saved)|recorded\b|verified\b/i;
 const EPF_DRAFT_FAIL_ = /could not|not saved|not submitted|failed|error|invalid|cannot|unable|required|please (enter|select|choose)/i;
 function epfDraftEveryForm_(form, index) {
-  if (!form || form.id === 'portal-action-form' || form.dataset.epfDraftAny || isPreviewMode) return;
+  if (!form || form.id === 'portal-action-form' || form.dataset.epfDraftAny || 'noDraft' in form.dataset || isPreviewMode) return;
   const token = epfDraftToken_();
   if (!token || !epfDraftStore_()) return;
   const names = Array.from(form.elements).filter(epfDraftField_).map(function (n) { return n.name; });
@@ -246,7 +246,7 @@ function epfDraftEveryForm_(form, index) {
   names.forEach(function (n) { baseline[n] = epfDraftValue_(form, n); });
   epfWithDraftOwner_(token, function (owner) {
     if (state.closed || !form.isConnected || token !== epfDraftToken_()) return;
-    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + page + ':' + (form.id || 'form' + index);
+    state.key = EPF_DRAFT_PREFIX_ + owner + ':' + page + ':' + (form.id || 'form' + index) + (currentPortal === 'ADMIN' ? ':' + epfDraftCase_(form) : '');
     const draft = epfReadDraft_(state.key);
     if (draft) {
       state.kept = Object.assign({}, draft.fields);

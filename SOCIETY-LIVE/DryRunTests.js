@@ -44,6 +44,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunDocumentPenalty', title: 'Late loan documents: ₹100 a day, waiver request first, then a separate payment', run: function (t) { epfDryScDocumentPenalty_(t); } },
   { fn: 'epfDryRunEmiDay', title: 'EMI date chosen by the member (1st, 5th, 10th, 15th, 20th): first EMI, schedule, overdue, late charge, reminder, recovery', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScEmiDay_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
   { fn: 'epfDryRunLoanPapers', title: 'Papers after a loan is paid: made at the payout, given by the member, checked by the Loan Follow-up Officer, confirmed in one press; first EMI after the 25th', run: function (t) { EPF_DRY_OUTBOX_ = true; try { epfDryScLoanPapers_(t); } finally { EPF_DRY_OUTBOX_ = false; } } },
+  { fn: 'epfDryRunLoanPayoutsOpen', title: 'Loans paid, not on the account: Suspense, sanctioned loan, counted twice, books only, stopped part-way; payout page with later entries and the bank line', run: function (t) { epfDryScLoanPayoutsOpen_(t); } },
   { fn: 'epfDryRunPaymentVouchers', title: 'Payment vouchers: prepared before the payout, bank challan and PPS form, approved by Admin-2, joined with the books by themselves', run: function (t) { epfDryScVouchers_(t); } },
   { fn: 'epfDryRunLoanOnRunningLoan', title: 'Pay out an approved loan to a member with a running loan; remove a duplicate application', run: function (t) { epfDryScLoanOnRunningLoan_(t); } },
   { fn: 'epfDryRunPlanTopUp', title: 'Loan payout joins PLAN: first loan opens the PLAN row, a later loan tops up the closed PLAN row', run: function (t) { epfDryScPlanTopUp_(t); } },
@@ -106,6 +107,7 @@ const EPF_DRY_SCENARIOS_ = [
 ];
 
 /* ---------- editor entry points ---------- */
+function epfDryRunLoanPayoutsOpen() { return epfDryRunOne_('epfDryRunLoanPayoutsOpen'); }
 function epfDryRunPaymentVouchers() { return epfDryRunOne_('epfDryRunPaymentVouchers'); }
 function epfDryRunPnbReset() { return epfDryRunOne_('epfDryRunPnbReset'); }
 function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacyInterest'); }
@@ -4714,6 +4716,7 @@ function epfDryScEasyLoan_(t) {
     epfDrySeed_(CONS, { 'Consent ID': 'CON-DRYRUN-0', 'Application ID': 'LA-DRYRUN-0', 'Applicant Member ID': C, 'Consent Type': 'MEMBER' });
     plan = epfDryPortalLoan_(B, { 'Last Disbursement Date': days(-300), 'Disbursement Date': days(-300), 'First Disbursement Date': days(-300), 'Outstanding As Of Date': days(-10) });
     epfDryBridge_('Portal Opening Import', { 'Ledger Name': 'FD DRYRUN GAMMA MADEUP', 'Group Name': 'Fixed Deposits', 'Member ID': C, 'Opening Dr': 0, 'Opening Cr': 100000 });
+    epfDryJournal_('JRN-EZ-MONEY', { date: epfDryDate_(2026, 10, 1), sourceType: 'DRYRUN_MONEY', sourceId: 'EZ-MONEY', lines: [['Bank', 1500000, 0], ['Suspense Account', 0, 1500000]] });
     epfDrySeed_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-1', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 900000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
   });
   const noDates = function (v) { return !(v instanceof Date) && (!v || typeof v !== 'object' || Object.keys(v).every(function (k) { return noDates(v[k]); })); };
@@ -4958,7 +4961,8 @@ function epfDryScEasyLoan_(t) {
       t.refused(no, /only from the KCC Bank Account fund/);
       t.check('nothing is recorded', !t.added(no, S.LOANS).length && !t.added(no, J).length && !t.added(no, S.LOAN_FUND_REGISTER).length);
     });
-    t.refused(t.step('KCC Bank Account without enough money', function () { return out(token2, APF, 'DRYRUN-EZ-5Y', 'KCC Bank Account'); }), /KCC Bank Account fund balance is insufficient/);
+    t.refused(t.step('KCC Bank Account without enough money', function () { return out(token2, APF, 'DRYRUN-EZ-5Y', 'KCC Bank Account'); }), /KCC Bank Account balance is ₹0 in the Society’s books/);
+    epfDryJournal_('JRN-EZ-KCC', { date: epfDryDate_(2026, 10, 1), sourceType: 'DRYRUN_MONEY', sourceId: 'EZ-KCC', lines: [['KCC Bank Account', 50000, 0], ['Suspense Account', 0, 50000]] }); epfCacheDirty_();
     epfDrySeed_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-2', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'KCC Bank Account', 'Entry Type': 'Opening', 'Amount In': 50000, 'Amount Out': 0, 'Particulars': 'Made-up festival fund', 'Accounting Status': 'MEMO' });
     epfDrySnapshot_();
     const goF = t.step('Second administrator pays it out', function () { return out(token2, APF, 'DRYRUN-EZ-5', 'KCC Bank Account'); });
@@ -6083,6 +6087,7 @@ function epfDryScVouchers_(t) {
         'Approved New Money': x[2], 'Consolidated Loan Amount': x[2], 'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 60, 'Sanctioned EMI Amount': 12500, 'Disbursement Status': '', 'Basic Salary at Application': 90000 });
       epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-' + x[0], 'Member ID': x[1], 'Loan Application ID': x[0], 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
     });
+    epfDryJournal_('JRN-VCH-MONEY', { date: epfDryDate_(2026, 10, 1), sourceType: 'DRYRUN_MONEY', sourceId: 'VCH-MONEY', lines: [['Bank', 1500000, 0], ['Suspense Account', 0, 1500000]] });
     epfDrySeed_(S.LOAN_FUND_REGISTER, { 'Fund Entry ID': 'FND-DRYRUN-V', 'Entry Date': epfDryDate_(2026, 10, 1), 'Fund Account': 'Punjab National Bank', 'Entry Type': 'Opening', 'Amount In': 1500000, 'Amount Out': 0, 'Particulars': 'Made-up loan fund', 'Accounting Status': 'MEMO' });
     epfDrySeed_(S.USERS, { 'User ID': 'DRYRUN-ADMIN-2', 'Full Name': 'DRYRUN SECOND MADEUP', 'User Role': 'Admin-2', 'Access Level': 'ADMIN', 'Login Status': 'Active', 'Registered Email': 'second@example.invalid', 'Mobile Number': '9000000092' });
     epfCache_().put('EPF_ADMIN_SESSION_' + second, JSON.stringify({ userId: 'DRYRUN-ADMIN-2' }), 900); EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + second);
@@ -6164,4 +6169,98 @@ function epfDryScVouchers_(t) {
   epfDrySetup_(t, function () { epfDrySeed_(S.USERS, { 'User ID': 'DRYRUN-CELL', 'Full Name': 'DRYRUN CELL MADEUP', 'User Role': 'Auditor', 'Login Status': 'Active', 'Email ID': 'cell@example.invalid', 'Mobile Number': '9000000093' }); epfCache_().put('EPF_ADMIN_SESSION_' + aud, JSON.stringify({ userId: 'DRYRUN-CELL' }), 900); EPF_DRY_RUN_.cacheKeys.push('EPF_ADMIN_SESSION_' + aud); });
   const N = save({ kind: 'EXPENSE', head: 'Office Expenses', payee: 'MADEUP SHOP', amount: 50, fund: 'Cash in Hand' }).number;
   t.check('the Audit Cell sees and approves, but prepares nothing', list(aud).success && list(aud).waiting.length === 0 && epfAdminVouchersApprove(aud, [N]).success && /Audit Cell/.test(of(N).approvedBy) && !epfAdminVoucherSave(aud, { kind: 'EXPENSE', head: 'Office Expenses', payee: 'X', amount: 5, fund: 'Cash in Hand' }).success);
+}
+
+/* Loans paid, not on the member's account; the payout page with entries of a later day, the books' balances and the bank line (28/29-12-2026). */
+function epfDryScLoanPayoutsOpen_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, C = EPF_DRY_MEMBER_C_, D = 'CS9000000004', E = 'CS9000000005', F = 'CS9000000006', cell = epfReadCell_, ids = {};
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); epfDryMember_(C, 'DRYRUN GAMMA MADEUP'); epfDryMember_(D, 'DRYRUN DELTA MADEUP'); epfDryMember_(E, 'DRYRUN EPSILON MADEUP'); epfDryMember_(F, 'DRYRUN ZETA MADEUP');
+    epfDryPortalLoan_(A, { 'Outstanding Principal': 100000, 'Outstanding As Of Date': epfDryDate_(2026, 12, 25) });
+    [['A', A, 40000, 140000], ['C', C, 60000, 60000], ['D', D, 70000, 70000], ['E', E, 80000, 80000]].forEach(function (x) {
+      epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRYRUN-LO-' + x[0], 'Member ID': x[1], 'Loan Type': 'Regular Loan', 'Loan Purpose': 'House repair', 'Application Status': 'PROCESSING_FEE_RECEIVED', 'Application Date': epfDryDate_(2026, 12, 2), 'Requested Loan Amount': x[2], 'Sanctioned Amount': x[2],
+        'Approved New Money': x[2], 'Consolidated Loan Amount': x[3], 'Loan Policy Version': epfDryDate_(2026, 12, 10), 'Interest Rate': 8, 'Repayment Period (Months)': 48, 'Sanctioned EMI Amount': 3500, 'Disbursement Status': '', 'Basic Salary at Application': 90000 });
+      epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-LO-' + x[0], 'Member ID': x[1], 'Loan Application ID': 'LA-DRYRUN-LO-' + x[0], 'Payment Category': 'Loan Processing Fee', 'Total Amount': 100, 'Verification Status': 'VERIFIED' });
+    });
+    epfDryJournal_('JRN-LO-MONEY', { date: epfDryDate_(2026, 10, 1), sourceType: 'DRYRUN_MONEY', sourceId: 'LO-MONEY', lines: [['Bank', 900000, 0], ['Other Incomes', 0, 900000]] });
+    const line = function (key, day, amount, name) { ids[key] = epfDryBankLine_({ date: epfDryDate_(2026, 12, day), amount: amount, dir: 'DEBIT', ref: 'DRYLO' + key, narration: name ? 'NEFT_OUT:DRYLO' + key + '/' + name + '/MADEUP BANK' : 'TO CHQ 00' + (4400 + day) }); };
+    line('B', 10, 50000, 'DRYRUN BETA MADEUP'); line('C', 12, 60000, 'DRYRUN GAMMA MADEUP'); line('A', 23, 40000, 'DRYRUN ALPHA MADEUP'); line('X', 14, 2500, ''); line('D', 15, 70000, 'DRYRUN DELTA MADEUP');
+  });
+  const J = S.JOURNAL, find = function (v) { return v instanceof Date || (v && typeof v === 'object' && Object.keys(v).some(function (k) { return find(v[k]); })); };
+  const loanOf = function (m) { epfCacheDirty_(); return epfReadTable_(S.LOANS, false).records.find(function (r) { return epfMemberIdMatches_(cell(r, 'Member ID'), m); }); };
+  const num = function (r, f) { return r ? Number(cell(r, f)) || 0 : -1; }, state = function (id) { epfCacheDirty_(); return epfReadTable_(S.LOAN_APPLICATIONS, false).records.find(function (r) { return cell(r, 'Application ID') === id; }); };
+  const pnb = function () { epfCacheDirty_(); return epfGetLoanFundStatus(t.token).accounts.find(function (a) { return /punjab/i.test(a.account); }).available; };
+  const list = function () { epfCacheDirty_(); return epfAdminLoanPayoutsOpen(t.token); }, of = function (r, key) { return (r.cases || []).find(function (c) { return c.id === (ids[key] || key); }) || {}; };
+  const fix = function (what, extra) { return epfAdminLoanPayoutFix(t.token, Object.assign({ what: what }, extra)); };
+
+  // The payout page.
+  const bank = t.step('Bank details changed on the payout page; the list of changes does not exist yet', function () { return epfUpdateLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-LO-E', { bankName: 'MADEUP BANK', accountNumber: '012345678901', ifsc: 'MADE0000009' }); });
+  t.ok(bank);
+  t.check('the list is made and has the change', !!epfFindSheet_('Bank Details Change Log') && epfReadTable_('Bank Details Change Log', false).records.length === 1);
+  const book = epfAdminCashBankBook(t.token), books = pnb();
+  t.check('funds on the payout page = Cash & Bank', Math.abs(books - ((book.pnb || {}).balance != null ? book.pnb.balance : (book.pnb || {}).closing)) < 0.01, JSON.stringify([books, book.pnb]).slice(0, 300));
+  const susp = t.step('The bank lines go to Suspense, as "Record all lines" does with what is not clear', function () {
+    return epfAdminCashBankAction(t.token, { action: 'BANK_BATCH', items: [['B', 50000], ['C', 60000], ['X', 2500], ['D', 70000], ['A', 40000]].map(function (x) { return { bankRowId: ids[x[0]], note: 'Made-up: not clear what it was', lines: [{ type: 'LEDGER', ledger: 'Suspense Account', amount: x[1] }] }; }) });
+  });
+  t.ok(susp);
+  t.check('all five are recorded', susp.result && (susp.result.done || []).length === 5, JSON.stringify((susp.result || {}).failed));
+  const view = t.step('Payout page of a loan the bank has already paid', function () { return epfGetLoanDisbursementBankDetails(t.token, 'LA-DRYRUN-LO-A'); });
+  t.ok(view);
+  t.check('the date of the bank line is offered and entries of a later day do not stop it; no date in the answer', view.result.paidLine && view.result.paidLine.date === '2026-12-23' && !view.result.consolidationProblem && /25/.test(view.result.laterEntries) && !find(view.result), JSON.stringify(view.result).slice(0, 900));
+  const cash0 = pnb();
+  const payA = t.step('Payout dated 23-12-2026, entries up to 25-12-2026 on the running loan', function () { return epfDisburseLoan(t.token, 'LA-DRYRUN-LO-A', { fundAccount: 'Punjab National Bank', transferReference: '157001', disbursementDate: '2026-12-23', confirmConsolidationBalances: true, consolidationSignature: view.result.consolidation.signature, papers: [] }); });
+  t.ok(payA); t.balanced(payA);
+  let L = loanOf(A);
+  t.check('PLAN 1,40,000; its date stays 25-12-2026; two days of interest on the new money (₹17.53) once', num(L, 'Outstanding Principal') === 140000 && epfDryIso_(epfParseLoanDate_(cell(L, 'Outstanding As Of Date'))) === '2026-12-25' && Math.abs(num(L, 'Outstanding Interest') - 17.53) < 0.011, JSON.stringify([num(L, 'Outstanding Principal'), String(cell(L, 'Outstanding As Of Date')), num(L, 'Outstanding Interest')]));
+  t.check('recorded from the bank line: the money leaves the bank once', Math.abs(pnb() - cash0) < 0.01, JSON.stringify([cash0, pnb()]));
+
+  // A payout recorded in the portal while its bank line lies in Suspense: made the old way.
+  epfCacheDirty_();
+  const oldWay = t.step('A payout recorded without looking at the bank line (as before this version)', function () { const b = EPF_LO_LINE_; EPF_LO_LINE_ = 'OLD'; try { return epfDisburseLoan(t.token, 'LA-DRYRUN-LO-D', { fundAccount: 'Punjab National Bank', transferReference: '157004', disbursementDate: '2026-12-15', papers: [] }); } finally { EPF_LO_LINE_ = b; } });
+  t.ok(oldWay);
+  // Stopped part-way: before the loan was written (E).
+  epfCacheDirty_(); const apps = epfReadTable_(S.LOAN_APPLICATIONS, true); epfSetRecordFields_(apps, apps.records.find(function (r) { return cell(r, 'Application ID') === 'LA-DRYRUN-LO-E'; }), { 'Disbursement Status': 'DISBURSEMENT_IN_PROGRESS' });
+  epfDryJournal_('JRN-LO-F', { date: epfDryDate_(2026, 11, 20), sourceType: 'CASHBANK_LOAN_PAID', sourceId: 'BANKROW-LO-F', memberId: F, loanAccountId: 'PLAN-9000000006', lines: [['Loans Receivable', 30000, 0], ['Bank', 0, 30000]] });
+  epfCacheDirty_(); epfDrySnapshot_();
+
+  const l1 = t.step('Loans Paid, Not Yet on the Account: the list', list);
+  t.ok(l1);
+  const r1 = l1.result || {};
+  t.check('each payment once, under what it is', (r1.cases || []).length === 6 && of(r1, 'B').type === 'ASK' && of(r1, 'B').member === B && of(r1, 'C').type === 'PAYOUT' && of(r1, 'D').type === 'JOIN' && of(r1, 'X').type === 'ASK' && of(r1, 'LA-DRYRUN-LO-E').type === 'STOPPED' && of(r1, 'JRN-LO-F').type === 'BOOKS', JSON.stringify((r1.cases || []).map(function (c) { return [c.id, c.type, c.member, c.text]; })));
+  t.check('no date inside the answer; the same work on Home', !find(r1) && epfLoCases_(epfLvMe_('DRYRUN-ADMIN', 'ADMIN')).length === 6, JSON.stringify(epfLoCases_(epfLvMe_('DRYRUN-ADMIN', 'ADMIN'))).slice(0, 700));
+
+  const b0 = pnb();
+  const loanB = t.step('Suspense → a loan of BETA, who has no loan account', function () { return fix('LOAN', { bankRowId: ids.B, memberId: B }); });
+  t.ok(loanB); t.balanced(loanB); L = loanOf(B);
+  t.check('PLAN is opened with ₹50,000 from 10-12-2026; bank balance unchanged', num(L, 'Outstanding Principal') === 50000 && cell(L, 'Loan Account ID') === 'PLAN-9000000002' && epfDryIso_(epfParseLoanDate_(cell(L, 'Outstanding As Of Date'))) === '2026-12-10' && pnb() === b0 && /Revise Monthly EMI/.test(loanB.result.message), JSON.stringify([num(L, 'Outstanding Principal'), b0, pnb(), loanB.result]));
+  const outC = t.step('Suspense → the sanctioned loan of GAMMA is paid out from this line', function () { return fix('PAYOUT', { bankRowId: ids.C, applicationId: 'LA-DRYRUN-LO-C' }); });
+  t.ok(outC); t.balanced(outC);
+  t.check('application DISBURSED on 12-12-2026, loan ₹60,000, bank balance unchanged', epfNormalize_(cell(state('LA-DRYRUN-LO-C'), 'Application Status')) === 'disbursed' && epfDryIso_(epfParseLoanDate_(cell(state('LA-DRYRUN-LO-C'), 'Disbursement Date'))) === '2026-12-12' && num(loanOf(C), 'Outstanding Principal') === 60000 && pnb() === b0, JSON.stringify([pnb(), b0, String(cell(state('LA-DRYRUN-LO-C'), 'Disbursement Date'))]));
+  const joinD = t.step('The payout of DELTA counted once', function () { return fix('JOIN', { bankRowId: ids.D, journalId: of(r1, 'D').journalId }); });
+  t.ok(joinD);
+  t.check('the bank has ₹70,000 more; the loan stays ₹70,000', Math.abs(pnb() - b0 - 70000) < 0.01 && num(loanOf(D), 'Outstanding Principal') === 70000, JSON.stringify([b0, pnb()]));
+  t.ok(t.step('Suspense → a Society expense', function () { return fix('EXPENSE', { bankRowId: ids.X, head: 'Printing and Stationery' }); }));
+  const putF = t.step('In the books only → on the loan; PLAN is opened', function () { return fix('BOOKS', { journalId: 'JRN-LO-F' }); });
+  t.ok(putF);
+  t.check('ZETA has a PLAN loan of ₹30,000, nothing new in the Journal', num(loanOf(F), 'Outstanding Principal') === 30000 && !t.added(putF, J).length);
+  const again = t.step('Stopped before the loan was written: open again', function () { return fix('FINISH', { applicationId: 'LA-DRYRUN-LO-E' }); });
+  t.ok(again);
+  t.check('nothing posted, the payout can be recorded', again.result.reopened === true && !t.added(again, J).length && !String(cell(state('LA-DRYRUN-LO-E'), 'Disbursement Status')).trim());
+  const payE = t.step('…and it is recorded', function () { epfCacheDirty_(); return epfDisburseLoan(t.token, 'LA-DRYRUN-LO-E', { fundAccount: 'Punjab National Bank', transferReference: '157005', disbursementDate: '2026-12-20', papers: [] }); });
+  t.ok(payE);
+
+  // Stopped after the loan was written: everything after it is taken away, then finished.
+  epfCacheDirty_();
+  const gone = function (sheet, idField, test) { const table = epfReadTable_(sheet, true); table.records.filter(test).map(function (r) { return r._rowNumber; }).sort(function (a, b) { return b - a; }).forEach(function (n) { table.sheet.deleteRow(n); }); epfCacheDirty_(); };
+  const isE = function (r) { return epfMemberIdMatches_(cell(r, 'Member ID'), E); };
+  gone(J, '', isE); gone(S.LOAN_TRANSACTIONS, '', isE); gone(S.LOAN_ACCOUNT_LEDGER, '', isE);
+  const ap = epfReadTable_(S.LOAN_APPLICATIONS, true); epfSetRecordFields_(ap, ap.records.find(function (r) { return cell(r, 'Application ID') === 'LA-DRYRUN-LO-E'; }), { 'Application Status': 'PROCESSING_FEE_RECEIVED', 'Disbursement Status': 'DISBURSEMENT_IN_PROGRESS' });
+  epfCacheDirty_(); epfDrySnapshot_(); const e0 = pnb();
+  const fin = t.step('Stopped after the loan was written: finish it', function () { return fix('FINISH', { applicationId: 'LA-DRYRUN-LO-E' }); });
+  t.ok(fin); t.balanced(fin);
+  t.check('Journal, loan transaction and application follow; the loan itself is not counted twice', t.added(fin, S.LOAN_TRANSACTIONS).length === 1 && Math.abs(e0 - pnb() - 80000) < 0.01 && num(loanOf(E), 'Outstanding Principal') === 80000 && epfNormalize_(cell(state('LA-DRYRUN-LO-E'), 'Application Status')) === 'disbursed', JSON.stringify([fin.result, e0, pnb()]));
+  t.refused(t.step('A second press', function () { return fix('FINISH', { applicationId: 'LA-DRYRUN-LO-E' }); }), /not standing half-way/);
+  t.refused(t.step('A line already put right', function () { return fix('LOAN', { bankRowId: ids.X, memberId: B }); }), /not in the list any more/);
+  const l2 = t.step('The list again', list);
+  t.check('nothing is left', l2.result.success && !l2.result.bank && l2.result.cases.length === 0, JSON.stringify(l2.result.cases).slice(0, 600));
 }

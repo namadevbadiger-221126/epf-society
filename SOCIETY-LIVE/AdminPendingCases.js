@@ -86,6 +86,7 @@ function epfAdminPendingQueues_(admin) {
     { label: 'New member / nominee intake reviews', cases: intake, action: 'intake-queue', title: 'Member details awaiting approval' },
     { label: 'Loan applications for verification', cases: loanVerify, action: 'admin-verify-loans', title: 'Verify Loan Applications' },
     { label: 'Loan sanction, processing and disbursement', cases: loanProcess, action: 'admin-process-loans', title: 'Process Loan Applications' },
+    { label: 'Loans paid, not yet on the member’s account', cases: (epfSafeCall_(function () { return epfLoCases_(me); }, []) || []).map(named), action: 'admin-loan-payouts', title: 'Loans Paid, Not Yet on the Account' },
     { label: 'Loan consent follow-up', cases: loanConsent, action: 'admin-process-loans', title: 'Process Loan Applications' },
     { label: 'Loan papers left unchecked', cases: epfPaperCases_(me, false).map(named), action: 'admin-loan-papers', title: 'Loan Papers' },
     { label: 'Positive Pay (PPS): cheque details to give to PNB', cases: epfVchCases_(me, 'PPS').map(named), action: 'admin-payment-vouchers', title: 'Payment Vouchers' },

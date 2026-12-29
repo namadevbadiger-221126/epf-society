@@ -55,3 +55,18 @@ function epfAsk_(text, ready) { return epfAskBox_('ASK', text, ready); }
 function epfConfirm_(text) { return epfAskBox_('CONFIRM', text); }
 window.alert = function (text) { epfAskBox_('TELL', text); };
 </script>
+<script>
+/* Which case a form of the office is about: the record number nearest above it, or in one of its hidden or fixed
+   boxes. Unfinished entries are kept for that case only (29-12-2026: the bank account, cheque number and date of
+   one member came up on the payout page of the next). A form marked data-no-draft is never kept. */
+function epfDraftCase_(form) {
+  const root = document.getElementById('app-content'), ids = /\b(?:(?:LA|PLAN|FLAN|PI|RCP|JE|JRN|LTX|MCR|PCR|BANKREC|NM|REQ|PV)-[A-Z]*[0-9][A-Z0-9-]*|CS\d{10}|CLM-?\d+)\b/gi;
+  const own = Array.from(form.elements).filter(function (n) { return n.type === 'hidden' || n.readOnly; }).map(function (n) { return n.value; }).join(' ').match(ids);
+  if (own) return own[0].toUpperCase();
+  if (!root || !root.contains(form)) return '';
+  const range = document.createRange();
+  range.setStart(root, 0); range.setEndBefore(form);
+  const above = range.toString().match(ids);
+  return above ? above[above.length - 1].toUpperCase() : '';
+}
+</script>

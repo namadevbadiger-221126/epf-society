@@ -1,0 +1,71 @@
+<script>
+/* Loans paid, not yet on the member's account (LoanPayoutOpen.js; owner, 28-12-2026). Same file in both apps.
+   loadLoanPayoutsOpen_: the screen. epfLoList_(box): the same list inside Cash & Bank → Balances. */
+(function () {
+  const esc = function (v) { return escapeHtml(v == null ? '' : v); };
+  const money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
+  const failed = function (e) { return e && e.message || 'No answer came. Press "Read the list again" before you press anything twice.'; };
+  const titles = { STOPPED: 'Payouts that stopped part-way', JOIN: 'The same payout recorded twice', PAYOUT: 'Sanctioned loans the bank has already paid', BOOKS: 'In the books as a loan, not on the member’s loan account', ASK: 'Paid by the bank: a loan or an expense?' };
+
+  const card = function (c, i, r) {
+    const button = function (what, text, main) { return '<p><button type="button" class="' + (main ? 'action-button' : 'secondary-action-button') + '" data-lo="' + what + '">' + text + '</button></p>'; };
+    let act = '';
+    if (c.type === 'STOPPED') act = button('FINISH', 'Finish this payout', true);
+    if (c.type === 'JOIN') act = button('JOIN', 'Count it once', true);
+    if (c.type === 'BOOKS' && !c.blocked) act = button('BOOKS', 'Put it on the member’s loan', true);
+    if (c.type === 'PAYOUT') act = c.apps.map(function (a, n) { return '<p><button type="button" class="action-button" data-lo="PAYOUT" data-app="' + n + '">Record the payout of ' + esc((a.name || a.member) + ' · ' + a.id) + '</button></p>'; }).join('');
+    if (c.type === 'ASK') act = '<label class="portal-field"><span>Member</span><input data-member list="lo-members" maxlength="160" placeholder="Name or Member ID" value="' + esc(c.member ? (c.name ? c.name + ' · ' : '') + c.member : '') + '"></label>' + button('LOAN', 'It is a loan of this member', true);
+    if (c.type === 'ASK' || c.type === 'PAYOUT') act += '<label class="portal-field"><span>Or a Society expense</span><select data-head><option value="">Choose…</option>' + r.heads.map(function (h) { return '<option>' + esc(h) + '</option>'; }).join('') + '</select></label>' + button('EXPENSE', 'It was this expense');
+    return '<article class="data-record" data-case="' + i + '"><h4>' + esc(c.name || c.member || 'Member not known') + ' · ' + money(c.amount) + '</h4><p>' + [c.member, c.date && 'paid on ' + c.date, c.applicationId, c.narration || c.reference].filter(Boolean).map(esc).join(' · ') + '</p><p>' + esc(c.text) + '</p>' + act + '<p class="inline-message" role="status" data-line></p></article>';
+  };
+  const splitHtml = function (split) {
+    return !split.length ? '' : '<h3>Members with two or more open loans</h3><div class="report-table-wrap"><table class="report-table"><thead><tr><th>Member</th><th>Open loans (principal, EMI)</th></tr></thead><tbody>' + split.map(function (x) {
+      return '<tr><td>' + esc(x.name || x.memberId) + '<br><small>' + esc(x.memberId) + '</small></td><td><small>' + x.loans.map(function (l) { return '<a href="#" data-eh-loc="' + esc(l.loan) + '">' + esc(l.loan) + '</a> ' + esc(l.type) + ' · ' + money(l.principal) + (l.emi ? ' · EMI ' + money(l.emi) : ''); }).join('<br>') + '</small></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  };
+
+  window.epfLoList_ = function (box, said) {
+    const token = adminSessionToken;
+    box.innerHTML = '<p class="inline-message">Loading… please wait</p>';
+    const wrong = function (e) { if (token === adminSessionToken) box.innerHTML = '<p class="inline-message is-error" role="alert">' + esc(failed(e)) + '</p>'; };
+    google.script.run.withSuccessHandler(function (r) {
+      if (token !== adminSessionToken || !box.isConnected) return;
+      if (!r || !r.success) { wrong(r); return; }
+      const again = '<p><button type="button" class="secondary-action-button" data-lo-again>Read the list again</button></p>';
+      box.innerHTML = (said ? '<p class="success-note" role="status">' + esc(said) + '</p>' : '') + (r.bank ? '<p class="inline-message is-error" role="alert">' + esc(r.bank) + '</p>' : '') +
+        (r.cases.length ? '<p><strong>' + r.cases.length + (r.cases.length === 1 ? ' payment' : ' payments') + ' to put right.</strong></p>' : r.bank ? '' : '<p class="success-note">Every loan paid is on the member’s loan account.</p>') + again +
+        '<datalist id="lo-members">' + r.members.map(function (m) { return '<option value="' + esc((m.name ? m.name + ' · ' : '') + m.id) + '"></option>'; }).join('') + '</datalist><div data-one-note>' +
+        Object.keys(titles).map(function (t) { const list = r.cases.map(function (c, i) { return c.type === t ? card(c, i, r) : ''; }).join(''); return list && '<h3>' + titles[t] + '</h3>' + list; }).join('') + '</div>' + splitHtml(r.split);
+      box.querySelector('[data-lo-again]').onclick = function () { window.epfLoList_(box); };
+      const cards = Array.from(box.querySelectorAll('[data-case]'));
+      if (cards.length) epfCaseBar_(null, function () { return cards.filter(function (c) { return c.isConnected; }); }, { head: cards[0].previousElementSibling });
+      box.querySelectorAll('[data-lo]').forEach(function (b) {
+        b.onclick = async function () {
+          const place = b.closest('[data-case]'), c = r.cases[Number(place.dataset.case)], what = b.dataset.lo, line = place.querySelector('[data-line]');
+          const say = function (text, bad) { line.className = 'inline-message' + (bad ? ' is-error' : ''); line.textContent = text; if (bad) line.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+          const send = { what: what, bankRowId: c.bankRowId, journalId: c.journalId, applicationId: c.applicationId };
+          let ask = '';
+          if (what === 'PAYOUT') { const a = c.apps[Number(b.dataset.app)]; send.applicationId = a.id; ask = 'Record the payout of ' + (a.name || a.member) + ', application ' + a.id + ', ' + money(c.amount) + ' paid on ' + c.date + '?'; }
+          if (what === 'LOAN') {
+            const typed = place.querySelector('input[data-member]').value.trim(), id = typed.split('·').pop().trim().toUpperCase(), m = r.members.find(function (x) { return x.id.toUpperCase() === id; });
+            const same = m ? [m] : r.members.filter(function (x) { return typed && x.name.toUpperCase() === typed.toUpperCase(); });
+            if (same.length !== 1) { say('Choose the member from the list.', true); return; }
+            send.memberId = same[0].id; ask = 'Put ' + money(c.amount) + ', paid on ' + c.date + ', on the loan of ' + (same[0].name || '') + ' (' + same[0].id + ')?';
+          }
+          if (what === 'EXPENSE') { send.head = place.querySelector('[data-head]').value; if (!send.head) { say('Choose what the expense was for.', true); return; } }
+          if (ask && !await epfConfirm_(ask)) return;
+          place.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+          say('Recording… please wait');
+          const bad = function (e) { place.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); say(failed(e), true); };
+          google.script.run.withSuccessHandler(function (a) { if (a && a.success) window.epfLoList_(box, a.message); else bad(a); }).withFailureHandler(bad).epfAdminLoanPayoutFix(token, send);
+        };
+      });
+    }).withFailureHandler(wrong).epfAdminLoanPayoutsOpen(token);
+  };
+  window.loadLoanPayoutsOpen_ = function () {
+    const c = document.getElementById('app-content');
+    c.innerHTML = '<h2>Loans Paid, Not Yet on the Account</h2><p>Loans the Society has paid that do not yet show on the member’s loan account. Read each one and press what it is.</p><div data-lo-box></div>';
+    window.epfLoList_(c.querySelector('[data-lo-box]'));
+  };
+})();
+</script>

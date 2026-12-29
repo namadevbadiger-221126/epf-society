@@ -748,7 +748,7 @@ function epfLoanDisbursementAccounts_() {
 const EPF_FESTIVAL_FUND_ACCOUNT_ = 'KCC Bank Account';
 function epfFestivalFundCheck_(fundAccount) {
   if (epfNormalize_(fundAccount) === epfNormalize_(EPF_FESTIVAL_FUND_ACCOUNT_)) return;
-  throw new Error('A Festival Advance is paid only from the KCC Bank Account fund, not from ' + fundAccount + '. Choose KCC Bank Account. If its balance is too low, record the money received there under Loan Disbursement Funds first.');
+  throw new Error('A Festival Advance is paid only from the KCC Bank Account fund, not from ' + fundAccount + '. Choose KCC Bank Account. If its balance is too low, record the money received there in Cash & Bank first.');
 }
 
 function epfLoanFundAccounts_() {
@@ -788,7 +788,7 @@ function epfLoanFundBalances_() {
 function epfGetLoanFundStatus(token) {
   try {
     epfRequireAdmin_(token);
-    return { success: true, accounts: epfLoanFundBalances_() };
+    return { success: true, accounts: epfLoanFundsNow_() };
   }
   catch (error) { return { success: false, message: error.message || 'Loan fund balances could not be loaded.' }; }
 }
@@ -3380,7 +3380,7 @@ function epfAdminAction_(admin, action, payload) {
   }
   if (action === 'admin-loan-funds') {
     const table = epfEnsureLoanFundRegister_();
-    const balances = epfLoanFundBalances_();
+    const balances = epfLoanFundsNow_();
     return { success: true, columns: table.headers, rows: table.records.slice().reverse().slice(0, 300).map(function (row) { return epfPick_(row, table.headers); }), fundBalances: balances, message: table.records.length ? '' : 'No opening budget or receipt balances are recorded yet. Add each account balance before disbursing from it.' };
   }
   if (action === 'admin-payment-verification') {
@@ -8276,7 +8276,7 @@ function epfPostDisbursementLateDays_(deadline, submittedAt) {
 
 function epfGetLoanDisbursementBankDetails(token, applicationId, disbursementDate) {
   try {
-    epfRequireAdmin_(token);
+    const admin = epfRequireAdmin_(token);
     const state = epfLoanDisbursementState_(applicationId);
     const application = state.application;
     const memberId = String(epfReadCell_(application, 'Member ID') || '').trim();
@@ -8291,16 +8291,22 @@ function epfGetLoanDisbursementBankDetails(token, applicationId, disbursementDat
     const amount = state.festival ? 23456 : Math.min(state.spellCap, state.remaining || state.sanctioned);
     const today = epfParseLoanDate_(new Date());
     const secondSpellEligible = !state.secondSpell || (state.eligibleDate && today && today.getTime() >= state.eligibleDate.getTime());
+    // The payment may already stand on the bank statement: then its date is offered.
+    const line = epfLoLineFor_(admin, state, amount, '', disbursementDate ? epfParseLoanDate_(disbursementDate) : null);
+    if (line && !disbursementDate) disbursementDate = line.date;
     // disbursementDate: the balance carried in is shown as on the payout date.
     const consolidation = !state.loan && !state.festival ? epfLoanConsolidationPlan_(memberId, String(applicationId), disbursementDate || new Date()) : null;
-    const consolidationProblem = [epfWsPayoutProblem_(application, memberId), epfLoanConsolidationProblem_(consolidation, application, state.cashSanction)].filter(Boolean).join(' ');
+    const consolidationProblem = [epfWsPayoutProblem_(application, memberId), line && line.kind === 'LOAN' ? '' : epfLoanConsolidationProblem_(consolidation, application, state.cashSanction)].filter(Boolean).join(' ');
     const currentAccountBalance = state.loan ? {
       principal:Number(epfReadCell_(state.loan, 'Outstanding Principal')) || Number(epfReadCell_(state.loan, 'Principal Outstanding')) || 0,
       interest:Number(epfReadCell_(state.loan, 'Outstanding Interest')) || 0,
       penalty:Number(epfReadCell_(state.loan, 'Outstanding Penalty')) || 0
     } : null;
+    const dated = epfLoPayoutBalance_(state.loan, consolidation, amount, Number(epfReadCell_(application, 'Interest Rate')) || 8, epfParseLoanDate_(disbursementDate || new Date()));
+    if (consolidation) delete consolidation.balanceDate; // a date in the answer would leave the page empty
+    if (currentAccountBalance) currentAccountBalance.interest += dated.interest;
     if (currentAccountBalance) currentAccountBalance.total = currentAccountBalance.principal + currentAccountBalance.interest + currentAccountBalance.penalty;
-    return { success:true, documentPenaltyFrom:epfDateInputValue_(epfDocPenaltyFrom_()), emiDays:EPF_EMI_DAYS_, emiDueDay:epfEmiDay_(state.loan || application), emiDueDayChosen:!!epfEmiDayChosen_(application), firstEmiAfterDay:EPF_FIRST_EMI_AFTER_DAY_, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
+    return { success:true, documentPenaltyFrom:epfDateInputValue_(epfDocPenaltyFrom_()), emiDays:EPF_EMI_DAYS_, emiDueDay:epfEmiDay_(state.loan || application), emiDueDayChosen:!!epfEmiDayChosen_(application), firstEmiAfterDay:EPF_FIRST_EMI_AFTER_DAY_, applicationId:String(applicationId), memberId:memberId, memberName:String(epfReadCell_(member, 'Full Name') || ''), loanType:String(epfReadCell_(application, 'Loan Type') || '').trim(), sanctionedAmount:state.sanctioned, consolidatedAmount:state.consolidatedAmount, newMoneySanctioned:state.cashSanction, previouslyDisbursed:state.disbursed, remainingAmount:state.remaining, disbursementAmount:amount, perSpellCap:state.spellCap, specialLoanApproved:String(epfReadCell_(application, 'Special Loan Status') || '').toUpperCase() === 'APPROVED', disbursementSpell:state.secondSpell ? 2 : 1, secondSpell:state.secondSpell, secondSpellBlocked:!!state.secondSpellBlocked, secondSpellBlockReason:state.secondSpellBlockReason || '', secondSpellEligible:!!secondSpellEligible, consolidation:consolidation, laterEntries:dated.note, paidLine:line ? { date:epfLoIso_(line.date), text:'The bank statement already shows this payment: ₹' + line.amount.toLocaleString('en-IN') + ' on ' + epfPendingDay_(line.date) + ' (' + (line.reference || line.narration) + '). The payout is recorded from that line with its date, so the money is counted once.' } : null, newMoneyInterest:state.loan ? 0 : dated.interest, consolidationProblem:consolidationProblem, principalAtSanction:consolidation && epfLoanPolicyRecord_(application) ? Math.max(0, (Number(epfReadCell_(application, 'Consolidated Loan Amount')) || 0) - state.cashSanction) : null, currentAccountBalance:currentAccountBalance, secondSpellEligibleDate:state.eligibleDate ? epfDateInputValue_(state.eligibleDate) : '', bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
   } catch (error) { return { success:false, message:error.message || 'Registered bank details could not be loaded.' }; }
 }
 
@@ -8331,11 +8337,12 @@ function epfUpdateLoanDisbursementBankDetails(token, applicationId, details) {
     const old = { bankName:String(epfReadCell_(member, 'Bank Name') || epfReadCell_(member, 'Bank') || '').trim(), accountNumber:String(epfReadCell_(member, 'Bank Account Number') || epfReadCell_(member, 'Account Number') || '').trim(), ifsc:String(epfReadCell_(member, 'IFSC Code') || '').trim() };
     const changed = old.bankName !== bankName || old.accountNumber.replace(/[\s-]/g, '') !== accountNumber || old.ifsc.toUpperCase() !== ifsc;
     if (changed) {
+      if (/^0/.test(accountNumber)) epfSafeCall_(function () { memberTable.sheet.getRange(member._rowNumber, epfColumn_(memberTable.headers, 'Bank Account Number') + 1).setNumberFormat('@'); }, null); // the sheet drops a first 0
       epfSetRecordFields_(memberTable, member, { 'Bank Name':bankName, 'Bank Account Number':accountNumber, 'IFSC Code':ifsc });
-      epfEnsureColumns_('Bank Details Change Log', ['Change ID','Change Date','Application ID','Member ID','Updated By','Old Bank Name','Old Account Number','Old IFSC','New Bank Name','New Account Number','New IFSC','Remarks']);
-      epfAppendRecord_('Bank Details Change Log', { 'Change ID':epfNewId_('BANK'), 'Change Date':new Date(), 'Application ID':id, 'Member ID':memberId, 'Updated By':admin.userId, 'Old Bank Name':old.bankName, 'Old Account Number':old.accountNumber, 'Old IFSC':old.ifsc, 'New Bank Name':bankName, 'New Account Number':accountNumber, 'New IFSC':ifsc, 'Remarks':'Bank details confirmed or corrected before loan disbursement.' });
+      // The list of changes is made when it is missing; it never stops a payout (28-12-2026).
+      epfSafeCall_(function () { epfLoBankLog_({ 'Change ID':epfNewId_('BANK'), 'Change Date':new Date(), 'Application ID':id, 'Member ID':memberId, 'Updated By':admin.userId, 'Old Bank Name':old.bankName, 'Old Account Number':old.accountNumber, 'Old IFSC':old.ifsc, 'New Bank Name':bankName, 'New Account Number':accountNumber, 'New IFSC':ifsc, 'Remarks':'Bank details confirmed or corrected before loan disbursement.' }); }, null);
     }
-    return { success:true, changed:changed, message:changed ? 'Updated bank details in Members and recorded the change in Bank Details Change Log.' : 'Bank details were confirmed; no update was needed.' };
+    return { success:true, changed:changed, message:changed ? 'Bank details updated in the member record.' : 'Bank details were confirmed; no update was needed.' };
   } catch (error) { return { success:false, message:error.message || 'Bank details could not be updated.' }; }
 }
 
@@ -8458,6 +8465,12 @@ function epfDisburseLoan(token, applicationId, disbursement) {
     const fundAccount = epfRequired_(details.fundAccount, 'Disbursement fund account');
     if (!epfLoanDisbursementAccounts_().some(function (account) { return epfNormalize_(account) === epfNormalize_(fundAccount); })) throw new Error('Choose a listed bank, transfer, or Cash in Hand fund account as the disbursement source.');
     const cashDisbursement = epfNormalize_(fundAccount) === 'cashinhand';
+    // Already on the bank statement: recorded from that line, so the money is counted once (LoanPayoutOpen.js).
+    if (!EPF_LO_LINE_ && epfNormalize_(fundAccount) === 'punjabnationalbank') {
+      const waiting = epfLoanDisbursementState_(applicationId), paidAmount = Math.min(waiting.spellCap, waiting.remaining || waiting.sanctioned);
+      const line = epfNormalize_(epfReadCell_(waiting.application, 'Disbursement Status')) === 'disbursementinprogress' ? null : epfLoLineFor_(admin, waiting, paidAmount, details.transferReference, epfParseLoanDate_(details.disbursementDate || new Date()));
+      if (line) return epfLoPayFromLine_(token, admin, String(applicationId).trim(), line, details);
+    }
     epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Disbursement Status', 'EMI Due Day', 'Loan Account ID', 'Disbursement Date', 'First Disbursement Date', 'Last Disbursement Date', 'Cheque / Transfer Reference', 'Disbursed By', 'EMI Amount', 'Disbursement Spell', 'Disbursement Amount This Spell', 'Total Disbursed Amount', 'Remaining Sanctioned Amount', 'Second Spell Eligible Date', 'Consolidated Sanction Exposure', 'Existing Balance Consolidated at First Disbursement', 'Consolidated Principal at Latest Disbursement', 'Consolidated Interest at Latest Disbursement', 'Consolidated Penalty at Latest Disbursement', 'Consolidated Total Outstanding at Latest Disbursement', 'Consolidated Balance As Of Date'].concat(epfLoanPostDisbursementColumns_()));
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
@@ -8518,8 +8531,8 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       const amount = festivalAdvance ? 23456 : Math.min(spellCap, remainingBeforeSpell || sanctionedAmount);
       if (!festivalAdvance && !(amount > 0)) throw new Error('No sanctioned amount remains for disbursement.');
       if (!festivalAdvance && secondSpell && remainingBeforeSpell > spellCap) throw new Error('The remaining sanctioned amount exceeds the approved per-spell limit. A fresh application is required for any further amount.');
-      const fundBalance = epfLoanFundBalances_().find(function (row) { return epfNormalize_(row.account) === epfNormalize_(fundAccount); });
-      if (!(amount > 0) || !fundBalance || amount > fundBalance.available) throw new Error('The ' + fundAccount + ' fund balance is insufficient. Record or update that account under Admin → Loan Disbursement Funds before proceeding.');
+      const fundBalance = epfLoanFundsNow_().find(function (row) { return epfNormalize_(row.account) === epfNormalize_(fundAccount); });
+      if (!(amount > 0) || !fundBalance || amount > fundBalance.available) throw new Error('The ' + fundAccount + ' balance is ₹' + (fundBalance ? fundBalance.available : 0).toLocaleString('en-IN') + ' in the Society’s books, less than this payout. Record the money received there in Cash & Bank first, or choose another source.');
       const transferReference = epfRequired_(details.transferReference, cashDisbursement ? 'Signed cash voucher / member acknowledgment reference' : 'Cheque / bank transfer reference');
       const disbursementDate = details.disbursementDate ? (epfParseLoanDate_(details.disbursementDate) || new Date(details.disbursementDate)) : new Date(); // yyyy-MM-dd = that day, not 05:30
       if (isNaN(disbursementDate.getTime())) throw new Error('Enter a valid disbursement date.');
@@ -8589,9 +8602,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           const currentPlan = epfLoanConsolidationPlan_(memberId, String(applicationId), details.disbursementDate || new Date());
           if (currentPlan.signature !== consolidationPlan.signature) throw new Error('The existing loan balances changed. Reload and review the disbursement.');
         }
-        const currentFundTable = epfEnsureLoanFundRegister_();
-        const currentEntries = currentFundTable.records.filter(function (row) { return epfNormalize_(epfReadCell_(row, 'Fund Account')) === epfNormalize_(fundAccount); });
-        const currentFunds = currentEntries.reduce(function (sum, row) { return sum + (Number(epfReadCell_(row, 'Amount In')) || 0) - (Number(epfReadCell_(row, 'Amount Out')) || 0); }, 0);
+        const currentFunds = (epfLoanFundsNow_().find(function (row) { return epfNormalize_(row.account) === epfNormalize_(fundAccount); }) || {}).available || 0;
         if (amount > Math.max(0, currentFunds)) throw new Error('The ' + fundAccount + ' balance changed before disbursement. Reload the application and fund register.');
         epfSetRecordFields_(appTable, application, { 'Disbursement Status': 'DISBURSEMENT_IN_PROGRESS' });
         epfAppendRecordUnlocked_(EPF_PORTAL_SHEETS.LOAN_FUND_REGISTER, {
@@ -8610,7 +8621,9 @@ function epfDisburseLoan(token, applicationId, disbursement) {
       const firstSpellDate = existingLoan ? (epfParseLoanDate_(epfReadCell_(existingLoan, 'First Disbursement Date')) || epfParseLoanDate_(epfReadCell_(existingLoan, 'Disbursement Date'))) : disbursementDate;
       const cumulativeDisbursed = (existingLoan ? (Number(epfReadCell_(existingLoan, 'Loan Amount Disbursed')) || 0) : 0) + amount;
       const cumulativePrincipal = (existingLoan ? (Number(epfReadCell_(existingLoan, 'Outstanding Principal')) || 0) : (consolidationPlan ? consolidationPlan.principal : 0)) + amount;
-      const cumulativeInterest = festivalAdvance ? 544 : (existingLoan ? (Number(epfReadCell_(existingLoan, 'Outstanding Interest')) || 0) : (consolidationPlan ? consolidationPlan.interest : 0));
+      // Entries after the payout date: the balance stays on their day, with the interest of the new money added (LoanPayoutOpen.js).
+      const dated = epfLoPayoutBalance_(existingLoan, consolidationPlan, amount, rate, disbursementDate), balanceDate = dated.asOf;
+      const cumulativeInterest = festivalAdvance ? 544 : dated.interest + (existingLoan ? (Number(epfReadCell_(existingLoan, 'Outstanding Interest')) || 0) : (consolidationPlan ? consolidationPlan.interest : 0));
       const cumulativePenalty = existingLoan ? (Number(epfReadCell_(existingLoan, 'Outstanding Penalty')) || 0) : (consolidationPlan ? consolidationPlan.penalty : 0);
       const consolidatedOutstandingAfterDisbursement = cumulativePrincipal + cumulativeInterest + cumulativePenalty;
       const consolidatedSanctionExposure = Number(epfReadCell_(application, 'Consolidated Loan Amount')) || (consolidationPlan ? consolidationPlan.principal + cashSanction : cashSanction);
@@ -8629,7 +8642,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Outstanding Principal': cumulativePrincipal,
           'Outstanding Interest': cumulativeInterest,
           'Outstanding Penalty': cumulativePenalty,
-          'Outstanding As Of Date': disbursementDate,
+          'Outstanding As Of Date': balanceDate,
           'Refreshed Terms Notice Required': consolidationPlan && consolidationPlan.total > 0 ? 'YES' : (epfReadCell_(existingLoan, 'Refreshed Terms Notice Required') || ''),
           'Consolidated Sanction Exposure': consolidatedSanctionExposure,
           'Existing Balance Consolidated at First Disbursement': balanceTransferredAtFirstDisbursement,
@@ -8637,7 +8650,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Consolidated Interest at Latest Disbursement': cumulativeInterest,
           'Consolidated Penalty at Latest Disbursement': cumulativePenalty,
           'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
-          'Consolidated Balance As Of Date': disbursementDate,
+          'Consolidated Balance As Of Date': balanceDate,
           'Disbursement Date': disbursementDate,
           'Bank Name': bankName, 'Bank Account Number': bankAccount, 'IFSC Code': ifsc,
           'Cheque / Transfer Reference': transferReference, 'Disbursement Fund Account': fundAccount
@@ -8655,7 +8668,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           finally { lock.releaseLock(); }
         }
         const previousApps = [String(epfReadCell_(planRow, 'Previous Application IDs') || '').trim(), String(epfReadCell_(planRow, 'Application ID') || '').trim()].filter(Boolean).join(', ');
-        const dayBefore = new Date(disbursementDate.getFullYear(), disbursementDate.getMonth(), disbursementDate.getDate() - 1);
+        const dayBefore = new Date(balanceDate.getFullYear(), balanceDate.getMonth(), balanceDate.getDate() - 1);
         epfSetRecordFields_(planTable, planRow, {
           'Application ID': applicationId, 'Previous Application IDs': previousApps, 'PLAN Number': loanAccountId,
           'Loan Type': epfReadCell_(application, 'Loan Type'),
@@ -8665,9 +8678,9 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Annual Interest Rate': rate, 'Repayment Period (Months)': months, 'EMI Amount': emi, 'Loan Status': 'ACTIVE',
           'Closure Date': '', 'Loan Closure Date': '',
           'Outstanding Principal': cumulativePrincipal, 'Outstanding Interest': cumulativeInterest, 'Outstanding Penalty': cumulativePenalty,
-          'Outstanding As Of Date': disbursementDate,
+          'Outstanding As Of Date': balanceDate,
           // The balance carried in is fixed at this date, so earlier (Tally) interest is not charged again.
-          'Opening Balance Date': disbursementDate, 'Opening Principal': cumulativePrincipal, 'Opening Interest': cumulativeInterest,
+          'Opening Balance Date': balanceDate, 'Opening Principal': cumulativePrincipal, 'Opening Interest': cumulativeInterest,
           'Opening Penalty': cumulativePenalty, 'Opening Balance Source': 'PLAN balance at disbursement of ' + applicationId,
           'Legacy Interest Through Date': dayBefore, 'Legacy Interest Balance at Opening': '',
           'Refreshed Terms Notice Required': consolidationPlan && consolidationPlan.total > 0 ? 'YES' : '',
@@ -8677,7 +8690,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Consolidated Interest at Latest Disbursement': cumulativeInterest,
           'Consolidated Penalty at Latest Disbursement': cumulativePenalty,
           'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
-          'Consolidated Balance As Of Date': disbursementDate,
+          'Consolidated Balance As Of Date': balanceDate,
           'Sanction Date': epfReadCell_(application, 'Sanction Date'), 'Disbursement Date': disbursementDate,
           'First EMI Date': firstEmiDate, 'EMI Due Day': monthlyEmi ? emiDay : '', 'Bank Name': bankName, 'Bank Account Number': bankAccount,
           'IFSC Code': ifsc, 'Cheque / Transfer Reference': transferReference, 'Sanction Number': epfReadCell_(application, 'Sanction Number'), 'Disbursement Fund Account': fundAccount
@@ -8691,7 +8704,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Second Spell Eligible Date': (!festivalAdvance && cashSanction > amount) ? epfAddLoanDays_(disbursementDate, EPF_SECOND_SPELL_WAIT_DAYS_) : '',
           'Annual Interest Rate': rate, 'Repayment Period (Months)': months, 'EMI Amount': emi, 'Loan Status': 'ACTIVE',
           'Outstanding Principal': cumulativePrincipal, 'Outstanding Interest': cumulativeInterest, 'Outstanding Penalty': cumulativePenalty,
-          'Outstanding As Of Date': disbursementDate,
+          'Outstanding As Of Date': balanceDate,
           'Refreshed Terms Notice Required': consolidationPlan && consolidationPlan.total > 0 ? 'YES' : '',
           'Consolidated Sanction Exposure': consolidatedSanctionExposure,
           'Existing Balance Consolidated at First Disbursement': balanceTransferredAtFirstDisbursement,
@@ -8699,7 +8712,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           'Consolidated Interest at Latest Disbursement': cumulativeInterest,
           'Consolidated Penalty at Latest Disbursement': cumulativePenalty,
           'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
-          'Consolidated Balance As Of Date': disbursementDate,
+          'Consolidated Balance As Of Date': balanceDate,
           'Sanction Date': epfReadCell_(application, 'Sanction Date'), 'Disbursement Date': disbursementDate,
           'First EMI Date': firstEmiDate, 'EMI Due Day': monthlyEmi ? emiDay : '', 'Bank Name': bankName, 'Bank Account Number': bankAccount,
           'IFSC Code': ifsc, 'Cheque / Transfer Reference': transferReference, 'Sanction Number': epfReadCell_(application, 'Sanction Number'), 'Disbursement Fund Account': fundAccount
@@ -8754,13 +8767,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
           : 'Loan proceeds disbursed to the member’s registered bank account.'
       }, false);
       if (!festivalAdvance && !epfIsDepositLoan_(application)) { try { epfRecordPlanHistory_(memberId, loanAccountId, applicationId, disbursementDate, amount, admin.userId, transferReference); } catch (ignoreHistory) {} }
-      let loanDocs = null;
-      let documentNotice = '';
-      try { loanDocs = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {
-        bankName:bankName, bankAccount:bankAccount, fundAccount:fundAccount, transferReference:transferReference, papers:details.papers
-      }); }
-      catch (documentError) { documentNotice = ' Disbursement was recorded, but member PDFs could not be generated: ' + (documentError.message || 'document service error') + '. Press Regenerate member PDFs on this application.'; }
-      const pdf = loanDocs && loanDocs.schedulePdf;
+      // Marked as paid before the PDFs are made: they take long, and a payout cut off there stood half-way.
       const completedApplication = {
         'Application Status': 'DISBURSED', 'Disbursement Status': 'DISBURSED', 'Loan Account ID': loanAccountId,
         'Disbursement Date': secondSpell ? (epfReadCell_(application, 'Disbursement Date') || firstSpellDate) : disbursementDate,
@@ -8777,16 +8784,9 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         'Consolidated Interest at Latest Disbursement': cumulativeInterest,
         'Consolidated Penalty at Latest Disbursement': cumulativePenalty,
         'Consolidated Total Outstanding at Latest Disbursement': consolidatedOutstandingAfterDisbursement,
-        'Consolidated Balance As Of Date': disbursementDate,
+        'Consolidated Balance As Of Date': balanceDate,
         'Second Spell Eligible Date': (!festivalAdvance && cumulativeDisbursed < cashSanction) ? epfAddLoanDays_(firstSpellDate, EPF_SECOND_SPELL_WAIT_DAYS_) : ''
       };
-      if (loanDocs) {
-        completedApplication['Loan Disbursement Advice PDF URL'] = loanDocs.advicePdf.getUrl();
-        completedApplication['EMI Schedule PDF URL'] = pdf.getUrl();
-        completedApplication['Member Loan Undertaking PDF URL'] = loanDocs.undertakingPdf.getUrl();
-        completedApplication['Department Loan Intimation PDF URL'] = loanDocs.departmentPdf.getUrl();
-        completedApplication['Loan Disbursement Documents Generated Date'] = new Date();
-      }
       if (festivalAdvance) {
         completedApplication['Sanctioned Amount'] = amount;
         if (epfNormalize_(epfReadCell_(application, 'Processing Fee Status')) !== 'received') {
@@ -8795,6 +8795,22 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         }
       }
       epfSetRecordFields_(appTable, application, completedApplication);
+      let loanDocs = null;
+      let documentNotice = '';
+      try { loanDocs = epfGenerateLoanDisbursementDocuments_(member, application, loanAccountId, amount, rate, months, emi, disbursementDate, firstEmiDate, loanType, {
+        bankName:bankName, bankAccount:bankAccount, fundAccount:fundAccount, transferReference:transferReference, papers:details.papers
+      }); }
+      catch (documentError) { documentNotice = ' Disbursement was recorded, but member PDFs could not be generated: ' + (documentError.message || 'document service error') + '. Press Regenerate member PDFs on this application.'; }
+      const pdf = loanDocs && loanDocs.schedulePdf;
+      if (loanDocs) {
+        const files = {};
+        files['Loan Disbursement Advice PDF URL'] = loanDocs.advicePdf.getUrl();
+        files['EMI Schedule PDF URL'] = pdf.getUrl();
+        files['Member Loan Undertaking PDF URL'] = loanDocs.undertakingPdf.getUrl();
+        files['Department Loan Intimation PDF URL'] = loanDocs.departmentPdf.getUrl();
+        files['Loan Disbursement Documents Generated Date'] = new Date();
+        epfSetRecordFields_(appTable, application, files);
+      }
       // The papers are asked even when their PDFs failed; the payout itself never fails because of them.
       try { epfPaperAfterPayout_(applicationId, memberId, loanAccountId, member, application, loanType, disbursementDate, !!secondSpell, loanDocs, details.papers, admin.userId); }
       catch (paperError) { documentNotice += ' The list of loan papers could not be made: ' + (paperError.message || 'sheet error') + '. Press Regenerate member PDFs on this application.'; }
@@ -8830,7 +8846,7 @@ function epfDisburseLoan(token, applicationId, disbursement) {
         'Existing balance consolidated at first disbursement: ₹' + balanceTransferredAtFirstDisbursement.toLocaleString('en-IN'),
         'Consolidated sanction exposure: ₹' + consolidatedSanctionExposure.toLocaleString('en-IN'),
         'Recorded consolidated balance after this spell (principal, interest and penalty): ₹' + consolidatedOutstandingAfterDisbursement.toLocaleString('en-IN'),
-        'Balance date: ' + emailDate
+        'Balance date: ' + Utilities.formatDate(balanceDate, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMMM yyyy')
       ].concat(Math.max(0, cashSanction - cumulativeDisbursed) > 0 ? ['The remaining sanctioned cash amount may be disbursed only after 30 complete days, subject to the same application and account.'] : []);
       const emailBody = [
         'Date: ' + emailDate,

@@ -117,6 +117,7 @@ finished, update the relevant section in the same commit.
 | `SOCIETY-APP/HeadMove.js` | Correct the Head of a Receipt or Payment: any head to any other, second approval (screen in `LoanToSharesUI.html`) (both apps, same files). |
 | `SOCIETY-APP/LoanProvisionalShares.js` | Loan eligibility with share payments not yet confirmed from the bank; payout waits for them (both apps, same file). |
 | `SOCIETY-APP/EmiRevision.js`, `EmiRevisionUI.html` | Revise Monthly EMI: wrong, missing or changed EMI, months worked out again, second approval (both apps, same files). |
+| `SOCIETY-APP/LoanPayoutOpen.js`, `LoanPayoutOpenUI.html` | **Loans Paid, Not Yet on the Account**: loans the Society has paid that do not show on the member's loan; the payout page's balances, later entries and bank line (both apps, same files). |
 | `SOCIETY-APP/PaymentVoucher.js`, `PaymentVoucherUI.html` | **Payment Vouchers** for loans paid out and every other payment; bank challan (two copies); PPS form for a cheque of ₹5 lakh or more (both apps, same files). |
 | `SOCIETY-APP/LoanPapers.js`, `LoanPapersUI.html` | **Loan papers** after a payout: letter, schedule and forms on the letterhead as PDFs; member returns them, Loan Follow-up Officer checks; letterhead names; reminders (both apps, same files). |
 | `SOCIETY-APP/DocumentPenalty.js` | Charge for late loan documents: ₹100 a day from the 31st day, waiver request first, then a separate payment (both apps). |
@@ -2781,6 +2782,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **Letterhead rule of the owner, for every paper of the portal**: the first page has the full letterhead with the names of office bearers and directors; later pages have the header and footer only; papers a member submits are plain (`epfVchSheet_`).
   - Column names there avoid "paid", "fee" and "amount" for dates and text, because `epfReadCell_` turns such columns into numbers.
   Dry run `epfDryRunPaymentVouchers` (49 checks); screens and papers looked at in a browser with made-up data. PNB's own printed RTGS form was not seen. Not yet tested in Apps Script.
+- 29-12-2026 (owner: payout refused with "Required worksheet Bank Details Change Log was not found"; "some member's disbursement not yet reflecting"; "One more loan application is not opening and the fund is not tallied"; "I tried with different member but the below details remain same"; version 2.45.0, both apps):
+  **loan payouts put right** (`LoanPayoutOpen.js`). Our mistakes, each: no code ever made that sheet; unfinished entries were kept by page, not by case, so one member's account number, cheque number and date were filled in for the next member.
+  - **Payout page**: never keeps unfinished entries (`data-no-draft` on a form; all other administrator forms keep them per case, `epfDraftCase_`). The list of bank detail changes is made when missing and never stops a payout.
+    A payout dated before entries already on the running loan is taken: they stay, the interest of the new money up to the last entry is added once (`epfLoPayoutBalance_`).
+  - **Funds = the Society's books**, as in Cash & Bank (`epfLoanFundsNow_`). The Loan Fund Register was a list of its own that loans recorded from the bank statement never reached; it counts only for Transfer of Loan Account now.
+  - **The bank line first**: when the statement already shows the payment (also in Suspense), the page says so, offers its date and records the payout from that line, so the money is counted once.
+  - **Loans Paid, Not Yet on the Account** (Loans and Advances Management, Admin-2's page, Home; same list in Cash & Bank → Balances): in Suspense, sanctioned loan already paid, recorded twice, in the books only (PLAN is opened when there is none; EMI is entered with Revise Monthly EMI),
+    stopped part-way (finished, or opened again). One press, tried on a copy of the books first; any administrator (Claude's choice, told to the owner).
+  - **An application is marked DISBURSED before its PDFs are made**, so a failing PDF cannot leave a payout half-way.
+  Dry run `epfDryRunLoanPayoutsOpen` (37 checks; all 2,450 pass in both apps); payout page and list pressed through in a browser with made-up data. No real record was changed; not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

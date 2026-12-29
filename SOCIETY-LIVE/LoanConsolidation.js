@@ -101,7 +101,12 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
   const loanType=String(epfReadCell_(app,'Loan Type')||'').trim();
   const key=epfLoanTypeKey_(loanType);
   if(!key)throw new Error('The application needs a loan type before consolidation.');
-  const balances=epfRegularLoanBalanceSources_(memberId,applicationId,asOfInput);
+  let balances=epfRegularLoanBalanceSources_(memberId,applicationId,asOfInput);
+  // Paid before entries already on the running loan (28-12-2026): its balance is
+  // taken on the day of the last entry; epfLoPayoutBalance_ adds the interest of the new money.
+  const paidOn=epfParseLoanDate_(asOfInput||new Date());
+  const latest=balances.sources.reduce(function(max,row){return epfLoanJoinsPlan_(key,row.loanType)&&row.balanceDate&&row.balanceDate>max?row.balanceDate:max;},paidOn);
+  if(latest>paidOn){asOfInput=latest;balances=epfRegularLoanBalanceSources_(memberId,applicationId,latest);}
   if(balances.unresolved&&key!=='loanagainstdeposit')throw new Error(balances.unresolved);
   if(balances.sources.some(function(row){return epfLoanJoinsPlan_(key,row.loanType)&&!row.balanceDated&&!row.memberSnapshotUsed&&row.principal+row.interest+row.penalty===0;}))
     throw new Error('An open regular loan account has no dated balance. Verify its balance before consolidation.');
@@ -120,7 +125,7 @@ function epfLoanConsolidationPlan_(memberId, applicationId, asOfInput) {
   const principal=sources.reduce(function(sum,row){return sum+row.principal;},0);
   const interest=sources.reduce(function(sum,row){return sum+row.interest;},0);
   const penalty=sources.reduce(function(sum,row){return sum+row.penalty;},0);
-  return {memberId:memberId,applicationId:applicationId,loanType:loanType,sources:sources,legacyOpening:0,
+  return {balanceDate:latest,memberId:memberId,applicationId:applicationId,loanType:loanType,sources:sources,legacyOpening:0,
     memberSnapshotUsed:sources.some(function(row){return row.memberSnapshotUsed;}),snapshotAmount:balances.snapshotAmount,
     principal:principal,interest:interest,penalty:penalty,total:principal+interest+penalty,
     signature:JSON.stringify([key,balances.snapshotAmount,sources.slice().sort(function(a,b){return a.accountId.localeCompare(b.accountId);})])};

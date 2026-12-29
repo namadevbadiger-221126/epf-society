@@ -60,12 +60,12 @@
   }
 
   function portalDraftStorageKey_(form) {
-    if (!form || !currentPortalDraftIdentity_ || isPreviewMode) return '';
+    if (!form || !currentPortalDraftIdentity_ || isPreviewMode || 'noDraft' in form.dataset) return '';
     if (form.dataset.portalDraftKey) return form.dataset.portalDraftKey;
     const action = String(form.dataset.action || activeTileAction || form.id || 'portal-form').trim();
     const mode = String(form.dataset.mode || '').trim();
     const contextNode = form.closest('[data-application-id],[data-member-id],[data-case-id],[data-loan-account]');
-    const context = contextNode && (contextNode.dataset.applicationId || contextNode.dataset.memberId || contextNode.dataset.caseId || contextNode.dataset.loanAccount) || '';
+    const context = contextNode && (contextNode.dataset.applicationId || contextNode.dataset.memberId || contextNode.dataset.caseId || contextNode.dataset.loanAccount) || (currentPortal === 'ADMIN' ? epfDraftCase_(form) : '');
     const forms = document.querySelectorAll('#app-content form');
     const formIndex = Array.prototype.indexOf.call(forms, form);
     const path = String(window.location && window.location.pathname || '');
@@ -447,6 +447,7 @@
         { icon: '💱', title: 'Smart Loan: Fee Refunds', action: 'admin-easy-refunds' },
         { icon: '🏦', title: 'Smart Loan: Deposit Loans', action: 'admin-deposit-loans' },
         { icon: '📑', title: 'Loan Papers', action: 'admin-loan-papers' },
+        { icon: '🧩', title: 'Loans Paid, Not Yet on the Account', action: 'admin-loan-payouts' },
         { icon: '🏦', title: 'Loan Disbursement Funds', action: 'admin-loan-funds' },
         { icon: '⚖️', title: 'Recovery Review', action: 'admin-recovery-review' }
       ]
@@ -1513,6 +1514,7 @@
     else if (action === 'admin-deposit-loans') loadDepositLoans_();
     else if (action === 'admin-loan-papers') loadLoanPapers_();
     else if (action === 'admin-payment-vouchers') loadPaymentVouchers_();
+    else if (action === 'admin-loan-payouts') loadLoanPayoutsOpen_();
     else if (action === 'member-enquiry') loadMemberEnquiry_();
     else if (action === 'upload-payment') openSmartPayment_(payload || {});
     else if (action === 'admin-account-numbers') openAccountNumbersAdmin_();
@@ -2687,13 +2689,13 @@
         icon: '<svg viewBox="0 0 96 96" role="img" aria-label="Three-dimensional person-to-person cash transfer"><defs><linearGradient id="transferPersonA3d" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d8c6f1"/><stop offset="1" stop-color="#7853a4"/></linearGradient><linearGradient id="transferPersonB3d" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3d0ad"/><stop offset="1" stop-color="#bf7443"/></linearGradient><linearGradient id="transferCoin3d" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff3aa"/><stop offset=".55" stop-color="#e6ad31"/><stop offset="1" stop-color="#a3661b"/></linearGradient><filter id="transferShadow3d" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#3e2d5d" flood-opacity=".25"/></filter></defs><ellipse cx="49" cy="84" rx="33" ry="6" fill="#4d3b68" opacity=".15"/><g filter="url(#transferShadow3d)" stroke-linejoin="round"><path d="M12 70c0-12 7-20 17-20s17 8 17 20v8H12z" fill="url(#transferPersonA3d)" stroke="#573b7d" stroke-width="1.5"/><circle cx="29" cy="39" r="11" fill="#f0c69f" stroke="#9e6746" stroke-width="1.5"/><path d="M21 36c1-10 16-13 21-3-5-2-12-3-21 3" fill="#44345e"/><path d="M51 70c0-12 7-20 17-20s17 8 17 20v8H51z" fill="url(#transferPersonB3d)" stroke="#98512d" stroke-width="1.5"/><circle cx="68" cy="39" r="11" fill="#eab98c" stroke="#995b39" stroke-width="1.5"/><path d="M58 35c3-10 17-9 21 1-6-3-14-3-21-1" fill="#293c54"/><path d="M35 54 43 48l8 6" fill="none" stroke="#fff6dc" stroke-width="3"/><circle cx="48" cy="57" r="12" fill="url(#transferCoin3d)" stroke="#9a621b" stroke-width="2"/><ellipse cx="45" cy="53" rx="6" ry="3" fill="#fff6c5" opacity=".55"/><text x="48" y="63" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="800" fill="#734417">₹</text><path d="M40 31h14m-5-5 5 5-5 5" fill="none" stroke="#795a9c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></svg>'
       };
     };
-    return '<section class="loan-fund-balance-section" aria-label="Available Society fund balances"><h3>Available Society funds</h3><p>Balances come from the Loan Fund Register: recorded opening funds and receipts less recorded disbursements.</p><div class="loan-fund-balance-grid">' + rows.map(function (item) {
+    return '<section class="loan-fund-balance-section" aria-label="Available Society fund balances"><h3>Available Society funds</h3><p>Balances of the Society’s books, the same as in Cash & Bank: Tally at 30-09-2026 and every entry since.</p><div class="loan-fund-balance-grid">' + rows.map(function (item) {
       const account = String(item && item.account || 'Fund account');
       const visual = accountVisual(account);
       const available = Number(item && item.available) || 0;
       const enough = required > 0 && available >= required;
       const balanceState = required > 0 ? (enough ? 'Sufficient for this disbursement' : 'Below this disbursement amount') : 'Available balance';
-      const movement = 'Receipts ₹' + (Number(item && item.amountIn) || 0).toLocaleString('en-IN') + ' · Paid out ₹' + (Number(item && item.amountOut) || 0).toLocaleString('en-IN');
+      const movement = (item && item.fromBooks ? 'Since 01-10-2026: received ₹' : 'Receipts ₹') + (Number(item && item.amountIn) || 0).toLocaleString('en-IN') + ' · Paid out ₹' + (Number(item && item.amountOut) || 0).toLocaleString('en-IN');
       const imageData = loanFundVisualAssets_ && visual.assetKey && loanFundVisualAssets_[visual.assetKey];
       const iconHtml = imageData ? '<img src="data:image/png;base64,' + imageData + '" alt="" aria-hidden="true">' : visual.icon;
       return '<article class="loan-fund-balance-card ' + visual.className + '"><div class="loan-fund-balance-copy"><span class="loan-fund-balance-kind">' + escapeHtml(visual.kind) + '</span><h4>' + escapeHtml(account) + '</h4><strong class="loan-fund-balance-amount"><span class="loan-fund-balance-icon">' + iconHtml + '</span><span>₹' + available.toLocaleString('en-IN') + '</span></strong><small class="' + (required > 0 && !enough ? 'is-insufficient' : 'is-sufficient') + '">' + escapeHtml(balanceState) + '</small><small class="loan-fund-balance-movement">' + escapeHtml(movement) + '</small></div></article>';
@@ -2931,7 +2933,7 @@
     if (action === 'admin-verify-loans' || action === 'admin-process-loans') {
       html += '<details class="data-record"><summary>Review possible duplicate loan records</summary><p>Search by Member ID, member name, Loan Account ID or Application ID. This review compares regular-loan records in the Loans and Loan Applications registers. Only mark a confirmed duplicate. The original row and resolution history are retained; the tool blocks records with disbursement, outstanding balance or linked financial transactions.</p><form class="portal-form" onsubmit="event.preventDefault();loadLoanDuplicateReview()"><label class="portal-field"><span>Member or loan reference</span><input id="loan-duplicate-search" placeholder="Member ID, Loan Account ID or Application ID"></label><button class="secondary-action-button" type="submit">Find possible duplicates</button></form><div id="loan-duplicate-review-results" aria-live="polite"><p>Enter a member or loan reference, or search without a value to list members with multiple regular-loan records.</p></div></details>';
     }
-    if (action === 'admin-loan-funds') html += loanFundBalanceCardsHtml_(response.fundBalances || [], 0) + '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Add / adjust fund balance</button><p>Use Opening Budget for the existing available balance, Additional Receipt / Transfer In to increase it, or Reduce Fund Balance to subtract a correction amount. Cash in Hand is available as a payout source when its recorded balance covers the disbursement; record a signed cash voucher or member acknowledgment for every cash payout. Corrections are recorded as new audit entries; earlier entries remain unchanged.</p>';
+    if (action === 'admin-loan-funds') html += loanFundBalanceCardsHtml_(response.fundBalances || [], 0) + '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Add / adjust fund balance</button><p>Punjab National Bank, KCC Bank and Cash in Hand follow the Society’s books: money received or paid there is recorded in Cash & Bank or from the bank statement, not here. This entry only changes the fund list below, and the balance of Transfer of Loan Account. Cash in Hand is available as a payout source when its recorded balance covers the disbursement; record a signed cash voucher or member acknowledgment for every cash payout. Corrections are recorded as new audit entries; earlier entries remain unchanged.</p>';
     if (response.reports) html += response.reports.map(function (report) { return '<h3 class="data-section-title">' + escapeHtml(report.title) + '</h3>' + reportTableHtml(report.title, report.columns, report.rows); }).join('');
     if (response.profile) {
       html += '<div class="profile-details' + (currentPortal === 'MEMBER' ? ' member-record-details' : '') + '">' + Object.keys(response.profile).map(function (field) {
@@ -6171,7 +6173,7 @@
   function loanPayoutSummaryHtml_(b, amount, festivalAdvance) {
     if (festivalAdvance) return b.consolidationProblem ? '<p class="inline-message is-error" role="alert">' + escapeHtml(b.consolidationProblem) + '</p>' : '';
     const plan = b.consolidation, now = b.currentAccountBalance, sources = plan && plan.sources || [];
-    const existing = Number((plan || now || {}).total) || 0;
+    const existing = (Number((plan || now || {}).total) || 0) + (Number(b.newMoneyInterest) || 0);
     const line = function (label, value) { return '<br>' + label + ': <strong>' + value + '</strong>'; };
     let html = '<div class="data-record"><h3>This loan: what is paid now</h3><p>New money approved: <strong>' + loanMoney_(b.newMoneySanctioned || b.sanctionedAmount) + '</strong>' +
       (Number(b.previouslyDisbursed) ? line('Already paid', loanMoney_(b.previouslyDisbursed)) : '') +
@@ -6186,6 +6188,8 @@
         '<p><strong>After this payout:</strong> principal ' + loanMoney_((Number((plan || now).principal) || 0) + amount) + ', and in all with interest and penalty ' + loanMoney_(existing + amount) + '.</p>' +
         (plan && b.principalAtSanction != null && b.principalAtSanction - plan.principal > 0.005 ? '<p>The older loan’s principal was ' + loanMoney_(b.principalAtSanction) + ' when this loan was sanctioned. It is ' + loanMoney_(b.principalAtSanction - plan.principal) + ' less now because of payments since then. The new money and the sanctioned EMI stay the same.</p>' : '') + '</div>';
     }
+    if (b.paidLine) html += '<p class="inline-message">' + escapeHtml(b.paidLine.text) + '</p>';
+    if (b.laterEntries) html += '<p class="inline-message">' + escapeHtml(b.laterEntries) + '</p>';
     if (b.consolidationProblem) html += '<p class="inline-message is-error" role="alert">' + escapeHtml(b.consolidationProblem) + '</p>';
     return html + '<p><small>' + (b.specialLoanApproved ? 'Approved Special Loan: at most ₹8,00,000 in one payout.' : 'At most ₹5,00,000 is paid in one payout.') + ' A second payout needs 30 complete days after the first.</small></p>';
   }
@@ -6235,18 +6239,18 @@
           : blockedSecondSpell
           ? '<p class="inline-message is-error" role="alert">The second spell is not available yet. It may be recorded on or after ' + escapeHtml(eligibleDateText || 'the 30-day eligibility date') + '.</p>'
           : noEligibleFunds
-            ? '<p class="inline-message is-error" role="alert">' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund, and that fund does not have enough' : 'No bank, transfer, or cash fund has enough') + ' recorded balance for this ₹' + Number(amount || 0).toLocaleString('en-IN') + ' disbursement. Record or reconcile the correct fund balance first.</p>'
+            ? '<p class="inline-message is-error" role="alert">' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund, and that fund does not have enough' : 'No bank, transfer, or cash fund has enough') + ' balance in the Society’s books for this ₹' + Number(amount || 0).toLocaleString('en-IN') + ' disbursement. Record the money received in Cash & Bank first.</p>'
             : '';
         const localNow = new Date();
-        const defaultDate = localNow.getFullYear() + '-' + String(localNow.getMonth() + 1).padStart(2, '0') + '-' + String(localNow.getDate()).padStart(2, '0');
+        const defaultDate = bankResult.paidLine ? bankResult.paidLine.date : localNow.getFullYear() + '-' + String(localNow.getMonth() + 1).padStart(2, '0') + '-' + String(localNow.getDate()).padStart(2, '0');
         content.innerHTML = '<h2>Record loan disbursement</h2>' +
           '<button class="secondary-action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Back to applications</button>' +
           '<p>Application ' + safeId + ' · ' + (bankResult.memberName ? escapeHtml(bankResult.memberName) + ' · ' : '') + escapeHtml(bankResult.memberId || '') + '</p>' +
           '<p><strong>' + (bankResult.secondSpell ? 'Second-spell amount' : 'First-spell amount') + ':</strong> ₹' + Number(amount || 0).toLocaleString('en-IN') + (festivalAdvance ? ' (Festival Advance principal)' : '') + '</p>' +
           '<div id="loan-payout-summary">' + loanPayoutSummaryHtml_(bankResult, amount, festivalAdvance) + '</div>' + balanceSummary + message +
-          ((noEligibleFunds && !blockedSecondSpell) ? '<button class="action-button" type="button" onclick="renderPortalForm(\'admin-loan-fund-receipt\',\'Record Loan Disbursement Funds\',\'entry\')">Open fund balance entry</button>' : '') +
+          ((noEligibleFunds && !blockedSecondSpell) ? '<button class="action-button" type="button" data-lp onclick="showPage(\'admin-cash-bank-book\',\'Cash & Bank Book\')">Open Cash & Bank Book</button>' : '') +
             (blockedSecondSpell ? '' :
-            '<div id="loan-payment-voucher"></div><form id="loan-disbursement-form" class="portal-form">' +
+            '<div id="loan-payment-voucher"></div><form id="loan-disbursement-form" class="portal-form" data-no-draft>' +
             '<label class="portal-field"><span>Disbursement payout source</span><select name="fundAccount" required>' + options + '</select><small>' + (festivalAdvance ? 'A Festival Advance is paid only from the KCC Bank Account fund.' : 'Cash in Hand appears as Cash box. A source must have enough recorded balance for this spell.') + '</small></label>' +
             '<div id="loan-disbursement-bank-fields" class="loan-disbursement-bank-fields" hidden>' +
             '<label class="portal-field"><span>Member bank name</span><input name="bankName" maxlength="120" value="' + escapeHtml(bankResult.bankName || '') + '"></label>' +
@@ -6282,6 +6286,7 @@
             ? 'I counted and handed the cash to the member, checked the signed voucher / acknowledgment, and verified the amount and fund balance.'
             : 'I checked the fund account, member bank details, amount and payment reference. Proceed to record this disbursement.';
         }
+        if (bankResult.paidLine && Array.from(sourceSelect.options).some(function (o) { return o.value === 'Punjab National Bank' && !o.disabled; })) sourceSelect.value = 'Punjab National Bank';
         sourceSelect.addEventListener('change', updateFundSourceUi);
         updateFundSourceUi();
         epfLoanVoucher_(document.getElementById('loan-payment-voucher'), applicationId, form);
@@ -6311,7 +6316,7 @@
         setBlocked();
         form.elements.disbursementDate.addEventListener('change', function () {
           const date = form.elements.disbursementDate.value, summary = document.getElementById('loan-payout-summary');
-          if (!date || !bankResult.consolidation || !bankResult.consolidation.sources.length) return;
+          if (!date || !(bankResult.currentAccountBalance || bankResult.consolidation && bankResult.consolidation.sources.length)) return;
           const request = ++balanceRequest;
           submitButton.disabled = true;
           if (form.elements.confirmConsolidationBalances) form.elements.confirmConsolidationBalances.checked = false;
@@ -6365,7 +6370,7 @@
                 '<button class="action-button" type="button" onclick="loadPortalAction(\'admin-process-loans\',\'Process Loan Applications\',{})">Return to loan applications</button>';
             }).withFailureHandler(function (error) {
               showResult('No answer came from the server (' + (error && error.message || 'connection lost') + '). The payout may already be recorded: open Process Loan Applications again and look at this application before you press again.', true);
-            }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate,
+            }).epfDisburseLoan(adminSessionToken, applicationId, { fundAccount: data.fundAccount, transferReference: data.transferReference, disbursementDate: data.disbursementDate, emiDueDay: data.emiDueDay,
               confirmConsolidationBalances: data.confirmConsolidationBalances, consolidationSignature: data.consolidationSignature,
               papers: Array.prototype.slice.call(form.querySelectorAll('[data-paper-code]:checked')).map(function (x) { return x.dataset.paperCode; }) });
           }

@@ -49,7 +49,6 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
     <label class="field"><span>Bank reference (UTR / UPI)</span><input name="reference" maxlength="60" autocomplete="off"></label>
     <label class="field"><span>New receipt, only if the first one was wrong (picture or PDF, up to 5 MB)</span><input name="file" type="file" accept="image/jpeg,image/png,application/pdf"></label>
     <label class="tick" id="askPayer" hidden><input type="checkbox" name="payerConfirmed"><span>This person paid for me.</span></label>
-    <label class="tick" id="askSeparate" hidden><input type="checkbox" name="separatePayment"><span>This is a separate payment.</span></label>
     <label class="tick"><input type="checkbox" name="consent"><span>The details are correct, and the Society may keep the receipt to check the payment.</span></label>
     <button class="main" type="submit">Send again</button>
   </form>
@@ -119,9 +118,8 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
     if (file && file.size > 5 * 1024 * 1024) { msg('The file is larger than 5 MB. Choose a smaller picture or PDF.', true); $('msg').scrollIntoView({ block: 'center' }); return; }
     var send = function (data) {
       call('epfPaymentLinkResend', [key, { purpose: f.elements.purpose.value, shares: f.elements.shares.value, amount: f.elements.amount.value, paymentDate: f.elements.paymentDate.value, reference: f.elements.reference.value, file: data,
-        payerConfirmed: String(f.elements.payerConfirmed.checked), separatePayment: String(f.elements.separatePayment.checked), consent: 'true' }], button, 'Sending… please wait', show, function (r) {
+        payerConfirmed: String(f.elements.payerConfirmed.checked), consent: 'true' }], button, 'Sending… please wait', show, function (r) {
         if (r.ask === 'payer') $('askPayer').hidden = false;
-        if (r.ask === 'separate') $('askSeparate').hidden = false;
       });
     };
     if (!file) { send(null); return; }

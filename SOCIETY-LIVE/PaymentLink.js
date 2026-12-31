@@ -85,6 +85,7 @@ function epfPaymentLinkView_(x) {
   const final = accepted ? epfPvFinal_(row, epfAuditConfirmed_()) : '';
   const state = accepted ? { chip: final === 'CONFIRMED' ? 'Confirmed' : 'Accepted', tone: 'good', text: final === 'CONFIRMED' ? 'This payment is accepted by the Society and confirmed by the Audit Cell.' : final === 'AUDIT' ? 'This payment is accepted and recorded. The Audit Cell confirms it next.' : 'This payment is accepted and recorded, subject to audit by the Society.' }
     : status.indexOf('void') === 0 ? { chip: 'Cancelled', tone: 'bad', text: 'The Society cancelled this payment. It is not counted in your account.' }
+    : s.star ? { chip: '★ Sent again', tone: 'warn', text: 'It looks like a payment you sent before. It is accepted with a star and not counted a second time. The Society office confirms it with the bank statement.' }
     : s.state === 'PROVISIONAL' ? { chip: EPF_PV_LABEL_, tone: 'warn', text: (epfNormalize_(epfReadCell_(row, 'Bank Check')) === 'found' ? 'It is found in the Society’s bank statement.' : 'It shows in your account now. The Society compares it with the bank statement.') + ' The administrator accepts it, then the Audit Cell confirms it.' }
     : s.state === 'NOT_IN_BANK' ? { chip: 'Not in the bank statement', tone: 'bad', text: s.text }
     : s.state === 'REJECTED' ? { chip: 'Not accepted', tone: 'bad', text: 'Reason: ' + String(epfReadCell_(row, 'Verification Remarks') || 'ask the Society office.') }
@@ -130,7 +131,7 @@ function epfPaymentLinkResend(key, data) {
     let draft = '', reference = String(d.reference || '').trim(), mode = String(epfReadCell_(x.row, 'Payment Mode') || 'UPI');
     if (d.file) {
       const r = epfPayStoreReceipt_(x.memberId, Object.assign({}, d.file, { expected: Number(d.amount) || 0 }), 'PRIVATE LINK');
-      if (!r.success) return { success: false, message: r.duplicate ? 'This same receipt was already sent. Choose the correct receipt, or leave the file out.' : r.message };
+      if (!r.success) return { success: false, message: r.message };
       if (r.refused) return { success: false, message: r.title + '. ' + r.text };
       if (r.payer === 'OTHER' && String(d.payerConfirmed) !== 'true') return { success: false, ask: 'payer', message: 'The receipt shows that ' + r.payerName + ' paid. Tick the box if this person paid for you, then send again.' };
       draft = r.pi; mode = r.read.mode || mode;
@@ -138,9 +139,8 @@ function epfPaymentLinkResend(key, data) {
     const amount = Math.round(Number(d.amount) * 100) / 100, paid = String(d.paymentDate || '');
     if (!(amount > 0)) throw new Error('Enter the amount you paid.');
     const res = epfPaySubmit_({ memberId: x.memberId }, Object.assign({ resendOf: x.pi, pi: draft || x.pi, amount: amount, paymentDate: paid, reference: reference, paymentMode: mode, consent: String(d.consent),
-      payerConfirmed: d.payerConfirmed, separatePayment: d.separatePayment }, epfPayGuessParts_(x.memberId, purpose, amount, paid, d.shares)), purpose);
-    // The other payment is not named here: the link shows this one only.
-    if (!res.success) return /separate payment/.test(res.message || '') ? { success: false, ask: 'separate', message: 'A payment that looks the same is already recorded. If this one is a different payment, tick the box, then send again.' } : { success: false, message: res.message };
+      payerConfirmed: d.payerConfirmed }, epfPayGuessParts_(x.memberId, purpose, amount, paid, d.shares)), purpose);
+    if (!res.success) return { success: false, message: res.message };
     epfCacheDirty_();
     return Object.assign(epfPaymentLinkView_(epfPaymentLinkOpen_(key)), { message: 'Sent again. The Society office accepts or rejects it now.' });
   } catch (error) { return { success: false, message: error && error.message || 'The payment could not be sent again.' }; }

@@ -316,12 +316,28 @@ function epfSfSweep_(admin) {
   if (!covered) return out;
   const span = EPF_PAY_MATCH_DAYS_ * 86400000, open = epfCbStatementRows_(tables).filter(function (l) { return l.status === 'PENDING' && l.direction === 'CREDIT'; });
   const gone = waiting.filter(function (h) { return covered.getTime() >= h.date.getTime() + span && !open.some(function (l) { return Math.abs(l.date - h.date) <= span + 3600000 || epfSfRefHit_(h.ref, l); }); });
+  // A copy with a star (sent again): the first payment is recorded and the bank has no second line.
+  const all = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records;
+  const copyOf = function (h) {
+    const star = epfPayStar_(h.row);
+    return star && star.of && all.some(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === star.of && ['verified', 'posted', epfNormalize_(EPF_SF_RECORDED_)].indexOf(epfNormalize_(epfReadCell_(r, 'Verification Status'))) >= 0; }) ? star.of : '';
+  };
+  waiting.forEach(function (h) {
+    const star = gone.indexOf(h) < 0 && epfPayStar_(h.row);
+    if (star && star.same && copyOf(h) && !open.some(function (l) { return epfSfRefHit_(h.ref, l); })) gone.push(h);
+  });
   if (!gone.length) return out;
   const table = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Verification Status', 'Verified By', 'Verification Date', 'Verification Remarks', 'Bank Check', 'Bank Check At']);
   gone.slice(0, EPF_SF_MISSING_PER_CALL_).forEach(function (h) {
     const row = table.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID') || '').trim() === h.id && String(epfReadCell_(r, 'Member ID') || '').trim() === h.memberId && epfNormalize_(epfReadCell_(r, 'Verification Status')) === 'pending' &&
       epfCbRound_(Number(epfReadCell_(r, 'Total Amount')) || 0) === h.amount && epfCbDigits_(epfReadCell_(r, 'UPI Transaction ID / UTR')) === h.ref; });
     if (!row) return;
+    const first = copyOf(h);
+    if (first) {
+      epfSetRecordFields_(table, row, { 'Verification Status': EPF_SF_RECORDED_, 'Verified By': admin.userId, 'Verification Date': new Date(),
+        'Verification Remarks': '★ Sent again: the same payment as ' + first + '. The bank statement shows it once, so it is counted once, as ' + first + '.' });
+      return;
+    }
     epfSetRecordFields_(table, row, { 'Verification Status': EPF_SF_MISSING_, 'Verified By': admin.userId, 'Verification Date': new Date(), 'Bank Check': 'NOT_FOUND', 'Bank Check At': new Date(),
       'Verification Remarks': 'Not in the bank statement up to ' + info.coveredTo + '. It is no longer counted.' });
     out.count++;

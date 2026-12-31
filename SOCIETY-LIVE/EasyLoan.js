@@ -720,7 +720,6 @@ function epfEasyLoanReceipt(token, file) {
       if (!r.success) return { success: false, message: r.message };
       if (r.reason === 'AMOUNT') return { success: false, message: 'The receipt shows ' + epfPayRupees_(r.read.amount) + ', but the processing fee is ' + epfPayRupees_(due) + '. Upload the correct receipt.' };
       if (r.refused && r.reason !== 'UNCLEAR') return { success: false, message: r.title + '. ' + r.text };
-      if (r.referenceUsed) return { success: false, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference).' };
       return epfClientSafe_({ success: true, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date, reference: r.read.reference, mode: r.read.mode }, checks: r.checks, similar: epfPayPublicSimilar_(r.similar), payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' });
     });
   } catch (error) { return { success: false, message: error.message || 'The receipt could not be read.' }; }
@@ -736,7 +735,7 @@ function epfEasyLoanPaid(token, data) {
       return s.memberId;
     });
     if (!answer.success) return epfClientSafe_({ success: false, message: answer.message, similar: epfPayPublicSimilar_(answer.similar) });
-    return epfEzAnswer_(memberId, 'Processing fee received as ' + answer.pi + '. The Society checks it against the bank.');
+    return epfEzAnswer_(memberId, answer.star ? answer.message : 'Processing fee received as ' + answer.pi + '. The Society checks it against the bank.');
   } catch (error) { return { success: false, message: error.message || 'The payment could not be recorded.' }; }
 }
 

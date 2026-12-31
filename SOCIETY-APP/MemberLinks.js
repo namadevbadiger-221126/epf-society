@@ -110,8 +110,16 @@ function epfAdminMemberLinks(token) {
         last: l ? epfPayDay_(epfReadCell_(l, 'Created At')) : '', opened: opened ? epfPayDay_(opened) : '',
         items: p.items.map(function (i) { return { group: EPF_ML_KINDS_[i.kind].group, kn: EPF_ML_KINDS_[i.kind].kn, en: EPF_ML_KINDS_[i.kind].en, amount: i.amount, more: i.more }; }) };
     });
-    return epfClientSafe_({ success: true, members: list, groups: EPF_ML_GROUPS_, waWaiting: Object.keys(wa).length, days: EPF_ML_DAYS_ });
+    return epfClientSafe_({ success: true, members: list, groups: EPF_ML_GROUPS_, waWaiting: Object.keys(wa).length, days: EPF_ML_DAYS_, payMessage: epfMlPayMessage_() });
   } catch (error) { return { success: false, message: error && error.message || 'The list could not be loaded.' }; }
+}
+
+// Ready words for any member or group (owner, 31-12-2026): Pay without login opens at
+// once (?pay=1, MemberPayUI.html). The link is the same for everybody and holds nothing private.
+function epfMlPayMessage_() {
+  return ['ನಮಸ್ಕಾರ. ಸೊಸೈಟಿಗೆ ಲಾಗಿನ್ ಇಲ್ಲದೆ ಪಾವತಿಸಬಹುದು ಅಥವಾ ಪಾವತಿಯ ರಸೀದಿಯನ್ನು ಕಳುಹಿಸಬಹುದು:', '1. ಕೆಳಗಿನ ಲಿಂಕ್ ತೆರೆಯಿರಿ.', '2. ಸೊಸೈಟಿಯಲ್ಲಿ ನೋಂದಾಯಿಸಿದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', '3. QR ಚಿತ್ರವನ್ನು ಉಳಿಸಿ, UPI ಆ್ಯಪ್‌ನ Scan ನಲ್ಲಿ ಗ್ಯಾಲರಿಯಿಂದ ಆರಿಸಿ ಪಾವತಿಸಿ. ಈಗಾಗಲೇ ಪಾವತಿಸಿದ್ದರೆ ರಸೀದಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.', '',
+    'You can pay the Society, or send the receipt of a payment, without login:', '1. Open the link below.', '2. Enter your mobile number registered with the Society.', '3. Save the QR picture, choose it from the gallery under Scan in your UPI app, and pay. If you have already paid, upload the receipt.', '',
+    epfRdBaseUrl_() + '?pay=1', '', 'ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ OTP ಬೇಡ; ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'No password or OTP is asked. Never tell them to anyone.', '', APP_CONFIG.SOCIETY_NAME].join('\n');
 }
 
 const EPF_ML_SUBJECT_ = 'ನಿಮ್ಮಿಂದ ಬಾಕಿ ಇದೆ · Waiting for you';

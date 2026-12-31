@@ -16,7 +16,7 @@ const EPF_PAYMENT_UPLOADS_SHEET_ = 'Payment Uploads';
 const EPF_PAY_TYPED_ = 'TYPED';      // Uploaded Through: details typed, no receipt
 const EPF_PAYMENT_UPLOAD_COLUMNS_ = ['PI Number', 'Member ID', 'Uploaded At', 'Proof URL', 'File Name', 'File Hash',
   'Read Amount', 'Read Date', 'Read Reference', 'Read Mode', 'Payee Check', 'Receipt Warning', 'Read Text',
-  'Status', 'Submitted At', 'Purposes', 'Intimation ID', 'Payer Name', 'Payer Check', 'Payer Confirmed', 'Payee Name', 'Uploaded Through'];
+  'Status', 'Submitted At', 'Purposes', 'Intimation ID', 'Payer Name', 'Payer Check', 'Payer Confirmed', 'Payee Name', 'Uploaded Through', 'Same Receipt As'];
 const EPF_SHARE_PRICE_ = 105;        // ₹100 share value + ₹5 share fee
 const EPF_SHARE_STEP_ = 5;           // shares are bought in groups of 5
 
@@ -279,8 +279,8 @@ function epfPaymentReferenceUsed_(reference, excludePi) {
   const rows = epfSafeCall_(function () { return epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, false).records; }, []);
   const hit = rows.find(function (row) {
     const id = String(epfReadCell_(row, 'Intimation ID') || '').trim();
-    return id !== excludePi && String(epfReadCell_(row, 'UPI Transaction ID / UTR') || '').trim().toUpperCase() === ref &&
-      epfNormalize_(epfReadCell_(row, 'Verification Status')) !== 'rejected';
+    return [].concat(excludePi || []).indexOf(id) < 0 && String(epfReadCell_(row, 'UPI Transaction ID / UTR') || '').trim().toUpperCase() === ref &&
+      epfPayCounts_(epfReadCell_(row, 'Verification Status'));
   });
   return hit ? { pi: String(epfReadCell_(hit, 'Intimation ID') || ''), status: String(epfReadCell_(hit, 'Verification Status') || '') } : null;
 }
@@ -558,8 +558,8 @@ function epfSmartPaymentPreview(token, input) {
     const again = data.resendOf && String(data.resendOf) === String(data.pi);
     if (again) epfPayCorrectionRow_(member.memberId, data.resendOf); else epfSmartPaymentLoadDraft_(member.memberId, data.pi);
     const options = epfPayOptions_(member.memberId, data.paymentDate || new Date());
-    const plan = epfPayMakePlan_(options, data);
-    return { success: true, plan: plan, options: options, similar: epfPaySimilar_(member.memberId, data.amount, data.paymentDate, data.reference, [data.pi, data.resendOf || '']) };
+    const copies = epfPayCopies_(member.memberId, { amount: data.amount, date: data.paymentDate, reference: data.reference, sameAs: again ? '' : epfReadCell_(epfSmartPaymentLoadDraft_(member.memberId, data.pi).row, 'Same Receipt As'), skip: [data.pi, data.resendOf || ''] });
+    return { success: true, plan: epfPayPlanFor_(options, data, copies), options: options, similar: copies };
   } catch (error) {
     return { success: false, message: error && error.message || 'The payment could not be checked.' };
   }

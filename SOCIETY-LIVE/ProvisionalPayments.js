@@ -48,6 +48,7 @@ function epfPvFinal_(row, confirmed) {
 }
 
 // One submitted payment: { state, text }. Only PROVISIONAL counts in a balance.
+// STAR = the same payment sent again; the bank statement settles it.
 function epfPvState_(row, allocations) {
   allocations = epfPnAllocations_(row, allocations);
   const status = epfNormalize_(epfReadCell_(row, 'Verification Status')), note = String(epfReadCell_(row, 'Member Note') || '');
@@ -56,6 +57,11 @@ function epfPvState_(row, allocations) {
   if (status === epfNormalize_(EPF_SF_MISSING_)) return { state: 'NOT_IN_BANK', final: true, text: 'Not received: the Society’s bank statement does not show this payment, so it is not counted in your account and the amount is still to be paid. If your bank account was debited, send the bank’s proof through Write to the Society.' };
   if (status !== 'pending') return { state: '', text: '' };
   const bank = String(epfReadCell_(row, 'Bank Check') || '').trim().toUpperCase();
+  // The same payment sent again (MemberPay.js): never counted twice. One that only looks
+  // the same and has a bank line of its own is a payment like any other.
+  const star = epfPayStar_(row);
+  if (star && !(bank === 'FOUND' && !star.same)) return bank === 'DIFFERS' || bank === 'NOT_FOUND' ? { state: 'NOT_IN_BANK', star: true, text: '★ Sent again: the bank statement does not show a second payment, so it is not counted. The Society office is checking it.' }
+    : { state: 'STAR', star: true, text: '★ Sent again: it looks like ' + (star.of || 'an earlier payment') + '. It is accepted with a star and not counted a second time. The Society office confirms it with the bank statement.' };
   if (bank === 'NOT_FOUND') return { state: 'NOT_IN_BANK', text: 'This payment is not in the Society’s bank statement, so it is not counted in your account. The Society office is checking it. If your bank account was debited, contact the office with the payment number.' };
   if (bank === 'DIFFERS') return { state: 'NOT_IN_BANK', text: 'The Society’s bank statement shows another amount for this bank reference, so it is not counted in your account. The Society office is checking it.' };
   if (bank === 'ALREADY') return { state: 'NOT_IN_BANK', text: 'The bank line of this payment is already recorded in the Society’s books, so it is not counted a second time. The Society office is checking it.' };
@@ -91,7 +97,7 @@ function epfPvList_(memberId) {
           months: epfLoanEmiMonthKeys_({ emiMonths: epfReadCell_(a, 'EMI Months'), emiMonth: epfReadCell_(a, 'EMI Month') }) };
       }) };
     if (s.state === 'PROVISIONAL' && date) { out.items.push(item); return; }
-    if (s.state === 'OFFICE') { out.waiting.push(item); return; }
+    if (s.state === 'OFFICE' || s.state === 'STAR') { out.waiting.push(item); return; }
     if (s.state === 'REJECTED' || s.final) {
       const decided = epfParseLoanDate_(epfReadCell_(row, 'Verification Date')) || date;
       if (!decided || decided.getTime() < since || epfNormalize_(epfReadCell_(row, 'Member Notice Status')) === 'closedbymember' ||
@@ -202,7 +208,7 @@ function epfPvView_(memberId) {
 // Text for lists of waiting payments (member home, reminders).
 function epfPvWaitingWords_(row, allocations) {
   const s = epfSafeCall_(function () { return epfPvState_(row, allocations); }, { state: '' });
-  return s.state === 'PROVISIONAL' ? ' is received, subject to bank check.' : s.state === 'NOT_IN_BANK' ? ' is not confirmed by the bank statement. The Society office is checking it.' : ' is awaiting Society verification.';
+  return s.state === 'STAR' ? ' is sent again (★). The Society office confirms it with the bank statement.' : s.state === 'PROVISIONAL' ? ' is received, subject to bank check.' : s.state === 'NOT_IN_BANK' ? ' is not confirmed by the bank statement. The Society office is checking it.' : ' is awaiting Society verification.';
 }
 
 // Compares waiting payments with the uploaded PNB statement. Called after a

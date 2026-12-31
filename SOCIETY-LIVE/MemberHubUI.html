@@ -189,8 +189,9 @@ function hubRatingLabel_(rating) {
 function hubWaitingHtml_(v, kind) {
   if (!v) return '';
   const mine = function (list) { return (list || []).filter(function (x) { return kind !== 'SHARES' || x.forShares; }); };
-  const items = mine(v.items), office = mine(v.waiting), gone = mine(v.removed);
-  if (!items.length && !office.length && !gone.length) return '';
+  const waits = mine(v.waiting), stars = waits.filter(function (x) { return x.state === 'STAR'; }), office = waits.filter(function (x) { return x.state !== 'STAR'; });
+  const items = mine(v.items), gone = mine(v.removed);
+  if (!items.length && !waits.length && !gone.length) return '';
   const row = function (x, chip, tone, more) {
     return '<li><div class="hub-loan-head"><strong>' + hubMoney_(x.amount) + ' · ' + hubEsc_(x.purpose) + '</strong><span class="hub-chip ' + tone + '">' + chip + '</span></div>' + (x.state === 'REJECTED' ? '' : epfFlagHtml('PROVISIONAL', { compact: true })) + '<span class="hub-dim">' + hubEsc_([x.pi, x.date ? 'paid on ' + x.date : ''].filter(Boolean).join(' · ')) + '</span>' + more + '</li>';
   };
@@ -203,6 +204,7 @@ function hubWaitingHtml_(v, kind) {
   return '<section class="hub hub-card" style="margin:14px 0"><h3>Payments subject to bank check</h3>' +
     (items.length ? '<p class="hub-dim">These payments are in your account now. They become final after the bank check: the administrator accepts them and the Audit Cell confirms them. If a payment is not in the bank, it is taken out and the reason is shown here.</p>' : '') +
     '<ul class="hub-list">' + items.map(function (x) { return row(x, 'Received, subject to bank check', 'is-warn', after(x)); }).join('') +
+    stars.map(function (x) { return row(x, '★ Sent again', 'is-warn', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') +
     office.map(function (x) { return row(x, 'Being checked by the office', 'is-dim', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') +
     gone.map(function (x) { return row(x, 'Not counted', 'is-bad', '<p>' + hubEsc_(x.text) + '</p>'); }).join('') + '</ul></section>';
 }
@@ -793,7 +795,7 @@ function hubLoadRecentPayments_(box) {
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.success) { box.innerHTML = '<p class="hub-dim">' + hubEsc_(r && r.message || 'Recent payments could not be loaded.') + '</p>'; return; }
     if (!r.rows.length) { box.innerHTML = '<p class="hub-dim">No payments recorded yet.</p>'; return; }
-    const chip = function (s, check, p) { return p.final === 'CONFIRMED' ? '<span class="hub-chip is-good">Confirmed</span>' : p.final === 'AUDIT' ? '<span class="hub-chip is-good">Accepted; Audit Cell confirms next</span>' : check === 'PROVISIONAL' && p.found ? '<span class="hub-chip is-warn">Found in the bank; acceptance next</span>' : check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
+    const chip = function (s, check, p) { return p.final === 'CONFIRMED' ? '<span class="hub-chip is-good">Confirmed</span>' : p.final === 'AUDIT' ? '<span class="hub-chip is-good">Accepted; Audit Cell confirms next</span>' : check === 'PROVISIONAL' && p.found ? '<span class="hub-chip is-warn">Found in the bank; acceptance next</span>' : check === 'PROVISIONAL' ? '<span class="hub-chip is-warn">Received, subject to bank check</span>' : check === 'STAR' ? '<span class="hub-chip is-warn">★ Sent again: the office confirms it</span>' : check === 'NOT_IN_BANK' ? '<span class="hub-chip is-bad">Not in the bank statement</span>' : s === 'VERIFIED' ? '<span class="hub-chip is-good">Verified</span>' : s === 'REJECTED' ? '<span class="hub-chip is-bad">Not accepted</span>' : /^VOID/.test(s) ? '<span class="hub-chip is-dim">Cancelled by the Society</span>' : s === 'CORRECTION_REQUESTED' ? '<span class="hub-chip is-warn">To correct</span>' : '<span class="hub-chip is-warn">Being checked</span>'; };
     box.innerHTML = '<div style="overflow-x:auto"><table class="hub-table hub-recent"><thead><tr><th scope="col">Payment number</th><th scope="col">Paid on</th><th scope="col">For</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>' +
       r.rows.map(function (p) { return '<tr><td>' + hubEsc_(p.pi) + '</td><td>' + hubEsc_(p.date) + '</td><td>' + hubEsc_(p.purpose) + '</td><td class="num">' + hubMoney_(p.amount) + '</td><td>' + epfFlagHtml(p.flag, { compact: true }) + (p.flag && p.flag !== 'PROVISIONAL' ? '' : chip(p.status, p.check, p)) + (p.remarks && p.status === 'REJECTED' ? '<br><small>' + hubEsc_(p.remarks) + '</small>' : '') +
         '</td></tr>'; }).join('') +
@@ -1033,8 +1035,8 @@ function renderSmartPaymentDetails_() {
     sameKey = key; sameBox.hidden = !list.length;
     sameBox.innerHTML = !list.length ? '' : '<h3>Already recorded? Please check</h3><ul class="hub-list">' + list.map(function (x) {
       return '<li><strong>' + hubEsc_(x.id) + '</strong><span>' + hubEsc_([x.amount ? hubMoney_(x.amount) : '', x.date, x.purpose, x.status].filter(Boolean).join(' · ')) + '</span><span class="hub-dim">' + hubEsc_(x.why.charAt(0).toUpperCase() + x.why.slice(1)) + '</span></li>';
-    }).join('') + '</ul><p>If this is the same payment, do not submit it again.</p>' +
-      '<label class="hub-check"><input type="checkbox" name="separatePayment" value="true"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>';
+    }).join('') + '</ul><p><span lang="kn">ಕಳುಹಿಸಬಹುದು: ★ ಗುರುತಿನೊಂದಿಗೆ ಸ್ವೀಕರಿಸಲಾಗುತ್ತದೆ.</span><br>You can still send it. It is accepted with a star ★ and is not counted a second time. The Society office confirms it with the bank statement.</p>' +
+      (list.some(function (x) { return /same bank reference|same receipt/.test(x.why); }) ? '' : '<label class="hub-check"><input type="checkbox" name="separatePayment" value="true"><span data-say>Tick only if this is a separate payment, not the same one again.</span></label>');
     if (window.epfReadAlong_) window.epfReadAlong_(sameBox.querySelector('[data-say]'));
   };
   drawSame(p.similar);
@@ -1103,15 +1105,14 @@ function renderSmartPaymentDetails_() {
     const data = collect();
     if (!checked || JSON.stringify(data) !== checked) { check(); return; }
     if (!form.elements.consent.checked) { fail('Tick the box to confirm, then submit.', 'consent'); return; }
-    if (form.elements.separatePayment && !form.elements.separatePayment.checked) { fail('A payment that looks the same is already recorded. Tick “This is a separate payment” if this is a different one.', 'separatePayment'); return; }
-    if (form.elements.separatePayment) data.separatePayment = 'true';
+    if (form.elements.separatePayment && form.elements.separatePayment.checked) data.separatePayment = 'true';
     if (p.payerConfirmed) data.payerConfirmed = 'true';
     data.consent = 'true';
     submit.disabled = true; status.classList.remove('is-error');
     status.innerHTML = '<span class="hub-spin" aria-hidden="true"></span> Submitting…';
     google.script.run.withSuccessHandler(function (r) {
       submit.disabled = false;
-      if (!r || !r.success) { if (r && r.similar && r.similar.length) { drawSame(r.similar); sameBox.scrollIntoView({ block: 'center' }); } fail(r && r.message || 'The payment could not be submitted.', r && r.similar && r.similar.length ? 'separatePayment' : ''); return; }
+      if (!r || !r.success) { fail(r && r.message || 'The payment could not be submitted.'); return; }
       renderSmartPaymentDone_(r);
     }).withFailureHandler(function (err) { submit.disabled = false; fail(err && err.message || 'The payment could not be submitted.'); }).epfSmartPaymentSubmit(memberSessionToken, data);
   };
@@ -1121,7 +1122,7 @@ function renderSmartPaymentDetails_() {
 
 function renderSmartPaymentDone_(r) {
   const content = hubContent_(), parts = r.plan && r.plan.parts || [], owed = parts.find(function (x) { return x.mode === 'NOFEE'; });
-  content.innerHTML = '<h2>' + (r.accepted ? 'Payment accepted' : r.office ? 'Sent to the Society office' : r.provisional ? 'Received, subject to bank check' : 'Payment received for checking') + '</h2><div class="hub">' +
+  content.innerHTML = '<h2>' + (r.star ? '★ Accepted with a star' : r.accepted ? 'Payment accepted' : r.office ? 'Sent to the Society office' : r.provisional ? 'Received, subject to bank check' : 'Payment received for checking') + '</h2><div class="hub">' +
     '<ol class="hub-steps" aria-label="Steps"><li>1 Upload receipt</li><li>2 Choose purpose</li><li aria-current="step">3 Done</li></ol>' +
     '<div class="hub-pi"><small class="hub-dim">Payment number</small><strong>' + hubEsc_(r.pi) + '</strong><small class="hub-dim">Keep this number. Use it if you contact the Society about this payment.</small></div>' +
     '<div class="hub-alert is-good" role="status"><strong>Thank you.</strong> ' + hubEsc_(r.message) + '</div>' +
@@ -1130,7 +1131,7 @@ function renderSmartPaymentDone_(r) {
     '<div class="hub-alert is-good"><strong>It is saved here in the app.</strong> You need not wait for an email.' +
       ' If anything is wrong, use Enquiry / Grievance, with the payment number ' + hubEsc_(r.pi) + '.</div>' +
     (owed ? '<div class="hub-alert is-warn"><strong>Share fee payable: ' + hubMoney_(owed.feeDue) + '.</strong> It stays in your dues until paid.<div class="hub-actions" style="margin-top:10px"><button class="hub-btn is-primary" type="button" data-payfee>Pay ' + hubMoney_(owed.feeDue) + ' now</button></div></div>' : '') +
-    (r.accepted || r.office ? '' : '<ul class="hub-list"><li><strong>' + (r.provisional ? 'Now: in your account, subject to bank check' : r.notInBank ? 'Now: not found in the bank statement' : 'Now: waiting for the bank match') + '</strong><span>' + (r.notInBank ? 'It is not counted in your account. The Society office checks it.' : 'Your bank reference and amount are compared with the Society’s bank statement.') + '</span></li><li><strong>Next: accepted by the administrator</strong><span>The receipt and the balance go to your registered email.</span></li><li><strong>Then: confirmed by the Audit Cell</strong><span>The payment is final. If the money is not in the bank, the payment is taken out of your account and you see the reason in My Permanent Accounts.</span></li></ul>') +
+    (r.accepted || r.office || r.star ? '' : '<ul class="hub-list"><li><strong>' + (r.provisional ? 'Now: in your account, subject to bank check' : r.notInBank ? 'Now: not found in the bank statement' : 'Now: waiting for the bank match') + '</strong><span>' + (r.notInBank ? 'It is not counted in your account. The Society office checks it.' : 'Your bank reference and amount are compared with the Society’s bank statement.') + '</span></li><li><strong>Next: accepted by the administrator</strong><span>The receipt and the balance go to your registered email.</span></li><li><strong>Then: confirmed by the Audit Cell</strong><span>The payment is final. If the money is not in the bank, the payment is taken out of your account and you see the reason in My Permanent Accounts.</span></li></ul>') +
     '<div class="hub-actions"><button class="hub-btn' + (owed ? '' : ' is-primary') + '" type="button" data-go="my-loan">Go to my permanent accounts</button><button class="hub-btn" type="button" data-again>Upload another payment</button></div></div>';
   const fee = content.querySelector('[data-payfee]');
   if (fee) fee.onclick = function () { hubPay_.hint = 'SHAREFEE'; window.epfPay.showQr({ amount: owed.feeDue, title: HUB_PURPOSE_NAME_.SHAREFEE, kn: HUB_PURPOSE_KN_.SHAREFEE, note: hubPayNote_('Share fee'), paid: function () { hubPaidUpload_(owed.feeDue); } }); };

@@ -26,6 +26,10 @@ function loadMemberLinks_(message) {
       '<p>Nothing is sent from here. The messages wait in “Emails to be sent” and “WhatsApp to be sent” until you press Send there.</p>' +
       '<p class="inline-message" data-note role="status">' + esc(message || '') + '</p>' +
       '<p><button class="secondary-action-button" type="button" data-lp data-to="admin-email-outbox">Emails to be sent</button> <button class="secondary-action-button" type="button" data-lp data-to="admin-whatsapp-outbox">WhatsApp to be sent (' + r.waWaiting + ')</button></p>' +
+      '<section class="hub-card"><h3><span lang="kn">ಲಾಗಿನ್ ಇಲ್ಲದೆ ಪಾವತಿ</span> · Message for everybody: pay or send the receipt without login</h3>' +
+      '<p>One message for any member or WhatsApp group. The link opens the page where the mobile number is entered; then the member pays or uploads the receipt.</p>' +
+      '<label class="portal-field"><span>Message</span><textarea data-pay-text rows="9">' + esc(r.payMessage) + '</textarea></label>' +
+      '<p><button class="action-button" type="button" data-pay-wa>Open in WhatsApp</button> <button class="secondary-action-button" type="button" data-pay-copy>Copy the message</button></p><p class="inline-message" data-pay-note role="status"></p></section>' +
       (r.members.length ? '<fieldset style="border:0;margin:0;padding:0"><legend><strong>Show who has pending</strong></legend>' + chip('', 'ಎಲ್ಲ', 'Everything') + r.groups.map(function (g) { return chip(g[0], g[1], g[2]); }).join('') + '</fieldset>' +
         '<label class="portal-field"><span>Search by name, Member ID, mobile or email</span><input type="search" data-search></label>' +
         '<p><label style="display:inline-flex;gap:10px;align-items:center"><input type="checkbox" data-all style="width:20px;height:20px;margin:0"> All shown</label></p>' +
@@ -34,6 +38,12 @@ function loadMemberLinks_(message) {
       '<h3>Members (<span data-n>' + r.members.length + '</span>)</h3>' + (r.members.map(card).join('') || '<p>Nothing is pending with any member.</p>') + '</div>';
     const one = function (s) { return content.querySelector(s); }, list = function (s) { return Array.prototype.slice.call(content.querySelectorAll(s)); };
     list('[data-to]').forEach(function (b) { b.onclick = function () { b.dataset.to === 'admin-email-outbox' ? showPage('admin-email-outbox', 'Emails to be sent') : showPage('admin-whatsapp-outbox', 'WhatsApp to be sent'); }; });
+    const words_ = one('[data-pay-text]'), payNote = one('[data-pay-note]');
+    one('[data-pay-wa]').onclick = function () { window.open('https://wa.me/?text=' + encodeURIComponent(words_.value), '_blank', 'noopener'); payNote.textContent = 'Choose the member or group in WhatsApp and press Send there.'; };
+    one('[data-pay-copy]').onclick = function () {
+      const byHand = function () { words_.focus(); words_.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (ignore) {} payNote.textContent = ok ? 'Copied. Paste it in WhatsApp.' : 'The message is marked. Copy it now, then paste it in WhatsApp.'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(words_.value).then(function () { payNote.textContent = 'Copied. Paste it in WhatsApp.'; }, byHand); else byHand();
+    };
     const make = one('[data-ml-make]'); if (!make) return;
     const note = one('[data-note]'), all = one('[data-all]'), search = one('[data-search]');
     const say = function (text, bad) { note.className = 'inline-message' + (bad ? ' is-error' : ''); note.textContent = text; note.scrollIntoView({ block: 'center' }); };

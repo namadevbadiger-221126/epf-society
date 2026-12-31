@@ -66,7 +66,7 @@ h1{font-size:22px;color:#0b376e}
   }
   function similar(list) {
     $('askSeparate').hidden = !(list && list.length);
-    if (list && list.length) $('similar').textContent = 'Already recorded and looks the same: ' + list.map(function (s) { return s.id + (s.amount ? ', ' + money(s.amount) : '') + (s.date ? ' on ' + s.date : '') + ' (' + s.why + ')'; }).join('; ') + '. Tick below only if this is a different payment.';
+    if (list && list.length) $('similar').textContent = 'Already recorded and looks the same: ' + list.map(function (s) { return s.id + (s.amount ? ', ' + money(s.amount) : '') + (s.date ? ' on ' + s.date : '') + ' (' + s.why + ')'; }).join('; ') + '. You can still send it: without the tick it is accepted with a star ★, is not counted a second time, and the office confirms it with the bank statement.';
   }
   function start() { up = null; $('feeForm').hidden = true; $('choose').hidden = false; $('proofFile').value = ''; }
   function fill(r, picture) {

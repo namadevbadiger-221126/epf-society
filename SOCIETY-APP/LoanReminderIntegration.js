@@ -121,7 +121,7 @@ function epfReminderEmiDue_(loan,today,sourceData,member,memberLoans) {
     if(!id||!row||!epfMemberIdMatches_(epfReadCell_(row,'Member ID'),memberId)||
        ['pending','pendingverification','submitted','underreview'].indexOf(epfNormalize_(epfReadCell_(row,'Verification Status')))<0)return;
     // Not in the bank statement: it no longer counts as paid (ProvisionalPayments.js).
-    if(epfPvState_(row,[a]).state==='NOT_IN_BANK')return;
+    if(['NOT_IN_BANK','STAR'].indexOf(epfPvState_(row,[a]).state)>=0)return;
     pending.push({id:id,months:epfLoanEmiMonthKeys_({emiMonths:epfReadCell_(a,'EMI Months'),emiMonth:epfReadCell_(a,'EMI Month')})});
   });
   // Any other money sent for this loan and subject to the bank check (part
@@ -149,7 +149,7 @@ function epfMemberLoanPaymentIntimationExists_(loan, monthKey, sourceData) {
   });
   if (matching.some(function (allocation) {
     const row = intimations.find(function (item) { return String(epfReadCell_(item, 'Intimation ID')).trim() === String(epfReadCell_(allocation, 'Intimation ID')).trim(); });
-    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || epfPvState_(row, [allocation]).state === 'NOT_IN_BANK') return false;
+    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || ['NOT_IN_BANK', 'STAR'].indexOf(epfPvState_(row, [allocation]).state) >= 0) return false;
     const submitted = epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date');
     return submitted && epfReminderMonthKey_(submitted instanceof Date ? submitted : new Date(submitted)) === monthKey;
   })) return true;
@@ -253,7 +253,7 @@ function epfSharePaymentIntimationSubmitted_(memberId, monthKey) {
   return allocations.some(function (allocation) {
     if (String(epfReadCell_(allocation, 'Member ID')).trim() !== String(memberId).trim() || epfNormalize_(epfReadCell_(allocation, 'Payment Category')) !== 'sharecontribution') return false;
     const row = intimations.find(function (item) { return String(epfReadCell_(item, 'Intimation ID')).trim() === String(epfReadCell_(allocation, 'Intimation ID')).trim(); });
-    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || epfPvState_(row, [allocation]).state === 'NOT_IN_BANK') return false;
+    if (!row || ['pending','verified'].indexOf(epfNormalize_(epfReadCell_(row, 'Verification Status'))) < 0 || ['NOT_IN_BANK', 'STAR'].indexOf(epfPvState_(row, [allocation]).state) >= 0) return false;
     const date = epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date');
     return date && epfReminderMonthKey_(date instanceof Date ? date : new Date(date)) === monthKey;
   });

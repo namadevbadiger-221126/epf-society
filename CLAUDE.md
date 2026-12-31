@@ -2806,6 +2806,15 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   again** (replaces "Coming soon"). On a phone, under "I have paid": Pay with Google Pay, Pay with CRED, then the list "Other UPI apps" (PhonePe, BHIM, Amazon Pay, Paytm, Navi, super.money; Android also "Another UPI app").
   `APPS_FIRST`, `APPS_MORE`, `appsHtml` in `MemberPayUI.html`; `APPS_SOON` is gone. The link is the same as before (QR's request, `mode=04`); it takes UPI ID and MCC from Settings, so a new MCC reaches QR and buttons
   together. Default MCC stays 5021. Not known: which QR the owner paid (portal's or `upi-test/` with 6012), and whether the bank now takes payments opened by a button. Settings `PAYMENT_UPI_APP_LINKS` = NO takes the buttons off.
+- 31-12-2026 (owner: "if the payment receipt already uploaded with different date also was not allowed, did it fix?"; "if anybody uploaded the same it is also be accepted but with star mark that will be confirmed after reconciliation"; app buttons:
+  "If the same is paid after saving the image will accept but when directly tried it is failed"; version 2.48.0, both apps): **a payment sent again is accepted with a star ★** (`epfPayCopies_`, `epfPayStar_` in `MemberPay.js`).
+  - **Nothing is refused as a duplicate any more**, on any upload screen (login, without login, email link, processing fee link, Smart Loan, older form). Same receipt, same bank reference, or same amount and day without the tick → saved with "★ SENT AGAIN: looks like PI-…" in the
+    Member Note, state `STAR` (`epfPvState_`): not counted a second time, never accepted by itself. The tick "separate payment" is optional and only takes the star off when receipt and reference differ. **Never bring a refusal back here.**
+  - An earlier payment that was rejected, voided or not received in the bank (`epfPayCounts_`) is no reason for a star: before, it blocked the corrected one.
+  - **Settled by the bank statement** (`epfSfSweep_`): one bank line → the copy closes as the same payment (no "not received" message); a line of its own → recorded like any payment.
+  - **UPI app buttons are off again** (replaces 2.47.0): the saved QR is paid, payments opened by a button are refused, now also on the last day of the year. Settings `PAYMENT_UPI_APP_LINKS` = YES brings them back when the bank has allowed them (Google Pay, CRED, list of others). QR and link unchanged.
+  - **WhatsApp message for everybody** (top of Private Links to Members, `epfMlPayMessage_`): link `/exec?pay=1` opens Pay without login (mobile number, then pay by QR or upload the receipt); Open in WhatsApp or Copy; nothing goes by itself, the link holds nothing private.
+  Dry run `epfDryRunSentAgain` (13 checks; all 2,504 pass in both apps); upload with a star, the link and the message pressed through in a browser with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

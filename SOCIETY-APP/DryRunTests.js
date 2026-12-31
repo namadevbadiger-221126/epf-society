@@ -94,6 +94,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunMemberEnquiry', title: 'Enquiry / Grievance: a member writes and reads the reply; the office answers and decides a nominee withdrawal', run: function (t) { epfDryScMemberEnquiry_(t); } },
   { fn: 'epfDryRunStatementFirst', title: 'All open bank lines recorded in one press; the statement decides, member messages are only hints; purpose changed by Admin-2 only', run: function (t) { epfDryScStatementFirst_(t); } },
   { fn: 'epfDryRunMemberLinks', title: 'Private links to many members: one link each for everything pending, waiting by email and WhatsApp; sent one by one or through WhatsApp Business; the member’s page and payment', run: function (t) { epfDryScMemberLinks_(t); } },
+  { fn: 'epfDryRunSentAgain', title: 'The same payment sent again: accepted with a star, counted once; the bank statement settles it', run: function (t) { epfDryScSentAgain_(t); } },
   { fn: 'epfDryRunEmailOutbox', title: 'Emails wait in Emails to be sent; sent, left unsent or put back only by an administrator; codes go at once', run: function (t) { epfDryScEmailOutbox_(t); } },
   { fn: 'epfDryRunAppFeedback', title: 'Feedback after Log out: not compulsory, by pressing only; the administrator sees the counts and marks it reviewed', run: function (t) { epfDryScAppFeedback_(t); } },
   { fn: 'epfDryRunTallySplit', title: 'Tally receipt divided wrongly between shares and loan: corrected on 01-10-2026 after a second administrator approves; portfolio, Wealth Card and Tally Download agree', run: function (t) { epfDryScTallySplit_(t); } },
@@ -2467,8 +2468,6 @@ function epfDryScPaymentLink_(t) {
   t.ok(t.step('Office asks to edit it', function () { return epfAdminAskPaymentCorrection(t.token, r1.pi, 'Dry run: the date is 11-11-2026.'); }));
   const m3 = mail(), k3 = keyOf(m3), v3 = epfPaymentLinkInfo(k3);
   t.check('the correction email opens the same payment with Edit and send again', k3 && k3 !== k1 && v3.pi === r1.pi && v3.edit && v3.edit.purpose === 'LOAN' && v3.edit.date === '2026-11-10' && /11-11-2026/.test(v3.text) && clean(v3) && !!epfPaymentLinkInfo(k1).edit, JSON.stringify(v3));
-  const bad = epfPaymentLinkResend(k3, { purpose: 'LOAN', amount: 1000, paymentDate: '2026-11-12', reference: '644000000901', consent: 'true' });
-  t.check('looks like the other payment: asked, without naming it', !bad.success && bad.ask === 'separate' && bad.message.indexOf(r2.pi) < 0, JSON.stringify(bad));
   const fixed = t.step('Corrected through the link', function () { return epfPaymentLinkResend(k3, { purpose: 'LOAN', amount: 3000, paymentDate: '2026-11-11', reference: '644000000901', consent: 'true' }); });
   t.ok(fixed);
   const row = epfReadTable_(S.PAYMENT_INTIMATIONS, false).records.filter(function (r) { return r['Intimation ID'] === r1.pi; });
@@ -2775,8 +2774,8 @@ function epfDryScOnePaymentScreen_(t) {
 
   setting('PAYMENT_UPI_ID', 'madeup.society@examplebank'); epfCacheDirty_();
   const links0 = epfGetPublicPaymentQr();
-  setting('PAYMENT_UPI_APP_LINKS', 'NO'); epfCacheDirty_();
-  t.check('the UPI app button is allowed (the page shows it on phones only); PAYMENT_UPI_APP_LINKS = NO takes it off', links0.success && links0.appLinks === true && epfGetPublicPaymentQr().appLinks === false);
+  setting('PAYMENT_UPI_APP_LINKS', 'YES'); epfCacheDirty_();
+  t.check('the UPI app buttons are off; PAYMENT_UPI_APP_LINKS = YES brings them back', links0.success && links0.appLinks === false && epfGetPublicPaymentQr().appLinks === true);
 
   epfDrySeed_(APPS, Object.assign({ 'Application ID': 'LA-DRYRUN-DOC-9', 'Member ID': A, 'Loan Type': 'Regular Loan', 'Application Status': 'DISBURSED', 'Disbursement Date': new Date(now.getFullYear(), now.getMonth(), now.getDate() - 40) },
     epfDocPenaltySubmitFields_('https://drive.google.com/made-up', now, 5, 500, 'Made-up: was in hospital')));
@@ -2850,8 +2849,10 @@ function epfDryScOnePaymentScreen_(t) {
   t.ok(t.step('₹525 again three days later, another UPI reference: taken without a question', function () { return pay525('642300000912', '2026-11-20')(); }));
   epfCacheDirty_(); epfDrySnapshot_();
   const third = pay525('T26112100001', '2026-11-21'), asked = t.step('₹525 with a reference that cannot be compared', function () { return third(); });
-  t.check('asked, with the payments to look at and nothing private', asked.result.success === false && asked.result.similar.length === 2 && asked.result.similar.every(function (s) { return s.id && s.amount === 525 && !('purpose' in s) && !('reference' in s); }) && !t.added(asked, PI).length, JSON.stringify(asked.result));
-  t.ok(t.step('…ticked as a separate payment', function () { return third({ separatePayment: 'true' }); }));
+  t.check('taken with a star, not refused', asked.result.success && asked.result.star === true && t.added(asked, PI).length === 1 && /★ SENT AGAIN/.test(JSON.stringify(t.added(asked, PI)[0])), JSON.stringify(asked.result));
+  const fourth = pay525('T26112100002', '2026-11-21'); epfCacheDirty_();
+  const ticked = t.step('…another one, ticked as a separate payment', function () { return fourth({ separatePayment: 'true' }); });
+  t.check('taken without a star', ticked.result.success && !ticked.result.star, JSON.stringify(ticked.result));
   t.check('that receipt is used up', t.changed(doc, EPF_PAYMENT_UPLOADS_SHEET_, 'Status').some(function (c) { return c.to === 'SUBMITTED'; }), JSON.stringify(doc.result));
 }
 
@@ -2963,9 +2964,10 @@ function epfDryScMemberPay_(t) {
   t.check('waiting with "share fee payable" for the office', c1r.result.office === true && /could not be placed by itself as share fee payable/.test(JSON.stringify(t.added(c1r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS))) && !/PART/.test(JSON.stringify(c1r.result.plan)), JSON.stringify(c1r.result).slice(0, 400));
   t.check('the member is told by email', new RegExp('Payment recorded – ₹25 – ' + c1.pi).test(mails()), mails().slice(-600));
   const c2 = epfDryUpload_(B, receipt('25', '15', '631900000808', 'DRYRUN BETA'));
-  const c2r = t.step('The same amount on the same day: asked whether it is a separate payment', function () { return submit(c2, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
-  t.check('names the earlier payment and records nothing', c2r.result.success === false && c2r.result.message.indexOf(c1.pi) > 0 && !t.added(c2r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).length, JSON.stringify(c2r.result));
-  t.ok(t.step('…confirmed as separate', function () { return submit(c2, { memberId: B, separatePayment: 'true', primary: { purpose: 'SHAREFEE', amount: 25 } }); }));
+  const c2r = t.step('The same amount on the same day: accepted with a star', function () { return submit(c2, { memberId: B, primary: { purpose: 'SHAREFEE', amount: 25 } }); });
+  t.check('names the earlier payment, posts nothing', c2r.result.success && c2r.result.star === true && c2r.result.message.indexOf(c1.pi) > 0 && t.added(c2r, EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS).length === 1 && !t.added(c2r, EPF_PORTAL_SHEETS.JOURNAL).length, JSON.stringify(c2r.result));
+  const c2b = epfDryUpload_(B, receipt('25', '15', '631900000818', 'DRYRUN BETA'));
+  t.ok(t.step('…another one, confirmed as separate', function () { return submit(c2b, { memberId: B, separatePayment: 'true', primary: { purpose: 'SHAREFEE', amount: 25 } }); }));
   const piTable = epfEnsureColumns_(EPF_PORTAL_SHEETS.PAYMENT_INTIMATIONS, ['Review Round']);
   epfSetRecordFields_(piTable, piTable.records.find(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === c1.pi; }), { 'Verification Status': 'CORRECTION_REQUESTED', 'Verification Remarks': 'Dry run: the amount was for the loan.', 'Review Round': 1 });
   epfCacheDirty_(); epfDrySnapshot_();
@@ -5695,6 +5697,64 @@ function epfDryScStatementFirst_(t) {
   t.check('Admin-2 is not refused for that reason', !/changed by Admin-2/.test(String(own && own.message || '')), JSON.stringify(own));
 }
 
+function epfDryRunSentAgain() { return epfDryRunOne_('epfDryRunSentAgain'); }
+
+// The same payment sent again is accepted with a star; the bank statement settles it (MemberPay.js, StatementFirst.js).
+function epfDryScSentAgain_(t) {
+  const S = EPF_PORTAL_SHEETS, A = EPF_DRY_MEMBER_A_, B = EPF_DRY_MEMBER_B_, PI = S.PAYMENT_INTIMATIONS;
+  let plan;
+  epfDrySetup_(t, function () { epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP'); plan = epfDryPortalLoan_(B); });
+  const text = function (amount, day, ref) { return ['Transaction Successful', day + ' Nov 2026, 10:14 AM', 'Paid to', 'THE EMPLOYEES PROVIDENT FUND STAFF CO-OPERATIVE CREDIT SOCIETY', '₹' + amount, 'UTR: ' + ref].join('\n'); };
+  const send = function (u, member, x) { return epfPaySubmit_({ memberId: member }, Object.assign({ pi: u.pi, consent: 'true', paymentMode: 'UPI' }, x), ''); };
+  const file = function (body) { return { name: 'receipt.jpg', mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,' + Utilities.base64Encode(body) }; };
+  const row = function (pi) { epfCacheDirty_(); return epfReadTable_(PI, false).records.find(function (r) { return r['Intimation ID'] === pi; }); };
+  const set = function (pi, v) { const x = epfReadTable_(PI, true); epfSetRecordFields_(x, x.records.find(function (r) { return r['Intimation ID'] === pi; }), v); epfCacheDirty_(); };
+  const shares = function (ref, day) { return { amount: 525, paymentDate: '2026-11-' + day, reference: ref, primary: { purpose: 'SHARES', amount: 525 } }; };
+  const ocr = epfOcrProofFileText_, save = epfSavePaymentProof_; let u1, u2, r1, r2;
+  try {
+    epfSavePaymentProof_ = function () { return 'https://drive.google.com/file/d/DRYRUN' + Utilities.getUuid().replace(/-/g, '') + '/view'; };
+    // The same file twice.
+    epfOcrProofFileText_ = function () { return text('525', '10', '671100000001'); };
+    u1 = t.step('Receipt uploaded', function () { return epfPayStoreReceipt_(A, file('made-up receipt one'), 'PORTAL', 525); }).result;
+    r1 = t.step('…and sent', function () { return send(u1, A, shares('671100000001', '10')); }); t.ok(r1);
+    epfCacheDirty_();
+    u2 = t.step('The same file uploaded again', function () { return epfPayStoreReceipt_(A, file('made-up receipt one'), 'PORTAL', 525); }).result;
+    t.check('taken, with the earlier payment named and a new number', u2.success && !u2.refused && u2.pi !== u1.pi && u2.similar[0].id === r1.result.pi && u2.checks.every(function (c) { return c.ok !== false; }), JSON.stringify(u2));
+    r2 = t.step('…and sent again', function () { return send(u2, A, shares('671100000001', '10')); }); t.ok(r2);
+    // The first one was taken out: the same receipt again is an ordinary payment.
+    epfOcrProofFileText_ = function () { return text('1,050', '12', '671100000003'); };
+    const x1 = epfPayStoreReceipt_(A, file('made-up receipt two'), 'PORTAL', 1050), s1 = send(x1, A, Object.assign(shares('671100000003', '09'), { amount: 1050, primary: { purpose: 'SHARES', amount: 1050 } }));
+    set(s1.pi, { 'Verification Status': 'NOT_RECEIVED_IN_BANK' });
+    const x2 = epfPayStoreReceipt_(A, file('made-up receipt two'), 'PORTAL', 1050);
+    const s2 = t.step('Sent first with a wrong date and dropped; now with the right date', function () { return send(x2, A, Object.assign(shares('671100000003', '12'), { amount: 1050, primary: { purpose: 'SHARES', amount: 1050 } })); });
+    t.check('accepted as an ordinary payment, no star', s2.result.success && !s2.result.star && s2.result.provisional === true, JSON.stringify(s2.result));
+  } finally { epfOcrProofFileText_ = ocr; epfSavePaymentProof_ = save; }
+  t.check('the star, the first number and nothing posted', r2.result.star === true && r2.result.sameAs === r1.result.pi && /★ SENT AGAIN/.test(row(r2.result.pi)['Member Note']) && !t.added(r2, S.JOURNAL).length, JSON.stringify(r2.result));
+  const pv = epfPvList_(A), chip = epfPvState_(row(r2.result.pi));
+  t.check('the member sees both, counted once', chip.state === 'STAR' && pv.waiting.some(function (x) { return x.pi === r2.result.pi && x.state === 'STAR'; }) && pv.items.some(function (x) { return x.pi === r1.result.pi; }) && !pv.items.some(function (x) { return x.pi === r2.result.pi; }), JSON.stringify(pv).slice(0, 600));
+
+  // Looks the same, but is a real second payment.
+  const b1 = epfDryUpload_(B, 'zzz'), b2 = epfDryUpload_(B, 'zzz');
+  const p1 = send(b1, B, { amount: 1000, paymentDate: '2026-11-14', reference: '671100000005', primary: { purpose: 'LOAN', amount: 1000, loanRef: plan } }); epfCacheDirty_();
+  const p2 = t.step('Same amount on the same day, another reference, not ticked', function () { return send(b2, B, { amount: 1000, paymentDate: '2026-11-14', reference: '671100000006', primary: { purpose: 'LOAN', amount: 1000, loanRef: plan } }); });
+  t.check('a star too', p1.success && p2.result.success && p2.result.star === true, JSON.stringify([p1.message, p2.result]));
+
+  const bank = function (id, day, amount, ref, who) { epfDryBankLine_({ id: id, date: epfDryDate_(2026, 11, day), amount: amount, ref: ref, narration: 'UPI/CR/' + ref + '/' + who }); };
+  bank('RCN-SA1', 10, 525, '671100000001', 'DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis');
+  bank('RCN-SA2', 14, 1000, '671100000005', 'DRYRUN BETA/MADEUPBANK/9000000002@ybl');
+  bank('RCN-SA3', 14, 1000, '671100000006', 'DRYRUN BETA/MADEUPBANK/9000000002@ybl');
+  epfDrySeed_('Statement Upload Log', { 'Bank Ledger Name': 'Punjab National Bank A/c', 'From Date': epfDryDate_(2026, 10, 1), 'To Date': epfDryDate_(2026, 11, 25), 'Uploaded At': new Date(), 'Staged Rows': 3 }, epfDryArchive_());
+  epfCacheDirty_(); epfDrySnapshot_();
+  const emails = EPF_DRY_RUN_.emails.length;
+  const go = t.step('Record all lines', function () { let r, n = 0; do { epfCacheDirty_(); r = epfAdminCashBankAction(t.token, { action: 'BANK_AUTO', skip: [] }); } while (r.success && (r.remaining || r.moreMissing) && ++n < 8); return r; });
+  t.ok(go); t.balanced(go);
+  t.check('the bank has ₹525 once and ₹1,000 twice: ₹2,525 in the books', (t.journal(go).Bank || {}).dr === 2525, JSON.stringify(t.journal(go).Bank));
+  const st = function (pi) { return String(row(pi)['Verification Status']); };
+  t.check('the copy is closed as the same payment, not as "not received"', st(r2.result.pi) === EPF_SF_RECORDED_ && !/PENDING|NOT_RECEIVED/.test(st(r1.result.pi)), st(r1.result.pi) + ' / ' + st(r2.result.pi) + ' / ' + row(r2.result.pi)['Verification Remarks']);
+  t.check('no "not received" message about it', !EPF_DRY_RUN_.emails.slice(emails).some(function (m) { return m.body.indexOf(r2.result.pi) >= 0; }));
+  t.check('the real second payment is recorded', [p1.pi, p2.result.pi].every(function (x) { return !/PENDING|NOT_RECEIVED/.test(st(x)); }), st(p1.pi) + ' / ' + st(p2.result.pi));
+}
+
 // Private links in bulk, by email and WhatsApp (MemberLinks.js). Everything made up; Meta is a stand-in.
 function epfDryScMemberLinks_(t) {
   const A = EPF_DRY_MEMBER_A_, B = 'CS9000000042', C = 'CS9000000043', S = EPF_PORTAL_SHEETS, out = function () { return EPF_DRY_RUN_.emails.length; };
@@ -5716,6 +5776,7 @@ function epfDryScMemberLinks_(t) {
     const of = function (id) { return list.result.members.find(function (m) { return m.id === id; }) || { items: [] }; }, groups = function (id) { return of(id).items.map(function (i) { return i.group; }).join(' '); };
     t.check('details, nominee and EMI of the first member', /PROFILE/.test(groups(A)) && /NOMINEE/.test(groups(A)) && /EMI/.test(groups(A)), groups(A));
     t.check('the member without email is asked for it; share fee and refused payment are listed', /PROFILE/.test(groups(B)) && !of(B).email && /FEE/.test(groups(C)) && /CORRECT/.test(groups(C)) && !/PROFILE|NOMINEE/.test(groups(C)), groups(B) + ' / ' + groups(C));
+    t.check('the message for everybody: link without login, no name, no UPI ID', /\?pay=1/.test(list.result.payMessage) && !/@|MADEUP|₹/.test(list.result.payMessage), list.result.payMessage);
     const before = out();
     const made = t.step('Make the messages by email and WhatsApp for all three', function () { return epfAdminMemberLinksMake(t.token, [A, B, C], 'BOTH'); }); t.ok(made);
     t.check('two emails and three WhatsApp messages wait, nothing is sent, the missing email is named', out() === before && made.result.emails === 2 && made.result.whatsapp === 3 && made.result.left.length === 1 && /no email/.test(made.result.left[0].why), JSON.stringify(made.result));

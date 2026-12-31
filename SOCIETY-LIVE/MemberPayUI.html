@@ -266,7 +266,7 @@
       '<p class="n good" data-pay-say role="status" hidden></p>' +
       '<div class="id"><small>UPI ID of the Society</small><b>' + esc(p.r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(p.amount) + '</p><button class="b" type="button" data-copy-id>Copy the UPI ID</button></div>';
   }
-  // Under every other button. PAYMENT_UPI_APP_LINKS = NO takes them off.
+  // Under every other button. Only when PAYMENT_UPI_APP_LINKS = YES (the bank refuses payments opened by a button).
   function appsHtml(p) {
     if (!p.r.appLinks) return '';
     if (!onPhone()) return '<p class="mid dim">Google Pay, CRED and other UPI apps open from this page on a phone. Here, scan the QR.</p>';
@@ -486,8 +486,8 @@
   // Payments already recorded that look like the same money, with the tick that
   // says that this is another one. It stands right above the Send button.
   function sameHtml(list) {
-    return !list.length ? '' : '<div class="n wait"><b>Already recorded? Please check</b>' + list.map(function (x) { return [esc(x.id), x.amount ? money(x.amount) : '', esc(x.date), esc(x.status)].filter(Boolean).join(' · ') + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br>If this is the same payment, do not send it again.</div>' +
-      '<label class="tick"><input type="checkbox" name="separate"><span data-say>I reviewed these possible matches. This is a separate payment and I want to submit it. This confirmation does not block another payment with the same amount, date or mode.</span></label>';
+    return !list.length ? '' : '<div class="n wait"><b>Already recorded? Please check</b>' + list.map(function (x) { return [esc(x.id), x.amount ? money(x.amount) : '', esc(x.date), esc(x.status)].filter(Boolean).join(' · ') + ' (' + esc(x.why) + ')'; }).join('<br>') + '<br><span lang="kn">ಕಳುಹಿಸಬಹುದು: ★ ಗುರುತಿನೊಂದಿಗೆ ಸ್ವೀಕರಿಸಲಾಗುತ್ತದೆ.</span><br>You can still send it. It is accepted with a star ★ and is not counted a second time. The Society office confirms it with the bank statement.</div>' +
+      (list.some(function (x) { return /same bank reference|same receipt/.test(x.why); }) ? '' : '<label class="tick"><input type="checkbox" name="separate"><span data-say>Tick only if this is a separate payment, not the same one again.</span></label>');
   }
   function refused(r) {
     page('Receipt not accepted', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಿಲ್ಲ', '<div class="n bad"><b>' + esc(r.title) + '</b>' + esc(r.text) + ' Nothing is recorded.</div><h3>Your receipt</h3>' + shotHtml() + '<h3>Read from the receipt</h3>' + readRows(r) + '<h3>Why it is not accepted</h3>' + checksHtml(r.checks) +
@@ -503,7 +503,7 @@
   // What was read, why it can be accepted, the same money already recorded, and
   // the purpose. Nothing is sent before the person presses Send.
   function review(r, o) {
-    let same = r.similar || [];
+    const same = r.similar || [];
     const known = Number(r.read.amount) > 0;
     const day = new Date(), today = day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
     const missing = (known ? '' : amountBox(amountOf())) + (r.read.date ? '' : '<label class="f">Date paid<input name="paidOn" type="date" max="' + today + '"></label>') +
@@ -519,14 +519,9 @@
         const paidOn = body.querySelector('[name=paidOn]'), reference = body.querySelector('[name=reference]');
         if (paidOn && !paidOn.value) { fail('Choose the date paid.', 'paidOn'); return; }
         if (reference && !reference.value.trim()) { fail('Enter the UTR or bank reference number.', 'reference'); return; }
-        if (same.length && !body.querySelector('[name=separate]').checked) { fail('Tick the box if this is a separate payment. If it is the same payment, close this window.', 'separate'); return; }
         if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
         if (form.purpose === 'LOANSHARES' && drawBoth(form.purpose, n) < 1) { fail(money(n) + ' is not enough for these shares and the loan. Choose fewer shares, or another purpose.', 'shares'); return; }
-        send(r, Object.assign({ amount: n, purpose: form.purpose, shares: form.purpose === 'LOANSHARES' ? form.shares : '', separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o), function (list) {
-          same = list;
-          const place = body.querySelector('[data-same]');
-          place.innerHTML = sameHtml(list); readAlong(place.querySelector('[data-say]'));
-        });
+        send(r, Object.assign({ amount: n, purpose: form.purpose, shares: form.purpose === 'LOANSHARES' ? form.shares : '', separatePayment: (body.querySelector('[name=separate]') || {}).checked ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o));
       }
     });
     if (same.length) readAlong(body.querySelector('[data-say]'));
@@ -546,17 +541,14 @@
       }
     });
   }
-  // same(list): shows the payments the server found that look like this one.
-  function send(r, o, same) {
+  function send(r, o) {
     server('epfPublicPaymentSubmit', [Object.assign({ key: r.key, consent: 'true' }, o)], function (s) {
       if (!s.success) {
-        const found = same && (s.similar || []).length;
-        if (found) same(s.similar);
-        fail(found ? 'A payment that looks the same is already recorded. If this is a different payment, tick the box above, then press Send again.' : s.message || 'The receipt could not be sent.', found ? 'separate' : '');
+        fail(s.message || 'The receipt could not be sent.');
         return;
       }
       page('Receipt received', 'ರಸೀದಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ', rows([['Payment number', s.pi], ['Paid to', o.askOffice ? '' : 'EPF Society ✓'], ['Amount', money(s.amount)], ['Paid on', s.date], ['Bank reference', s.reference]]) +
-        '<div class="n good"><b>' + (s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.accepted ? 'The balance after this payment shows in the member’s account after login.' : s.office ? 'The Society office will check this receipt and tell the member.' : (s.provisional ? 'It is received, subject to bank check, and shows in the member’s account after login. ' : '') + 'It is accepted when it matches the Society’s bank statement.') + '</div>' +
+        '<div class="n good"><b>' + (s.star ? '★ Accepted with a star' : s.accepted ? 'Accepted: it matches the bank' : 'Thank you') + '</b>' + (s.star ? 'It looks like a payment sent before, so it is not counted a second time now. The Society office confirms it with the bank statement. If the bank shows two payments, both are counted.' : s.accepted ? 'The balance after this payment shows in the member’s account after login.' : s.office ? 'The Society office will check this receipt and tell the member.' : (s.provisional ? 'It is received, subject to bank check, and shows in the member’s account after login. ' : '') + 'It is accepted when it matches the Society’s bank statement.') + '</div>' +
         '<div class="n wait"><b>It is saved with the Society</b>You need not wait for an email. Keep the payment number ' + esc(s.pi) + '. If anything is wrong, tell the Society office this number.' + '</div>' + btn('done', 'Done', true), { done: function () { form = { mobile: '', purpose: '', amount: '' }; dues = null; box.close(); } });
     }, 'Sending to the Society…');
   }
@@ -616,6 +608,17 @@
   // Called when a sign-in has opened the portal (loadPortalDashboard).
   window.epfSharedAfterLogin_ = function () { if (shared) setTimeout(useShared, 700); };
   window.addEventListener('load', function () { tellLauncher('epf-share-ready'); });
+
+  /* ---------------- The link in the WhatsApp message (?pay=1) ---------------- */
+  // Opens Pay without login at once: mobile number, then pay or upload the
+  // receipt. The administrator copies it from Private Links to Members.
+  window.addEventListener('load', function () {
+    if (!document.getElementById('login-screen') || !window.google || !google.script || !google.script.url) return;
+    google.script.url.getLocation(function (at) {
+      if (!at || !at.parameter || at.parameter.pay !== '1') return;
+      if (signedIn()) showPage('upload-payment', 'Upload a Payment'); else if (!box.open) open();
+    });
+  });
 
   // colours = the window's colours when the floating Society QR button opens it
   // (SocietyQrUI.html): that button's own window colours, for as long as it is open.

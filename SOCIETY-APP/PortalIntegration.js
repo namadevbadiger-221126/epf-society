@@ -2542,8 +2542,9 @@ function epfSocietyPaymentDetails_() {
     const merchantCode = /^\d{4}$/.test(merchantSetting) && merchantSetting !== '0000' ? merchantSetting : '';
     return { success: true, payeeName: payeeName, upiId: upiId, merchantCode: merchantCode, qrDataUrl: qrDataUrl, qrUrl: qrUrl,
       // The button that opens the member's UPI app. The page offers it on Android phones only
-      // (MemberPayUI.html). PAYMENT_UPI_APP_LINKS = NO takes it off there too.
-      appLinks: !/^(no|off|false)$/i.test(settingValue(['PAYMENT_UPI_APP_LINKS'])) };
+      // (MemberPayUI.html). Off since 31-12-2026: the saved QR
+      // is paid, a payment opened by a button is refused. PAYMENT_UPI_APP_LINKS = YES brings them back.
+      appLinks: /^(yes|on|true)$/i.test(settingValue(['PAYMENT_UPI_APP_LINKS'])) };
   } catch (error) {
     return { success: false, message: error.message || 'Payment details could not be loaded.' };
   }
@@ -3420,7 +3421,7 @@ function epfAdminAction_(admin, action, payload) {
       const latest=latestReverification[String(row._Source||'').toUpperCase()+'|'+recordId];
       row['Latest Re-verification']=reviewText(latest);
       const seen=row['Verification Status']==='PENDING'&&row['Intimation ID']?epfSafeCall_(function(){return epfPvState_(row,pvAllocations[String(row['Intimation ID']).trim()]||[]);},{state:''}).state:'';
-      row['Member Sees']={PROVISIONAL:epfNormalize_(row['Bank Check'])==='found'?'Found in the bank statement. The member’s account shows it as provisional; accept it to put it in the books.':'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
+      row['Member Sees']={PROVISIONAL:epfNormalize_(row['Bank Check'])==='found'?'Found in the bank statement. The member’s account shows it as provisional; accept it to put it in the books.':'Received, subject to bank check: not confirmed, nothing is in the books. The member’s account shows the balance after it.',NOT_IN_BANK:'Not confirmed by the bank statement: no longer counted in the member’s account. Reject it, or ask the member to correct it.',STAR:'★ Sent again: accepted with a star, not counted a second time. Nothing to do now: when the bank statement is recorded, a copy closes by itself and a real second payment is accepted.',OFFICE:'Waiting for the office: not counted in the member’s account.'}[seen]||'';
       if(row['Member Report'])row['Member Sees']+=(row['Member Sees']?' ':'')+'The member reported that something is wrong: '+row['Member Report'];
       return row;
     });
@@ -4839,8 +4840,10 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     paymentType:paymentType, paymentDate:paymentDate, amount:amount, numberOfShares:numberOfShares,
     paymentMode:payload.paymentMode, reference:payload.reference
   }, '');
-  if (options.requireDuplicateAcknowledgement && duplicateCheck.matches.length && String(payload.duplicateMatchAcknowledged || '').toLowerCase() !== 'true') {
-    throw new Error('Possible earlier payment records match one or more details. Review the list and confirm “This is a separate payment” to continue, or leave this form if it is the same payment. No payment is blocked automatically.');
+  if (options.requireDuplicateAcknowledgement && duplicateCheck.matches.length && String(payload.duplicateMatchAcknowledged || '').toLowerCase() !== 'true' && String(options.memberNote || '').indexOf(EPF_PAY_STAR_) < 0) {
+    // Not refused: what looks like the same money is saved with a star (MemberPay.js).
+    const copies = epfPayCopies_(member.memberId, { amount: amount, date: paymentDate, reference: payload.reference, skip: options.intimationId || '' });
+    if (copies.length) options.memberNote = [EPF_PAY_STAR_ + ': looks like ' + copies.map(function (s) { return s.id + ' (' + s.why + ')'; }).join(', ') + '. Not counted a second time; the bank statement decides', options.memberNote].filter(Boolean).join(' | ');
   }
   if (options.requireProofConsent && (payload.proofFile || String(payload.proofUrl || '').trim()) && String(payload.proofConsent || '').toLowerCase() !== 'true') {
     throw new Error('Confirm consent before uploading payment proof. The file will be stored for Society payment verification.');
@@ -5031,7 +5034,6 @@ function epfReadLoanFeeReceiptByLink(rawToken, file) {
     if (!r.success) return { success: false, message: r.message };
     if (r.reason === 'AMOUNT') return { success: false, message: 'The receipt shows ' + epfPayRupees_(r.read.amount) + ', but the processing fee is ' + epfPayRupees_(x.amount) + '. Upload the correct receipt.' };
     if (r.refused && r.reason !== 'UNCLEAR') return { success: false, message: r.title + '. ' + r.text };
-    if (r.referenceUsed) return { success: false, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
     return { success: true, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date, reference: r.read.reference, mode: r.read.mode },
       checks: r.checks, similar: epfPayPublicSimilar_(r.similar), payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be read.' }; }
@@ -5051,7 +5053,7 @@ function epfSubmitLoanFeeIntimationByLink(rawToken, payload) {
     const fresh = epfEnsureColumns_(EPF_PORTAL_SHEETS.LOAN_APPLICATIONS, ['Processing Fee Link Intimation ID']);
     const app = fresh.records.find(function (row) { return String(epfReadCell_(row, 'Application ID')).trim() === x.applicationId; });
     if (app) epfSetRecordFields_(fresh, app, { 'Processing Fee Link Intimation ID': result.pi });
-    return { success: true, recordId: result.pi, message: 'Payment ' + result.pi + ' is sent for Society verification. ' + (result.accepted ? 'It matches the bank and is accepted.' : 'You will receive the receipt by email after the Society verifies the payment.') };
+    return { success: true, recordId: result.pi, message: result.star ? result.message : 'Payment ' + result.pi + ' is sent for Society verification. ' + (result.accepted ? 'It matches the bank and is accepted.' : 'You will receive the receipt by email after the Society verifies the payment.') };
   } catch (error) { return { success: false, message: error && error.message || 'Payment intimation could not be submitted.' }; }
 }
 

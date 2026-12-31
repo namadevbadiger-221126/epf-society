@@ -255,7 +255,7 @@
       (read.date ? '' : '<label class="hub-field"><span>Date paid</span><input type="date" data-p="date" max="' + today + '" value="' + esc(r.date || '') + '"></label>') + (read.reference ? '' : '<label class="hub-field"><span>UTR / bank reference number</span><input data-p="reference" autocomplete="off" maxlength="60" value="' + esc(r.reference || '') + '"></label>') +
       (read.mode ? '' : select('data-p="mode"', 'Paid by', ['UPI', 'NEFT / IMPS', 'Bank transfer', 'Cheque'], r.mode || (way === 'BANK' ? 'NEFT / IMPS' : 'UPI'))) + '</div>';
     if (r.payerName) h += '<label class="hub-check"><input type="checkbox" data-p="payer"' + (r.payerOk ? ' checked' : '') + '><span>' + esc(r.payerName) + ' paid this for me.</span></label>';
-    if ((r.similar || []).length) h += note('is-warn', 'A payment that looks the same is already recorded', r.similar.map(function (s) { return esc([s.id, s.amount ? money(s.amount) : '', s.date, s.why].filter(Boolean).join(' · ')); }).join('<br>')) + '<label class="hub-check"><input type="checkbox" data-p="separate"' + (r.separate ? ' checked' : '') + '><span>This is a separate payment.</span></label>';
+    if ((r.similar || []).length) h += note('is-warn', 'A payment that looks the same is already recorded', r.similar.map(function (s) { return esc([s.id, s.amount ? money(s.amount) : '', s.date, s.why].filter(Boolean).join(' · ')); }).join('<br>')) + '<label class="hub-check"><input type="checkbox" data-p="separate"' + (r.separate ? ' checked' : '') + '><span>This is a separate payment. Without the tick it is accepted with a star ★ and the office confirms it with the bank statement.</span></label>';
     return h + '<label class="hub-check"><input type="checkbox" data-p="consent"' + (r.consent ? ' checked' : '') + '><span>The details are correct, and the Society may keep the receipt to check the payment.</span></label>' + btn('pay', 'Send ' + money(v.fee.due), true) + btn('unpaid', 'Choose another receipt') + '</section>';
   }
 
@@ -324,7 +324,6 @@
       if (!read.date && !r.date) { talk('Choose the date paid.', true); return; }
       if (!read.reference && !String(r.reference || '').trim()) { talk('Enter the UTR or bank reference number.', true); return; }
       if (r.payerName && !r.payerOk) { talk('Tick that ' + r.payerName + ' paid for you, or choose your own receipt.', true); return; }
-      if ((r.similar || []).length && !r.separate) { talk('Tick the box if this is a separate payment.', true); return; }
       if (!r.consent) { talk('Tick that the details are correct.', true); return; }
       const data = { pi: r.pi || '', paymentDate: read.date || r.date, paymentMode: read.mode || r.mode || (way === 'BANK' ? 'NEFT / IMPS' : 'UPI'), reference: read.reference || String(r.reference).trim(), consent: 'true', payerConfirmed: r.payerOk ? 'true' : '', separatePayment: r.separate ? 'true' : '' };
       busy = false; pay(data);

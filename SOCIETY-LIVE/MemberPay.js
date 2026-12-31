@@ -29,7 +29,7 @@ const EPF_PAY_NO_LOGIN_ALL_PER_HOUR_ = 150;     // receipts from everybody
 const EPF_PAY_MATCH_DAYS_ = 3;                  // receipt date against bank date
 const EPF_PAY_DUES_PER_HOUR_ = 12;              // looking up the dues, per mobile number
 const EPF_PAY_DUES_ALL_PER_HOUR_ = 400;         // … and from everybody
-const EPF_PAY_PURPOSES_ = { SHARES: 'Share contribution', SHAREFEE: 'Share fee payable', LOAN: 'Loan repayment', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', PENALTY: 'Late penalty (separate payment)' };
+const EPF_PAY_PURPOSES_ = { SHARES: 'Share contribution', SHAREFEE: 'Share fee payable', LOAN: 'Loan repayment', LOANSHARES: 'Loan EMI and share contribution together', FEE: 'Loan processing fee', FESTIVAL: 'Festival advance repayment', PENALTY: 'Late penalty (separate payment)' };
 
 function epfPayRupees_(n) { return '₹' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN'); }
 function epfPayDay_(value) {
@@ -39,15 +39,17 @@ function epfPayDay_(value) {
 
 /* ---------------- What the receipt says: who paid, whom ---------------- */
 
+const EPF_APP_NAMES_ = /^(?:(?:sbi|state bank(?: of india)?|onlinesbi|yono|bhim|google pay|g ?pay|phone ?pe|paytm|cred|amazon pay|navi|super\.?money|whatsapp|pnb one|imobile|upi|lite|app|pay|imps|neft|rtgs|net ?banking|internet banking|mobile banking|transfer|payment|successful|by|via)\.?\s*)+$/i;
 // The name written after "From" / "Paid by" or "To" / "Paid to".
 function epfReceiptName_(text, side) {
   const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
   const label = side === 'PAYER'
     ? /^(?:paid by|sent by|from|sender(?: name)?|payer(?: name)?|remitter(?: name)?|debited from)\b\s*:?\s*(.*)$/i
-    : /^(?:paid to|payment to|sent to|to|receiver(?: name)?|payee(?: name)?|beneficiary(?: name)?|biller(?: name)?|merchant(?: name)?|credited to)\b\s*:?\s*(.*)$/i;
+    : /^(?:paid to|payment to|sent to|to|receiver(?: name)?|payee(?: name)?|beneficiary(?: (?:nick\s?)?name)?|biller(?: name)?|merchant(?: name)?|credited to|paid in .{1,14} to)\b\s*:?\s*(.*)$/i;
   const clean = function (v) {
-    const name = String(v || '').replace(/\(.*$/, '').replace(/\S+@\S+.*/, '').replace(/[^A-Za-z.&' ]+.*$/, '').replace(/\s+/g, ' ').trim();
-    return /[A-Za-z]{3,}/.test(name) && !/^(?:account|bank|a\/c|upi|xx|savings|your|the account|banking name|mobile)\b/i.test(name) && !/\bbank$/i.test(name) ? name.slice(0, 60) : '';
+    const name = String(v || '').replace(/\(.*$/, '').replace(/\S+@\S+.*/, '').replace(/\s+(?:via|using|through|on)\s+.*$/i, '').replace(/[^A-Za-z.&' ]+.*$/, '').replace(/\s+/g, ' ').trim();
+    if (EPF_APP_NAMES_.test(name)) return ''; // "To YONO SBI": the app or bank used, not a person
+    return /[A-Za-z]{3,}/.test(name) && !/^(?:account|bank|a\/c|ac|acct|upi|xx|savings|your|the account|banking name|mobile|beneficiary|nick\s?name)\b/i.test(name) && !/\bbank$/i.test(name) ? name.slice(0, 60) : '';
   };
   // CRED: "<payer> paid" on one line, the receiver on the next.
   const at = lines.findIndex(function (l) { return /^[A-Za-z][A-Za-z.' ]{2,60} paid$/i.test(l) && !/\b(?:amount|total|you|already|successfully|money|fees?|payment|bill|loan|emi|securely|been|was|is|not)\b/i.test(l); });
@@ -160,7 +162,7 @@ function epfPayReceiptProblem_(x) {
 function epfPayReceiptChecks_(x) {
   const list = [], add = function (ok, text) { list.push({ ok: ok, text: text }); };
   if (x.payee === 'NOT_FOUND') add(false, 'Paid to ' + (x.payeeName || 'another receiver') + ', not to the Society');
-  else add(x.payee === 'MATCHED' ? true : null, x.payee === 'MATCHED' ? 'Paid to the Society' : 'The receiver’s name is not clear');
+  else add(x.payee === 'MATCHED' ? true : null, x.payee === 'MATCHED' ? 'Paid to the Society' : 'The receiver’s name is not clear on the receipt. The Society checks it in its bank statement');
   const w = String(x.read.warning || '');
   if (/failed|reversed/i.test(w)) add(false, 'The payment failed or was reversed');
   else if (/pending/i.test(w)) add(false, 'The payment is still pending');
@@ -543,7 +545,7 @@ function epfPublicPaymentUpload(input) {
     if (!r.success) return r;
     if (r.referenceUsed) return { success: false, duplicate: true, message: 'This payment is already with the Society as ' + r.referenceUsed.pi + ' (same bank reference). You do not need to send it again.' };
     const key = Utilities.getUuid() + Utilities.getUuid();
-    epfCache_().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected }), 3600);
+    epfCache_().put('PAY_UPLOAD_' + key, JSON.stringify({ memberId: context.memberId, pi: r.pi, purpose: purpose, expected: expected, shares: Number(data.shares) || 0 }), 3600);
     return { success: true, key: key, pi: r.pi, read: { amount: r.read.amount || '', date: r.read.date ? epfPayDay_(r.read.date) : '', reference: r.read.reference },
       payee: r.payee, payeeName: r.payeeName, checks: r.checks, similar: epfPayPublicSimilar_(r.similar), refused: !!r.refused, reason: r.reason || '', title: r.title || '', text: r.text || '', payer: r.payer, payerName: r.payer === 'OTHER' ? r.payerName : '' };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be uploaded.' }; }
@@ -573,20 +575,30 @@ function epfPublicPaymentSubmit(input) {
     const req = { pi: up.pi, amount: amount, consent: 'true', payerConfirmed: data.payerConfirmed, askOffice: data.askOffice, separatePayment: data.separatePayment,
       paymentDate: Utilities.formatDate(readDate || new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd'),
       reference: String(epfReadCell_(draft, 'Read Reference') || data.reference || ''), paymentMode: String(epfReadCell_(draft, 'Read Mode') || 'UPI'), notRead: !readDate };
-    const result = epfPaySubmit_({ memberId: up.memberId }, Object.assign(req, epfPayGuessParts_(up.memberId, purpose, amount, req.paymentDate)), purpose);
+    const result = epfPaySubmit_({ memberId: up.memberId }, Object.assign(req, epfPayGuessParts_(up.memberId, purpose, amount, req.paymentDate, Number(data.shares) || up.shares)), purpose);
     if (!result.success) return { success: false, message: result.message, similar: epfPayPublicSimilar_(result.similar) };
     epfCache_().remove('PAY_UPLOAD_' + data.key);
     return { success: true, pi: result.pi, office: !!result.office, accepted: !!result.accepted, provisional: !!result.provisional, mailedTo: result.mailedTo, amount: amount, date: readDate ? epfPayDay_(readDate) : '', reference: req.reference };
   } catch (error) { return { success: false, message: error && error.message || 'The receipt could not be sent.' }; }
 }
 
+// A part of a payment that the portal can place by itself.
+function epfPayPartKnown_(p) { return !!p && ['LOAN', 'FESTIVAL', 'SHARES', 'SHAREFEE', 'FEE'].indexOf(p.purpose) >= 0; }
+
 // Without login the member gives only the purpose. Whole groups go to that
 // purpose; what cannot be placed for certain is left to the office.
-function epfPayGuessParts_(memberId, purpose, amount, paymentDate) {
+function epfPayGuessParts_(memberId, purpose, amount, paymentDate, shares) {
   const office = { primary: { purpose: 'OFFICE', amount: amount } };
   let options;
   try { options = epfPayOptions_(memberId, paymentDate); } catch (e) { return office; }
   let first = null;
+  if (purpose === 'LOANSHARES') {
+    // Loan EMI and shares together: the member says how many shares; the rest is for the loan.
+    const loans = options.loans.filter(function (l) { return !l.festival && l.payoff > 0; }), loan = loans.find(function (l) { return l.dueNow > 0.5; }) || loans[0];
+    const n = Math.floor(Number(shares) / 5) * 5, forShares = n * EPF_SHARE_PRICE_;
+    if (!loan || !(n >= 5) || amount - forShares < 1 || amount - forShares > loan.payoff + 1) return office;
+    return { primary: { purpose: 'LOAN', amount: Math.round((amount - forShares) * 100) / 100, loanRef: loan.ref }, secondary: { purpose: 'SHARES' } };
+  }
   if (purpose === 'SHARES') {
     const groups = Math.floor(amount / 525) * 525;
     const whole = [amount, groups].find(function (a) { return a > 0 && epfSafeCall_(function () { return epfSmartPaymentPart_(options, { purpose: 'SHARES', amount: a }, 'x'); }, null); });
@@ -656,7 +668,11 @@ function epfPaySubmit_(member, data, askedFor) {
     const plan = epfPayMakePlan_(options, askOffice ? Object.assign({}, data, { primary: { purpose: 'OFFICE' } }) : data);
     const office = !!plan.office;
     if (plan.shareFeeAsked) askedFor = 'SHAREFEE';
+    // The loan part stands first: the office routines look at the first part for the loan.
+    if (plan.parts.length === 2 && epfPayPartKnown_(plan.parts[1]) && ['LOAN', 'FESTIVAL'].indexOf(plan.parts[1].purpose) >= 0) plan.parts.reverse();
     const primary = plan.parts[0], secondary = plan.parts[1] || null;
+    // Two purposes in one payment: each is kept as its own part and accepted as sent.
+    const both = epfPayPartKnown_(primary) && epfPayPartKnown_(secondary);
 
     const notes = sameReceipt ? [] : typed ? ['Details typed by the member; no receipt was uploaded'] : ['Uploaded receipt read as: ' + (cell('Read Amount') ? epfPayRupees_(cell('Read Amount')) : 'amount not read') + ' · ' + (readDate ? epfPayDay_(readDate) : 'date not read') + ' · ' + (cell('Read Reference') || 'reference not read') + ' · payee ' + String(cell('Payee Check') || 'UNKNOWN').toLowerCase().replace('_', ' ')];
     if (String(cell('Uploaded Through')) === 'WITHOUT LOGIN') notes.push('Sent from the first page without login' + (askedFor ? ', for ' + EPF_PAY_PURPOSES_[askedFor].toLowerCase() : ''));
@@ -674,9 +690,11 @@ function epfPaySubmit_(member, data, askedFor) {
     if (!sameReceipt && !typed && !cell('Read Reference') && reference) notes.push('Bank reference filled in by the member: it was not clear on the receipt');
     else if (!sameReceipt && !typed && reference.toUpperCase() !== String(cell('Read Reference') || '').toUpperCase()) notes.push('OFFICE CHECK: the bank reference was typed by the member, not read from the receipt');
     if (data.notRead) notes.push('Payment date not read: today’s date is used, check it against the bank');
-    if (primary.leftover > 0.5) notes.push('₹' + primary.leftover + ' beyond the whole EMIs listed: part payment of the loan in the same payment (reduces the principal).');
-    if (primary.mode === 'NOFEE') notes.push('Share fee of ' + epfPayRupees_(primary.feeDue) + ' not paid; it is kept as due when this payment is accepted.');
-    if (secondary && secondary.purpose === 'OFFICE') notes.push('SPLIT REQUESTED: ' + epfPayRupees_(secondary.amount) + ' of this payment was not assigned by the member; the office should decide. Use “Review and edit payment” to split it.');
+    const loanPart = plan.parts.find(function (p) { return p.leftover > 0.5; }), noFeePart = plan.parts.find(function (p) { return p.mode === 'NOFEE'; });
+    if (loanPart && (loanPart === primary || both)) notes.push('₹' + loanPart.leftover + ' beyond the whole EMIs listed: part payment of the loan in the same payment (reduces the principal).');
+    if (noFeePart && (noFeePart === primary || both)) notes.push('Share fee of ' + epfPayRupees_(noFeePart.feeDue) + ' not paid; it is kept as due when this payment is accepted.');
+    if (both) notes.push('TWO PURPOSES in one payment: ' + plan.parts.map(function (p) { return epfPayRupees_(p.amount) + ' ' + EPF_PAY_PURPOSES_[p.purpose].toLowerCase(); }).join(' + '));
+    else if (secondary && secondary.purpose === 'OFFICE') notes.push('SPLIT REQUESTED: ' + epfPayRupees_(secondary.amount) + ' of this payment was not assigned by the member; the office should decide. Use “Review and edit payment” to split it.');
     else if (secondary) notes.push('SPLIT REQUESTED: ' + epfPayRupees_(secondary.amount) + ' of this payment is for ' + secondary.text + ' Use “Review and edit payment” to split it.');
     const record = epfGetMemberRecord_(member.memberId);
     if (String(record && epfReadCell_(record, 'Email ID') || '').indexOf('@') < 1) notes.push('No email registered: the office should tell the member the result');
@@ -692,7 +710,7 @@ function epfPaySubmit_(member, data, askedFor) {
     try {
       result = epfSubmitPaymentIntimation_(member, payload, primary.paymentType, {
         intimationId: finalPi, totalAmount: plan.total, memberNote: notes.join(' | '), uploadReference: String(data.pi || finalPi), correctionOf: again ? finalPi : '', accountNumber: primary.account || '',
-        shareMode: primary.mode || '', payerName: payerName
+        shareMode: primary.mode || '', payerName: payerName, extraParts: both ? [secondary] : []
       });
       if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
     } catch (submitError) {
@@ -764,17 +782,42 @@ function epfPayWriteRow_(sheetName, values, correctionOf) {
   epfSetRecordFields_(table, row, fields);
 }
 
+// The second purpose of a payment gets a row of its own in Payment Allocations.
+// Sent again after a correction: the row there is used again; one that is not
+// needed any more is set apart, never deleted.
+function epfPayWriteExtraParts_(id, memberId, parts, intent, note, correctionOf) {
+  const sheet = EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS;
+  const values = (parts || []).map(function (p) {
+    const n = p.paymentType === 'Share Contribution' ? Number(p.numberOfShares) || 0 : '', months = p.emiMonths || [];
+    return { 'Allocation ID': epfNewId_('PA'), 'Intimation ID': id, 'Member ID': memberId, 'Payment Category': p.paymentType, 'Payment Intent': intent || '',
+      'Loan Account ID': p.loanRef || '', 'Loan Application ID': p.applicationId || '', 'EMI Month': months[0] || '', 'EMI Months': months.length ? JSON.stringify(months) : '', 'Loan Allocation Mode': '',
+      'Number of Shares': n, 'Share Contribution': n === '' ? '' : n * 100, 'Share Fee': n === '' ? '' : p.mode === 'NOFEE' ? 0 : n * EPF_SHARE_FEE_PER_SHARE_,
+      'Principal Amount': '', 'Interest Amount': '', 'Component Amount': p.amount, 'Document Delay Days': '', 'Accounting Status': 'PENDING', 'Remarks': note || '', 'Account Number': p.account || '' };
+  });
+  if (correctionOf) {
+    const table = epfReadTable_(sheet, true);
+    const old = table.records.filter(function (r) { return String(epfReadCell_(r, 'Intimation ID')).trim() === id && epfMemberIdMatches_(epfReadCell_(r, 'Member ID'), memberId); }).slice(1);
+    old.forEach(function (r) {
+      const v = values.shift();
+      if (v) { delete v['Allocation ID']; epfSetRecordFields_(table, r, v); }
+      else epfSetRecordFields_(table, r, { 'Intimation ID': 'BEFORE CORRECTION ' + id, 'Accounting Status': 'NOT USED', 'Remarks': 'Part of ' + id + ' before the member corrected it' });
+    });
+  }
+  values.forEach(function (v) { epfAppendRecord_(sheet, v); });
+}
+
 // The payment as it is saved, for the member's "Edit and send again".
 function epfMemberPaymentForEdit(token, pi) {
   try {
     const member = epfRequireMember_(token), row = epfPayCorrectionRow_(member.memberId, pi);
     const tz = Session.getScriptTimeZone() || 'Asia/Kolkata', date = epfParseLoanDate_(epfReadCell_(row, 'Payment Date'));
-    const allocation = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records.find(function (a) { return String(epfReadCell_(a, 'Intimation ID')).trim() === String(pi).trim(); });
+    const saved = epfPnAllocations_(row, epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, false).records), allocation = saved[0];
+    const alsoShares = saved.length === 2 && epfPvKind_(saved[1]) === 'SHARES' ? Number(epfReadCell_(saved[1], 'Number of Shares')) || 0 : 0;
     const category = epfNormalize_(allocation && epfReadCell_(allocation, 'Payment Category')), loan = String(allocation && epfReadCell_(allocation, 'Loan Account ID') || '');
     const options = epfPayOptions_(member.memberId, date || new Date());
     const linked = options.loans.find(function (l) { return l.ref === loan; });
-    const hint = category === 'sharecontribution' ? 'SHARES' : category === 'sharefeedue' ? 'SHAREFEE' : category === 'loanprocessingfee' ? 'FEE' : linked ? (linked.festival ? 'FESTIVAL' : 'LOAN') : '';
-    return { success: true, pi: String(pi).trim(), editOf: String(pi).trim(), note: String(epfReadCell_(row, 'Verification Remarks') || ''), proofUrl: String(epfReadCell_(row, 'Payment Proof URL') || ''),
+    const hint = category === 'sharecontribution' ? 'SHARES' : category === 'sharefeedue' ? 'SHAREFEE' : category === 'loanprocessingfee' ? 'FEE' : linked ? (linked.festival ? 'FESTIVAL' : alsoShares ? 'LOANSHARES' : 'LOAN') : '';
+    return { success: true, shares: alsoShares, pi: String(pi).trim(), editOf: String(pi).trim(), note: String(epfReadCell_(row, 'Verification Remarks') || ''), proofUrl: String(epfReadCell_(row, 'Payment Proof URL') || ''),
       read: { amount: Number(epfReadCell_(row, 'Total Amount')) || 0, date: date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : '', reference: String(epfReadCell_(row, 'UPI Transaction ID / UTR') || ''), mode: String(epfReadCell_(row, 'Payment Mode') || 'UPI'), warning: '' },
       payee: '', payeeName: '', payer: '', payerName: '', checks: [], similar: [], hint: hint, options: options, today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') };
   } catch (error) { return { success: false, message: error && error.message || 'The payment could not be opened.' }; }
@@ -854,9 +897,9 @@ function epfPayAcceptMatched_(token, userId, onlyPi, lookOnly) {
     if (!date || Math.abs(line.date - date) > EPF_PAY_MATCH_DAYS_ * 86400000 + 3600000) return leave('the bank date ' + epfPayDay_(line.date) + ' differs from the receipt date');
     if (/SPLIT REQUESTED|OFFICE CHECK/.test(note)) return leave('the office has to decide where the money goes');
     if (epfPnRows_(pi).length > 1) return leave('its number is on more than one payment; give each its own number in Payment Verification first');
-    const allocation = epfPnAllocations_(r, allocations)[0];
-    if (!allocation || known.indexOf(epfNormalize_(epfReadCell_(allocation, 'Payment Category'))) < 0) return leave('the purpose has to be checked by the office');
-    if (epfNormalize_(epfReadCell_(allocation, 'Payment Category')) === 'sharecontribution' && amount < 100) return leave('it is less than one share (₹100), so it is probably a share fee: use Review payment allocation');
+    const parts = epfPnAllocations_(r, allocations), partAmount = function (a) { return parts.length > 1 ? Number(epfReadCell_(a, 'Component Amount')) || 0 : amount; };
+    if (!parts.length || parts.some(function (a) { return known.indexOf(epfNormalize_(epfReadCell_(a, 'Payment Category'))) < 0; })) return leave('the purpose has to be checked by the office');
+    if (parts.some(function (a) { return epfNormalize_(epfReadCell_(a, 'Payment Category')) === 'sharecontribution' && partAmount(a) < 100; })) return leave('it is less than one share (₹100), so it is probably a share fee: use Review payment allocation');
     if (epfCbAlreadyRecorded_(memberId, ref)) return leave('money with this bank reference is already in the books');
     if (!/paid for the member/.test(note)) {
       directory = directory || epfCbDirectory_();

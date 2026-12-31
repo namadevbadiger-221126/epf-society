@@ -29,12 +29,12 @@
     '.top{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;margin-bottom:12px}h2{margin:0;font:700 22px/1.25 var(--sans);outline:0}[lang=kn]{font-family:NudiKn,"Noto Sans Kannada","Hind Mysuru","Nirmala UI",sans-serif}h2 [lang=kn]{display:block;font-size:17px;font-weight:600;color:var(--dim);margin-bottom:2px}' +
     '.x{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:400 24px/1 var(--sans);cursor:pointer}' +
     'p{margin:0 0 10px;text-align:left}.dim{color:var(--dim);font-size:14.5px}' +
-    'label.f{display:block;margin:0 0 14px;font-weight:600}label.f input{display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 18px/1.3 var(--sans)}' +
+    'label.f{display:block;margin:0 0 14px;font-weight:600}label.f :is(input,select){display:block;width:100%;min-height:48px;margin-top:6px;padding:8px 14px;border:1.5px solid var(--line);border-radius:12px;background:#FFF;color:#141012;font:500 18px/1.3 var(--sans)}' +
     'fieldset{margin:0 0 14px;padding:0;border:0;display:grid;gap:9px}legend{padding:0 0 7px;font-weight:600}' +
     '.c{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}.c input{width:21px;height:21px;margin:0;accent-color:var(--on)}.c b{display:block;font-weight:600}.c small{display:block;color:var(--dim);font-size:14.5px;line-height:1.4}.c:has(input:checked){border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on);background:var(--soft)}' +
     '.b{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:0 0 10px;padding:10px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font:600 16.5px/1.3 var(--sans);cursor:pointer}.b.go{border-color:var(--gol,transparent);background:var(--btn);color:var(--btni)}.b:last-child{margin-bottom:0}.b:disabled{opacity:.6;cursor:progress}' +
     '.drop{position:relative;border-style:dashed;min-height:96px;flex-direction:column;gap:3px}.drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.drop small{font-weight:400;font-size:14px;color:var(--dim)}' +
-    ':is(.b,.x,.c input,label.f input):focus-visible,.drop:focus-within{outline:3px solid var(--on);outline-offset:2px}' +
+    ':is(.b,.x,.c input,label.f :is(input,select)):focus-visible,.drop:focus-within{outline:3px solid var(--on);outline-offset:2px}' +
     'dl{margin:0 0 14px}dl div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
     '.n{margin:0 0 12px;padding:11px 14px;border-radius:14px}.n b{display:block}.n.good{background:var(--goodb);color:var(--good)}.n.wait{background:var(--waitb);color:var(--wait)}.n.bad{background:var(--badb);color:var(--bad)}' +
     '.qr{width:min(270px,68vw);margin:0 auto 10px;padding:0;border-radius:14px;overflow:hidden;background:#FFF;border:1px solid var(--line)}.qr :is(svg,img){display:block;width:100%;height:auto}.big{margin:0 0 2px;text-align:center;font:700 26px/1.2 var(--sans)}.mid{text-align:center}.id{margin:0 0 12px;padding:12px 14px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);text-align:center}.id small{display:block;color:var(--dim);font-size:14.5px}.id b{display:block;margin:2px 0 10px;font-size:19px;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere;background:linear-gradient(90deg,var(--on),var(--good),var(--bad),var(--on)) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:idc 6s linear infinite}@keyframes idc{to{background-position:-300% 0}}.id .b{min-height:46px}.fold{margin:0 0 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card)}.fold summary{padding:13px 16px;font-weight:600;cursor:pointer;border-radius:14px}.fold summary:focus-visible{outline:3px solid var(--on);outline-offset:2px}.fold>:not(summary){margin-left:14px;margin-right:14px}.fold>.b{width:calc(100% - 28px)}' +
@@ -46,7 +46,7 @@
     '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
   // The colours are fixed (gold marker, dark letters), readable on every look.
   const READ_CSS = '.epf-read .w{padding:1px 2px;margin:0 -2px;border-radius:4px;animation:epfRead .85s calc(var(--i)*.27s) both paused}.epf-read.is-on .w{animation-play-state:running}@keyframes epfRead{0%{background:transparent}35%{background:#8E4E32;color:#FFF}100%{background:#F6D98E;color:#302C2A}}@media(prefers-reduced-motion:reduce){.epf-read .w{animation:none;background:#F6D98E;color:#302C2A}}';
-  const PURPOSES = [['SHARES', 'Share contribution', 'ಷೇರು ವಂತಿಗೆ'], ['SHAREFEE', 'Share fee payable', 'ಷೇರು ಶುಲ್ಕ'], ['LOAN', 'Loan repayment', 'ಸಾಲ ಮರುಪಾವತಿ'], ['FEE', 'Loan processing fee', 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ'], ['FESTIVAL', 'Festival advance repayment', 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ']];
+  const PURPOSES = [['SHARES', 'Share contribution', 'ಷೇರು ವಂತಿಗೆ'], ['SHAREFEE', 'Share fee payable', 'ಷೇರು ಶುಲ್ಕ'], ['LOAN', 'Loan repayment', 'ಸಾಲ ಮರುಪಾವತಿ'], ['LOANSHARES', 'Loan EMI and share contribution together', 'ಸಾಲ ಮರುಪಾವತಿ ಮತ್ತು ಷೇರು ವಂತಿಗೆ ಒಟ್ಟಿಗೆ'], ['FEE', 'Loan processing fee', 'ಸಾಲ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ'], ['FESTIVAL', 'Festival advance repayment', 'ಹಬ್ಬದ ಮುಂಗಡ ಮರುಪಾವತಿ']];
 
   const host = document.createElement('div');
   host.id = 'epfPayHost';
@@ -388,23 +388,35 @@
   }
   // What is due for one purpose: amount, words, and the amount to fill in.
   function dueOf(key) {
+    if (key === 'LOANSHARES') { // the loan's amount and the shares chosen, in one payment
+      const l = dueOf('LOAN'), n = Number(form.shares) || 5;
+      return { due: 0, text: l.text || !dues || dues.none ? 'One payment, one receipt for both' : '', stop: l.stop, fill: l.fill ? Math.round((l.fill + n * 105) * 100) / 100 : 0 };
+    }
     const mine = ((dues && dues.dues) || []).filter(function (d) { return d.purpose === key; });
     const due = mine.reduce(function (s, d) { return s + (Number(d.due) || 0); }, 0);
     const text = mine.map(function (d) { return d.text; }).join('. ');
     return { due: due, text: text, stop: !due && /Do not pay it again/.test(text), fill: due || (mine[0] && mine[0].suggest) || (key === 'SHARES' ? 525 : 0) };
   }
   function purposeList(withDues, legend) {
-    const none = { SHARES: '₹525 buys 5 shares, with the share fee', SHAREFEE: '₹5 a share, if paid for shares without it', LOAN: 'No loan is running', FEE: 'Nothing due', FESTIVAL: 'Nothing due' };
+    const none = { SHARES: '₹525 buys 5 shares, with the share fee', SHAREFEE: '₹5 a share, if paid for shares without it', LOAN: 'No loan is running', LOANSHARES: 'No loan is running', FEE: 'Nothing due', FESTIVAL: 'Nothing due' };
     return '<fieldset><legend>' + (legend || 'What is it for?') + '</legend>' + (withDues ? PURPOSES.slice().sort(function (a, b) { return (dueOf(b[0]).due > 0) - (dueOf(a[0]).due > 0); }) : PURPOSES).map(function (p) {
       const d = dueOf(p[0]);
       return '<label class="c"><input type="radio" name="purpose" value="' + p[0] + '"' + (form.purpose === p[0] ? ' checked' : '') + '><span><small lang="kn">' + p[2] + '</small><b>' + p[1] + '</b>' +
         (withDues ? (d.due ? '<small class="due">' + money(d.due) + ' to pay</small>' : '') + '<small>' + esc(d.text || none[p[0]]) + '</small>' : '') + '</span></label>';
     }).join('') + '</fieldset>';
   }
+  // Loan and shares in one payment: how many shares are in it. The rest is the loan's.
+  function bothHtml() { return '<div data-both hidden><label class="f">Shares in this payment<select name="shares">' + [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200].map(function (n) { return '<option value="' + n + '"' + (n === (Number(form.shares) || 5) ? ' selected' : '') + '>' + n + ' shares: ' + money(n * 105) + '</option>'; }).join('') + '</select></label><p class="dim" data-loan-part></p></div>'; }
+  function drawBoth(purpose, total) {
+    const b = body.querySelector('[data-both]'); b.hidden = purpose !== 'LOANSHARES';
+    const loan = Math.round((total - Number(form.shares) * 105) * 100) / 100;
+    b.querySelector('[data-loan-part]').textContent = !total ? '' : loan >= 1 ? money(loan) + ' of ' + money(total) + ' goes to the loan.' : money(total) + ' is not enough for these shares and the loan. Choose fewer shares.';
+    return loan;
+  }
   // Choosing a due makes its QR at once; typing another amount makes a new one.
   function choose() {
     page(heading[0], heading[1], rows([whoRow(), ['To pay as on ' + esc(dues.asOf), dues.none ? '' : dues.total > 0 ? money(dues.total) : 'Nothing due']]) +
-      purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') +
+      purposeList(!dues.none, dues.total > 0 ? 'To be paid now: choose one' : 'What do you want to pay?') + bothHtml() +
       '<label class="f">Amount (₹)<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="' + esc(form.amount) + '"></label>' +
       '<div data-live aria-live="polite"></div>' + FOOT + btn('upload', 'I have paid') + (form.link ? '' : btn('back', 'Another mobile number')) + '<div data-others></div>' +
       '<p class="dim" style="margin-top:12px">The member’s name and PLAN loan balance are not shown here. Log in to see them.</p>', {
@@ -412,10 +424,10 @@
       });
     const amount = body.querySelector('[name=amount]'), place = body.querySelector('[data-live]'), others = body.querySelector('[data-others]');
     let shown = '', wait = 0;
-    const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.amount = amount.value; };
+    const keep = function () { form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || ''; form.shares = Number(body.querySelector('[name=shares]').value); form.amount = amount.value; drawBoth(form.purpose, amountOf()); };
     const live = function (bring) {
       keep();
-      const n = amountOf(), stop = form.purpose && dueOf(form.purpose).stop, key = stop ? 'stop' : n + ' ' + form.purpose;
+      const n = amountOf(), stop = form.purpose && dueOf(form.purpose).stop, key = stop ? 'stop' : n + ' ' + form.purpose + (form.purpose === 'LOANSHARES' ? form.shares : '');
       if (key === shown) return;
       shown = key; others.innerHTML = ''; next(null);
       if (stop || !n) { place.innerHTML = '<p class="n ' + (stop ? 'wait' : 'good') + '">' + (stop ? esc(dueOf(form.purpose).text) : 'Choose what to pay, or enter the amount. The QR with the amount comes by itself.') + '</p>'; return; }
@@ -429,6 +441,7 @@
       });
     };
     amount.addEventListener('input', function () { clearTimeout(wait); wait = setTimeout(live, 350); });
+    body.querySelector('[name=shares]').addEventListener('change', function () { keep(); const f = dueOf(form.purpose).fill; if (f) amount.value = String(f); live(true); });
     body.querySelectorAll('[name=purpose]').forEach(function (i) { i.addEventListener('change', function () {
       clearTimeout(wait);
       const f = dueOf(i.value).fill; amount.value = f ? String(f) : ''; live(true);
@@ -459,7 +472,7 @@
       say('Preparing the receipt…');
       hubReadFile_(file).then(function (f) {
         shot = { src: f.preview || '', name: file.name };
-        server('epfPublicPaymentUpload', [who({ purpose: form.purpose, expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean || '' } })], function (r) {
+        server('epfPublicPaymentUpload', [who({ purpose: form.purpose, shares: form.purpose === 'LOANSHARES' ? form.shares : '', expected: amountOf(), file: { name: f.name, mimeType: f.mimeType, dataUrl: f.dataUrl, clean: f.clean || '' } })], function (r) {
           input.value = '';
           if (!r.success) { fail(r.message || 'The receipt could not be uploaded.'); return; }
           if (r.refused && r.reason !== 'UNCLEAR') refused(r); else if (r.payer === 'OTHER') payer(r); else review(r, {});
@@ -496,7 +509,7 @@
     const missing = (known ? '' : amountBox(amountOf())) + (r.read.date ? '' : '<label class="f">Date paid<input name="paidOn" type="date" max="' + today + '"></label>') +
       (r.read.reference ? '' : '<label class="f">UTR / bank reference number<input name="reference" type="text" autocomplete="off" maxlength="60"></label>');
     page('Check and send', 'ಪರಿಶೀಲಿಸಿ ಕಳುಹಿಸಿ', '<h3>Your receipt</h3>' + shotHtml() + '<h3>Read from the receipt</h3>' + readRows(r) + (missing ? '<div class="n wait"><b>Not clear on the receipt. Please fill in:</b></div>' + missing : '') + '<h3>' + (r.checks.some(function (c) { return c.ok === false; }) ? 'What was checked' : 'Why it can be accepted') + '</h3>' + checksHtml(r.checks) +
-      purposeList(!!dues) + '<div data-same>' + sameHtml(same) + '</div>' + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt') + (known ? '' : btn('other', 'I paid another amount: change it')), {
+      purposeList(!!dues) + bothHtml() + '<div data-same>' + sameHtml(same) + '</div>' + FOOT + btn('go', known ? 'Send ' + money(r.read.amount) : 'Send', true) + btn('again', 'Upload another receipt') + (known ? '' : btn('other', 'I paid another amount: change it')), {
       again: upload, other: choose, shot: larger,
       go: function () {
         form.purpose = (body.querySelector('[name=purpose]:checked') || {}).value || '';
@@ -508,7 +521,8 @@
         if (reference && !reference.value.trim()) { fail('Enter the UTR or bank reference number.', 'reference'); return; }
         if (same.length && !body.querySelector('[name=separate]').checked) { fail('Tick the box if this is a separate payment. If it is the same payment, close this window.', 'separate'); return; }
         if (!form.purpose) { fail('Choose what the payment is for.', 'purpose'); return; }
-        send(r, Object.assign({ amount: n, purpose: form.purpose, separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o), function (list) {
+        if (form.purpose === 'LOANSHARES' && drawBoth(form.purpose, n) < 1) { fail(money(n) + ' is not enough for these shares and the loan. Choose fewer shares, or another purpose.', 'shares'); return; }
+        send(r, Object.assign({ amount: n, purpose: form.purpose, shares: form.purpose === 'LOANSHARES' ? form.shares : '', separatePayment: same.length ? 'true' : '', paymentDate: paidOn ? paidOn.value : '', reference: reference ? reference.value.trim() : '' }, o), function (list) {
           same = list;
           const place = body.querySelector('[data-same]');
           place.innerHTML = sameHtml(list); readAlong(place.querySelector('[data-say]'));
@@ -516,6 +530,9 @@
       }
     });
     if (same.length) readAlong(body.querySelector('[data-say]'));
+    const split = function () { form.shares = Number(body.querySelector('[name=shares]').value); const typed = body.querySelector('[name=amount]'); drawBoth((body.querySelector('[name=purpose]:checked') || {}).value, known ? Number(r.read.amount) : typed ? number(typed.value) : amountOf()); };
+    body.querySelectorAll('[name=purpose],[name=shares],[name=amount]').forEach(function (i) { i.addEventListener('change', split); });
+    split();
   }
   function payer(r) {
     page('The payer is not the member', '', shotHtml() + '<p>The receipt shows that <b>' + esc(r.payerName) + '</b> paid. Did this person pay for the member?</p><fieldset><legend hidden>Who paid</legend>' +

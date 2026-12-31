@@ -2792,6 +2792,16 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
     stopped part-way (finished, or opened again). One press, tried on a copy of the books first; any administrator (Claude's choice, told to the owner).
   - **An application is marked DISBURSED before its PDFs are made**, so a failing PDF cannot leave a payout half-way.
   Dry run `epfDryRunLoanPayoutsOpen` (37 checks; all 2,450 pass in both apps); payout page and list pressed through in a browser with made-up data. No real record was changed; not yet tested in Apps Script.
+- 31-12-2026 (owner: receipts to the right account refused because the member had saved another name, "paid through yono but it is shown as paid to yono"; loan EMI and shares paid together, "there is no option";
+  new bank QR with MCC 6012; version 2.46.0, both apps): **receipts by account digits, one payment for loan and shares**.
+  - **Receipt**: another payee name is accepted when the last 4 digits of the account on the receipt are those of the Society (`epfPayeeCheck_`; account from Settings `PAYMENT_BANK_ACCOUNT_NUMBER`, else the bank details of Payment
+    Vouchers; with neither, the office checks it). App names (`EPF_APP_NAMES_`: YONO, BHIM …) are never payer or payee: a new app name goes there.
+  - **Purpose LOANSHARES** "Loan EMI and share contribution together" in Upload a Payment, Pay without login and the private payment link: the member chooses the number of shares (₹105 each), the rest is the loan's. One payment
+    number, **two rows in Payment Allocations** (the loan part first: a void needs that order), note "TWO PURPOSES". Review payment allocation opens with both filled in; new kind `LOAN_PAID` = interest first, whole EMIs, rest
+    part payment, worked out by the portal. Accept and Record all lines book both parts together.
+  - **MCC 6012**: uploading a QR picture changes nothing, because the portal draws its own amount QR from Settings (`PAYMENT_UPI_ID`, `PAYMENT_PAYEE_NAME`, `PAYMENT_UPI_MERCHANT_CODE`, default 5021). `upi-test/` is now one ₹1 test
+    with 6012 (QR and app link). **Settings are changed only after that ₹1 was paid.** Whether links work with 6012 is not known; the new QR was not seen yet.
+  Dry run `epfDryRunLoanAndShares` (36 checks; all 2,491 pass in both apps); member, office and no-login screens pressed through in a browser with made-up data. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

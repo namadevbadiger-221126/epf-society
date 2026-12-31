@@ -58,7 +58,7 @@ function openPaymentAllocationReview_(id,source) {
   document.body.appendChild(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
   const esc=escapeHtml, money=n=>n==null?'Not recorded':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
   let context=null,lines=[],previewInput=null,locked=null,sequence=0;
-  const kindGroups=[['Loan repayment',[['EMI','EMI instalments'],['LOAN_BALANCE','Part payment of loan balance'],['FORECLOSURE','Foreclosure (close the loan)'],['ADVANCE','Festival advance repayment']]],
+  const kindGroups=[['Loan repayment',[['LOAN_PAID','Loan payment (EMI months worked out by the portal)'],['EMI','EMI instalments'],['LOAN_BALANCE','Part payment of loan balance'],['FORECLOSURE','Foreclosure (close the loan)'],['ADVANCE','Festival advance repayment']]],
     ['Loan – special cases',[['CUSTOM','Administrator split (interest / penalty / principal)'],['LEGACY_INTEREST_ONLY','Legacy interest only'],['PENALTY_ONLY','Late penalty only (separate payment, after the waiver decision)']]],
     ['Shares and fees',[['SHARE','Share contribution and fee'],['SHARE_FEE','Share fee for shares paid earlier'],['PROCESSING_FEE','Loan processing fee']]]];
   const EXTRA_KINDS=['FORECLOSURE','LOAN_BALANCE','CUSTOM'];
@@ -135,6 +135,11 @@ function openPaymentAllocationReview_(id,source) {
         o.category==='Foreclosure of Loan Account'?'FORECLOSURE':o.category==='Part Payment of Loan'?'LOAN_BALANCE':o.category==='Loan EMI'?'EMI':'';
       lines=[{kind,amount:o.amount,loanAccountId:o.loanAccountId||'',emiMonths:o.emiMonths||[],
         numberOfShares:r.numberOfShares||5,applicationId:r.applicationId||'',custom:{interest:0,penalty:0,principal:0},override:false,extraInterest:0}];
+      // An advance EMI of an ordinary loan is not the Festival advance.
+      const mine=(r.loans||[]).find(a=>a.id===o.loanAccountId);
+      if(kind==='ADVANCE'&&mine&&!/festival/i.test(mine.type||''))lines[0].kind='LOAN_PAID';
+      // Sent for two purposes in one payment: both are filled in.
+      if(r.parts&&r.parts.length>1)lines=r.parts.map(p=>Object.assign({emiMonths:[],numberOfShares:5,applicationId:'',custom:{interest:0,penalty:0,principal:0},override:false,extraInterest:0},p));
       render();
     }).withFailureHandler(e=>fail(e.message||'Could not load payment.')).epfAdminGetAllocationContext(adminSessionToken,id,source,'','');
   }
@@ -151,7 +156,7 @@ function openPaymentAllocationReview_(id,source) {
       sec(3,'Where the money goes','<p class="pa-note">One component per head. Loan payments clear interest first. Interest the member worked out that the portal has not charged goes in <b>Legacy interest balance</b> (Foreclosure, Part payment or Administrator split).</p>'+
         '<div data-lines></div><div class="pa-actions"><button type="button" class="secondary-action-button" data-add>+ Add component</button></div><p data-total class="pa-total"></p>')+
       bankSection()+
-      sec(4,'Reason and confirm',field('Reason for acceptance or correction (at least 8 characters)','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="e.g. Interest not booked in the portal; member calculated and paid it with the foreclosure."></textarea>')+
+      sec(4,'Reason and confirm',field('Reason for acceptance or correction (at least 8 characters)','<textarea name="reason" minlength="8" maxlength="1000" required placeholder="e.g. Interest not booked in the portal; member calculated and paid it with the foreclosure.">'+(context.parts&&context.parts.length>1?'Accepted as the member divided it.':'')+'</textarea>')+
         '<p data-error role="status"></p><div class="pa-actions"><button class="action-button" type="submit">Preview allocation and email</button><button type="button" class="secondary-action-button" data-close>Cancel</button></div>')+
       '</form><section data-preview hidden></section></div>';
     const f=dialog.querySelector('[data-form]');dialog.querySelector('[data-close]').onclick=close;wireX();
@@ -280,6 +285,7 @@ function openPaymentAllocationReview_(id,source) {
       '<p class="pa-note">Legacy interest remaining '+esc(money(g.remaining))+' · Last booked through '+esc(g.bookedThrough||'Not recorded')+
       ' · Interest worked out '+esc(g.calculationFrom||'?')+' to '+esc(g.calculationThrough||'?')+'</p><div data-extra></div>';
     drawExtra(host,l);
+    if(l.kind==='LOAN_PAID')host.insertAdjacentHTML('beforeend','<p class="pa-note">Interest first, then whole EMIs, oldest unpaid month first. What does not make a whole EMI reduces the loan. The preview shows the months.</p>');
     if(l.kind==='EMI'){
       const f=dialog.querySelector('[data-form]'),date=f.elements.date.value;
       const eligible=d.months.filter(m=>{const p=String(m.dueDate||'').split('-');return Number(m.unpaid)>0&&p.length===3&&(p[2]+'-'+p[1]+'-'+p[0])<=date;});

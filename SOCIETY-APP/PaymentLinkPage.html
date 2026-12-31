@@ -43,6 +43,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
   <form id="edit" hidden novalidate><h2>ತಿದ್ದಿ ಮತ್ತೆ ಕಳುಹಿಸಿ / Edit and send again</h2>
     <p>You can correct it once. After that the office accepts or rejects it.</p>
     <label class="field"><span>This payment is for</span><select name="purpose"></select></label>
+    <label class="field" id="sharesBox" hidden><span>ಷೇರುಗಳು · Shares in this payment (the rest is for the loan)</span><select name="shares"></select></label>
     <label class="field"><span>Amount paid (₹)</span><input name="amount" type="number" min="1" step="0.01" inputmode="decimal" required></label>
     <label class="field"><span>Paid on</span><input name="paymentDate" type="date" required></label>
     <label class="field"><span>Bank reference (UTR / UPI)</span><input name="reference" maxlength="60" autocomplete="off"></label>
@@ -102,6 +103,9 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
       var s = f.elements.purpose; s.textContent = '';
       if (!r.edit.purpose) s.appendChild(new Option('Choose', ''));
       r.edit.purposes.forEach(function (p) { s.appendChild(new Option(p.name, p.id, false, p.id === r.edit.purpose)); });
+      var n = f.elements.shares; n.textContent = '';
+      for (var k = 5; k <= Math.max(100, r.edit.shares || 0); k += 5) n.appendChild(new Option(k + ' · ₹' + (k * 105).toLocaleString('en-IN'), k, false, k === r.edit.shares));
+      s.onchange = function () { $('sharesBox').hidden = s.value !== 'LOANSHARES'; }; s.onchange();
       f.elements.amount.value = r.edit.amount; f.elements.paymentDate.value = r.edit.date; f.elements.paymentDate.max = r.edit.today; f.elements.reference.value = r.edit.reference;
     }
     $('title').focus();
@@ -114,7 +118,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin
     if (!f.elements.consent.checked) { msg('Tick the box that the details are correct.', true); $('msg').scrollIntoView({ block: 'center' }); return; }
     if (file && file.size > 5 * 1024 * 1024) { msg('The file is larger than 5 MB. Choose a smaller picture or PDF.', true); $('msg').scrollIntoView({ block: 'center' }); return; }
     var send = function (data) {
-      call('epfPaymentLinkResend', [key, { purpose: f.elements.purpose.value, amount: f.elements.amount.value, paymentDate: f.elements.paymentDate.value, reference: f.elements.reference.value, file: data,
+      call('epfPaymentLinkResend', [key, { purpose: f.elements.purpose.value, shares: f.elements.shares.value, amount: f.elements.amount.value, paymentDate: f.elements.paymentDate.value, reference: f.elements.reference.value, file: data,
         payerConfirmed: String(f.elements.payerConfirmed.checked), separatePayment: String(f.elements.separatePayment.checked), consent: 'true' }], button, 'Sending… please wait', show, function (r) {
         if (r.ask === 'payer') $('askPayer').hidden = false;
         if (r.ask === 'separate') $('askSeparate').hidden = false;

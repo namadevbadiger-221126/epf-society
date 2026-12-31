@@ -17,7 +17,7 @@
 const EPF_PAYMENT_LINKS_SHEET_ = 'Payment Links';
 const EPF_PAYMENT_LINK_DAYS_ = 30;
 const EPF_PAYMENT_LINK_FIELDS_ = ['Link Hash', 'Intimation ID', 'Member ID', 'Email Hash', 'Created At', 'Expires At', 'First Opened At', 'Last Opened At'];
-const EPF_PAYMENT_LINK_PURPOSES_ = ['LOAN', 'SHARES', 'SHAREFEE', 'FEE', 'FESTIVAL'];
+const EPF_PAYMENT_LINK_PURPOSES_ = ['LOAN', 'LOANSHARES', 'SHARES', 'SHAREFEE', 'FEE', 'FESTIVAL'];
 
 function epfPaymentLinkEmailHash_(email) { return epfHash_('PAYMENT_LINK|' + String(email || '').trim().toLowerCase()); }
 
@@ -70,6 +70,7 @@ function epfPaymentLinkAllocations_(row) { return epfPnAllocations_(row, epfPvAl
 
 function epfPaymentLinkPurpose_(memberId, allocations) {
   const kind = allocations.length ? epfPvKind_(allocations[0]) : '';
+  if (kind === 'LOAN' && allocations.length === 2 && epfPvKind_(allocations[1]) === 'SHARES') return 'LOANSHARES';
   if (kind !== 'LOAN') return EPF_PAYMENT_LINK_PURPOSES_.indexOf(kind) >= 0 ? kind : '';
   const ref = String(epfReadCell_(allocations[0], 'Loan Account ID') || '').trim();
   const loan = epfGetMemberLoans_(memberId).find(function (l) { return epfLoanAccountIdMatches_(epfReadCell_(l, 'Loan Account ID'), ref); });
@@ -100,7 +101,7 @@ function epfPaymentLinkView_(x) {
     purpose: allocations.map(function (a) { return String(epfReadCell_(a, 'Payment Category') || '') + (allocations.length > 1 ? ' ' + epfPayRupees_(epfReadCell_(a, 'Component Amount')) : ''); }).filter(Boolean).join(' + ') || 'Payment',
     flag: epfFlagPayment_(row), chip: state.chip, tone: state.tone, text: state.text, receipts: receipts, until: epfPayDay_(x.until),
     reported: reported ? { at: epfPayDay_(reported), text: String(epfReadCell_(row, 'Member Report') || '') } : null };
-  if (status === 'correctionrequested') out.edit = { amount: amount, date: date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : '', reference: out.reference, purpose: epfPaymentLinkPurpose_(x.memberId, allocations), today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'),
+  if (status === 'correctionrequested') out.edit = { amount: amount, date: date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : '', reference: out.reference, purpose: epfPaymentLinkPurpose_(x.memberId, allocations), shares: allocations.length > 1 ? Number(epfReadCell_(allocations[1], 'Number of Shares')) || 0 : 0, today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'),
     purposes: EPF_PAYMENT_LINK_PURPOSES_.map(function (p) { return { id: p, name: EPF_PAY_PURPOSES_[p] }; }) };
   return out;
 }
@@ -137,7 +138,7 @@ function epfPaymentLinkResend(key, data) {
     const amount = Math.round(Number(d.amount) * 100) / 100, paid = String(d.paymentDate || '');
     if (!(amount > 0)) throw new Error('Enter the amount you paid.');
     const res = epfPaySubmit_({ memberId: x.memberId }, Object.assign({ resendOf: x.pi, pi: draft || x.pi, amount: amount, paymentDate: paid, reference: reference, paymentMode: mode, consent: String(d.consent),
-      payerConfirmed: d.payerConfirmed, separatePayment: d.separatePayment }, epfPayGuessParts_(x.memberId, purpose, amount, paid)), purpose);
+      payerConfirmed: d.payerConfirmed, separatePayment: d.separatePayment }, epfPayGuessParts_(x.memberId, purpose, amount, paid, d.shares)), purpose);
     // The other payment is not named here: the link shows this one only.
     if (!res.success) return /separate payment/.test(res.message || '') ? { success: false, ask: 'separate', message: 'A payment that looks the same is already recorded. If this one is a different payment, tick the box, then send again.' } : { success: false, message: res.message };
     epfCacheDirty_();

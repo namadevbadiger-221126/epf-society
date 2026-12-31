@@ -3145,6 +3145,7 @@ function epfPaymentReviewRows_() {
       'Verification Status':status(epfReadCell_(r,'Verification Status')),
       'Payment Category':epfReadCell_(a,'Payment Category')||'Other',
       'Original Payment Category':epfReadCell_(a,'Original Payment Category')||epfReadCell_(a,'Payment Category')||'Other',
+      'Payment Parts':epfPaPartsText_(epfPnAllocations_(r,byNumber[epfPnKey_(r)])),
       'Payment Intent':epfReadCell_(r,'Payment Intent')||epfReadCell_(a,'Payment Intent')||'',
       'Loan Account ID':epfReadCell_(a,'Loan Account ID')||'',
       'Loan Application ID':epfReadCell_(a,'Loan Application ID')||'',
@@ -4918,6 +4919,8 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
       'Remarks': paymentType === 'Post-Disbursement Document Delay Penalty' ? 'Document delay days: ' + documentDelayDays : (options.memberNote || ''),
       'Account Number': options.accountNumber || ''
     }, options.correctionOf);
+    // Second purpose of the same payment (loan EMI and shares together), in MemberPay.js.
+    epfPayWriteExtraParts_(id, member.memberId, options.extraParts, details.paymentIntent, options.memberNote, options.correctionOf);
     const result = { success:true, message:'Your payment intimation was saved for verification.', recordId:id };
     return epfAdmin1AlertAfterSuccess_(result, {
       category:'Payment intimation – ' + paymentType,
@@ -6923,6 +6926,12 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
         const allocations = epfReadTable_(EPF_PORTAL_SHEETS.PAYMENT_ALLOCATIONS, true).records;
         const allocation = allocations.find(function (row) { return String(epfReadCell_(row, 'Intimation ID')) === String(recordId); }) || {};
         const originalCategory = String(epfReadCell_(allocation, 'Payment Category') || 'Other').trim();
+        // Loan EMI and shares paid together: accepted as the member divided it (PaymentAllocationReview.js).
+        const parts = reviewEdits ? [] : epfPaParts_(recordId, String(epfReadCell_(record, 'Member ID')));
+        if (parts.length > 1) {
+          if (selectedCategory && epfNormalize_(selectedCategory) !== epfNormalize_(originalCategory)) throw new Error('This payment has two purposes. Open “Review payment allocation” to change them.');
+          return epfPaAcceptAsSent_(token, recordId, parts, remarks, bankRowId);
+        }
         const requestedCategory = String(selectedCategory || originalCategory).trim();
         if (requestedCategory === 'Loan Processing Fee') epfApplyLoanProcessingFeeCredits_(String(epfReadCell_(record, 'Member ID')), epfReadCell_(allocation, 'Loan Application ID'), admin.userId);
         const paymentInput = {

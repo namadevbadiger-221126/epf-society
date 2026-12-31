@@ -52,6 +52,7 @@ const EPF_DRY_SCENARIOS_ = [
   { fn: 'epfDryRunDuplicateReceipt', title: 'Office receipt duplicating a member payment → Remove this duplicate receipt (and a retry)', run: function (t) { epfDryScDuplicateReceipt_(t); } },
   { fn: 'epfDryRunBankOrder', title: 'PNB statement listed newest first: opening, closing and day order taken in the bank\'s own order', run: function (t) { epfDryScBankOrder_(t); } },
   { fn: 'epfDryRunMemberPayments', free: true, title: 'Member payments: wrong receipt refused, shares without the fee, part payment, other payer, accepted on the bank match', run: function (t) { epfDryScMemberPay_(t); } },
+  { fn: 'epfDryRunLoanAndShares', title: 'Loan EMI and share contribution in one payment: sent, shown, corrected, accepted by the office and from the bank line, removed', run: function (t) { epfDryScLoanAndShares_(t); } },
   { fn: 'epfDryRunOnePaymentScreen', title: 'One payment screen: details typed without a receipt, dues on another day, internet banking receipt, receipt used for the late documents charge', run: function (t) { epfDryScOnePaymentScreen_(t); } },
   { fn: 'epfDryRunProvisionalPayments', title: 'Payment sent by a member: shown at once as received, subject to bank check; nothing in the books; final after the bank match, taken out when not in the bank or rejected', run: function (t) { epfDryScProvisional_(t); } },
   { fn: 'epfDryRunPaymentLink', title: 'Private link in the payment email: opens that payment only, edit and send again, report a problem, ends in time or when the email changes', run: function (t) { epfDryScPaymentLink_(t); } },
@@ -114,6 +115,7 @@ function epfDryRunPnbLegacyInterest() { return epfDryRunOne_('epfDryRunPnbLegacy
 function epfDryRunBankOrder() { return epfDryRunOne_('epfDryRunBankOrder'); }
 function epfDryRunSharedNumbers() { return epfDryRunOne_('epfDryRunSharedNumbers'); }
 function epfDryRunMemberPayments() { return epfDryRunOne_('epfDryRunMemberPayments'); }
+function epfDryRunLoanAndShares() { return epfDryRunOne_('epfDryRunLoanAndShares'); }
 function epfDryRunOnePaymentScreen() { return epfDryRunOne_('epfDryRunOnePaymentScreen'); }
 function epfDryRunProvisionalPayments() { return epfDryRunOne_('epfDryRunProvisionalPayments'); }
 function epfDryRunPaymentLink() { return epfDryRunOne_('epfDryRunPaymentLink'); }
@@ -2584,6 +2586,87 @@ function epfDryScProvisional_(t) {
   t.check('listed as being checked, not in the balance', s4.result.success && !s4.result.provisional && epfPvView_(B).waiting.length === 1 && !loanAt(B, '2026-11-15').provisional, JSON.stringify(epfPvView_(B)).slice(0, 400));
 }
 
+// Loan EMI and share contribution paid together (owner, 31-12-2026).
+function epfDryScLoanAndShares_(t) {
+  const A = 'CS9000000001', B = 'CS9000000002', S = EPF_PORTAL_SHEETS;
+  let planA, planB;
+  epfDrySetup_(t, function () {
+    epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryMember_(B, 'DRYRUN BETA MADEUP');
+    planA = epfDryPortalLoan_(A, { 'First EMI Date': epfDryDate_(2026, 11, 5) }); planB = epfDryPortalLoan_(B, { 'First EMI Date': epfDryDate_(2026, 11, 5) });
+  });
+  const near = function (a, b) { return Math.abs(Number(a) - b) < 0.02; };
+  const receipt = function (amount, day, ref, from) { return 'Payment successful\n₹' + amount + '\nTo: EPF EMPLOYEES CO OP CREDIT SOCIETY\nFrom: ' + from + '\n' + day + ' Nov 2026, 10:15 am\nUPI transaction ID\n' + ref + '\nGoogle Pay'; };
+  const submit = function (id, r, more) { return epfPaySubmit_({ memberId: id }, Object.assign({ pi: r.pi, amount: r.read.amount, paymentDate: r.read.date, reference: r.read.reference, paymentMode: 'UPI', consent: 'true' }, more), ''); };
+  const parts = function (pi) { return epfReadTable_(S.PAYMENT_ALLOCATIONS, false).records.filter(function (r) { return String(epfReadCell_(r, 'Intimation ID')) === pi; }); };
+  const principal = function (id) { return Number(epfReadCell_(epfGetMemberLoans_(id)[0], 'Outstanding Principal')); };
+  const cell = function (r, c) { return epfReadCell_(r || {}, c); };
+
+  // Sent after login: ₹3,000 EMI + 5 shares.
+  const r1 = epfDryUpload_(A, receipt('3,525', '10', '655000000901', 'DRYRUN ALPHA'));
+  const s1 = t.step('ALPHA sends ₹3,525: EMI ₹3,000 and 5 shares', function () { return submit(A, r1, { primary: { purpose: 'LOAN', amount: 3000, loanRef: planA }, secondary: { purpose: 'SHARES' } }); });
+  t.ok(s1);
+  const p1 = parts(r1.pi), v1 = epfPvView_(A), x1 = v1.items[0] || {};
+  t.check('one payment with two parts: EMI of November and 5 shares with the fee', p1.length === 2 && cell(p1[0], 'Payment Category') === 'Loan EMI' && Number(cell(p1[0], 'Component Amount')) === 3000 && cell(p1[1], 'Payment Category') === 'Share Contribution' && Number(cell(p1[1], 'Component Amount')) === 525 && Number(cell(p1[1], 'Number of Shares')) === 5 && Number(cell(p1[1], 'Share Fee')) === 25, JSON.stringify(p1));
+  t.check('both show at once as received, subject to bank check; nothing in the books', s1.result.provisional === true && x1.after && x1.after.loan > 0 && v1.shares && !t.added(s1, S.JOURNAL).length && !t.added(s1, S.SHARE_TRANSACTIONS).length, JSON.stringify(v1).slice(0, 500));
+  const note = String(cell(epfReadTable_(S.PAYMENT_INTIMATIONS, false).records[0], 'Member Note'));
+  t.check('the office reads the two purposes, and is not asked to split it', /TWO PURPOSES/.test(note) && !/SPLIT REQUESTED|OFFICE CHECK/.test(note), note);
+  const review = epfPaymentReviewRows_().find(function (r) { return r['Intimation ID'] === r1.pi; }), ctx = epfAdminGetAllocationContext(t.token, r1.pi, 'INTIMATION', '', '');
+  t.check('Payment Verification names both, and the review opens with both filled in', /Loan EMI ₹3,000 \+ Share Contribution ₹525/.test(review['Payment Parts']) && ctx.success && ctx.parts.length === 2 && ctx.parts[0].kind === 'LOAN_PAID' && ctx.parts[1].kind === 'SHARE' && ctx.parts[1].numberOfShares === 5, JSON.stringify([review['Payment Parts'], ctx.parts, ctx.message]));
+  t.refused(t.step('Not accepted before the bank shows it', function () { return epfReviewPaymentIntimation(t.token, r1.pi, 'VERIFIED', '', 'INTIMATION'); }), /Not accepted/);
+  t.check('and nothing is left half-done', !String(cell(parts(r1.pi)[0], 'Payment Allocation State')), JSON.stringify(parts(r1.pi)[0]));
+
+  // The statement has the line: accepted in one press.
+  const beforeA = principal(A), heldA = epfShareBalance_(A).shares;
+  const line = epfDryBankFor_(r1.pi);
+  const got = t.step('Accept matched member payments', function () { return epfAdminAcceptMatchedPayments(t.token); });
+  t.ok(got); t.balanced(got); epfCacheDirty_();
+  t.check('accepted by itself', got.result.result.accepted.length === 1, got.result.message);
+  const tx = (t.added(got, S.LOAN_TRANSACTIONS)[0] || {}).fields || {}, sh = (t.added(got, S.SHARE_TRANSACTIONS)[0] || {}).fields || {};
+  t.check('loan: ₹3,000 as EMI of 2026-11, interest first', t.added(got, S.LOAN_TRANSACTIONS).length === 1 && Number(tx['Total Amount']) === 3000 && /EMI/.test(tx['Transaction Type']) && near(beforeA - principal(A), Number(tx['Principal Amount'])) && near(Number(tx['Principal Amount']) + Number(tx['Interest Amount']), 3000), JSON.stringify(tx));
+  t.check('5 shares added', epfShareBalance_(A).shares === heldA + 5 && Number(sh['Number of Shares']) === 5, JSON.stringify(sh));
+  t.check('both parts posted, payment verified, bank line used', parts(r1.pi).every(function (r) { return cell(r, 'Accounting Status') === 'POSTED'; }) && !!line && cell(epfReadTable_(S.PAYMENT_INTIMATIONS, false).records[0], 'Verification Status') === 'VERIFIED', JSON.stringify(parts(r1.pi)));
+  const mail = EPF_DRY_RUN_.emails[EPF_DRY_RUN_.emails.length - 1] || {};
+  t.check('the receipt email names both, without “corrected by the administrator”', /3,?000/.test(mail.body) && /525/.test(mail.body) && !/Reason for correction/.test(mail.body), mail.body);
+  t.refused(t.step('Once only', function () { return epfReviewPaymentIntimation(t.token, r1.pi, 'VERIFIED', '', 'INTIMATION'); }), /already/);
+
+  // Without login, ₹3,000 + 10 shares without a fee is not possible; ₹4,050 with 10 shares is.
+  const g = epfPayGuessParts_(B, 'LOANSHARES', 4050, '2026-11-12', 10), none = epfPayGuessParts_(B, 'LOANSHARES', 400, '2026-11-12', 5);
+  t.check('without login: the member says how many shares, the rest is for the loan', g.primary.amount === 3000 && g.primary.purpose === 'LOAN' && g.secondary.purpose === 'SHARES' && none.primary.purpose === 'OFFICE', JSON.stringify([g, none]));
+  const r2 = epfDryUpload_(B, receipt('4,050', '12', '655000000902', 'DRYRUN BETA'));
+  t.ok(t.step('BETA sends ₹4,050', function () { return submit(B, r2, g); }));
+  t.ok(t.step('Office asks to edit it', function () { return epfAdminAskPaymentCorrection(t.token, r2.pi, 'Dry run: only 5 shares were agreed.'); })); epfCacheDirty_();
+  const x = epfReadTable_(S.PAYMENT_INTIMATIONS, false).records.find(function (r) { return cell(r, 'Intimation ID') === r2.pi; });
+  t.check('the link of the email opens with both', epfPaymentLinkPurpose_(B, epfPnAllocations_(x, epfReadTable_(S.PAYMENT_ALLOCATIONS, false).records)) === 'LOANSHARES');
+  t.ok(t.step('Sent again as loan only', function () { return submit(B, r2, { pi: r2.pi, resendOf: r2.pi, primary: { purpose: 'LOAN', amount: 4050, loanRef: planB } }); })); epfCacheDirty_();
+  t.check('the share part is set apart, not deleted, and not counted', parts(r2.pi).length === 1 && parts('BEFORE CORRECTION ' + r2.pi).length === 1 && !epfPvView_(B).shares, JSON.stringify(epfPvView_(B)).slice(0, 300));
+  t.ok(t.step('Office rejects it', function () { return epfReviewPaymentIntimation(t.token, r2.pi, 'REJECTED', 'Dry run: rejected.', 'INTIMATION'); })); epfCacheDirty_();
+
+  // Shares named first, loan second; accepted by the administrator with changed lines in the review page.
+  const r3 = epfDryUpload_(B, receipt('6,525', '14', '655000000903', 'DRYRUN BETA'));
+  t.ok(t.step('BETA sends ₹6,525: shares ₹525, the rest for the loan', function () { return submit(B, r3, { primary: { purpose: 'SHARES', amount: 525 }, secondary: { purpose: 'LOAN', loanRef: planB } }); }));
+  t.check('the loan stands first; the second EMI is in advance', cell(parts(r3.pi)[0], 'Payment Category') === 'Advance EMI' && Number(cell(parts(r3.pi)[0], 'Component Amount')) === 6000, JSON.stringify(parts(r3.pi)));
+  epfDryBankFor_(r3.pi);
+  const heldB = epfShareBalance_(B).shares, owedB = principal(B), c3 = epfAdminGetAllocationContext(t.token, r3.pi, 'INTIMATION', '', '');
+  const input = { paymentDate: '2026-11-14', amount: 6525, paymentMode: 'UPI', reference: '655000000903', reason: 'Dry run: as sent.', lines: c3.parts };
+  const see = epfAdminPreviewPaymentAllocation(t.token, r3.pi, 'INTIMATION', input);
+  t.check('preview in the review page: two months of EMI', see.success && see.plan.lines[0].details.emiMonths.length === 2 && see.plan.lines[1].details.numberOfShares === 5, JSON.stringify(see).slice(0, 500));
+  const acc = t.step('Administrator accepts it there', function () { return epfAdminAcceptPaymentAllocation(t.token, r3.pi, 'INTIMATION', Object.assign({}, input, { previewFingerprint: see.fingerprint })); });
+  t.ok(acc); t.balanced(acc); epfCacheDirty_();
+  t.check('loan and shares follow', epfShareBalance_(B).shares === heldB + 5 && principal(B) < owedB - 5000, principal(B) + ' / ' + owedB);
+  const gone = t.step('It is taken out of the books again', function () { return epfSfFree_(function () { return epfVoidVerifiedPaymentRecord(t.token, r3.pi, 'INTIMATION', 'Dry run: taken back to test it.'); }); });
+  t.ok(gone); epfCacheDirty_();
+  t.check('loan and shares are as before', epfShareBalance_(B).shares === heldB && near(principal(B), owedB), principal(B) + ' / ' + owedB + ' · ' + JSON.stringify(gone.result));
+
+  // The bank statement alone: the message is only a hint for the purpose.
+  const r4 = epfDryUpload_(A, receipt('3,525', '20', '655000000904', 'DRYRUN ALPHA'));
+  t.ok(t.step('ALPHA sends the same for December', function () { return submit(A, r4, { primary: { purpose: 'LOAN', amount: 3000, loanRef: planA }, secondary: { purpose: 'SHARES' } }); }));
+  epfDryBankFor_(r4.pi);
+  const held4 = epfShareBalance_(A).shares, owed4 = principal(A);
+  const auto = t.step('Record all lines now', function () { return epfAdminCashBankAction(t.token, { action: 'BANK_AUTO' }); });
+  t.ok(auto); t.balanced(auto); epfCacheDirty_();
+  t.check('recorded as EMI and shares', epfShareBalance_(A).shares === held4 + 5 && principal(A) < owed4 - 2000, JSON.stringify(auto.result).slice(0, 600));
+}
+
 // The sanction letter's processing fee page (24-12-2026): receipts read and checked, no cash.
 function epfDryScLoanFeeLink_(t) {
   const A = 'CS9000000001', S = EPF_PORTAL_SHEETS, key = Utilities.getUuid() + Utilities.getUuid(), LA = 'LA-DRYRUN-FEE-1', now = new Date();
@@ -2675,11 +2758,19 @@ function epfDryScOnePaymentScreen_(t) {
 
   t.check('no bank account is shown until the Society has entered it', d0.bank === null);
   const imps = 'IMPS transfer successful\nAmount ₹2,000\nTo account XXXXXX4321\nBeneficiary: SOCIETY LOAN\nDate 13 Nov 2026\nReference number 641700000906';
-  t.check('an IMPS receipt with only an account number is not known yet', epfPayeeCheck_(imps) === 'NOT_FOUND');
+  t.check('an IMPS receipt with only an account number is not known yet: not refused, the bank statement decides', epfPayeeCheck_(imps) === 'UNKNOWN');
   setting('PAYMENT_BANK_ACCOUNT_NUMBER', '000000004321'); setting('PAYMENT_BANK_IFSC', 'made0000001'); epfCacheDirty_();
   const bank = epfGetMemberPayScreen(token).bank;
   t.check('…entered: shown after login', bank && bank.account === '000000004321' && bank.ifsc === 'MADE0000001', JSON.stringify(bank));
   t.check('…and the IMPS receipt counts as paid to the Society; another account does not', epfPayeeCheck_(imps) === 'MATCHED' && epfPayeeCheck_(imps.replace('4321', '4329')) === 'NOT_FOUND');
+  // The member's own name for the account, and YONO (owner, 31-12-2026; made-up here).
+  const own = [['SBI YONO', 'YONO SBI\nFund Transfer Successful\nAmount ₹ 5,000.00\nPaid to YONO\nBeneficiary Nickname: MY LOAN\nTo A/c No. XXXXXXXX4321\nFrom A/c XXXXXXX7788\n16 Nov 2026\nReference No. IGAKDRY001'],
+    ['spaces', 'Paid to\nMADEUP NICKNAME\nXXXX XXXX 4321\nDebited from\nXXXXXX7788'], ['dots', 'IMPS\nTo MADEUP NICKNAME\nA/c no ...4321'], ['ending', 'Money sent to MADEUP NICKNAME, account ending 4321'], ['only the digits', 'Transfer to MADEUP NICKNAME\nA/c No: 4321'], ['in full', 'To MADEUP NICKNAME\n0000 0000 4321'], ['credited', 'a/c XX7788 debited by Rs 5000, a/c XX4321 credited']];
+  t.check('last four digits of the Society account: paid to the Society, whatever name is shown', own.every(function (x) { return epfPayeeCheck_(x[1]) === 'MATCHED'; }), JSON.stringify(own.map(function (x) { return [x[0], epfPayeeCheck_(x[1])]; })));
+  t.check('…the same with another receiver account is refused, also when the payer’s own account ends in 4321', own.slice(0, 5).every(function (x) { return epfPayeeCheck_(x[1].replace('4321', '4329')) === 'NOT_FOUND'; }) && epfPayeeCheck_('To MADEUP NICKNAME\nXXXX4329\nDebited from\nXXXX4321') === 'NOT_FOUND', JSON.stringify(own.map(function (x) { return epfPayeeCheck_(x[1].replace('4321', '4329')); })));
+  t.check('YONO, SBI and other app names are never the receiver or the payer', ['Paid to YONO', 'Paid to\nYONO SBI', 'To: State Bank of India', 'Paid to YONO Lite SBI', 'To Google Pay'].every(function (x) { return epfReceiptName_(x, 'PAYEE') === '' && epfPayeeCheck_(x) === 'UNKNOWN'; }) && epfReceiptName_('From: YONO SBI', 'PAYER') === '' && epfReceiptName_(own[0][1], 'PAYEE') === 'MY LOAN' && epfReceiptName_('Paid to MADEUP SOCIETY via YONO', 'PAYEE') === 'MADEUP SOCIETY', JSON.stringify(['Paid to YONO', 'Paid to\nYONO SBI', 'To: State Bank of India', 'Paid to YONO Lite SBI', 'To Google Pay', own[0][1], 'Paid to MADEUP SOCIETY via YONO'].map(function (x) { return [epfReceiptName_(x, 'PAYEE'), epfPayeeCheck_(x)]; })));
+  t.check('a nickname without any account number: not refused, not called paid to the Society', epfPayeeCheck_('IMPS successful\nBeneficiary: MADEUP NICKNAME\n₹5,000') === 'UNKNOWN' && epfPayeeCheck_('Paid to EPF LOAN\n₹5,000') === 'UNKNOWN');
+  t.check('…a shop or a bill is still refused', epfPayeeCheck_('Paid to MADEUP SHOP\n₹500') === 'NOT_FOUND' && epfPayeeCheck_('YONO SBI\nBill payment\nPaid to MADEUP ELECTRICITY') === 'NOT_FOUND');
   t.check('…never without login', !/000000004321/.test(JSON.stringify(epfGetPublicPaymentQr()) + JSON.stringify(epfPublicPaymentDues({ mobile: '9000000001' }))));
 
   setting('PAYMENT_UPI_ID', 'madeup.society@examplebank'); epfCacheDirty_();

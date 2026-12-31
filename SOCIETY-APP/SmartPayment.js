@@ -218,13 +218,59 @@ function epfPayeeCheck_(text) {
   // The Society's bank name as UPI apps cut it short ("Employees Provident Fund Sta...").
   if (/\bemployees\W{0,3}provident\s+fund\s+sta/.test(lower)) return 'MATCHED';
   if (/\bepf\b/.test(lower) && /\bemploye|\bco[\s-]?op|\bcredit soc/.test(lower)) return 'MATCHED'; // bank apps cut the long name short
-  // Internet banking receipts may show only the account: in full, or its last four digits after X / *.
-  const bank = epfPaySocietyBank_();
-  if (bank && (lower.replace(/[\s-]/g, '').indexOf(bank.account) >= 0 || new RegExp('[x*•]{2,}[\\s-]*' + bank.account.slice(-4) + '(?!\\d)').test(lower))) return 'MATCHED';
+  // The account number decides, whatever name the member saved for it (owner, 31-12-2026).
+  const seen = epfReceiptAccount_(text);
+  if (seen === 'SOCIETY') return 'MATCHED';
   const words = (payee || 'epf employees co-operative credit society').split(/[^a-z]+/).filter(function (w) { return w.length >= 4; });
   const hits = words.filter(function (w) { return lower.indexOf(w) >= 0; }).length;
   if (words.length && hits >= Math.min(2, words.length)) return 'MATCHED';
+  if (seen === 'OTHER') return 'NOT_FOUND';
+  // A bank transfer shows the name the sender saved (a nickname), or only the app. That
+  // does not show another receiver: it is taken, and the bank statement decides.
+  const name = epfReceiptName_(text, 'PAYEE');
+  if (!name) return 'UNKNOWN';
+  if (/\bbill(?:er)?\b|\brecharge\b/.test(lower)) return 'NOT_FOUND';
+  if (seen || /\b(?:epfs?|society|sangha|sahakari)\b/i.test(name) || /\b(?:imps|neft|rtgs|yono|beneficiary|nick\s?name|net\s?banking|internet banking|fund transfer)\b/.test(lower)) return 'UNKNOWN';
   return 'NOT_FOUND';
+}
+
+// The Society's bank account number: Settings PAYMENT_BANK_ACCOUNT_NUMBER, else the one
+// entered for the payment vouchers.
+function epfSocietyAccountDigits_() {
+  const own = epfSafeCall_(function () { const s = epfSettingRecord_(['PAYMENT_BANK_ACCOUNT_NUMBER']); return s ? String(s.value || '').replace(/\D/g, '') : ''; }, '');
+  const digits = own || epfSafeCall_(function () { return epfVchBank_('PNB').account.replace(/\D/g, ''); }, '');
+  return /^\d{9,18}$/.test(digits) ? digits : '';
+}
+
+// Whose account the receipt shows as the receiver: SOCIETY, OTHER, UNCLEAR (an account is
+// shown but not whose) or '' (none). Receipts show the last digits only: "XXXX4321",
+// "A/c no. ...4321", "ending 4321". The payer's own account is left out.
+function epfReceiptAccount_(text) {
+  const society = epfSocietyAccountDigits_(), lines = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  const side = function (words) {
+    const last = function (re) { let at = -1, m; while ((m = re.exec(words))) at = m.index; return at; };
+    const to = last(/\b(?:to|beneficiary|credited|payee|receiver|recipient|receiving)\b/gi), from = last(/\b(?:from|debited|debit|sender|remitter|payer|paid by|your|source)\b/gi);
+    return to < 0 && from < 0 ? '' : to > from ? 'TO' : 'FROM';
+  };
+  let out = '';
+  lines.forEach(function (line, i) {
+    const re = /(?:(?:[x*•×.…#]\s?){2,}[\s-]*|\bending\s*(?:with|in|no\.?)?\s*:?\s*|\b(?:a\/?c|acct?|account)\b\.?\s*(?:no|number|num)?\.?\s*[:#-]?\s*(?:[x*•×.…#]\s*)*)(\d[\d ]{2,22}\d)(?!\d)/gi;
+    let m;
+    while ((m = re.exec(line))) {
+      const digits = m[1].replace(/\s/g, '');
+      if (digits.length < 4 || digits.length > 18) continue;
+      const next = line.slice(m.index + m[0].length).match(/^\W{0,3}(?:is |has been |was )?(credited|debited(?! from))\b/i);
+      let whose = next ? side(next[1]) : side(line.slice(0, m.index + m[0].length - m[1].length)) || side(line.slice(m.index + m[0].length));
+      for (let k = i - 1; !whose && k >= 0 && k >= i - 3; k--) whose = side(lines[k]);
+      const same = !!society && (digits.length >= society.length ? digits === society : society.slice(-digits.length) === digits);
+      if (same && whose !== 'FROM') { out = 'SOCIETY'; return; }
+      if (out === 'SOCIETY') return;
+      if (whose === 'TO') out = society && !same ? 'OTHER' : out || 'UNCLEAR';
+      else if (!out && (!whose || same)) out = 'UNCLEAR';
+    }
+  });
+  if (out !== 'SOCIETY' && society && lines.some(function (l) { return l.replace(/[\s-]/g, '').indexOf(society) >= 0; })) return 'SOCIETY';
+  return out;
 }
 
 function epfPaymentReferenceUsed_(reference, excludePi) {
@@ -533,11 +579,11 @@ function epfSmartPaymentRecent(token) {
     const byPayment = epfPvAllocations_(), confirmed = epfAuditConfirmed_(), flags = epfFlagAudit_();
     const rows = intimations.map(function (row) {
       const id = String(epfReadCell_(row, 'Intimation ID') || '').trim();
-      const allocation = epfPnAllocations_(row, byPayment[id])[0] || {};
+      const mine = epfPnAllocations_(row, byPayment[id]);
       return {
         pi: id, date: epfToClientValue_(epfReadCell_(row, 'Payment Date')), sort: epfDateNumber_(epfReadCell_(row, 'Submitted Date') || epfReadCell_(row, 'Payment Date')),
         amount: Number(epfReadCell_(row, 'Total Amount')) || 0,
-        purpose: String(epfReadCell_(allocation, 'Payment Category') || 'Payment'),
+        purpose: mine.map(function (a) { return String(epfReadCell_(a, 'Payment Category') || '') + (mine.length > 1 ? ' ₹' + (Number(epfReadCell_(a, 'Component Amount')) || 0).toLocaleString('en-IN') : ''); }).filter(Boolean).join(' + ') || 'Payment',
         status: String(epfReadCell_(row, 'Verification Status') || 'PENDING').toUpperCase(),
         check: epfPvState_(row, byPayment[id]).state, found: epfNormalize_(epfReadCell_(row, 'Bank Check')) === 'found', final: epfPvFinal_(row, confirmed), flag: epfFlagPayment_(row, flags),
         remarks: /^VOID/i.test(String(epfReadCell_(row, 'Verification Status') || '')) ? '' : String(epfReadCell_(row, 'Verification Remarks') || '')

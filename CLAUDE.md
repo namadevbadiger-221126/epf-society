@@ -2802,6 +2802,10 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **MCC 6012**: uploading a QR picture changes nothing, because the portal draws its own amount QR from Settings (`PAYMENT_UPI_ID`, `PAYMENT_PAYEE_NAME`, `PAYMENT_UPI_MERCHANT_CODE`, default 5021). `upi-test/` is now one ₹1 test
     with 6012 (QR and app link). **Settings are changed only after that ₹1 was paid.** Whether links work with 6012 is not known; the new QR was not seen yet.
   Dry run `epfDryRunLoanAndShares` (36 checks; all 2,491 pass in both apps); member, office and no-login screens pressed through in a browser with made-up data. Not yet tested in Apps Script.
+- 31-12-2026 (owner: "The saved qr code scans and paid successfully", enable the apps, "google pay and credpay only be shown directly", the others in a "drop down list"; version 2.47.0, both apps): **UPI app buttons are on
+  again** (replaces "Coming soon"). On a phone, under "I have paid": Pay with Google Pay, Pay with CRED, then the list "Other UPI apps" (PhonePe, BHIM, Amazon Pay, Paytm, Navi, super.money; Android also "Another UPI app").
+  `APPS_FIRST`, `APPS_MORE`, `appsHtml` in `MemberPayUI.html`; `APPS_SOON` is gone. The link is the same as before (QR's request, `mode=04`); it takes UPI ID and MCC from Settings, so a new MCC reaches QR and buttons
+  together. Default MCC stays 5021. Not known: which QR the owner paid (portal's or `upi-test/` with 6012), and whether the bank now takes payments opened by a button. Settings `PAYMENT_UPI_APP_LINKS` = NO takes the buttons off.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

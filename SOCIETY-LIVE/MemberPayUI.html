@@ -41,7 +41,7 @@
     '.b{user-select:none;-webkit-user-select:none}.shot{display:block;width:auto;max-width:100%;margin:0 auto 12px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#FFF;cursor:zoom-in}.shot img{display:block;max-width:100%;max-height:230px}.shot.full{cursor:zoom-out}.shot.full img{max-height:none}.shot:focus-visible{outline:3px solid var(--on);outline-offset:2px}' +
     // The button to press next (owner, 27-12-2026): a ring in the look's own colour.
     '.next{outline:3px solid var(--on);outline-offset:2px;animation:nx 1.4s ease-in-out infinite}@keyframes nx{50%{outline-offset:6px}}@media(prefers-reduced-motion:reduce){.next{animation:none}}' +
-    '.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}.kinds .b{margin:0;min-height:48px;padding:8px 4px;font-size:16px}.b.soon{justify-content:space-between;gap:10px;opacity:.6;cursor:default}.b.soon small{font-weight:500;font-size:14px}' +
+    '.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}.kinds .b{margin:0;min-height:48px;padding:8px 4px;font-size:16px}' +
     '.ways{color:var(--ink);font:400 16px/1.5 var(--sans)}.ways>.b:last-of-type{margin-bottom:12px}::slotted(*){margin:0 0 12px!important}' +
     '.checks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}.checks li{display:grid;grid-template-columns:24px 1fr;gap:9px}.checks b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;font-size:14px;line-height:1}.checks .ck-ok b{color:var(--good);background:var(--goodb)}.checks .ck-no b{color:var(--bad);background:var(--badb)}.checks .ck-no span{font-weight:700}.checks .ck-see b{color:var(--wait);background:var(--waitb)}h3{margin:4px 0 8px;font:700 17px/1.3 var(--sans)}.tick{display:grid;grid-template-columns:22px 1fr;gap:10px;margin:8px 0 14px;cursor:pointer}.tick input{width:21px;height:21px;margin:2px 0 0;accent-color:var(--on)}.due{color:var(--on)!important;font-weight:700}.err:empty,.say:empty{display:none}.err{color:var(--bad);font-weight:600}.say{font-weight:600}.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border:3px solid var(--line);border-top-color:var(--on);border-radius:50%;animation:t .9s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.say::before{animation-duration:4s}}';
   // The colours are fixed (gold marker, dark letters), readable on every look.
@@ -244,15 +244,13 @@
   // The amount, its QR, the UPI ID and, on a phone, the button for the UPI app.
   // An Android phone set to "Desktop site" calls itself a Linux computer.
   const onPhone = function () { return /Android/i.test(navigator.userAgent) || onIphone() || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches); };
-  // The app buttons of this device: Android = any app (the phone asks which),
-  // iPhone = CRED and Google Pay by their own addresses. Computer: none. Both may
+  // The app buttons (owner, 31-12-2026): Google Pay and CRED stand on the page, every
+  // other app in the drop-down list. "Another UPI app" is the plain upi:// address:
+  // Android phones only, an iPhone opens WhatsApp with it. Computer: none. An app may
   // refuse a payment opened by a link; "Pay again" on that failed payment in the
   // app's history then pays it, amount included (owner, 26-12-2026).
-  const appButtons = function () { return onIphone() ? [{ key: 'cred', label: 'Pay with CRED' }, { key: 'gpay', label: 'Pay with Google Pay' }] : onPhone() ? [{ key: 'any', label: 'Open my UPI app' }] : []; };
+  const APPS_FIRST = ['gpay', 'cred'], APPS_MORE = ['phonepe', 'bhim', 'amazon', 'paytm', 'navi', 'super', 'any'];
   const PAY_AGAIN = 'If the app says the payment failed: open that payment in the app’s history and press “Pay again”. The amount is already there. If it says pending or processing, wait and do not pay again.';
-  // The app buttons wait (owner, 27-12-2026: "coming soon"): payments opened by a
-  // link are refused in most apps. false = the real buttons of this device again.
-  const APPS_SOON = true;
   // Opens the phone's own choice of pictures and files in the same press. A
   // receipt shared from another app is already on its way into the box.
   function pick(input) { if (!shared && input && !input.disabled) input.click(); }
@@ -268,12 +266,14 @@
       '<p class="n good" data-pay-say role="status" hidden></p>' +
       '<div class="id"><small>UPI ID of the Society</small><b>' + esc(p.r.upiId) + '</b><small>Amount to type</small><p class="big" style="margin-bottom:10px">' + money(p.amount) + '</p><button class="b" type="button" data-copy-id>Copy the UPI ID</button></div>';
   }
-  // Folded, under every other button.
+  // Under every other button. PAYMENT_UPI_APP_LINKS = NO takes them off.
   function appsHtml(p) {
     if (!p.r.appLinks) return '';
-    const apps = APPS_SOON ? ['PhonePe', 'Google Pay', 'CRED'].map(function (n) { return '<button class="b soon" type="button" disabled>Pay with ' + n + '<small>Coming soon</small></button>'; }) :
-      appButtons().map(function (a) { return '<a class="b" target="_top" data-upi="' + a.key + '" href="' + esc(appLink(a.key, p.uri)) + '">' + a.label + '</a>'; });
-    return apps.length ? '<details class="fold" style="margin-top:12px"><summary>' + (APPS_SOON ? '<span lang="kn">ಶೀಘ್ರದಲ್ಲಿ ಬರಲಿದೆ</span> · Coming soon: pay with a UPI app' : 'Pay with a UPI app') + '</summary>' + apps.join('') + (APPS_SOON ? '' : '<p class="dim">' + PAY_AGAIN + '</p>') + '</details>' : '';
+    if (!onPhone()) return '<p class="mid dim">Google Pay, CRED and other UPI apps open from this page on a phone. Here, scan the QR.</p>';
+    const link = function (key) { return '<a class="b" target="_top" data-upi="' + key + '" href="' + esc(appLink(key, p.uri)) + '">' + (key === 'any' ? 'Another UPI app' : 'Pay with ' + appName(key)) + '</a>'; };
+    return '<div data-apps style="margin-top:12px">' + APPS_FIRST.map(link).join('') +
+      '<details class="fold"><summary><span lang="kn">ಇತರ UPI ಆ್ಯಪ್‌ಗಳು</span> · Other UPI apps</summary>' + APPS_MORE.filter(function (k) { return k !== 'any' || !onIphone(); }).map(link).join('') + '</details>' +
+      '<p class="dim">' + PAY_AGAIN + '</p></div>';
   }
   // The presses of those buttons. at = where they stand, now() = the payment shown.
   function wirePay(at, now) {
@@ -294,7 +294,7 @@
   function lightPay(at) { at = at || body; next((onPhone() && at.querySelector('[data-save-qr]')) || at.querySelector('[data-act=paid],[data-act=upload]'), at); }
   // The same on a page of the portal. opts: amount, note (or uri, the finished
   // request), paid(), paidText. What stands inside place (internet banking) is
-  // shown between "I have paid" and the folded apps.
+  // shown between "I have paid" and the app buttons.
   function ways(place, opts) {
     const at = place.shadowRoot || place.attachShadow({ mode: 'open' }), draw = function (html) { at.innerHTML = '<style>' + CSS + '</style><div class="ways">' + html + '</div>'; };
     const colour = function () { const l = root.getAttribute('data-look'); if (l) place.setAttribute('data-look', l); else place.removeAttribute('data-look'); };

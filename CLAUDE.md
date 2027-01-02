@@ -2815,6 +2815,14 @@ Apps Script (by hand, with `clasp push`, or a future GitHub Action).
   - **UPI app buttons are off again** (replaces 2.47.0): the saved QR is paid, payments opened by a button are refused, now also on the last day of the year. Settings `PAYMENT_UPI_APP_LINKS` = YES brings them back when the bank has allowed them (Google Pay, CRED, list of others). QR and link unchanged.
   - **WhatsApp message for everybody** (top of Private Links to Members, `epfMlPayMessage_`): link `/exec?pay=1` opens Pay without login (mobile number, then pay by QR or upload the receipt); Open in WhatsApp or Copy; nothing goes by itself, the link holds nothing private.
   Dry run `epfDryRunSentAgain` (13 checks; all 2,504 pass in both apps); upload with a star, the link and the message pressed through in a browser with made-up data. Not yet tested in Apps Script.
+- 02-01-2027 (owner, on 2.48.0: a receipt with a different date still "not fixed properly"; version 2.49.0, both apps): **the refusal that was left**. Proven with made-up data: while an earlier payment was still waiting, a second loan
+  payment of another date was refused ("Select the oldest unpaid EMI months"), because its month was chosen counting the waiting payment but checked against the books alone. Now the portal's own month is taken (`planned`), and when the
+  office accepts in another order the months are worked out again (`epfPayFitMonths_`).
+  - **A paid payment is never sent away for its purpose**: fee period over, fee already received or being checked → saved with "OFFICE CHECK: … not placed by itself: <reason>" (`epfPaySubmit_`; only Smart Loan keeps its own rule, `keepPurpose`). Still refused, as the owner decided:
+    not to the Society, failed or pending, another amount than chosen.
+  - A receipt date without a year ("31 Dec") = the latest such day. Without login: 20 receipts an hour for one number (was 6).
+  - **WhatsApp message**: link, the Society's UPI ID from Settings (and `PAYMENT_UPI_NUMBER` when the bank gave a UPI number), receipt through the same link. "Number for payment" is read as the UPI ID; told to the owner.
+  180 made-up combinations (purpose, date, same / other member, with / without login) go through. Checks in `epfDryRunSentAgain`. Not yet tested in Apps Script.
 - `clasp` is not set up in cloud sessions (no login, no `.clasp.json`): the
   owner runs `update-portal.ps1` (repo root) on their PC. First clasp push
   done 19-12-2026 (50 files).

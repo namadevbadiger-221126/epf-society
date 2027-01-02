@@ -24,8 +24,8 @@
  */
 
 var EPF_PAY_SYSTEM_TOKEN_ = '';                 // set only while one run accepts a matched payment
-const EPF_PAY_NO_LOGIN_PER_HOUR_ = 6;           // receipts per mobile number
-const EPF_PAY_NO_LOGIN_ALL_PER_HOUR_ = 150;     // receipts from everybody
+const EPF_PAY_NO_LOGIN_PER_HOUR_ = 20;          // receipts per mobile number
+const EPF_PAY_NO_LOGIN_ALL_PER_HOUR_ = 300;     // receipts from everybody
 const EPF_PAY_MATCH_DAYS_ = 3;                  // receipt date against bank date
 const EPF_PAY_DUES_PER_HOUR_ = 12;              // looking up the dues, per mobile number
 const EPF_PAY_DUES_ALL_PER_HOUR_ = 400;         // … and from everybody
@@ -424,7 +424,24 @@ function epfPayMakePlan_(options, data) {
     if (!(total > 0)) throw new Error('Enter the amount you paid.');
     return Object.assign(office('Share fee: no unpaid share fee is recorded for you yet. The Society office will find the shares it is for and record it.'), { shareFeeAsked: true });
   }
+  // The fee is sent once more while the first payment is being checked: taken, not refused.
+  if (purpose === 'FEE' && options.fees.some(function (f) { return f.alreadySubmitted && (options.fees.length === 1 || f.applicationId === String(data.primary.applicationId || '')); })) return office('A processing fee payment for this loan is already being checked. This one is kept too, and the Society office settles it with the bank statement.');
   return epfPayPlanBalances_(options, epfSmartPaymentPlan_(options, data));
+}
+
+// EMI months are chosen when the member sends the payment, counting earlier
+// payments that still wait. Accepted in another order, they are worked out again
+// from what is in the books (owner, 02-01-2027: a payment of another date was refused).
+function epfPayFitMonths_(memberId, input) {
+  if (['loanemi', 'advanceemi'].indexOf(epfNormalize_(input.paymentType)) < 0) return input;
+  const date = epfParseLoanDate_(input.paymentDate), months = epfLoanEmiMonthKeys_(input);
+  const loan = epfSmartPaymentOptions_(memberId, date).loans.find(function (l) { return l.ref === String(input.loanAccountId || '').trim(); });
+  if (!loan || loan.festival || loan.bulk) return input;
+  const open = loan.months.filter(function (m) { return m.amount > 0 && (epfNormalize_(input.paymentType) !== 'loanemi' || m.isDue); }).map(function (m) { return m.monthKey; });
+  if (months.length && months.every(function (m, i) { return open[i] === m; })) return input;
+  const plan = epfPlanLoanPayment_(loan, Number(input.amount));
+  if (['loanemi', 'advanceemi', 'partpaymentofloan'].indexOf(epfNormalize_(plan.paymentType)) < 0) return input;
+  return Object.assign(input, { paymentType: plan.paymentType, emiMonths: plan.emiMonths, emiMonth: plan.emiMonths[0] || '' });
 }
 
 /* ------------------- Shares paid without the share fee ------------------- */
@@ -705,14 +722,14 @@ function epfPaySubmit_(member, data, askedFor) {
     // One bank reference or one receipt is one payment, whatever is ticked.
     const star = similar.some(function (s) { return s.sameReference; }) || (similar.length > 0 && String(data.separatePayment) !== 'true');
     const options = epfPayOptions_(member.memberId, paymentDate);
-    const plan = epfPayPlanFor_(options, askOffice ? Object.assign({}, data, { primary: { purpose: 'OFFICE' } }) : data, star ? similar : []);
-    const office = !!plan.office;
+    let plan = epfPayPlanFor_(options, askOffice ? Object.assign({}, data, { primary: { purpose: 'OFFICE' } }) : data, star ? similar : []);
+    let office = !!plan.office;
     if (plan.shareFeeAsked) askedFor = 'SHAREFEE';
     // The loan part stands first: the office routines look at the first part for the loan.
     if (plan.parts.length === 2 && epfPayPartKnown_(plan.parts[1]) && ['LOAN', 'FESTIVAL'].indexOf(plan.parts[1].purpose) >= 0) plan.parts.reverse();
-    const primary = plan.parts[0], secondary = plan.parts[1] || null;
+    let primary = plan.parts[0], secondary = plan.parts[1] || null;
     // Two purposes in one payment: each is kept as its own part and accepted as sent.
-    const both = epfPayPartKnown_(primary) && epfPayPartKnown_(secondary);
+    let both = epfPayPartKnown_(primary) && epfPayPartKnown_(secondary);
 
     const notes = sameReceipt ? [] : typed ? ['Details typed by the member; no receipt was uploaded'] : ['Uploaded receipt read as: ' + (cell('Read Amount') ? epfPayRupees_(cell('Read Amount')) : 'amount not read') + ' · ' + (readDate ? epfPayDay_(readDate) : 'date not read') + ' · ' + (cell('Read Reference') || 'reference not read') + ' · payee ' + String(cell('Payee Check') || 'UNKNOWN').toLowerCase().replace('_', ' ')];
     if (String(cell('Uploaded Through')) === 'WITHOUT LOGIN') notes.push('Sent from the first page without login' + (askedFor ? ', for ' + EPF_PAY_PURPOSES_[askedFor].toLowerCase() : ''));
@@ -741,19 +758,33 @@ function epfPaySubmit_(member, data, askedFor) {
     if (String(record && epfReadCell_(record, 'Email ID') || '').indexOf('@') < 1) notes.push('No email registered: the office should tell the member the result');
 
     if (draft) epfSetRecordFields_(draft.table, draft.row, { 'Status': 'SUBMITTING' });
-    const payload = {
+    const payloadOf = function () { return {
       paymentIntent: 'Already paid — submit payment details', paymentDate: paymentDate, amount: primary.amount,
       paymentMode: mode, reference: reference, proofUrl: String(cell('Proof URL') || ''), proofConsent: 'true', duplicateMatchAcknowledged: star ? '' : 'true',
       numberOfShares: primary.numberOfShares || '', loanApplicationId: primary.applicationId || '', loanAccountId: primary.loanRef || '', emiMonths: primary.emiMonths || [], loanAllocationChoice: primary.allocationChoice || ''
-    };
+    }; };
     lock.releaseLock();
     let result;
-    try {
-      result = epfSubmitPaymentIntimation_(member, payload, primary.paymentType, {
+    const save = function () {
+      const r = epfSubmitPaymentIntimation_(member, payloadOf(), primary.paymentType, {
         intimationId: finalPi, totalAmount: plan.total, memberNote: notes.join(' | '), uploadReference: String(data.pi || finalPi), correctionOf: again ? finalPi : '', accountNumber: primary.account || '',
-        shareMode: primary.mode || '', payerName: payerName, extraParts: both ? [secondary] : []
+        shareMode: primary.mode || '', payerName: payerName, extraParts: both ? [secondary] : [], planned: true
       });
-      if (!result || !result.success) throw new Error(result && result.message || 'The payment could not be recorded.');
+      if (!r || !r.success) throw new Error(r && r.message || 'The payment could not be recorded.');
+      return r;
+    };
+    try {
+      try { result = save(); }
+      catch (ruleError) {
+        // The money is paid. A rule that does not fit its purpose (fee period over, fee already
+        // received ...) never sends the member away: the payment is kept and the office places it.
+        if (office || data.keepPurpose || (!reference && !cell('Proof URL'))) throw ruleError;
+        const asked = primary.purpose; epfCacheDirty_();
+        plan = epfPayMakePlan_(options, Object.assign({}, data, { amount: plan.total, primary: { purpose: 'OFFICE' }, secondary: null }));
+        primary = plan.parts[0]; secondary = null; both = false; office = true;
+        notes.push('OFFICE CHECK: sent for ' + String(EPF_PAY_PURPOSES_[asked] || asked).toLowerCase() + '; not placed by itself: ' + String(ruleError && ruleError.message || '').slice(0, 300));
+        result = save();
+      }
     } catch (submitError) {
       if (draft) epfSetRecordFields_(draft.table, draft.row, { 'Status': 'DRAFT' });
       throw submitError;

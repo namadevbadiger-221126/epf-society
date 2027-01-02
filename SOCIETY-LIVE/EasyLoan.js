@@ -731,7 +731,7 @@ function epfEasyLoanPaid(token, data) {
     let answer = null;
     const memberId = epfEzPayingFee_(token, function (s, due) {
       answer = epfPaySubmit_({ memberId: s.memberId }, { pi: String(data.pi || '').trim() || epfPayTypedDraft_(s.memberId, ''), amount: due, paymentDate: data.paymentDate, paymentMode: data.paymentMode, reference: data.reference,
-        consent: data.consent, payerConfirmed: data.payerConfirmed, separatePayment: data.separatePayment, primary: { purpose: 'FEE', amount: due, applicationId: s.id } }, 'FEE');
+        consent: data.consent, payerConfirmed: data.payerConfirmed, separatePayment: data.separatePayment, keepPurpose: true, primary: { purpose: 'FEE', amount: due, applicationId: s.id } }, 'FEE');
       return s.memberId;
     });
     if (!answer.success) return epfClientSafe_({ success: false, message: answer.message, similar: epfPayPublicSimilar_(answer.similar) });

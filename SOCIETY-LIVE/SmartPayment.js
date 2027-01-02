@@ -100,11 +100,15 @@ function epfReceiptDate_(text) {
     if (date.getTime() > now.getTime() + 86400000 || date.getFullYear() < now.getFullYear() - 2) return null;
     return date;
   };
+  // No year on the receipt ("31 Dec, 10:14 AM"): the latest such day that is not in the future.
+  const recent = function (m, d) { const y = new Date().getFullYear(); return valid(y, m, d) || valid(y - 1, m, d); };
   const patterns = [
     [/\b(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s\-\/.,']*(\d{4}|\d{2})\b/i, function (m) { return valid(Number(m[3]), EPF_MONTHS_[m[2].toLowerCase()], Number(m[1])); }],
     [/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i, function (m) { return valid(Number(m[3]), EPF_MONTHS_[m[1].toLowerCase()], Number(m[2])); }],
     [/\b(\d{4})-(\d{2})-(\d{2})\b/, function (m) { return valid(Number(m[1]), Number(m[2]) - 1, Number(m[3])); }],
-    [/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/, function (m) { return valid(Number(m[3]), Number(m[2]) - 1, Number(m[1])); }]
+    [/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/, function (m) { return valid(Number(m[3]), Number(m[2]) - 1, Number(m[1])); }],
+    [/\b(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?![\s\-\/.,']*\d{4})/i, function (m) { return recent(EPF_MONTHS_[m[2].toLowerCase()], Number(m[1])); }],
+    [/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!,?\s+\d{4})/i, function (m) { return recent(EPF_MONTHS_[m[1].toLowerCase()], Number(m[2])); }]
   ];
   for (let i = 0; i < patterns.length; i++) {
     const regex = new RegExp(patterns[i][0].source, 'gi');

@@ -116,10 +116,17 @@ function epfAdminMemberLinks(token) {
 
 // Ready words for any member or group (owner, 31-12-2026): Pay without login opens at
 // once (?pay=1, MemberPayUI.html). The link is the same for everybody and holds nothing private.
+// The link first; the UPI ID (and the UPI number, Settings PAYMENT_UPI_NUMBER, when the Society
+// has one) as the other way to pay; the receipt goes through the same link (owner, 02-01-2027).
 function epfMlPayMessage_() {
-  return ['ನಮಸ್ಕಾರ. ಸೊಸೈಟಿಗೆ ಲಾಗಿನ್ ಇಲ್ಲದೆ ಪಾವತಿಸಬಹುದು ಅಥವಾ ಪಾವತಿಯ ರಸೀದಿಯನ್ನು ಕಳುಹಿಸಬಹುದು:', '1. ಕೆಳಗಿನ ಲಿಂಕ್ ತೆರೆಯಿರಿ.', '2. ಸೊಸೈಟಿಯಲ್ಲಿ ನೋಂದಾಯಿಸಿದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', '3. QR ಚಿತ್ರವನ್ನು ಉಳಿಸಿ, UPI ಆ್ಯಪ್‌ನ Scan ನಲ್ಲಿ ಗ್ಯಾಲರಿಯಿಂದ ಆರಿಸಿ ಪಾವತಿಸಿ. ಈಗಾಗಲೇ ಪಾವತಿಸಿದ್ದರೆ ರಸೀದಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.', '',
-    'You can pay the Society, or send the receipt of a payment, without login:', '1. Open the link below.', '2. Enter your mobile number registered with the Society.', '3. Save the QR picture, choose it from the gallery under Scan in your UPI app, and pay. If you have already paid, upload the receipt.', '',
-    epfRdBaseUrl_() + '?pay=1', '', 'ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ OTP ಬೇಡ; ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'No password or OTP is asked. Never tell them to anyone.', '', APP_CONFIG.SOCIETY_NAME].join('\n');
+  const set = function (name) { const r = epfSafeCall_(function () { return epfSettingRecord_([name]); }, null); return r ? String(r.value || '').trim() : ''; };
+  const id = epfSafeCall_(function () { return String(epfSocietyPaymentDetails_().upiId || '').trim(); }, ''), number = set('PAYMENT_UPI_NUMBER').replace(/\D/g, '');
+  const ways = (id ? ['UPI ID: ' + id] : []).concat(/^\d{8,10}$/.test(number) ? ['UPI number: ' + number] : []), link = epfRdBaseUrl_() + '?pay=1';
+  const kn = ['*ಲಾಗಿನ್ ಇಲ್ಲದೆ ಸೊಸೈಟಿಗೆ ಪಾವತಿ*', '1. ಪಾವತಿಸಲು: ಮೇಲಿನ ಲಿಂಕ್ ತೆರೆಯಿರಿ, ನೋಂದಾಯಿಸಿದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ, QR ಚಿತ್ರವನ್ನು ಉಳಿಸಿ UPI ಆ್ಯಪ್‌ನ Scan ನಲ್ಲಿ ಆರಿಸಿ.'];
+  const en = ['*Pay the Society without login*', '1. To pay: open the link above, enter your registered mobile number, save the QR picture and choose it under Scan in your UPI app.'];
+  if (ways.length) { kn.push('2. ಅಥವಾ ಮೇಲಿನ UPI ವಿವರಕ್ಕೆ ನೇರವಾಗಿ ಪಾವತಿಸಿ.'); en.push('2. Or pay directly to the UPI details above.'); }
+  kn.push((ways.length ? '3' : '2') + '. ಪಾವತಿಸಿದ ನಂತರ: ಅದೇ ಲಿಂಕ್‌ನಲ್ಲಿ ರಸೀದಿಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'); en.push((ways.length ? '3' : '2') + '. After paying: upload the receipt on the same link.');
+  return [link].concat(ways, [''], kn, [''], en, ['', 'ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ OTP ಬೇಡ; ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'No password or OTP is asked. Never tell them to anyone.', '', APP_CONFIG.SOCIETY_NAME]).join('\n');
 }
 
 const EPF_ML_SUBJECT_ = 'ನಿಮ್ಮಿಂದ ಬಾಕಿ ಇದೆ · Waiting for you';

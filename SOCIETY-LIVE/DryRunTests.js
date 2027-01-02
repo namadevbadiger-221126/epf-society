@@ -1501,7 +1501,7 @@ function epfDryScPnbReset_(t) {
   // An upload made before this rule, with the day it was made on as To date.
   const noonLine = dmyOf(dayAt(1)) + ',DRYRUN MADEUP NOON,,100,1100';
   const oldRule = t.step('Upload up to yesterday, then noted as made yesterday at noon (as the old rule allowed)', function () {
-    const res = epfCbUploadMonth(t.token, csv64(['03-11-2026,DRYRUN MADEUP C,,200,1000', noonLine]), 'dryrun-dec.csv', 'CSV', isoOf(dayAt(1)).slice(0, 7));
+    const res = epfCbUploadRange(t.token, csv64([noonLine]), 'dryrun-dec.csv', 'CSV', '2026-12-01', isoOf(dayAt(1))); // any later month too
     // The reset is taken as done two days ago here, before that upload.
     const st = epfReadTable_(EPF_PORTAL_SHEETS.SETTINGS, false);
     epfSetRecordFields_(st, st.records.filter(function (r) { return String(epfReadCell_(r, 'Setting Name')) === 'PNB_RESET_AT'; }).pop(), { 'Setting Value': isoOf(dayAt(2)) + 'T22:20:00+05:30' });
@@ -5739,7 +5739,28 @@ function epfDryScSentAgain_(t) {
   const p2 = t.step('Same amount on the same day, another reference, not ticked', function () { return send(b2, B, { amount: 1000, paymentDate: '2026-11-14', reference: '671100000006', primary: { purpose: 'LOAN', amount: 1000, loanRef: plan } }); });
   t.check('a star too', p1.success && p2.result.success && p2.result.star === true, JSON.stringify([p1.message, p2.result]));
 
+  // While a payment still waits, one of another date is taken too (it was refused: "Select the oldest unpaid EMI months").
+  const C = 'CS9000000044'; let planC;
+  epfDrySetup_(t, function () {
+    epfDryMember_(C, 'DRYRUN CHANDRA MADEUP'); planC = epfDryPortalLoan_(C);
+    epfDrySeed_(S.LOAN_APPLICATIONS, { 'Application ID': 'LA-DRYRUN-SA', 'Member ID': C, 'Loan Type': 'Regular Loan', 'Application Status': 'SANCTIONED_PENDING_PROCESSING_FEE', 'Sanctioned Amount': 100000, 'Processing Fee Due': 100 });
+  });
+  const emi = function (day, ref) { const u = epfDryUpload_(C, text('3,000', day, ref)); return t.step('EMI paid on ' + day + '-11-2026', function () { epfCacheDirty_(); return send(u, C, { amount: 3000, paymentDate: '2026-11-' + day, reference: ref, primary: { purpose: 'LOAN', amount: 3000, loanRef: planC } }); }); };
+  const e1 = emi('03', '671100000011'), e2 = emi('12', '671100000012'); t.ok(e1); t.ok(e2);
+  const monthOf = function (pi) { epfCacheDirty_(); return String(epfReadTable_(S.PAYMENT_ALLOCATIONS, false).records.find(function (a) { return a['Intimation ID'] === pi; })['EMI Months']); };
+  t.check('both taken, no star, each with its own EMI month', !e1.result.star && !e2.result.star && e2.result.provisional === true && /2026-10/.test(monthOf(e1.result.pi)) && /2026-11/.test(monthOf(e2.result.pi)), monthOf(e1.result.pi) + ' / ' + monthOf(e2.result.pi));
+  const back = epfPayFitMonths_(C, { paymentType: 'Loan EMI', loanAccountId: planC, emiMonths: ['2026-11'], emiMonth: '2026-11', amount: 3000, paymentDate: '2026-11-12' });
+  t.check('accepted before the earlier one: it takes the oldest open month', back.emiMonth === '2026-10' && back.paymentType === 'Loan EMI', JSON.stringify(back));
+  const fee = epfDryUpload_(C, text('100', '15', '671100000013')), f1 = t.step('Processing fee whose period cannot be worked out', function () { return send(fee, C, { amount: 100, paymentDate: '2026-11-15', reference: '671100000013', primary: { purpose: 'FEE', amount: 100, applicationId: 'LA-DRYRUN-SA' } }); });
+  t.check('taken for the office with the reason, not refused', f1.result.success && f1.result.office === true && /OFFICE CHECK: sent for loan processing fee/.test(row(f1.result.pi)['Member Note']), JSON.stringify(f1.result));
+  const y = new Date().getFullYear(), noYear = epfParsePaymentReceipt_('Paid to\nSOCIETY\n31 Dec, 10:14 AM\n₹525').date;
+  t.check('a receipt without a year: the last such day', noYear === (new Date() >= new Date(y, 11, 31) ? y : y - 1) + '-12-31', noYear);
+
   const bank = function (id, day, amount, ref, who) { epfDryBankLine_({ id: id, date: epfDryDate_(2026, 11, day), amount: amount, ref: ref, narration: 'UPI/CR/' + ref + '/' + who }); };
+  bank('RCN-SA4', 12, 3000, '671100000012', 'DRYRUN CHANDRA/MADEUPBANK/9000000044@okaxis');
+  epfCacheDirty_();
+  const ok2 = t.step('The office accepts the later EMI first', function () { return epfReviewPaymentIntimation(t.token, e2.result.pi, 'VERIFIED', 'Checked (dry run)', 'INTIMATION'); }); t.ok(ok2); t.balanced(ok2);
+  t.check('in the books for ₹3,000', (t.journal(ok2).Bank || {}).dr === 3000, JSON.stringify(t.journal(ok2)));
   bank('RCN-SA1', 10, 525, '671100000001', 'DRYRUN ALPHA/MADEUPBANK/9000000001@okaxis');
   bank('RCN-SA2', 14, 1000, '671100000005', 'DRYRUN BETA/MADEUPBANK/9000000002@ybl');
   bank('RCN-SA3', 14, 1000, '671100000006', 'DRYRUN BETA/MADEUPBANK/9000000002@ybl');
@@ -5764,6 +5785,7 @@ function epfDryScMemberLinks_(t) {
     epfDryMember_(A, 'DRYRUN ALPHA MADEUP'); epfDryPortalLoan_(A);
     epfDryMember_(B, 'DRYRUN BHIMA MADEUP', { 'Email ID': '' });
     epfDryMember_(C, 'DRYRUN CHAYA MADEUP', full);
+    epfDrySeed_(S.SETTINGS, { 'Setting Name': 'PAYMENT_UPI_ID', 'Setting Value': 'madeup.society@madeupbank', 'Status': 'Active' });
     epfDrySeed_(S.NOMINEES, { 'Nominee ID': 'NOM-DRYRUN-C', 'Member ID': C, 'Nominee Name': 'DRYRUN NOMINEE MADEUP', 'Relationship': 'Son', 'Date of Birth': epfDryDate_(2010, 1, 1), 'Mobile Number': '9000000044', 'Email ID': 'n@example.invalid', 'Nominee Status': 'Active' });
     epfDrySeed_(S.PAYMENT_INTIMATIONS, { 'Intimation ID': 'PI-DRYRUN-ML1', 'Member ID': C, 'Total Amount': 525, 'Payment Date': epfDryDate_(2026, 12, 20), 'Verification Status': 'REJECTED', 'Verification Remarks': 'Made-up reason' });
     epfDryJournal_('JRN-DRYRUN-ML1', { date: epfDryDate_(2026, 12, 1), sourceType: 'SHARE_FEE_DUE', sourceId: 'SFD-DRYRUN-ML1', memberId: C, lines: [['Share Fee Receivable', 25, 0], ['Share Fee Income', 0, 25]] });
@@ -5776,7 +5798,7 @@ function epfDryScMemberLinks_(t) {
     const of = function (id) { return list.result.members.find(function (m) { return m.id === id; }) || { items: [] }; }, groups = function (id) { return of(id).items.map(function (i) { return i.group; }).join(' '); };
     t.check('details, nominee and EMI of the first member', /PROFILE/.test(groups(A)) && /NOMINEE/.test(groups(A)) && /EMI/.test(groups(A)), groups(A));
     t.check('the member without email is asked for it; share fee and refused payment are listed', /PROFILE/.test(groups(B)) && !of(B).email && /FEE/.test(groups(C)) && /CORRECT/.test(groups(C)) && !/PROFILE|NOMINEE/.test(groups(C)), groups(B) + ' / ' + groups(C));
-    t.check('the message for everybody: link without login, no name, no UPI ID', /\?pay=1/.test(list.result.payMessage) && !/@|MADEUP|₹/.test(list.result.payMessage), list.result.payMessage);
+    t.check('the message for everybody: link without login, UPI ID of the settings, no name or amount', /\?pay=1/.test(list.result.payMessage) && list.result.payMessage.indexOf('UPI ID: ' + epfSocietyPaymentDetails_().upiId) > 0 && /upload the receipt on the same link/.test(list.result.payMessage) && !/MADEUP|₹/.test(list.result.payMessage), list.result.payMessage);
     const before = out();
     const made = t.step('Make the messages by email and WhatsApp for all three', function () { return epfAdminMemberLinksMake(t.token, [A, B, C], 'BOTH'); }); t.ok(made);
     t.check('two emails and three WhatsApp messages wait, nothing is sent, the missing email is named', out() === before && made.result.emails === 2 && made.result.whatsapp === 3 && made.result.left.length === 1 && /no email/.test(made.result.left[0].why), JSON.stringify(made.result));

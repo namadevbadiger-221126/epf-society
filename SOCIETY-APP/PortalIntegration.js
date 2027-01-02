@@ -4856,7 +4856,8 @@ function epfSubmitPaymentIntimation_(member, payload, paymentType, options) {
     if (!epfIsFestivalLoan_(targetLoan)) {
       if (!details.emiMonths.length) throw new Error('Select at least one EMI month this payment covers.');
       const duePreview = epfLoanDueSnapshot_(member.memberId, targetLoan, paymentDate);
-      const openMonths = (duePreview.emiPenaltyMonths || []).filter(function(item){
+      // planned: the months were chosen by the portal itself, after earlier payments that still wait.
+      const openMonths = options.planned ? details.emiMonths : (duePreview.emiPenaltyMonths || []).filter(function(item){
         const due=epfParseLoanDate_(item.dueDate);return paymentType!=='Loan EMI'||(due&&due<=epfParseLoanDate_(details.paymentDate));
       }).map(function (item) { return String(item.monthKey); });
       if(paymentType==='Loan EMI'&&details.emiMonths.some(function(key,i){return openMonths[i]!==key;}))
@@ -6951,6 +6952,7 @@ function epfReviewPaymentIntimation(token, recordId, status, remarks, source, se
         };
         const reviewMember=String(epfReadCell_(record,'Member ID'));
         const input=epfApplyPaymentReviewEdits_(paymentInput,reviewMember,reviewEdits);
+        if(!reviewEdits&&(!selectedCategory||epfNormalize_(selectedCategory)===epfNormalize_(originalCategory))){epfPayFitMonths_(reviewMember,input);selectedCategory=input.paymentType;}
         bankHit=epfBpRequire_(admin,epfBpEdited_(record,reviewEdits?input:null),bankRowId);
         details=epfPreparePaymentVerificationDetails_(input,reviewMember,reviewEdits?input.amount:epfReadCell_(record,'Total Amount'),
           reviewEdits?input.amount:amountApplied,reviewEdits?input.paymentType:(selectedCategory||originalCategory),reviewEdits?reviewEdits.reason:categoryChangeReason);

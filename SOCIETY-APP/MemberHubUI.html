@@ -836,7 +836,7 @@ function hubPurposeList_(o) {
   const list = [], loans = o.loans || [];
   if (loans.some(function (l) { return !l.festival; })) list.push('LOAN', 'LOANSHARES');
   if (o.shares.feeDue > 0.005) list.push('SHAREFEE', 'SHARES'); else list.push('SHARES', 'SHAREFEE');
-  if ((o.fees || []).some(function (f) { return !f.alreadySubmitted; })) list.push('FEE');
+  if ((o.fees || []).length) list.push('FEE'); // also when a first payment is being checked
   if (loans.some(function (l) { return l.festival; })) list.push('FESTIVAL');
   if (hubPenaltyLoan_(o)) list.push('PENALTY');
   return list;
@@ -896,7 +896,7 @@ function renderSmartPaymentDetails_() {
   let o = p.options || {};
   const purposes = hubPurposeList_(o), near = function (a, b) { return Math.abs(a - b) < 0.01; };
   const loansOf = function (pp) { return (o.loans || []).filter(function (l) { return l.festival === (pp === 'FESTIVAL'); }); };
-  const openFees = (o.fees || []).filter(function (f) { return !f.alreadySubmitted; });
+  const unpaidFees = (o.fees || []).filter(function (f) { return !f.alreadySubmitted; }), openFees = unpaidFees.length ? unpaidFees : o.fees || [];
   const paid = Number(read.amount) || 0;
   // The EMI due plus whole groups of ₹525: both were paid together.
   const bothLoan = loansOf('LOANSHARES').find(function (l) { const r = paid - l.dueNow; return l.dueNow > 0.5 && r > 524 && near(Math.round(r / 525) * 525, r); });
